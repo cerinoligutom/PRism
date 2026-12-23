@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-24
-- **Issues:** [#480](https://github.com/cerinoligutom/PRism/issues/480), [#481](https://github.com/cerinoligutom/PRism/issues/481), [#482](https://github.com/cerinoligutom/PRism/issues/482), [#483](https://github.com/cerinoligutom/PRism/issues/483), [#484](https://github.com/cerinoligutom/PRism/issues/484), [#485](https://github.com/cerinoligutom/PRism/issues/485), [#486](https://github.com/cerinoligutom/PRism/issues/486), [#487](https://github.com/cerinoligutom/PRism/issues/487), [#488](https://github.com/cerinoligutom/PRism/issues/488), [#490](https://github.com/cerinoligutom/PRism/issues/490), [#491](https://github.com/cerinoligutom/PRism/issues/491), [#492](https://github.com/cerinoligutom/PRism/issues/492)
+- **Issues:** [#480](https://github.com/cerinoligutom/PRism/issues/480), [#481](https://github.com/cerinoligutom/PRism/issues/481), [#482](https://github.com/cerinoligutom/PRism/issues/482), [#483](https://github.com/cerinoligutom/PRism/issues/483), [#484](https://github.com/cerinoligutom/PRism/issues/484), [#485](https://github.com/cerinoligutom/PRism/issues/485), [#486](https://github.com/cerinoligutom/PRism/issues/486), [#487](https://github.com/cerinoligutom/PRism/issues/487), [#488](https://github.com/cerinoligutom/PRism/issues/488), [#490](https://github.com/cerinoligutom/PRism/issues/490), [#491](https://github.com/cerinoligutom/PRism/issues/491), [#492](https://github.com/cerinoligutom/PRism/issues/492), [#494](https://github.com/cerinoligutom/PRism/issues/494), [#495](https://github.com/cerinoligutom/PRism/issues/495)
 - **Deciders:** @cerinoligutom
 
 ## Context
@@ -15,6 +15,8 @@ ADR 0004 and ADR 0009 describe a sync that searches for the pull requests that c
 - The list to fetch came from the repositories stored for an account. Accounts that share a repository had one row between them, so only one of them synced it.
 - A scan looked for mentions in comments dated after the previous scan, and missed the ones posted while a sync was running.
 - Some changes don't move a pull request's `updatedAt`, so they never counted as a change.
+
+Two more come from how it told what's new to the user. Marking something as seen stored the current time, which also covered what no sync had brought yet. And a review request was new if the reviewer hadn't been in the list before, so nobody noticed when they reviewed and were asked again between two syncs.
 
 On public repositories, `updatedAt` turned out to cover nearly everything. Across 2,355 pull requests it was as new as the latest event of every kind PRism shows, apart from three where it was up to nine seconds older. Checks had finished after it on 349 of 1,901. Resolving a review thread doesn't move it either: of 4,349 threads compared twice, the one that was resolved without any other activity left it as it was.
 
@@ -37,7 +39,7 @@ We will go with **Option 1**.
 
 ### One sync of one account
 
-1. **Search.** All three searches run before anything is stored, and one transaction stores what they found. The relation flags are what the searches say now, so a flag turns off when its search stops matching. A search that reached its limit of 200 results leaves the flag of the pull requests it didn't return alone.
+1. **Search.** All three searches run before anything is stored, and one transaction stores what they found. The relation flags are what the searches say now, so a flag turns off when its search stops matching. If a search reached its limit of 200 results, the pull requests that only another search returned keep its flag.
 2. **Fetch what changed.** `pull_request_viewer_relations.detail_updated_at` is the `updatedAt` of the version that was last stored completely for this account, and NULL means none. The sync fetches every pull request the account has a relation to whose stored `updatedAt` is newer, and every open one that the searches stopped returning. The ones that failed last time come after all the others.
 3. **Refresh the rest.** One query asks for the check results, merge status and resolved threads of 25 pull requests at a time.
 4. **Sweep.** Archive and delete what's over.
@@ -70,6 +72,7 @@ After the 60 days the relation is deleted. A pull request that no account has a 
 
 - Each account syncs the pull requests it has a relation to, whichever account's row the repository is in.
 - A repository is recognised by GitHub's id, now in `repos.github_id`. `repos.id` is a local id, and accounts that share a repository have a row each.
+- One that was deleted and created again under the same name is another repository, so it isn't tracked until the user says so. The older row keeps its pull requests and its Tracked setting, under a placeholder name until GitHub returns it under a new one. So does the row of a renamed repository whose name another one took over.
 - Removing an account hands the pull requests it shared to the account that's left, which gets a row for the repository if it has none yet.
 - Tracked goes by which accounts track the repository, whichever account's row its pull requests are in.
 - An open conversation shows a thread as unread if any of the accounts it concerns hasn't seen it, and marking it as seen counts for all of them. A notification opens the pull request as the account it was for.
@@ -78,16 +81,26 @@ After the 60 days the relation is deleted. A pull request that no account has a 
 
 - Only open pull requests need attention or notify. A comment that arrives together with a merge does neither, because bots often comment on a merge. The filter chips and sidebar dots only count open ones too.
 - A conversation that's already in the inbox stays unread until it's seen, even if the pull request is merged or closed in the meantime. A review request or requested changes don't, because there's nothing left to do about them.
-- A review request or requested changes only notify if they're newer than the last time the user opened the pull request. That's the rule ADR 0033 set for the dot. So a second review that requests changes notifies again, and one that was dealt with doesn't.
+- A review request or requested changes only notify if the user hasn't opened the pull request since they came in. That's the rule ADR 0033 set for the dot. So a second review that requests changes notifies again, and one that was dealt with doesn't.
 - PRism deletes a pull request 60 days after it was merged or closed and every account archived it. It has done that since [#218](https://github.com/cerinoligutom/PRism/pull/218), but no ADR said so, and it deleted open ones as well. Those now stay. With auto-archive off nothing archives the ones that the user leaves, so those go 60 days after they ended.
 - A pull request that's reopened comes out of the archive, unless it was archived by hand while it was open.
 - Deleting a pull request marks its notifications as read, because there's nothing left in PRism to open.
+
+### What the user has seen
+
+What the user has seen goes up to the newest comment or review that PRism had when they looked. Nobody has seen what was posted after the last sync ([#494](https://github.com/cerinoligutom/PRism/issues/494)).
+
+- Marking a thread, the comments or the reviews as seen stores the time of the newest one, instead of the current time.
+- Opening a pull request settles the requested changes that PRism had, and `changes_requested_seen_at` stores the time of the newest. ADR 0033 compared them with the time of opening, so ones that were submitted before it and synced after it never lit the dot. A review request still goes by the time of opening, because its own time is when PRism first saw it.
+- A review comment that the user wrote says that they had read the thread up to when they wrote it. It doesn't count from when they submitted the review, because a reply can come in while they're still writing.
+
+The list of requested reviewers doesn't say since when somebody has been in it, so a request counts from the first sync that finds them there. Whoever reviews and is asked again between two syncs never leaves the list. So a `review_requested` event that's newer than the last stored one for the same person makes it a new request ([#495](https://github.com/cerinoligutom/PRism/issues/495)). `payload.subject` says who was asked. Events that were stored before the upgrade don't have it, so the first sync after it can't tell.
 
 ### Mentions
 
 - Each comment and review stores the logins it mentions, written together with the text. There's no scan and no watermark, so there's no moment at which one can be missed.
 - An account matches its own login, so accounts that share a pull request each get their own mentions.
-- Nobody sees the comments of a review before it's submitted, so they count from then (`publishedAt`) and not from when they were written.
+- Nobody else sees the comments of a review before it's submitted, so they count from then (`publishedAt`) and not from when they were written.
 
 ### Reviews
 
@@ -99,7 +112,7 @@ After the 60 days the relation is deleted. A pull request that no account has a 
 ### Positive
 
 - A failure costs time and nothing else. The next sync that works picks up where it left off.
-- Merged and closed pull requests are recorded, leave Tracked, and reach Archive.
+- Merged and closed pull requests are recorded, leave Tracked, and reach Archive, with the exception below.
 - Check results, merge conflicts and resolved threads show after the next sync.
 - A quiet sync of 50 pull requests takes five requests. The most the searches can return takes 36, which is under 9% of the hourly budget at the default interval.
 
@@ -110,6 +123,9 @@ After the 60 days the relation is deleted. A pull request that no account has a 
 - After this upgrade every pull request is fetched once more, because all markers start as NULL. A mention that was missed before can light up then, and a conversation that's still unread can notify once more.
 - `updatedAt` has to cover everything outside the refresh. If GitHub adds an event that doesn't move it, the refresh has to ask for that too.
 - Only the first 100 threads of a pull request are refreshed. The others follow when it changes. Reviews older than the newest 100 aren't stored.
+- Nothing asks about a relation that's gone. If its pull request is merged or closed meanwhile, PRism doesn't notice. It never reaches Archive, and goes with the relation. That takes a search that missed it in the last sync before it ended, or access that was lost at the time.
+- A pull request past the 200 results of a search that no other search returns counts as gone too. It leaves the views until something happens on it, which moves it to the top of the results.
+- Taking a pull request that's gone out of Archive hides it, until it involves the account again or the 60 days are over.
 
 ### Neutral / follow-ups
 
@@ -122,6 +138,6 @@ After the 60 days the relation is deleted. A pull request that no account has a 
 ## References
 
 - Supersedes in part ADR [0004](0004-sync-polling-with-etag.md) (conditional requests), ADR [0009](0009-pull-request-discovery-via-search-api.md) (pruning, and the cap of 100 pull requests per sync, which was never built), ADR [0015](0015-triage-state-model.md) and ADR [0032](0032-prune-pre-0031-notification-remnants.md) (the mention scan), and ADR [0031](0031-conversation-unit-attention-and-rearm-dispatch.md) (the mention flag, notifications of deleted pull requests, and when a review request or requested changes notify again).
-- Changes details in ADR [0006](0006-graphql-first-rest-fallback.md), ADR [0007](0007-status-timeline-from-timeline-events-api.md) and ADR [0029](0029-sync-owns-conversation-persistence.md), which relied on saved responses.
-- Migrations: `0029_repo_github_id.sql`, `0030_pull_request_sync_state.sql`, `0031_deleted_pull_request_notifications.sql`, `0032_comment_mentions.sql`.
+- Changes details in ADR [0006](0006-graphql-first-rest-fallback.md), ADR [0007](0007-status-timeline-from-timeline-events-api.md) and ADR [0029](0029-sync-owns-conversation-persistence.md), which relied on saved responses, in ADR [0027](0027-timeline-event-expansion.md) (the subject of a review request), and in ADR [0033](0033-single-attention-dot-and-action-scoped-clearing.md) (what counts as seen).
+- Migrations: `0029_repo_github_id.sql`, `0030_pull_request_sync_state.sql`, `0031_deleted_pull_request_notifications.sql`, `0032_comment_mentions.sql`, `0033_changes_requested_seen.sql`.
 - GitHub docs: [rate limits for the GraphQL API](https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api), [best practices for the REST API](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api).

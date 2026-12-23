@@ -95,6 +95,8 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - Open PRs that you archive stay in Archive. Before, PRism deleted them after 60 days (#488).
 - Reviewers still show as approved or changes requested after they reply in a thread, and reviews after the first 30 no longer go missing (#492).
 - When another review requests changes after you've opened your PR, you're notified again (#492).
+- Replies, mentions, and requested changes that PRism hasn't synced yet no longer count as seen when you look at the PR (#494).
+- You're notified when someone asks for your review again shortly after you've reviewed, even if PRism didn't sync in between (#495).
 
 ### Security
 
