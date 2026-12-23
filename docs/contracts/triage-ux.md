@@ -361,7 +361,7 @@ LEFT JOIN pull_request_viewer_relations rel
 -- ...
 ```
 
-The `LEFT JOIN` means Team-view PRs that the active account has no relation row for still surface (with `unread = 1` and `needs_attention = 0`). The four relation-backed views (Authored / Assigned / Watching) already gate on `rel.<flag> = 1` so the row is guaranteed present and the COALESCE defaults never trip.
+Every view goes through the relations table, so the row is always there and the `COALESCE` defaults never trip. Tracked used to be the exception, until ADR [0036](../adr/0036-list-tracked-repositories-with-graphql.md) gave its PRs a relation too.
 
 ## Sort ORDER BY (Wave 2-D)
 

@@ -39,7 +39,7 @@ This page is the durable source of truth for PRism's system design. Each load-be
 ## Data flow
 
 1. **Auth.** Each account signs in to github.com through the OAuth device flow. PRism shows a code, the person approves it on GitHub, and `GET /user` identifies the account before anything is stored. The access token and refresh token go to the OS keychain; non-secret metadata (label, host, login, scopes) goes to the `accounts` table in SQLite. When GitHub rejects an access token, the client renews it and repeats the request. See ADR 0034.
-2. **Sync.** A Rust worker polls per account on the configured interval (default 5 minutes, from 30 seconds up to 1 hour, or Manual to sync only on request). Each poll searches for the open PRs that involve the account, fetches the ones that changed since they were last stored, and refreshes check results, merge status and resolved threads for the rest. A PR that fails is tried again in the next poll and doesn't hold up the others. Failures and rate-limit hits are isolated per account. See ADR [0004](../../docs/adr/0004-sync-polling-with-etag.md) and ADR [0035](../../docs/adr/0035-sync-changed-pull-requests-individually.md).
+2. **Sync.** A Rust worker polls per account on the configured interval (default 5 minutes, from 30 seconds up to 1 hour, or Manual to sync only on request). Each poll searches for the open PRs that involve the account, fetches the ones that changed since they were last stored, and refreshes check results, merge status and resolved threads for the rest. Then it lists the open PRs of the repositories the account tracks and does the same for those, up to 100 per poll. A PR or repository that fails is tried again in the next poll and doesn't hold up the others. Failures and rate-limit hits are isolated per account. See ADR [0004](../../docs/adr/0004-sync-polling-with-etag.md), ADR [0035](../../docs/adr/0035-sync-changed-pull-requests-individually.md) and ADR [0036](../../docs/adr/0036-list-tracked-repositories-with-graphql.md).
 3. **Storage.** PRs, reviews, review threads, review comments, issue comments, timeline events, check runs, repos, and accounts live in SQLite. The cache is single-writer (sync worker) / multi-reader (UI). See ADR 0003.
 4. **Status reconstruction.** "Latest status change" is not a native GitHub field. It's derived from the REST timeline events API, picking the most recent of `ready_for_review`, `convert_to_draft`, `review_requested`, `reviewed`, `merged`, `closed`, `reopened`. See ADR [0007](../../docs/adr/0007-status-timeline-from-timeline-events-api.md).
 5. **Conversation depth.** Resolved-thread state requires GraphQL (`pullRequestReviewThreads.isResolved`). Conversation stats (oldest unresolved thread age, average time-to-response, resolution rate) are computed incrementally per-thread and cached, not recomputed every sync.
@@ -52,7 +52,7 @@ Five built-in views, switchable from the sidebar (PRD §5.2):
 - **Authored by me**
 - **Review requested** - open PRs waiting on your review
 - **Watching** - auto-tracked involvement
-- **Tracked** — per-repo opt-in for rate-limit safety. (A dedicated GitHub-Teams-driven view was scoped but deferred; see [Roadmap](Roadmap) for the closure rationale.)
+- **Tracked** - every open PR in the repositories you pick in Settings -> Repositories, including the ones that don't involve you. (A dedicated GitHub-Teams-driven view was scoped but deferred; see [Roadmap](Roadmap) for the closure rationale.)
 - **Archive** - PRs archived by hand or by the inactivity window below
 
 Each view supports search, grouping (repo, org, or none), and sorting (updated, stale, or needs me, in either direction). Quick-filter chips are available everywhere except Archive (PRD §5.4).
@@ -61,9 +61,15 @@ Each view supports search, grouping (repo, org, or none), and sorting (updated, 
 
 Any open PR that involves the user (author, assignee, commenter, or mentioned) is automatically tracked and appears in the **Watching** view (PRD §5.5).
 
+The other open PRs of a repository only show up if you track it, and only in **Tracked**:
+
+- PRism lists up to 200 per repository, the most recently updated first. It fetches the details of 100 per sync, so in a busy repository some rows say "not fetched yet" for a while.
+- They can be read and archived like any other PR. They don't need attention or notify you unless you're mentioned or asked for a review.
+- The next sync deletes one that's merged or closed, unless you archived it. Once you stop tracking the repository, it deletes all of them.
+
 - A PR leaves the other views when it's closed or merged, and shows up in Archive after 30 days without activity (`pull_requests.updated_at` as the clock). Settings -> Sync changes the window, and 0 turns it off.
 - PRism deletes closed and merged PRs 60 days after they were archived, or 60 days after they ended if auto-archive is off. Open PRs that involve you stay in Archive until you unarchive them.
-- An open PR that stops involving you leaves your views. PRism remembers what you'd read and archived for 60 days, in case it comes back.
+- An open PR that stops involving you leaves your views, or stays in Tracked if you track its repository. PRism remembers what you'd read and archived for 60 days, in case it comes back.
 - Open PRs count as stale after 7 days without activity but stay visible. The "Stale" filter chip picks them out.
 - Archive is reversible (Unarchive from the Archive view); manual archive is also available from the PR row overflow menu. See ADR 0018.
 

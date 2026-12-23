@@ -519,11 +519,9 @@ export const useDashboardStore = defineStore("dashboard", () => {
    * blocks on two invokes (counts + active view) instead of five or six. The
    * chip count fetch still fires as a fire-and-forget background invoke.
    *
-   * ADR 0018: chips don't apply to the Archive view - the backend
-   * panics if a chip predicate reaches it via the chip-count path, and
-   * the W2 UI hides the chip rail there. Skipping the chip-filtered
-   * re-fetch keeps the Archive view at one list call per load even if a
-   * stale chip set leaked through.
+   * ADR 0018: chips don't apply to the Archive view, and the UI hides the
+   * chip rail there. So it's always fetched without them, even if a stale chip
+   * set leaked through.
    */
   async function load(): Promise<void> {
     loading.value = true;

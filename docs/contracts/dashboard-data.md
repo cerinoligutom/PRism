@@ -146,7 +146,7 @@ CREATE INDEX idx_pull_request_viewer_relations_account_involved
 
 ### Rationale for the relations design
 
-> **Amended by [ADR 0035](../adr/0035-sync-changed-pull-requests-individually.md) (2026-12-24).** Rows are no longer dropped when a search leaves a PR out. The sync looks the PR up and sets `gone_at` if it stopped concerning the account. The row keeps what the user read and archived for 60 days, and the open views, their counts and `needs_attention` leave it out. `detail_updated_at` and `detail_failed_at` say which version of the PR the account has stored and when fetching it last failed. Tracked does use this table now: it lists the relations of accounts that track the repository, because a shared repository's PRs are stored under one account only.
+> **Amended by [ADR 0035](../adr/0035-sync-changed-pull-requests-individually.md) (2026-12-24).** Rows are no longer dropped when a search leaves a PR out. The sync looks the PR up and sets `gone_at` if it stopped concerning the account. The row keeps what the user read and archived for 60 days, and the open views, their counts and `needs_attention` leave it out. `detail_updated_at` and `detail_failed_at` say which version of the PR the account has stored and when fetching it last failed. Tracked does use this table now: it lists the relations of accounts that track the repository, because a shared repository's PRs are stored under one account only. A PR that's only there because the account tracks its repository has a relation with all three flags off ([ADR 0036](../adr/0036-list-tracked-repositories-with-graphql.md)).
 
 - **Why a table, not booleans on `pull_requests`.** A single PR can be `authored` from account A's perspective and `review_requested` from account B (different humans, same PR). Boolean columns can't represent that without per-account fan-out.
 - **Why `last_seen_at`.** When the next sync cycle's Search-API results don't include a PR the viewer previously interacted with (e.g. they were unassigned), we drop the row. `last_seen_at` is set to the cycle start time on every confirmed relation; rows older than the cycle get pruned.
@@ -243,7 +243,9 @@ Wave 2-B also extends `PullRequestDetail` in `queries.rs` to deserialise the new
 
 ## Sync cycle changes
 
-> **Superseded by [ADR 0035](../adr/0035-sync-changed-pull-requests-individually.md) (2026-12-24).** After discovery, the sync fetches the pull requests that changed or that the searches stopped returning, then refreshes check results, merge status and resolved threads for the others. A relation is marked as gone once GitHub says a pull request is still open and no longer involves the account, or can't be read, and deleted 60 days later. The team phase and the cap of 100 pull requests per cycle below were never built. [#489](https://github.com/cerinoligutom/PRism/issues/489) covers the team phase.
+> **Superseded by [ADR 0035](../adr/0035-sync-changed-pull-requests-individually.md) (2026-12-24).** After discovery, the sync fetches the pull requests that changed or that the searches stopped returning, then refreshes check results, merge status and resolved threads for the others. A relation is marked as gone once GitHub says a pull request is still open and no longer involves the account, or can't be read, and deleted 60 days later. The team phase and the cap of 100 pull requests per cycle below were never built.
+
+> **Amended by [ADR 0036](../adr/0036-list-tracked-repositories-with-graphql.md) (2026-12-24).** In place of the team phase, the sync lists the open pull requests of tracked repositories with GraphQL, up to 200 per repository, after everything that involves the account. It then fetches at most 100 of those and refreshes at most 100. `changed_files` is null until a pull request has been fetched for the first time, and the row says so.
 
 The current cycle (per account) does:
 
@@ -546,7 +548,7 @@ These belong here so Wave-2 agents don't reinvent them, but they don't constrain
 - **Search-API pagination cursor lives in memory, not the DB.** Discovery loops `endCursor` until exhausted or the cap is hit. There's no resumption between cycles.
 - **`@me` resolves on GitHub's side.** Discovery doesn't need the viewer's login. (The viewer's login still appears on `accounts.login` for the `is_you` reviewer-entry computation.)
 - **Search returns `fullDatabaseId` (an integer, sent as a string) and `id` (GraphQL global ID).** Use `fullDatabaseId` as the local `pull_requests.id`: it's stable and an `INTEGER`, which the existing schema expects. GitHub has deprecated `databaseId`, which holds the same number.
-- **`is_team_tracked` does not retro-fetch closed PRs.** Team-view PRs are discovered going forward only; historical data is out of scope.
+- **Tracking a repository doesn't fetch closed PRs.** Tracked only has open ones, and one that ends leaves it.
 - **CI rollup `passing` count.** `CheckRun` is "passing" when `conclusion == "SUCCESS"`. `StatusContext` is "passing" when `state == "SUCCESS"`. `null` conclusion = in progress (not counted in passing, counted in total).
 - **Frontend opens PR on GitHub on row click.** No internal expanded view in M2 (the dashboard-expanded artboard is M3+). Use `openUrl(pullRequest.url)` from the already-installed `@tauri-apps/plugin-opener` — no new dependency.
 - **Threads rollup is computed at query time** (ADR 0016). The dashboard query LEFT JOINs a `thread_buckets` subquery that GROUPs `review_threads` by `pull_request_id` and computes the four `(resolved x involved)` counts. The involvement test EXISTS-joins `review_comments` against `accounts.login`, scoped to the active account in the single-account path (`a.id = ?1`) and across every tracked account in the union path (`a.id IN (SELECT id FROM accounts)`). The DTO shape is unchanged: `project_pr_row` still emits `threads = None` when the LEFT JOIN misses (no `review_threads` rows for the PR). The legacy `pull_requests.threads_*` columns stay on the schema as dead weight pending a `chore` follow-up.
@@ -581,5 +583,5 @@ Opening a PR (`load_pr_conversation`) advances the open watermark for every rela
 ## ADR cross-references
 
 - ADR [0004](../adr/0004-sync-polling-with-etag.md) — polling cadence and rate-budget envelope still apply; this contract layers within it.
-- ADR [0006](../adr/0006-graphql-first-rest-fallback.md) — Search API for discovery uses GraphQL by default; Team-list per repo uses REST because GraphQL's `repository.pullRequests` lacks the cheap pagination shape REST `Link rel="next"` provides.
+- ADR [0006](../adr/0006-graphql-first-rest-fallback.md) — Search API for discovery uses GraphQL by default. The Tracked view's list uses it too, because one request can cover ten repositories (ADR [0036](../adr/0036-list-tracked-repositories-with-graphql.md)).
 - ADR 0009 (to be authored alongside this contract) — records the Search-API decision for discovery, the relations-table choice, and the rate-budget arithmetic.

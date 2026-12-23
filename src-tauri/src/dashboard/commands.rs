@@ -73,9 +73,9 @@ pub fn list_dashboard_view_counts(
 /// notification click (ADR 0017 decision 4, issue #201).
 ///
 /// The router's `pr-detail` path takes `:view` and `:id`, and `view` has to be
-/// one that lists the PR. The repo coords aren't strictly required by the existing route but are
-/// returned so future surfaces (an "Open in GitHub" deep link, a cold-load
-/// breadcrumb) don't need a second round-trip.
+/// one that lists the PR. The repo coords aren't strictly required by the
+/// existing route but are returned so future surfaces (an "Open in GitHub" deep
+/// link, a cold-load breadcrumb) don't need a second round-trip.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct PrRouteMetadata {
     pub pull_request_id: i64,

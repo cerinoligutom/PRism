@@ -16,7 +16,7 @@ Each ADR follows the [MADR](https://adr.github.io/madr/)-style template at [`000
 | [0006](0006-graphql-first-rest-fallback.md) | GitHub API: GraphQL-first with REST fallback | Accepted | [#5](https://github.com/cerinoligutom/PRism/issues/5) |
 | [0007](0007-status-timeline-from-timeline-events-api.md) | Status timeline derived from the timeline events API | Accepted | [#6](https://github.com/cerinoligutom/PRism/issues/6) |
 | [0008](0008-wiki-auto-deploy.md) | Auto-deploy `docs/wiki/` to the GitHub wiki via Actions | Accepted | [#16](https://github.com/cerinoligutom/PRism/issues/16) |
-| [0009](0009-pull-request-discovery-via-search-api.md) | Pull-request discovery via GitHub Search API | Accepted (0035 in part) | [#35](https://github.com/cerinoligutom/PRism/issues/35) |
+| [0009](0009-pull-request-discovery-via-search-api.md) | Pull-request discovery via GitHub Search API | Accepted (0035, 0036 in part) | [#35](https://github.com/cerinoligutom/PRism/issues/35) |
 | [0010](0010-conversation-depth-storage.md) | Conversation-depth storage and hydration | Accepted | [#68](https://github.com/cerinoligutom/PRism/issues/68) |
 | [0011](0011-cancel-inline-pr-detail-surface.md) | Cancel inline expansion as a third PR detail surface | Accepted | [#88](https://github.com/cerinoligutom/PRism/issues/88) |
 | [0012](0012-threads-bar-four-state-and-outdated-counted.md) | Threads-bar four-state redesign and outdated counted in the denominator | Accepted | [#98](https://github.com/cerinoligutom/PRism/issues/98) |
@@ -43,6 +43,7 @@ Each ADR follows the [MADR](https://adr.github.io/madr/)-style template at [`000
 | [0033](0033-single-attention-dot-and-action-scoped-clearing.md) | One attention dot: open-cleared obligations, action-scoped conversation clearing, and the reviews unit | Accepted | [#456](https://github.com/cerinoligutom/PRism/issues/456) |
 | [0034](0034-sign-in-with-github-device-flow.md) | Authentication: sign in with GitHub through the OAuth device flow | Accepted | [#476](https://github.com/cerinoligutom/PRism/issues/476) |
 | [0035](0035-sync-changed-pull-requests-individually.md) | Sync: fetch each changed pull request on its own and remember what was stored | Accepted | [#481](https://github.com/cerinoligutom/PRism/issues/481) |
+| [0036](0036-list-tracked-repositories-with-graphql.md) | Tracked: list the open pull requests of tracked repositories with GraphQL | Accepted | [#489](https://github.com/cerinoligutom/PRism/issues/489) |
 
 ## Statuses
 

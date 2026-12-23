@@ -224,8 +224,8 @@ watch(
 
     <p class="repositories-panel__intro">
       Pick the repositories for your <strong>Tracked</strong> view. It lists
-      every open pull request in them, including the ones that don't involve
-      you.
+      their open pull requests, including the ones that don't involve you: up
+      to 200 in each, the most recently updated first.
     </p>
 
     <div v-if="accountsStore.isEmpty" class="repositories-panel__empty">
