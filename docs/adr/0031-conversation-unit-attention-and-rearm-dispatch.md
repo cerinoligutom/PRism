@@ -1,6 +1,6 @@
 # 0031 - Conversation-unit attention model, derived inbox read-state, and edge-with-re-arm dispatch
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [ADR 0033](0033-single-attention-dot-and-action-scoped-clearing.md) (2026-05-31)
 - **Date:** 2026-05-31
 - **Issue:** [#428](https://github.com/cerinoligutom/PRism/issues/428)
 - **Deciders:** @cerinoligutom

@@ -30,7 +30,7 @@ PRism gives developers, reviewers, and engineering leads a single focused dashbo
 
 ## Status
 
-Pre-alpha. M1 (foundations) is in progress: application shell is in place; sync, storage, and auth are open issues on the [kanban board](https://github.com/users/cerinoligutom/projects/7).
+Pre-release. The v1 features are on `main`, but nothing has been tagged yet, so the Releases page is empty. The first release is waiting on the one-time updater signing setup ([#323](https://github.com/cerinoligutom/PRism/issues/323)). Until then, [build from source](#getting-started-development).
 
 For v1, github.com is the only validated host; GitHub Enterprise hosts have the wiring in place but are not validated. See ADR [0016](docs/adr/0016-unified-multi-account-dashboard.md).
 
