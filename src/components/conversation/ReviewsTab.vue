@@ -93,12 +93,13 @@ const orderedReviews = computed<readonly ReviewView[]>(() => {
           <span :class="['review-card__pill', `review-card__pill--${entry.pill.kind}`]">
             {{ entry.pill.label }}
           </span>
-          <PRismRelativeTime
-            v-if="entry.review.submitted_at !== null"
-            :value="entry.review.submitted_at"
-            class="review-card__time"
-          />
-          <span v-else class="review-card__time">{{ EM_DASH }}</span>
+          <span class="review-card__time">
+            <PRismRelativeTime
+              v-if="entry.review.submitted_at !== null"
+              :value="entry.review.submitted_at"
+            />
+            <template v-else>{{ EM_DASH }}</template>
+          </span>
           <PRismTooltip
             v-if="entry.review.url !== null && entry.review.url.length > 0"
             text="Open review on GitHub"

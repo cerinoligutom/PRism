@@ -580,11 +580,9 @@ function onSelectKey(event: KeyboardEvent): void {
 
       <PRismTooltip :text="timeCellTooltip" :as-child="true">
         <div :class="['pr-row__time', isStale && 'pr-row__time--stale']">
-          <PRismRelativeTime
-            :value="pullRequest.updated_at"
-            class="pr-row__time-value"
-            :disable-tooltip="true"
-          />
+          <span class="pr-row__time-value">
+            <PRismRelativeTime :value="pullRequest.updated_at" :disable-tooltip="true" />
+          </span>
           <span :class="['pr-row__time-since', sinceTone]">{{ sinceLabel }}</span>
         </div>
       </PRismTooltip>

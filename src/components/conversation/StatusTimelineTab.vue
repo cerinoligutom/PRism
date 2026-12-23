@@ -469,7 +469,9 @@ const showFallbackNote = computed(() => events.value.length === 0 && loadError.v
               <span class="timeline-row__who">{{ row.who }}</span>
             </span>
           </div>
-          <PRismRelativeTime :value="row.when" class="timeline-row__when" />
+          <span class="timeline-row__when">
+            <PRismRelativeTime :value="row.when" />
+          </span>
         </div>
         <div v-if="idx < rows.length - 1" class="timeline-tab__rule" aria-hidden="true">
           <div class="timeline-tab__line"></div>

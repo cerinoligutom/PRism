@@ -407,10 +407,9 @@ async function openCommentOnGitHub(
               <div class="thread-comment__body">
                 <div class="thread-comment__meta">
                   <span class="thread-comment__author">{{ comment.author_login }}</span>
-                  <PRismRelativeTime
-                    :value="comment.created_at"
-                    class="thread-comment__ts"
-                  />
+                  <span class="thread-comment__ts">
+                    <PRismRelativeTime :value="comment.created_at" />
+                  </span>
                   <PRismTooltip
                     v-if="comment.url !== null && comment.url.length > 0"
                     text="Open comment on GitHub"

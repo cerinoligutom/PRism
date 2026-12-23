@@ -90,10 +90,9 @@ function unitLabel(notification: Notification): string {
           <span class="repo">{{ notification.repo }}</span>
           <span class="text-fg-faint">#{{ notification.pr_number }}</span>
         </span>
-        <PRismRelativeTime
-          class="notification-row__time"
-          :value="notification.created_at"
-        />
+        <span class="notification-row__time">
+          <PRismRelativeTime :value="notification.created_at" />
+        </span>
       </div>
       <p class="notification-row__title">{{ notification.title }}</p>
       <p v-if="notification.body" class="notification-row__snippet">

@@ -120,6 +120,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - Nothing covers a group's header any more while you scroll. The reviewers' avatars went over it, and so did the bar that appears when you select something (#514).
 - When "Install now" in the update banner fails, the banner says why. In Settings, the last error goes away when you check or install again (#516).
 - A notification about a comment or a review opens the pull request on that tab, and stays read. It used to open the Threads tab, and turned unread again. A click on a desktop notification also works for the pull request you already have open (#517).
+- Times in cards are small, faint and at the right edge, as they were designed to be, and the time of a stale pull request is amber. Their styles never applied (#518).
 
 ### Security
 

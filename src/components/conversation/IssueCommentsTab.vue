@@ -71,10 +71,9 @@ async function openCommentOnGitHub(url: string | null): Promise<void> {
       <div class="issue-comment-card__body">
         <div class="issue-comment-card__header">
           <span class="issue-comment-card__author">{{ entry.comment.author_login }}</span>
-          <PRismRelativeTime
-            :value="entry.comment.created_at"
-            class="issue-comment-card__time"
-          />
+          <span class="issue-comment-card__time">
+            <PRismRelativeTime :value="entry.comment.created_at" />
+          </span>
           <PRismTooltip
             v-if="entry.comment.url !== null && entry.comment.url.length > 0"
             text="Open comment on GitHub"
