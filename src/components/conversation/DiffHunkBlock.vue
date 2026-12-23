@@ -308,13 +308,16 @@ function rowAriaLabel(row: DiffRow): string {
 </template>
 
 <style scoped>
+/* The block scrolls as a whole, so the lines stay aligned. As a grid, it makes
+ * every row as wide as the longest line, and so their backgrounds as well. */
 .diff-hunk-block {
+  display: grid;
   margin: var(--s-2) 0 var(--s-3);
   padding: 0;
   border: 1px solid var(--border-1);
   border-radius: var(--r-2);
   background: var(--bg-2);
-  overflow: hidden;
+  overflow-x: auto;
   font-family: var(--font-mono);
   font-size: var(--fs-11);
   line-height: 1.5;
@@ -386,7 +389,6 @@ function rowAriaLabel(row: DiffRow): string {
 
 .diff-hunk-block__code {
   padding-right: var(--s-2);
-  overflow-x: auto;
   word-break: normal;
   color: var(--text);
   /* Preserve significant whitespace in the source line (indentation,
