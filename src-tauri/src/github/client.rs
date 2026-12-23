@@ -49,15 +49,20 @@ impl<T> Conditional<T> {
 /// Extract the URL targeted by `rel="next"` from an RFC 5988 `Link` header,
 /// if present. Returns `None` when the header is missing or has no `next` rel.
 pub fn parse_next_link(headers: &HeaderMap) -> Option<String> {
+    parse_link(headers, "next")
+}
+
+/// Same as [`parse_next_link`], for the URL that `rel` names.
+pub fn parse_link(headers: &HeaderMap, rel: &str) -> Option<String> {
     let raw = headers.get(http::header::LINK)?.to_str().ok()?;
     for entry in raw.split(',') {
         let entry = entry.trim();
-        let is_next = entry
+        let is_wanted = entry
             .split(';')
             .skip(1)
-            .map(str::trim)
-            .any(|p| p == "rel=\"next\"" || p == "rel=next");
-        if !is_next {
+            .filter_map(|param| param.trim().strip_prefix("rel="))
+            .any(|value| value.trim_matches('"') == rel);
+        if !is_wanted {
             continue;
         }
         let start = entry.find('<')?;

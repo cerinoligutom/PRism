@@ -18,7 +18,7 @@ use time::macros::datetime;
 use time::OffsetDateTime;
 use url::Url;
 use wiremock::matchers::{header, header_exists, method, path, query_param};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
 const PR_DETAIL_FIXTURE: &str = include_str!("fixtures/pr_detail.json");
 const PR_TIMELINE_PAGE_1: &str = include_str!("fixtures/pr_timeline_page1.json");
@@ -548,6 +548,60 @@ async fn rest_timeline_pagination_respects_max_pages_cap() {
     .await
     .unwrap();
     assert!(events.is_empty());
+}
+
+/// Serve a timeline of `pages` pages, whose events are labelled with the number
+/// of their page. Like GitHub, link to the next page and to the last one.
+async fn serve_timeline(server: &MockServer, pages: usize) {
+    let timeline = format!("{}/repos/owner/repo/issues/42/timeline", server.uri());
+    Mock::given(method("GET"))
+        .and(path("/repos/owner/repo/issues/42/timeline"))
+        .respond_with(move |request: &Request| {
+            let page = request.url.query_pairs().find(|(name, _)| name == "page");
+            let page: usize = page.map_or(1, |(_, number)| number.parse().unwrap());
+            assert!(page <= pages, "there's no page {page}");
+            let answer = ResponseTemplate::new(200).set_body_json(json!([{
+                "event": "labeled",
+                "created_at": "2026-05-01T01:00:00Z",
+                "label": { "name": page.to_string() },
+            }]));
+            if page == pages {
+                return answer;
+            }
+            let link = |page, rel| format!("<{timeline}?per_page=100&page={page}>; rel=\"{rel}\"");
+            answer.insert_header(
+                "link",
+                [link(page + 1, "next"), link(pages, "last")].join(", "),
+            )
+        })
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn rest_timeline_reads_the_newest_pages_of_a_long_one() {
+    for (pages, expected) in [
+        (1, &["1"][..]),
+        (5, &["1", "2", "3", "4", "5"]),
+        (6, &["1", "3", "4", "5", "6"]),
+        (17, &["1", "14", "15", "16", "17"]),
+    ] {
+        let server = MockServer::start().await;
+        serve_timeline(&server, pages).await;
+        let repo = RepoCoord {
+            owner: "owner",
+            repo: "repo",
+        };
+
+        let client = client_against(&server).await;
+        let events = list_pr_timeline(&client, repo, 42, 5).await.unwrap();
+
+        let read: Vec<&str> = events
+            .iter()
+            .filter_map(|event| event.subject.as_deref())
+            .collect();
+        assert_eq!(read, expected, "{pages} pages");
+    }
 }
 
 /// Hands out `gho_expired`, then whatever `renewal` says once it's rejected.

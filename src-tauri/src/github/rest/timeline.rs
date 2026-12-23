@@ -9,15 +9,15 @@
 //! `created_at`-shaped [`TimelineEvent`].
 //!
 //! Pagination follows the RFC 5988 `Link` header: each response advertises the
-//! next page under `rel="next"`. We walk until either no `next` link is present
-//! or the `max_pages` cap is reached.
+//! next page under `rel="next"` and the last one under `rel="last"`.
 
 use bytes::Bytes;
+use http::HeaderMap;
 use serde::Deserialize;
 use time::OffsetDateTime;
 use url::Url;
 
-use crate::github::client::{parse_next_link, GitHubClient};
+use crate::github::client::{parse_link, parse_next_link, GitHubClient};
 use crate::github::error::GitHubError;
 use crate::sync::status_timeline::TimelineEvent;
 
@@ -28,32 +28,47 @@ pub struct RepoCoord<'a> {
     pub repo: &'a str,
 }
 
-/// Fetch the qualifying timeline events for a PR, walking `Link rel="next"`
-/// until exhausted or `max_pages` is hit. `per_page=100` keeps the round-trip
-/// count low for the typical PR while still letting long-lived PRs (>100
-/// timeline events) reconstruct fully.
+/// Fetch the qualifying timeline events for a PR, in at most `max_pages` pages
+/// of 100. GitHub returns the oldest first. If there are more pages than that,
+/// the ones between the first and the newest are left out, because the newest
+/// events decide the PR's status and who has been asked for a review (issue
+/// #497).
 pub async fn list_pr_timeline(
     client: &GitHubClient,
     repo: RepoCoord<'_>,
     pr_number: u32,
     max_pages: usize,
 ) -> Result<Vec<TimelineEvent>, GitHubError> {
-    let mut path = format!(
+    let first = format!(
         "/repos/{}/{}/issues/{}/timeline?per_page=100",
         repo.owner, repo.repo, pr_number
     );
-    let mut events: Vec<TimelineEvent> = Vec::new();
+    let (body, headers) = client.get(&first).await?;
+    let mut events = parse_timeline_page(&body)?;
+    let mut next = match last_page(&headers) {
+        Some(last) if last > max_pages => Some(format!("{first}&page={}", last + 2 - max_pages)),
+        _ => next_page(&headers),
+    };
 
-    for _ in 0..max_pages.max(1) {
+    for _ in 1..max_pages {
+        let Some(path) = next else { break };
         let (body, headers) = client.get(&path).await?;
         events.extend(parse_timeline_page(&body)?);
-        match parse_next_link(&headers).and_then(|s| relative_path(&s)) {
-            Some(next) => path = next,
-            None => break,
-        }
+        next = next_page(&headers);
     }
 
     Ok(events)
+}
+
+fn next_page(headers: &HeaderMap) -> Option<String> {
+    parse_next_link(headers).and_then(|link| relative_path(&link))
+}
+
+/// The number of the last page. The last page itself doesn't say.
+fn last_page(headers: &HeaderMap) -> Option<usize> {
+    let link = Url::parse(&parse_link(headers, "last")?).ok()?;
+    let (_, number) = link.query_pairs().find(|(name, _)| name == "page")?;
+    number.parse().ok()
 }
 
 /// Strip scheme + host from an absolute URL emitted by GitHub's `Link` header,
