@@ -1,11 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import {
-  bundledLanguages,
-  getSingletonHighlighter,
-  type BundledLanguage,
-  type Highlighter,
-} from "shiki";
+import { bundledLanguages, type BundledLanguage } from "shiki";
+
+import { loadHighlighter } from "@/lib/highlighter";
 
 /**
  * Renders the unified-diff hunk GitHub attaches to inline review comments.
@@ -55,7 +52,7 @@ interface DiffRow {
   readonly text: string;
   /** Pre-rendered HTML once Shiki has highlighted the row; `null` when the
    *  block falls back to plain text (no grammar matched or highlight failed). */
-  highlighted: string | null;
+  readonly highlighted: string | null;
 }
 
 const HUNK_HEADER_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
@@ -207,18 +204,6 @@ const lang = computed<BundledLanguage | null>(() => detectLang(props.path));
 
 const rows = ref<readonly DiffRow[]>(parseHunk(props.hunk));
 
-let highlighter: Highlighter | null = null;
-const loadedLangs = new Set<BundledLanguage>();
-
-async function ensureHighlighter(): Promise<Highlighter> {
-  if (highlighter !== null) return highlighter;
-  highlighter = await getSingletonHighlighter({
-    themes: ["github-light", "github-dark"],
-    langs: [],
-  });
-  return highlighter;
-}
-
 /** Extract the `<code>` inner HTML from Shiki's `<pre><code>` wrapper so the
  * row layout (two-column gutter + content) stays under our control. Shiki
  * emits a single-line `<pre class="shiki"><code>...</code></pre>` for a
@@ -237,40 +222,23 @@ function extractInnerCode(shikiHtml: string): string | null {
   return code.innerHTML;
 }
 
+/**
+ * Highlights each line on its own, because every line of a diff has its own
+ * background. The rows stay plain text if there's no grammar for the file.
+ */
 async function highlightRows(): Promise<void> {
-  if (lang.value === null) {
-    // No language match - leave every row's `highlighted` as null and the
-    // template falls back to plain text rendering.
-    return;
+  const language = lang.value;
+  if (language === null) return;
+  try {
+    const highlight = await loadHighlighter(language);
+    rows.value = rows.value.map((row) =>
+      row.kind === "header" || row.kind === "noNewline" || row.text === ""
+        ? row
+        : { ...row, highlighted: extractInnerCode(highlight(row.text)) },
+    );
+  } catch (err) {
+    console.warn(`couldn't highlight a ${language} diff`, err);
   }
-  const hl = await ensureHighlighter();
-  if (!loadedLangs.has(lang.value)) {
-    try {
-      await hl.loadLanguage(lang.value);
-      loadedLangs.add(lang.value);
-    } catch {
-      return;
-    }
-  }
-  // Highlight each non-header row's text in isolation. Per-row highlighting
-  // matches the row backgrounds GitHub uses; whole-block highlighting would
-  // need a second pass to re-segment the output back into rows.
-  const next: DiffRow[] = rows.value.map((row) => {
-    if (row.kind === "header" || row.kind === "noNewline") return { ...row };
-    if (row.text.length === 0) return { ...row };
-    try {
-      const html = hl.codeToHtml(row.text, {
-        lang: lang.value as BundledLanguage,
-        themes: { light: "github-light", dark: "github-dark" },
-        defaultColor: false,
-      });
-      const inner = extractInnerCode(html);
-      return { ...row, highlighted: inner };
-    } catch {
-      return { ...row };
-    }
-  });
-  rows.value = next;
 }
 
 watch(

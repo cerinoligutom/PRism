@@ -105,6 +105,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - The Timeline tab of a PR with more than 500 events includes the newest ones, and they count when the list is sorted (#497).
 - Removing an account while it syncs no longer leaves "Sync failed" in the status bar (#498).
 - Picking another interval in Settings -> Sync applies right away. After Manual, PRism didn't sync by itself again until you refreshed (#500).
+- Code in diffs and comments is highlighted in packaged builds, not only in development (#503).
 
 ### Security
 

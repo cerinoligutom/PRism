@@ -5,6 +5,8 @@
 - **Issue:** [#138](https://github.com/cerinoligutom/PRism/issues/138)
 - **Deciders:** @cerinoligutom
 
+> **Update (2026-12-24, issue [#503](https://github.com/cerinoligutom/PRism/issues/503)):** Shiki runs on its JavaScript engine. The default one is WebAssembly, which the content security policy of a packaged build blocks, so code was never highlighted there. The policy stays as it is, because allowing WebAssembly would allow it for everything on the page.
+
 ## Context
 
 Conversation surfaces render comment bodies as plain text. Both `ThreadsList.vue` (expanded thread comments) and `ReviewsTab.vue` (review summary bodies) bind `{{ comment.body }}` / `{{ entry.bodyTrimmed }}` to a single `<p>` with `white-space: pre-wrap`. The result is unstyled paragraphs - no code blocks, no links, no mentions, no formatting at all. Reviewers comparing a thread in PRism against the same thread on github.com lose every cue that markdown carries.
