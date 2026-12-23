@@ -27,7 +27,10 @@ use secrecy::{ExposeSecret, SecretString};
 use wiremock::matchers::{body_string_contains, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
+mod github;
 mod harness;
+mod repositories;
+mod world;
 
 use harness::*;
 
@@ -424,7 +427,7 @@ async fn unauthorized_outcome_fires_reauth_notifier() {
 
     Mock::given(method("POST"))
         .and(path("/graphql"))
-        .and(header("authorization", "Bearer ghp_test_pat"))
+        .and(header("authorization", "Bearer alice"))
         .respond_with(ResponseTemplate::new(401))
         .mount(&server)
         .await;
@@ -770,9 +773,11 @@ async fn discovery_upserts_repo_pr_and_relation_then_runs_enrichment() {
 
     let conn = harness.db.lock().unwrap();
     let (owner, name): (String, String) = conn
-        .query_row("SELECT owner, name FROM repos WHERE id = 100", [], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })
+        .query_row(
+            "SELECT owner, name FROM repos WHERE github_id = 100",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
         .unwrap();
     assert_eq!(owner, "owner");
     assert_eq!(name, "repo");

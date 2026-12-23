@@ -16,7 +16,7 @@ use thiserror::Error;
 
 use crate::db::DbHandle;
 use crate::github::graphql::{DiscoveryData, DiscoveryPullRequest, DISCOVERY_QUERY};
-use crate::github::{AccountId, GitHubClient, GitHubError};
+use crate::github::{AccountId, GitHubClient, GitHubError, RepoNode, RepoOwner};
 
 /// Max search-result pages walked per query. 4 pages * 50 nodes = 200 results
 /// per relation flag, matching the contract in `docs/contracts/dashboard-data.md`.
@@ -89,7 +89,6 @@ pub struct DiscoveryReport {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiscoveredPr {
     pub pull_request_id: i64,
-    pub repo_id: i64,
     pub number: i64,
     pub owner: String,
     pub repo_name: String,
@@ -137,7 +136,6 @@ impl<'a> DiscoveryAccumulator<'a> {
         if self.seen_ids.insert(pr_id) {
             self.discovered.push(DiscoveredPr {
                 pull_request_id: pr_id,
-                repo_id,
                 number: pr.number,
                 owner: pr.repository.owner.login.clone(),
                 repo_name: pr.repository.name.clone(),
@@ -187,7 +185,6 @@ impl<'a> DiscoveryAccumulator<'a> {
             if self.seen_ids.insert(pr.database_id) {
                 self.discovered.push(DiscoveredPr {
                     pull_request_id: pr.database_id,
-                    repo_id: pr.repository.database_id,
                     number: pr.number,
                     owner: pr.repository.owner.login.clone(),
                     repo_name: pr.repository.name.clone(),
@@ -296,28 +293,16 @@ fn upsert_repo(
     account_id: AccountId,
     pr: &DiscoveryPullRequest,
 ) -> Result<i64, rusqlite::Error> {
+    let repo = RepoNode {
+        id: pr.repository.database_id,
+        name: pr.repository.name.clone(),
+        owner: RepoOwner {
+            login: pr.repository.owner.login.clone(),
+        },
+        visibility: pr.repository.visibility().into(),
+    };
     let conn = crate::db::lock_db(db)?;
-    let owner = pr.repository.owner.login.as_str();
-    let name = pr.repository.name.as_str();
-    let visibility = pr.repository.visibility();
-
-    conn.execute(
-        "INSERT INTO repos (id, account_id, owner, name, visibility)
-            VALUES (?1, ?2, ?3, ?4, ?5)
-         ON CONFLICT(id) DO UPDATE SET
-            owner = excluded.owner,
-            name = excluded.name,
-            visibility = excluded.visibility",
-        params![
-            pr.repository.database_id,
-            account_id as i64,
-            owner,
-            name,
-            visibility,
-        ],
-    )?;
-
-    Ok(pr.repository.database_id)
+    crate::repos::store::upsert(&conn, account_id as i64, &repo)
 }
 
 fn upsert_pull_request(
@@ -331,9 +316,12 @@ fn upsert_pull_request(
     let created = rfc3339_to_unix(&pr.created_at).unwrap_or(0);
     let updated = rfc3339_to_unix(&pr.updated_at).unwrap_or(0);
 
-    // Conflict on `id` (the search-derived databaseId) so a PR that exists in
-    // multiple discovery queries upserts cleanly; the unique `(repo_id, number)`
-    // constraint guards against a row collision on re-seed.
+    // A repository that was deleted and created again starts counting from 1,
+    // so another pull request can still hold this number.
+    conn.execute(
+        "DELETE FROM pull_requests WHERE repo_id = ?1 AND number = ?2 AND id <> ?3",
+        params![repo_id, pr.number, pr.database_id],
+    )?;
     conn.execute(
         "INSERT INTO pull_requests
             (id, repo_id, number, title, state, is_draft, author_login,
@@ -538,23 +526,15 @@ mod tests {
 
         let id1 = upsert_repo(&db, 1, &pr).unwrap();
         let id2 = upsert_repo(&db, 1, &pr).unwrap();
-        assert_eq!(id1, 50);
-        assert_eq!(id2, 50);
-
-        let count: i64 = db
-            .lock()
-            .unwrap()
-            .query_row("SELECT COUNT(*) FROM repos WHERE id = 50", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(count, 1);
+        assert_eq!(id1, id2);
     }
 
     #[test]
     fn upsert_pull_request_writes_minimal_columns() {
         let (_dir, db) = fresh_db();
         let pr = make_pr(200, 42, 60, "owner");
-        upsert_repo(&db, 1, &pr).unwrap();
-        let pr_id = upsert_pull_request(&db, 60, &pr).unwrap();
+        let repo_id = upsert_repo(&db, 1, &pr).unwrap();
+        let pr_id = upsert_pull_request(&db, repo_id, &pr).unwrap();
 
         let (title, state, base): (String, String, String) = db
             .lock()
@@ -576,8 +556,8 @@ mod tests {
         // relation row with both flag bits set, plus the latest `relation_observed_at`.
         let (_dir, db) = fresh_db();
         let pr = make_pr(300, 7, 70, "owner");
-        upsert_repo(&db, 1, &pr).unwrap();
-        let pr_id = upsert_pull_request(&db, 70, &pr).unwrap();
+        let repo_id = upsert_repo(&db, 1, &pr).unwrap();
+        let pr_id = upsert_pull_request(&db, repo_id, &pr).unwrap();
 
         upsert_viewer_relation(&db, 1, pr_id, DiscoveryRelation::Authored, 1000).unwrap();
         upsert_viewer_relation(&db, 1, pr_id, DiscoveryRelation::Involves, 1000).unwrap();
@@ -610,8 +590,8 @@ mod tests {
         // `is_involved` is preserved.
         let (_dir, db) = fresh_db();
         let pr = make_pr(700, 11, 110, "owner");
-        upsert_repo(&db, 1, &pr).unwrap();
-        let pr_id = upsert_pull_request(&db, 110, &pr).unwrap();
+        let repo_id = upsert_repo(&db, 1, &pr).unwrap();
+        let pr_id = upsert_pull_request(&db, repo_id, &pr).unwrap();
         upsert_viewer_relation(&db, 1, pr_id, DiscoveryRelation::Involves, 1000).unwrap();
 
         let mut acc = DiscoveryAccumulator::new(&db, 1, 2000);
@@ -644,8 +624,8 @@ mod tests {
         // them.
         let (_dir, db) = fresh_db();
         let pr = make_pr(410, 3, 81, "owner");
-        upsert_repo(&db, 1, &pr).unwrap();
-        let pr_id = upsert_pull_request(&db, 81, &pr).unwrap();
+        let repo_id = upsert_repo(&db, 1, &pr).unwrap();
+        let pr_id = upsert_pull_request(&db, repo_id, &pr).unwrap();
         upsert_viewer_relation(&db, 1, pr_id, DiscoveryRelation::Authored, 1000).unwrap();
 
         // Simulate the auto-mark-on-open path writing the triage columns.
@@ -704,8 +684,8 @@ mod tests {
         // to the latest value (the pruning phase keys off this column).
         let (_dir, db) = fresh_db();
         let pr = make_pr(400, 1, 80, "owner");
-        upsert_repo(&db, 1, &pr).unwrap();
-        let pr_id = upsert_pull_request(&db, 80, &pr).unwrap();
+        let repo_id = upsert_repo(&db, 1, &pr).unwrap();
+        let pr_id = upsert_pull_request(&db, repo_id, &pr).unwrap();
 
         upsert_viewer_relation(&db, 1, pr_id, DiscoveryRelation::Authored, 1000).unwrap();
         upsert_viewer_relation(&db, 1, pr_id, DiscoveryRelation::Authored, 2000).unwrap();
@@ -727,13 +707,13 @@ mod tests {
     fn prune_drops_rows_below_cycle_start_and_keeps_fresh_rows() {
         let (_dir, db) = fresh_db();
         let pr = make_pr(500, 1, 90, "owner");
-        upsert_repo(&db, 1, &pr).unwrap();
-        let pr_id = upsert_pull_request(&db, 90, &pr).unwrap();
+        let repo_id = upsert_repo(&db, 1, &pr).unwrap();
+        let pr_id = upsert_pull_request(&db, repo_id, &pr).unwrap();
 
         upsert_viewer_relation(&db, 1, pr_id, DiscoveryRelation::Authored, 100).unwrap();
         // A second PR with a fresh timestamp must survive the prune.
         let pr2 = make_pr(501, 2, 90, "owner");
-        upsert_pull_request(&db, 90, &pr2).unwrap();
+        upsert_pull_request(&db, repo_id, &pr2).unwrap();
         upsert_viewer_relation(&db, 1, 501, DiscoveryRelation::Involves, 500).unwrap();
 
         let removed = prune_stale_relations_for_account(&db, 1, 200).unwrap();
@@ -765,8 +745,8 @@ mod tests {
             )
             .unwrap();
         let pr = make_pr(600, 1, 100, "owner");
-        upsert_repo(&db, 1, &pr).unwrap();
-        let pr_id = upsert_pull_request(&db, 100, &pr).unwrap();
+        let repo_id = upsert_repo(&db, 1, &pr).unwrap();
+        let pr_id = upsert_pull_request(&db, repo_id, &pr).unwrap();
 
         upsert_viewer_relation(&db, 1, pr_id, DiscoveryRelation::Authored, 100).unwrap();
         upsert_viewer_relation(&db, 2, pr_id, DiscoveryRelation::Involves, 100).unwrap();

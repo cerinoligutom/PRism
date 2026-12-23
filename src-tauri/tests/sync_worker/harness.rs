@@ -106,7 +106,8 @@ impl BadgeSink for CountingBadge {
     }
 }
 
-/// Build a `ClientFactory` that points every account at the mock server.
+/// Build a `ClientFactory` that points every account at the mock server. Each
+/// account's token is its login, so the server can tell them apart.
 pub struct MockServerFactory {
     pub rest: Url,
     pub graphql: Url,
@@ -121,7 +122,7 @@ impl ClientFactory for MockServerFactory {
                 account.host.clone(),
                 account.label.clone(),
             ))
-            .token_source(Arc::new(StaticTokenSource::new("ghp_test_pat")))
+            .token_source(Arc::new(StaticTokenSource::new(account.login.as_str())))
             .etag_store(self.etags.clone())
             .base_rest_url(self.rest.clone())
             .base_graphql_url(self.graphql.clone())

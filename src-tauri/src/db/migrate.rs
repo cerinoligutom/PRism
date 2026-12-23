@@ -38,6 +38,7 @@ const MIGRATION_SOURCES: &[&str] = &[
     include_str!("../../migrations/0026_role_obligation_dispatch.sql"),
     include_str!("../../migrations/0027_drop_dead_notification_columns.sql"),
     include_str!("../../migrations/0028_reviews_unit_and_obligation_onset.sql"),
+    include_str!("../../migrations/0029_repo_github_id.sql"),
 ];
 
 /// Migration filenames in apply order, kept in lockstep with
@@ -75,6 +76,7 @@ const MIGRATION_FILENAMES: &[&str] = &[
     "0026_role_obligation_dispatch.sql",
     "0027_drop_dead_notification_columns.sql",
     "0028_reviews_unit_and_obligation_onset.sql",
+    "0029_repo_github_id.sql",
 ];
 
 /// Build the migration set. The underlying `Migrations` is cheap to construct
