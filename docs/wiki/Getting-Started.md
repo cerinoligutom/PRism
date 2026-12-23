@@ -10,24 +10,24 @@ PRism is built on Tauri 2 (ADR [0002](https://github.com/cerinoligutom/PRism/blo
 
 - Xcode Command Line Tools: `xcode-select --install`
 - Rust (latest stable): <https://rustup.rs>
-- Node 24+ LTS (use `nvm`, `fnm`, or your package manager)
-- pnpm 11+: `corepack enable pnpm`
+- Node 26+ LTS (use `nvm`, `fnm`, or your package manager)
+- pnpm 12+: `npx get-pnpm`, or `pnpm self-update` if you already have it
 
 ### Windows
 
 - [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with the "Desktop development with C++" workload
 - [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) (ships with Windows 11, install on 10)
 - Rust (latest stable): <https://rustup.rs>
-- Node 24+
-- pnpm 11+
+- Node 26+
+- pnpm 12+
 
 ### Linux
 
 - Standard build chain: `gcc`, `pkg-config`, `libssl-dev`
 - WebKitGTK and dependencies — see [Tauri Linux prereqs](https://tauri.app/start/prerequisites/#linux)
 - Rust (latest stable)
-- Node 24+
-- pnpm 11+
+- Node 26+
+- pnpm 12+
 
 ## Clone and run
 
