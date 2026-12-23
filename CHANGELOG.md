@@ -110,6 +110,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - Enter opens the pull request that the arrow keys highlighted. It used to open the one you had clicked last, or nothing. The arrow keys skip the rows of collapsed groups, so `E` no longer archives a pull request that is not on screen. Pressing `E` in a row's menu does nothing to the list behind it (#505).
 - An open pull request keeps its title, its links and its timeline when it leaves the list behind it, for example because it was merged (#506).
 - "Mark all as read" in the inbox lasts. It used to clear the markers until the next refresh, because it only saved something for notifications whose pull request was already deleted. It now marks what the notifications are about as seen, so the attention dots and the badge go out as well (#507).
+- Switching to PRism no longer opens a pull request that a notification was about. Only clicking the notification does, and that works however old it is. On Windows it has to be on screen still (#508).
 
 ### Security
 

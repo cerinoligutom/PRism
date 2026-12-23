@@ -10,23 +10,11 @@ import { useDashboardStore, type DashboardView } from "@/stores/dashboard";
  * Frontend half of the notification click-to-open contract (ADR 0017
  * decision 4, issue #201).
  *
- * The Rust sink enqueues each dispatched notification's payload before the
- * toast fires. On every desktop OS, clicking a toast activates the source
- * app, which surfaces as a `WindowEvent::Focused(true)` event on the main
- * window. The Tauri side drains the pending queue on that focus event and
- * emits `notification://open-pr` per payload. This composable listens on
- * that event and routes through the shared `dashboard.openPrFromExternal`
- * action, which honours the active detail surface (drawer or route) from
- * the appearance store (issue #410).
- *
- * The plugin's desktop v2.3.3 surface ships no per-notification or global
- * click callback, so the focus-driven replay is the contract-faithful path.
- * The Rust queue applies a TTL so a focus event past the window doesn't
- * replay a stale payload.
- *
- * Cold start: queued events fire after the listener mounts because Tauri's
- * event channel buffers per-source. Mounting in `App.vue:onMounted` is
- * early enough for the payload that triggered the cold launch to land here.
+ * When a toast is clicked, the Tauri side brings the window to the front and
+ * emits `notification://open-pr` with the toast's payload. This composable
+ * listens on that event and routes through the shared
+ * `dashboard.openPrFromExternal` action, which honours the active detail
+ * surface (drawer or route) from the appearance store (issue #410).
  */
 const NOTIFICATION_OPEN_PR_EVENT = "notification://open-pr";
 

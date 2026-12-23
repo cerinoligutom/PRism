@@ -3,8 +3,8 @@ import { ref } from "vue";
 /**
  * Best-effort deep-link target for the conversation surface (ADR 0031, issue
  * #437). When a notification that carries a `unit_ref` (a review thread
- * `node_id`) is opened - via an in-app inbox row click or the toast
- * `notification://open-pr` replay - the open path records the target here. The
+ * `node_id`) is opened - via an in-app inbox row click or a click on the toast
+ * (`notification://open-pr`) - the open path records the target here. The
  * conversation surface, after its threads load, scrolls to / briefly
  * highlights the matching thread card and then clears the target.
  *

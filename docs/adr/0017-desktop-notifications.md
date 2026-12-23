@@ -7,6 +7,8 @@
 
 > **Superseded in part by [ADR 0031](0031-conversation-unit-attention-and-rearm-dispatch.md) (2026-05-31).** The dock badge counts the conversation-unit roll-up (not `needs_attention` as originally framed, and not the interim unread predicate the M6 cut moved to). The two trigger toggles collapse to a single `notify_on_needs_attention` that is now actually read by `decide_dispatch` (it was dead). Dispatch is edge-with-re-arm rather than pure edge. The original decisions below stand as the historical record.
 
+> **Update (2026-12-24, issue [#508](https://github.com/cerinoligutom/PRism/issues/508)):** click-to-open now works as decided below, from the notification action handler. The plugin couldn't report clicks on desktop before 2.6, so PRism used to keep the payloads for 30 seconds and open all of them as soon as the window got the focus, whether somebody had clicked or not. The plugin sets two limits. Windows reports a click only while the toast is on screen, not from the Action Center; the inbox covers that. On macOS and Windows every toast that can still be clicked keeps a thread waiting, and macOS also checks twice a second whether it's still in the Notification Center.
+
 ## Context
 
 M6 turns the in-app attention signals (M4 sidebar dots, the `needs_attention` composite from ADR 0015, the `mentioned_count_unread` counter) into OS-level notifications and finishes the badge story. The pieces already in place:
