@@ -1,6 +1,6 @@
 //! Which changes on GitHub reach PRism, and after how many syncs.
 
-use prism_lib::dashboard::DashboardView::Authored;
+use prism_lib::dashboard::DashboardView::{Authored, Watching};
 use prism_lib::sync::CycleOutcome;
 
 use crate::github::{pull, Call};
@@ -20,6 +20,21 @@ async fn a_comment_survives_a_sync_that_fails_halfway() {
     world.sync(&alice).await;
 
     assert!(world.only(Authored, &alice).needs_attention);
+}
+
+#[tokio::test]
+async fn a_mention_dated_before_the_previous_sync_ended_is_noticed() {
+    let world = World::new().await;
+    let bob = world.sign_in(2, "bob");
+    world.github.open(pull(42, "alice").involves("bob"));
+    world.sync(&bob).await;
+
+    world
+        .github
+        .change(42, |pull| pull.comment("alice", "Any thoughts, @bob?"));
+    world.sync(&bob).await;
+
+    assert!(world.only(Watching, &bob).needs_attention);
 }
 
 #[tokio::test]

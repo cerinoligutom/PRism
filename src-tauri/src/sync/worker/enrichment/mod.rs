@@ -11,7 +11,7 @@ use crate::github::AccountId;
 use crate::notify::NotificationTrigger;
 
 use super::rfc3339_to_unix;
-use super::triage_recompute::scan_mentions_and_recompute_attention;
+use super::triage_recompute::recompute_attention;
 
 mod reviews;
 #[cfg(test)]
@@ -124,8 +124,8 @@ pub fn write_pr_updates(
                 "UPDATE pull_requests SET issue_comments_count = ?1 WHERE id = ?2",
                 params![ic.total_count, pr_id],
             )?;
-            // ADR 0029: sync owns `issue_comments` persistence so the mention
-            // scan + the conversation drawer see fresh bodies on every cycle.
+            // ADR 0029: sync owns `issue_comments` persistence so the
+            // conversation drawer sees fresh bodies on every cycle.
             write_issue_comments(&tx, pr_id, &ic.nodes)?;
         }
     }
@@ -160,7 +160,7 @@ pub fn write_pr_updates(
     // a future `chore` migration removes them. Removing the UPDATE saves one
     // SQL statement per PR per cycle.
 
-    // Triage scan + needs_attention recompute (M4-B, ADR 0015 / issue #146).
+    // needs_attention recompute (M4-B, ADR 0015 / issue #146).
     // Runs after every other write in this transaction so the recompute sees
     // the freshest threads (read directly from `review_threads` /
     // `review_comments` per ADR 0016), requested-reviewers set, and
@@ -171,7 +171,7 @@ pub fn write_pr_updates(
     //
     // Returns the (possibly empty) notification triggers for the two ADR 0017
     // transitions observed in this cycle. The caller dispatches after commit.
-    let triggers = scan_mentions_and_recompute_attention(&tx, account_id, pr_id)?;
+    let triggers = recompute_attention(&tx, account_id, pr_id)?;
 
     tx.commit()?;
     Ok(triggers)

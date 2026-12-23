@@ -1,6 +1,6 @@
-//! Integration tests for the mention scan + needs_attention recompute.
-//! Exercises [`super::scan_mentions_and_recompute_attention`] through the
-//! enrichment write path so the per-cycle transaction guarantees hold.
+//! Integration tests for the needs_attention recompute. Exercises
+//! [`super::recompute_attention`] through the enrichment write path so the
+//! per-cycle transaction guarantees hold.
 
 use rusqlite::{params, Connection};
 use std::sync::{Arc, Mutex};
@@ -31,50 +31,11 @@ fn seed_relation(db: &DbHandle, account_id: i64, pr_id: i64) {
         .execute(
             "INSERT INTO pull_request_viewer_relations
                 (account_id, pull_request_id, is_authored, is_review_requested,
-                 is_involved, relation_observed_at,
-                 mention_scan_watermark_at, needs_attention)
-                VALUES (?1, ?2, 0, 0, 0, 0, 0, 0)",
+                 is_involved, relation_observed_at, needs_attention)
+                VALUES (?1, ?2, 0, 0, 0, 0, 0)",
             params![account_id, pr_id],
         )
         .unwrap();
-}
-
-/// Count comments on the PR the mention scan has flagged with the
-/// `mentions_viewer` bit. ADR 0032 dropped the per-relation
-/// `mentioned_count_unread` counter; the bit is the live mention signal the
-/// roll-up reads, and the scan sets it on exactly the matched comments, so this
-/// per-cycle count tracks the same scan-correctness the old counter did. The
-/// `account_id` argument is retained for call-site symmetry with the other
-/// readers; the bit is per-comment, and each test runs the scan for a single
-/// account so there is no cross-account contamination.
-fn read_mention_count(db: &DbHandle, _account_id: i64, pr_id: i64) -> i64 {
-    db.lock()
-        .unwrap()
-        .query_row(
-            "SELECT
-                 (SELECT COUNT(*)
-                    FROM review_comments c
-                    JOIN review_threads t ON t.id = c.review_thread_id
-                   WHERE t.pull_request_id = ?1 AND c.mentions_viewer = 1)
-               + (SELECT COUNT(*)
-                    FROM issue_comments ic
-                   WHERE ic.pull_request_id = ?1 AND ic.mentions_viewer = 1)",
-            params![pr_id],
-            |r| r.get::<_, i64>(0),
-        )
-        .unwrap()
-}
-
-fn read_watermark(db: &DbHandle, account_id: i64, pr_id: i64) -> i64 {
-    db.lock()
-        .unwrap()
-        .query_row(
-            "SELECT mention_scan_watermark_at FROM pull_request_viewer_relations
-              WHERE account_id = ?1 AND pull_request_id = ?2",
-            params![account_id, pr_id],
-            |r| r.get::<_, i64>(0),
-        )
-        .unwrap()
 }
 
 fn read_needs_attention(db: &DbHandle, account_id: i64, pr_id: i64) -> i64 {
@@ -87,322 +48,6 @@ fn read_needs_attention(db: &DbHandle, account_id: i64, pr_id: i64) -> i64 {
             |r| r.get::<_, i64>(0),
         )
         .unwrap()
-}
-
-// --- write_pr_updates scan integration tests ---
-
-#[test]
-fn mention_scan_counts_new_review_comment_mentions() {
-    let (db, repo_id, pr_id) = seed_db_with_pr();
-    seed_relation(&db, 1, pr_id);
-    db.lock()
-        .unwrap()
-        .execute_batch(
-            "INSERT INTO review_threads
-                (id, pull_request_id, is_resolved, is_outdated, node_id)
-                VALUES (1001, 100, 0, 0, 'RT_m');
-             INSERT INTO review_comments
-                (id, review_thread_id, author_login, body, created_at)
-                VALUES
-                (2001, 1001, 'bob',   'hey @me what do you think', 10),
-                (2002, 1001, 'carol', 'and @me again',             20);",
-        )
-        .unwrap();
-
-    write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
-
-    assert_eq!(read_mention_count(&db, 1, pr_id), 2);
-}
-
-#[test]
-fn mention_scan_counts_new_issue_comment_mentions() {
-    let (db, repo_id, pr_id) = seed_db_with_pr();
-    seed_relation(&db, 1, pr_id);
-    db.lock()
-        .unwrap()
-        .execute_batch(
-            "INSERT INTO issue_comments
-                (id, pull_request_id, author_login, body, created_at)
-                VALUES
-                (3001, 100, 'bob',   'looks good @me',             10),
-                (3002, 100, 'carol', 'one more nit, @me, then go', 20);",
-        )
-        .unwrap();
-
-    write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
-
-    assert_eq!(read_mention_count(&db, 1, pr_id), 2);
-}
-
-#[test]
-fn mention_scan_ignores_viewers_own_comments() {
-    let (db, repo_id, pr_id) = seed_db_with_pr();
-    seed_relation(&db, 1, pr_id);
-    db.lock()
-        .unwrap()
-        .execute_batch(
-            "INSERT INTO issue_comments
-                (id, pull_request_id, author_login, body, created_at)
-                VALUES
-                (3001, 100, 'me',   'I am @me writing about myself', 10),
-                (3002, 100, 'me',   'also @me here',                 20);",
-        )
-        .unwrap();
-
-    write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
-
-    assert_eq!(
-        read_mention_count(&db, 1, pr_id),
-        0,
-        "viewer's own comments must never get the mention bit"
-    );
-}
-
-#[test]
-fn mention_scan_ignores_mentions_of_other_logins() {
-    let (db, repo_id, pr_id) = seed_db_with_pr();
-    seed_relation(&db, 1, pr_id);
-    db.lock()
-        .unwrap()
-        .execute_batch(
-            "INSERT INTO issue_comments
-                (id, pull_request_id, author_login, body, created_at)
-                VALUES
-                (3001, 100, 'bob',   '@alice please look',       10),
-                (3002, 100, 'carol', '@dave can you take this?', 20);",
-        )
-        .unwrap();
-
-    write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
-
-    assert_eq!(read_mention_count(&db, 1, pr_id), 0);
-}
-
-#[test]
-fn mention_scan_word_boundary_rejects_subword_match() {
-    let (db, repo_id, pr_id) = seed_db_with_pr();
-    seed_relation(&db, 1, pr_id);
-    db.lock()
-        .unwrap()
-        .execute_batch(
-            "INSERT INTO issue_comments
-                (id, pull_request_id, author_login, body, created_at)
-                VALUES
-                (3001, 100, 'bob', 'pinging @me-bot for CI',     10),
-                (3002, 100, 'bob', 'and @mester is on holiday',  20),
-                (3003, 100, 'bob', 'true mention: @me now',      30);",
-        )
-        .unwrap();
-
-    write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
-
-    assert_eq!(
-        read_mention_count(&db, 1, pr_id),
-        1,
-        "only the bare @me row counts"
-    );
-}
-
-#[test]
-fn mention_scan_is_idempotent_across_cycles() {
-    let (db, repo_id, pr_id) = seed_db_with_pr();
-    seed_relation(&db, 1, pr_id);
-    db.lock()
-        .unwrap()
-        .execute_batch(
-            "INSERT INTO issue_comments
-                (id, pull_request_id, author_login, body, created_at)
-                VALUES (3001, 100, 'bob', 'hi @me', 10);",
-        )
-        .unwrap();
-
-    write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
-    let first = read_mention_count(&db, 1, pr_id);
-    assert_eq!(first, 1);
-
-    write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
-    let second = read_mention_count(&db, 1, pr_id);
-    assert_eq!(
-        second, 1,
-        "second cycle with no new comments must not re-count"
-    );
-}
-
-#[test]
-fn mention_scan_advances_watermark_even_without_new_mentions() {
-    let (db, repo_id, pr_id) = seed_db_with_pr();
-    seed_relation(&db, 1, pr_id);
-
-    // No comments at all.
-    assert_eq!(read_watermark(&db, 1, pr_id), 0);
-
-    write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
-
-    let watermark = read_watermark(&db, 1, pr_id);
-    assert!(
-        watermark > 0,
-        "watermark must move forward every cycle (got {watermark})"
-    );
-}
-
-#[test]
-fn mention_scan_only_counts_comments_after_watermark() {
-    let (db, repo_id, pr_id) = seed_db_with_pr();
-    seed_relation(&db, 1, pr_id);
-
-    // Pin the watermark forward of the older comment so only the newer
-    // one is counted on this cycle.
-    db.lock()
-        .unwrap()
-        .execute(
-            "UPDATE pull_request_viewer_relations
-                SET mention_scan_watermark_at = 15
-              WHERE account_id = 1 AND pull_request_id = ?1",
-            params![pr_id],
-        )
-        .unwrap();
-    db.lock()
-        .unwrap()
-        .execute_batch(
-            "INSERT INTO issue_comments
-                (id, pull_request_id, author_login, body, created_at)
-                VALUES
-                (3001, 100, 'bob', 'older @me before watermark', 10),
-                (3002, 100, 'bob', 'newer @me after  watermark', 20);",
-        )
-        .unwrap();
-
-    write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
-
-    assert_eq!(
-        read_mention_count(&db, 1, pr_id),
-        1,
-        "only the post-watermark comment should count"
-    );
-}
-
-fn read_mentions_viewer_review(db: &DbHandle, comment_id: i64) -> i64 {
-    db.lock()
-        .unwrap()
-        .query_row(
-            "SELECT mentions_viewer FROM review_comments WHERE id = ?1",
-            params![comment_id],
-            |r| r.get::<_, i64>(0),
-        )
-        .unwrap()
-}
-
-fn read_mentions_viewer_issue(db: &DbHandle, comment_id: i64) -> i64 {
-    db.lock()
-        .unwrap()
-        .query_row(
-            "SELECT mentions_viewer FROM issue_comments WHERE id = ?1",
-            params![comment_id],
-            |r| r.get::<_, i64>(0),
-        )
-        .unwrap()
-}
-
-// --- mentions_viewer bit (ADR 0031) ---
-
-#[test]
-fn scan_sets_mentions_viewer_bit_on_matched_review_comment() {
-    let (db, repo_id, pr_id) = seed_db_with_pr();
-    seed_relation(&db, 1, pr_id);
-    db.lock()
-        .unwrap()
-        .execute_batch(
-            "INSERT INTO review_threads
-                (id, pull_request_id, is_resolved, is_outdated, node_id)
-                VALUES (1001, 100, 0, 0, 'RT_b');
-             INSERT INTO review_comments
-                (id, review_thread_id, author_login, body, created_at) VALUES
-                (2001, 1001, 'bob',   'hey @me look',  10),
-                (2002, 1001, 'carol', 'unrelated note', 20);",
-        )
-        .unwrap();
-
-    write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
-
-    assert_eq!(
-        read_mentions_viewer_review(&db, 2001),
-        1,
-        "matched comment gets the bit"
-    );
-    assert_eq!(
-        read_mentions_viewer_review(&db, 2002),
-        0,
-        "unmatched comment stays at the default 0"
-    );
-}
-
-#[test]
-fn scan_sets_mentions_viewer_bit_on_matched_issue_comment() {
-    let (db, repo_id, pr_id) = seed_db_with_pr();
-    seed_relation(&db, 1, pr_id);
-    db.lock()
-        .unwrap()
-        .execute_batch(
-            "INSERT INTO issue_comments
-                (id, pull_request_id, author_login, body, created_at) VALUES
-                (3001, 100, 'bob',   'ping @me',     10),
-                (3002, 100, 'carol', 'no mention',   20);",
-        )
-        .unwrap();
-
-    write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
-
-    assert_eq!(read_mentions_viewer_issue(&db, 3001), 1);
-    assert_eq!(read_mentions_viewer_issue(&db, 3002), 0);
-}
-
-#[test]
-fn scan_mentions_viewer_bit_is_set_never_cleared() {
-    // The bit is idempotent: a comment flagged in an earlier cycle stays
-    // flagged even after the watermark moves past it (a later scan won't
-    // re-examine it, and nothing clears the bit).
-    let (db, repo_id, pr_id) = seed_db_with_pr();
-    seed_relation(&db, 1, pr_id);
-    db.lock()
-        .unwrap()
-        .execute_batch(
-            "INSERT INTO issue_comments
-                (id, pull_request_id, author_login, body, created_at)
-                VALUES (3001, 100, 'bob', 'ping @me', 10);",
-        )
-        .unwrap();
-
-    write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
-    assert_eq!(read_mentions_viewer_issue(&db, 3001), 1);
-
-    // A second cycle with no new comments leaves the bit set.
-    write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
-    assert_eq!(read_mentions_viewer_issue(&db, 3001), 1);
-}
-
-#[test]
-fn scan_does_not_set_mentions_viewer_bit_cross_host() {
-    // Account 2 (github.acme.corp) shares login `me`; the github.com mention
-    // must not set the bit "for" it - the scan keys on the host-matching
-    // identity, so the bit is set once (account 1's scan), reflecting the
-    // PR-host identity, and account 2's scan is a no-op.
-    let (db, repo_id, pr_id) = seed_db_with_cross_host_login_collision();
-    db.lock()
-        .unwrap()
-        .execute_batch(
-            "INSERT INTO issue_comments
-                (id, pull_request_id, author_login, body, created_at)
-                VALUES (3001, 100, 'bob', 'ping @me', 10);",
-        )
-        .unwrap();
-
-    // Account 2's scan early-exits on the host mismatch: no bit, no counter.
-    write_pr_updates(&db, 2, repo_id, pr_id, None, None).unwrap();
-    assert_eq!(read_mentions_viewer_issue(&db, 3001), 0);
-
-    // Account 1 (PR's host) sets the bit.
-    write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
-    assert_eq!(read_mentions_viewer_issue(&db, 3001), 1);
 }
 
 // --- needs_attention recompute tests (ADR 0031 roll-up) ---
@@ -473,8 +118,8 @@ fn needs_attention_fires_on_unread_mention() {
         .unwrap()
         .execute_batch(
             "INSERT INTO issue_comments
-                (id, pull_request_id, author_login, body, created_at)
-                VALUES (3001, 100, 'bob', 'hi @me', 10);",
+                (id, pull_request_id, author_login, body, created_at, mentions)
+                VALUES (3001, 100, 'bob', 'hi @me', 10, ' me ');",
         )
         .unwrap();
 
@@ -567,35 +212,7 @@ fn needs_attention_clears_when_signal_disappears() {
 }
 
 #[test]
-fn sync_cycle_flips_needs_attention_via_new_mention() {
-    let (db, repo_id, pr_id) = seed_db_with_pr();
-    seed_relation(&db, 1, pr_id);
-
-    // Cycle 1: no comments, no signals — flag stays 0.
-    write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
-    assert_eq!(read_needs_attention(&db, 1, pr_id), 0);
-    let watermark_after_first = read_watermark(&db, 1, pr_id);
-    assert!(watermark_after_first > 0);
-
-    // A new mention lands after the first cycle (created_at > watermark).
-    db.lock()
-        .unwrap()
-        .execute(
-            "INSERT INTO issue_comments
-                (id, pull_request_id, author_login, body, created_at)
-                VALUES (3001, ?1, 'bob', 'heads up @me', ?2)",
-            params![pr_id, watermark_after_first + 60],
-        )
-        .unwrap();
-
-    // Cycle 2 picks it up and flips the composite.
-    write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
-    assert_eq!(read_mention_count(&db, 1, pr_id), 1);
-    assert_eq!(read_needs_attention(&db, 1, pr_id), 1);
-}
-
-#[test]
-fn mention_scan_is_a_noop_when_relation_row_missing() {
+fn recompute_is_a_noop_when_relation_row_missing() {
     let (db, repo_id, pr_id) = seed_db_with_pr();
     // Deliberately no `seed_relation` — Team-view path where this account
     // has no discovered relation to the PR.
@@ -603,8 +220,8 @@ fn mention_scan_is_a_noop_when_relation_row_missing() {
         .unwrap()
         .execute_batch(
             "INSERT INTO issue_comments
-                (id, pull_request_id, author_login, body, created_at)
-                VALUES (3001, 100, 'bob', 'hi @me', 10);",
+                (id, pull_request_id, author_login, body, created_at, mentions)
+                VALUES (3001, 100, 'bob', 'hi @me', 10, ' me ');",
         )
         .unwrap();
 
@@ -634,8 +251,8 @@ fn mention_scan_is_a_noop_when_relation_row_missing() {
 
 /// Seed a fixture where the PR is owned by account 1 (github.com, login
 /// `me`) and a second account on a different host shares the same login.
-/// Both accounts get a relation row to the same PR so the scan + recompute
-/// can run for either.
+/// Both accounts get a relation row to the same PR so the recompute can run
+/// for either.
 fn seed_db_with_cross_host_login_collision() -> (DbHandle, i64, i64) {
     let (db, repo_id, pr_id) = seed_db_with_pr();
     db.lock()
@@ -764,47 +381,22 @@ fn needs_attention_still_fires_same_host_for_pr_author_match() {
 }
 
 #[test]
-fn mention_scan_does_not_increment_cross_host_relation_row() {
-    // The same `@me` mention applies to whichever identity matches the
-    // PR's host. Account 2 (different host) must not see its mention
-    // count climb when only the literal `@me` token matches its login
-    // string.
+fn needs_attention_does_not_fire_cross_host_for_mention() {
+    // The same `@me` mention applies to whichever identity matches the PR's
+    // host, which account 2 isn't.
     let (db, repo_id, pr_id) = seed_db_with_cross_host_login_collision();
     db.lock()
         .unwrap()
         .execute_batch(
             "INSERT INTO issue_comments
-                (id, pull_request_id, author_login, body, created_at)
-                VALUES (3001, 100, 'bob', 'ping @me', 10);",
+                (id, pull_request_id, author_login, body, created_at, mentions)
+                VALUES (3001, 100, 'bob', 'ping @me', 10, ' me ');",
         )
         .unwrap();
 
     write_pr_updates(&db, 2, repo_id, pr_id, None, None).unwrap();
 
-    assert_eq!(
-        read_mention_count(&db, 2, pr_id),
-        0,
-        "cross-host account must not see the github.com mention"
-    );
-}
-
-#[test]
-fn mention_scan_still_increments_same_host_relation_row() {
-    // Regression guard for the same fixture: the host-matching account
-    // still gets the mention counted.
-    let (db, repo_id, pr_id) = seed_db_with_cross_host_login_collision();
-    db.lock()
-        .unwrap()
-        .execute_batch(
-            "INSERT INTO issue_comments
-                (id, pull_request_id, author_login, body, created_at)
-                VALUES (3001, 100, 'bob', 'ping @me', 10);",
-        )
-        .unwrap();
-
-    write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
-
-    assert_eq!(read_mention_count(&db, 1, pr_id), 1);
+    assert_eq!(read_needs_attention(&db, 2, pr_id), 0);
 }
 
 // ===== edge-with-re-arm dispatch (ADR 0031) =====
@@ -1057,9 +649,7 @@ fn general_stream_three_comments_one_cycle_emit_at_most_one() {
 fn mentioning_review_emits_review_unit_then_seen_clears_it() {
     // ADR 0033: a fresh other-authored formal review whose body @-mentions the
     // viewer, past `reviews_seen_at`, yields a `Review`-kind trigger. Marking
-    // the reviews stream seen past it yields none. The mention bit is set by
-    // the per-cycle scanner over review bodies, so seeding a body with the
-    // @-mention exercises the full path.
+    // the reviews stream seen past it yields none.
     let (db, repo_id, pr_id) = seed_db_with_pr();
     seed_relation(&db, 1, pr_id);
     db.lock()
@@ -1067,8 +657,8 @@ fn mentioning_review_emits_review_unit_then_seen_clears_it() {
         .execute_batch(
             "UPDATE pull_requests SET author_login = 'me' WHERE id = 100;
              INSERT INTO reviews
-                (id, pull_request_id, reviewer_login, state, submitted_at, body)
-                VALUES (8001, 100, 'bob', 'COMMENTED', 20, 'hey @me take a look');",
+                (id, pull_request_id, reviewer_login, state, submitted_at, body, mentions)
+                VALUES (8001, 100, 'bob', 'COMMENTED', 20, 'hey @me take a look', ' me ');",
         )
         .unwrap();
 

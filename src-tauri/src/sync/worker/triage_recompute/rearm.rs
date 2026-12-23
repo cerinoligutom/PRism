@@ -38,7 +38,7 @@ struct UnitCrossing {
 /// the watermark, or the relation row is missing.
 ///
 /// `account_id` / `pr_id` scope the lookup; `viewer_login` is the
-/// host-resolved viewer identity the caller already derived for the scan.
+/// host-resolved viewer identity the caller already derived.
 pub(super) fn rearm_dispatch(
     tx: &rusqlite::Transaction<'_>,
     account_id: i64,
@@ -101,7 +101,7 @@ pub(super) fn rearm_dispatch(
 /// per-unit predicate the roll-up's (A)/(B) branches use; `newest_activity_at`
 /// is the unit's max other-authored comment `created_at` strictly newer than
 /// the unit's engagement watermark. Host gating is handled by the caller's
-/// early-exit (the scan returns before calling here when the viewer host
+/// early-exit (the recompute returns before calling here when the viewer host
 /// differs from the PR host), so this query keys on `viewer_login` directly.
 fn gather_unit_crossings(
     tx: &rusqlite::Transaction<'_>,
@@ -135,7 +135,7 @@ fn gather_unit_crossings(
                     OR EXISTS (
                         SELECT 1 FROM review_comments ic
                          WHERE ic.review_thread_id = t.id
-                           AND ic.mentions_viewer = 1
+                           AND instr(ic.mentions, ' ' || lower(?2) || ' ') > 0
                     )
                 )
                 AND c.created_at > (
@@ -191,7 +191,7 @@ fn gather_unit_crossings(
                         OR EXISTS (
                             SELECT 1 FROM issue_comments m
                              WHERE m.pull_request_id = ?1
-                               AND m.mentions_viewer = 1
+                               AND instr(m.mentions, ' ' || lower(?2) || ' ') > 0
                         )
                     )
                     AND ic.created_at > (
@@ -237,7 +237,7 @@ fn gather_unit_crossings(
                    FROM reviews rv
                   WHERE rv.pull_request_id = ?1
                     AND rv.reviewer_login <> ?2
-                    AND rv.mentions_viewer = 1
+                    AND instr(rv.mentions, ' ' || lower(?2) || ' ') > 0
                     AND COALESCE(rv.submitted_at, 0) > COALESCE((
                         SELECT rel.reviews_seen_at
                           FROM pull_request_viewer_relations rel

@@ -11,6 +11,7 @@
 
 use rusqlite::params;
 
+use super::mentions::mentioned_logins;
 use crate::github::graphql::{IssueCommentNode, ReviewCommentNode};
 
 /// Update `review_threads.diff_hunk` for the given thread. The
@@ -57,8 +58,8 @@ pub(crate) fn upsert_review_comment(
     tx.execute(
         "INSERT INTO review_comments
             (review_thread_id, author_login, body, created_at, node_id,
-             database_id, line, side, url, body_html)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             database_id, line, side, url, body_html, mentions)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
          ON CONFLICT(node_id) WHERE node_id IS NOT NULL DO UPDATE SET
             review_thread_id = excluded.review_thread_id,
             author_login     = excluded.author_login,
@@ -68,7 +69,8 @@ pub(crate) fn upsert_review_comment(
             line             = excluded.line,
             side             = excluded.side,
             url              = COALESCE(excluded.url, review_comments.url),
-            body_html        = COALESCE(excluded.body_html, review_comments.body_html)",
+            body_html        = COALESCE(excluded.body_html, review_comments.body_html),
+            mentions         = excluded.mentions",
         params![
             thread_id,
             author,
@@ -80,6 +82,7 @@ pub(crate) fn upsert_review_comment(
             comment.side,
             comment.url,
             comment.body_html,
+            mentioned_logins(&comment.body),
         ],
     )?;
     Ok(())
@@ -104,8 +107,8 @@ pub(crate) fn upsert_issue_comment(
     tx.execute(
         "INSERT INTO issue_comments
             (pull_request_id, author_login, body, created_at, node_id,
-             database_id, url, body_html)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             database_id, url, body_html, mentions)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
          ON CONFLICT(node_id) WHERE node_id IS NOT NULL DO UPDATE SET
             pull_request_id = excluded.pull_request_id,
             author_login    = excluded.author_login,
@@ -113,7 +116,8 @@ pub(crate) fn upsert_issue_comment(
             created_at      = excluded.created_at,
             database_id     = excluded.database_id,
             url             = COALESCE(excluded.url, issue_comments.url),
-            body_html       = COALESCE(excluded.body_html, issue_comments.body_html)",
+            body_html       = COALESCE(excluded.body_html, issue_comments.body_html),
+            mentions        = excluded.mentions",
         params![
             pull_request_id,
             author,
@@ -123,6 +127,7 @@ pub(crate) fn upsert_issue_comment(
             comment.database_id,
             comment.url,
             comment.body_html,
+            mentioned_logins(&comment.body),
         ],
     )?;
     Ok(())

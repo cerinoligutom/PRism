@@ -590,9 +590,9 @@ mod tests {
     }
 
     /// Seed a PR whose ONLY lit unit is the reviews stream: viewer `me`
-    /// authored the PR, one other-authored review @-mentions the viewer
-    /// (`mentions_viewer = 1`) at t=20, no review threads or issue comments. So
-    /// `needs_attention` tracks branch E (the reviews unit) in isolation.
+    /// authored the PR, one other-authored review @-mentions the viewer at
+    /// t=20, no review threads or issue comments. So `needs_attention` tracks
+    /// branch E (the reviews unit) in isolation.
     fn seed_reviews_only_pr() -> DbHandle {
         let mut conn = Connection::open_in_memory().expect("in-memory db");
         crate::db::migrate::run(&mut conn).expect("migrations");
@@ -610,8 +610,8 @@ mod tests {
                 VALUES (1, 100, 0);
              INSERT INTO reviews
                 (id, pull_request_id, reviewer_login, state, submitted_at,
-                 body, mentions_viewer)
-                VALUES (8001, 100, 'bob', 'COMMENTED', 20, '@me look', 1);",
+                 body, mentions)
+                VALUES (8001, 100, 'bob', 'COMMENTED', 20, '@me look', ' me ');",
         )
         .unwrap();
         Arc::new(Mutex::new(conn))
@@ -635,8 +635,7 @@ mod tests {
         // `reviews_seen_at` watermark (MAX-only) and recomputes the roll-up. A
         // mentioning review past the watermark lights branch E; marking the
         // reviews stream seen past it drops branch E (the only lit unit here)
-        // back to 0. The mention bit is set in the seed; the per-cycle scanner
-        // owns it in production, and the command path under test only reads it.
+        // back to 0.
         let db = seed_reviews_only_pr();
         {
             let conn = db.lock().unwrap();

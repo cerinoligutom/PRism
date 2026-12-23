@@ -41,6 +41,7 @@ const MIGRATION_SOURCES: &[&str] = &[
     include_str!("../../migrations/0029_repo_github_id.sql"),
     include_str!("../../migrations/0030_pull_request_detail_marker.sql"),
     include_str!("../../migrations/0031_deleted_pull_request_notifications.sql"),
+    include_str!("../../migrations/0032_comment_mentions.sql"),
 ];
 
 /// Migration filenames in apply order, kept in lockstep with
@@ -81,6 +82,7 @@ const MIGRATION_FILENAMES: &[&str] = &[
     "0029_repo_github_id.sql",
     "0030_pull_request_detail_marker.sql",
     "0031_deleted_pull_request_notifications.sql",
+    "0032_comment_mentions.sql",
 ];
 
 /// Build the migration set. The underlying `Migrations` is cheap to construct
@@ -664,12 +666,7 @@ mod tests {
     #[test]
     fn triage_columns_exist_on_pull_request_viewer_relations() {
         let conn = fresh();
-        let expected = [
-            "read_at",
-            "read_pr_updated_at",
-            "mention_scan_watermark_at",
-            "needs_attention",
-        ];
+        let expected = ["read_at", "read_pr_updated_at", "needs_attention"];
         let mut stmt = conn
             .prepare("SELECT name FROM pragma_table_info('pull_request_viewer_relations')")
             .unwrap();
@@ -1119,8 +1116,6 @@ mod tests {
             ("notifications", "unit_kind"),
             ("notifications", "unit_ref"),
             ("notifications", "deep_link_url"),
-            ("review_comments", "mentions_viewer"),
-            ("issue_comments", "mentions_viewer"),
         ];
         for (table, column) in added_columns {
             let sql = format!("SELECT name FROM pragma_table_info('{table}')");
@@ -1319,5 +1314,51 @@ mod tests {
             last_emitted_role, None,
             "last_emitted_role must default NULL (re-armed)"
         );
+    }
+    /// 0032 replaces "mentions the viewer" with the logins themselves. The
+    /// viewer was the account that the pull request is stored under.
+    #[test]
+    fn migration_0032_keeps_the_mentions_it_replaces() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply_pragmas(&conn).unwrap();
+        let before = MIGRATION_SOURCES.iter().take(31).map(|sql| M::up(sql));
+        Migrations::new(before.collect())
+            .to_latest(&mut conn)
+            .unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, label, host, login, created_at)
+                VALUES (1, 'a', 'github.com', 'Alice', 0);
+             INSERT INTO repos (id, account_id, owner, name, visibility)
+                VALUES (10, 1, 'owner', 'repo', 'public');
+             INSERT INTO pull_requests
+                (id, repo_id, number, title, state, author_login,
+                 created_at, updated_at, base_ref, head_ref)
+                VALUES (100, 10, 42, 't', 'open', 'bob', 0, 0, 'main', 'feat');
+             INSERT INTO review_threads (id, pull_request_id, node_id)
+                VALUES (1, 100, 'RT_1');
+             INSERT INTO review_comments
+                (review_thread_id, author_login, body, created_at, mentions_viewer)
+                VALUES (1, 'bob', '', 1, 1), (1, 'bob', '', 2, 0);
+             INSERT INTO issue_comments
+                (pull_request_id, author_login, body, created_at, mentions_viewer)
+                VALUES (100, 'bob', '', 1, 1), (100, 'bob', '', 2, 0);
+             INSERT INTO reviews
+                (pull_request_id, reviewer_login, state, submitted_at, mentions_viewer)
+                VALUES (100, 'bob', 'COMMENTED', 1, 1), (100, 'bob', 'COMMENTED', 2, 0);",
+        )
+        .unwrap();
+
+        migrations().to_latest(&mut conn).unwrap();
+
+        for table in ["review_comments", "issue_comments", "reviews"] {
+            let mentions: Vec<String> = conn
+                .prepare(&format!("SELECT mentions FROM {table} ORDER BY id"))
+                .unwrap()
+                .query_map([], |row| row.get(0))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            assert_eq!(mentions, [" alice ", ""], "{table}");
+        }
     }
 }

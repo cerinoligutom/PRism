@@ -213,7 +213,7 @@ pub fn delete_unrelated(conn: &Connection) -> Result<usize, rusqlite::Error> {
 ///
 /// - (A) **a review thread needs me.** For a thread `t` on the PR I am
 ///   _involved_ in (I authored the PR, OR I have a comment in `t`, OR a comment
-///   in `t` has `mentions_viewer = 1`) there exists a comment by someone other
+///   in `t` mentions me) there exists a comment by someone other
 ///   than me with `created_at > last_engaged_at(t)`, where
 ///   `last_engaged_at(t) = MAX(thread_read_state.seen_at for (account,
 ///   t.node_id), my own latest comment.created_at in t)` (missing reads as 0).
@@ -223,17 +223,19 @@ pub fn delete_unrelated(conn: &Connection) -> Result<usize, rusqlite::Error> {
 ///   `issue_comments`, treated as one dismissible unit. Watermark =
 ///   `MAX(rel.general_stream_seen_at, my own latest issue_comment.created_at)`;
 ///   involvement = I authored the PR, OR I posted any issue_comment, OR a
-///   comment has `mentions_viewer = 1`.
+///   comment mentions me.
 /// - (C) **requested reviewer** (host-gated): I am in `requested_reviewers`.
 /// - (D) **CHANGES_REQUESTED on my authored PR** (host-gated):
 ///   `pr.author_login = viewer.login AND pr.review_decision =
 ///   'CHANGES_REQUESTED'`.
 ///
-/// Mentions fold into involvement via the persisted per-comment
-/// `mentions_viewer` bit (set by the scanner). Resolved threads need no special
-/// branch: a reply newer than the watermark satisfies (A)'s generic predicate,
-/// so "resolved + new reply nags; resolved + quiet stays quiet" falls out for
-/// free.
+/// Mentions fold into involvement via the `mentions` column of each comment,
+/// which has the logins that [`mentioned_logins`] found in it. Resolved threads
+/// need no special branch: a reply newer than the watermark satisfies (A)'s
+/// generic predicate, so "resolved + new reply nags; resolved + quiet stays
+/// quiet" falls out for free.
+///
+/// [`mentioned_logins`]: crate::conversation::mentions::mentioned_logins
 ///
 /// Host isolation (issue #169, ADR 0016 / 0031): GitHub logins are unique per
 /// host, not globally. Every branch joins the PR's owning host
@@ -271,7 +273,7 @@ pub(crate) fn needs_attention_case_expr() -> &'static str {
                    OR EXISTS (
                        SELECT 1 FROM review_comments c
                         WHERE c.review_thread_id = t.id
-                          AND c.mentions_viewer = 1
+                          AND instr(c.mentions, ' ' || lower(viewer.login) || ' ') > 0
                    )
                )
                AND EXISTS (
@@ -313,7 +315,7 @@ pub(crate) fn needs_attention_case_expr() -> &'static str {
                    OR EXISTS (
                        SELECT 1 FROM issue_comments ic
                         WHERE ic.pull_request_id = pr.id
-                          AND ic.mentions_viewer = 1
+                          AND instr(ic.mentions, ' ' || lower(viewer.login) || ' ') > 0
                    )
                )
                AND EXISTS (
@@ -371,7 +373,7 @@ pub(crate) fn needs_attention_case_expr() -> &'static str {
              WHERE rv.pull_request_id = rel.pull_request_id
                AND pr_host_acc.host = viewer.host
                AND rv.reviewer_login <> viewer.login
-               AND rv.mentions_viewer = 1
+               AND instr(rv.mentions, ' ' || lower(viewer.login) || ' ') > 0
                AND COALESCE(rv.submitted_at, 0) > COALESCE(rel.reviews_seen_at, 0)
         )
     ) THEN 1 ELSE 0 END"
@@ -742,45 +744,37 @@ mod tests {
         .unwrap();
     }
 
-    /// Insert one review comment into a thread. `mentions_viewer` is the
-    /// persisted per-comment mention bit the roll-up folds into involvement.
+    /// Insert one review comment into a thread.
     fn seed_review_comment(
         conn: &Connection,
         comment_id: i64,
         thread_id: i64,
         author_login: &str,
         created_at: i64,
-        mentions_viewer: i64,
+        mentions: &str,
     ) {
         conn.execute(
             "INSERT INTO review_comments
-                (id, review_thread_id, author_login, body, created_at, mentions_viewer)
+                (id, review_thread_id, author_login, body, created_at, mentions)
                 VALUES (?1, ?2, ?3, 'body', ?4, ?5)",
-            params![
-                comment_id,
-                thread_id,
-                author_login,
-                created_at,
-                mentions_viewer
-            ],
+            params![comment_id, thread_id, author_login, created_at, mentions],
         )
         .unwrap();
     }
 
-    /// Insert one PR-level issue comment. `mentions_viewer` is the persisted
-    /// per-comment mention bit for the general-stream unit.
+    /// Insert one PR-level issue comment.
     fn seed_issue_comment(
         conn: &Connection,
         comment_id: i64,
         author_login: &str,
         created_at: i64,
-        mentions_viewer: i64,
+        mentions: &str,
     ) {
         conn.execute(
             "INSERT INTO issue_comments
-                (id, pull_request_id, author_login, body, created_at, mentions_viewer)
+                (id, pull_request_id, author_login, body, created_at, mentions)
                 VALUES (?1, 100, ?2, 'body', ?3, ?4)",
-            params![comment_id, author_login, created_at, mentions_viewer],
+            params![comment_id, author_login, created_at, mentions],
         )
         .unwrap();
     }
@@ -815,8 +809,8 @@ mod tests {
         let conn = fresh_db();
         seed_account_repo_pr(&conn, "alice", "bob");
         seed_thread(&conn, 5001, "RT_a", 0);
-        seed_review_comment(&conn, 6001, 5001, "alice", 10, 0);
-        seed_review_comment(&conn, 6002, 5001, "bob", 20, 0);
+        seed_review_comment(&conn, 6001, 5001, "alice", 10, "");
+        seed_review_comment(&conn, 6002, 5001, "bob", 20, "");
         recompute_needs_attention(&conn, 1, 100).unwrap();
         assert_eq!(read_needs_attention(&conn), 1);
     }
@@ -829,8 +823,8 @@ mod tests {
         let conn = fresh_db();
         seed_account_repo_pr(&conn, "alice", "bob");
         seed_thread(&conn, 5001, "RT_a", 0);
-        seed_review_comment(&conn, 6001, 5001, "bob", 10, 0);
-        seed_review_comment(&conn, 6002, 5001, "carol", 20, 0);
+        seed_review_comment(&conn, 6001, 5001, "bob", 10, "");
+        seed_review_comment(&conn, 6002, 5001, "carol", 20, "");
         recompute_needs_attention(&conn, 1, 100).unwrap();
         assert_eq!(read_needs_attention(&conn), 0);
     }
@@ -842,8 +836,8 @@ mod tests {
         let conn = fresh_db();
         seed_account_repo_pr(&conn, "alice", "bob");
         seed_thread(&conn, 5001, "RT_a", 0);
-        seed_review_comment(&conn, 6001, 5001, "alice", 10, 0);
-        seed_review_comment(&conn, 6002, 5001, "alice", 20, 0);
+        seed_review_comment(&conn, 6001, 5001, "alice", 10, "");
+        seed_review_comment(&conn, 6002, 5001, "alice", 20, "");
         recompute_needs_attention(&conn, 1, 100).unwrap();
         assert_eq!(read_needs_attention(&conn), 0);
     }
@@ -855,8 +849,8 @@ mod tests {
         let conn = fresh_db();
         seed_account_repo_pr(&conn, "alice", "bob");
         seed_thread(&conn, 5001, "RT_a", 0);
-        seed_review_comment(&conn, 6001, 5001, "bob", 10, 0);
-        seed_review_comment(&conn, 6002, 5001, "alice", 30, 0);
+        seed_review_comment(&conn, 6001, 5001, "bob", 10, "");
+        seed_review_comment(&conn, 6002, 5001, "alice", 30, "");
         recompute_needs_attention(&conn, 1, 100).unwrap();
         assert_eq!(read_needs_attention(&conn), 0);
     }
@@ -869,7 +863,7 @@ mod tests {
         let conn = fresh_db();
         seed_account_repo_pr(&conn, "alice", "bob");
         seed_thread(&conn, 5001, "RT_a", 0);
-        seed_review_comment(&conn, 6001, 5001, "bob", 20, 1);
+        seed_review_comment(&conn, 6001, 5001, "bob", 20, " alice ");
         seed_thread_seen(&conn, "RT_a", 25);
         recompute_needs_attention(&conn, 1, 100).unwrap();
         assert_eq!(read_needs_attention(&conn), 0);
@@ -886,26 +880,46 @@ mod tests {
         let conn = fresh_db();
         seed_account_repo_pr(&conn, "alice", "bob");
         seed_thread(&conn, 5001, "RT_a", 0);
-        seed_review_comment(&conn, 6001, 5001, "bob", 10, 1); // mentions me
-        seed_review_comment(&conn, 6002, 5001, "alice", 20, 0); // my reply (engage)
-        seed_review_comment(&conn, 6003, 5001, "bob", 30, 0); // new other reply
+        seed_review_comment(&conn, 6001, 5001, "bob", 10, " alice "); // mentions me
+        seed_review_comment(&conn, 6002, 5001, "alice", 20, ""); // my reply (engage)
+        seed_review_comment(&conn, 6003, 5001, "bob", 30, ""); // new other reply
         recompute_needs_attention(&conn, 1, 100).unwrap();
         assert_eq!(read_needs_attention(&conn), 1);
     }
 
-    // ===== mention fold-in (ADR 0031): roll-up reads mentions_viewer =====
+    // ===== mention fold-in (ADR 0031) =====
 
     #[test]
     fn mention_in_thread_i_never_commented_in_fires() {
-        // I never commented and didn't author the PR, but a comment carries
-        // `mentions_viewer = 1`, so I am involved; the same other-authored
-        // comment is newer than my (zero) watermark, so the unit needs me.
+        // I never commented and didn't author the PR, but a comment mentions
+        // me, so I am involved; the same other-authored comment is newer than
+        // my (zero) watermark, so the unit needs me.
         let conn = fresh_db();
         seed_account_repo_pr(&conn, "alice", "bob");
         seed_thread(&conn, 5001, "RT_a", 0);
-        seed_review_comment(&conn, 6001, 5001, "bob", 10, 1);
+        seed_review_comment(&conn, 6001, 5001, "bob", 10, " alice ");
         recompute_needs_attention(&conn, 1, 100).unwrap();
         assert_eq!(read_needs_attention(&conn), 1);
+    }
+
+    #[test]
+    fn a_mention_counts_only_for_the_login_it_names() {
+        for (login, mentions, expected) in [
+            ("alice", " bob alice ", 1),
+            ("Alice", " alice ", 1),
+            ("alice", " carol ", 0),
+            ("alice", " alice-bot ", 0),
+        ] {
+            let conn = fresh_db();
+            seed_account_repo_pr(&conn, login, "bob");
+            seed_issue_comment(&conn, 7001, "bob", 10, mentions);
+            recompute_needs_attention(&conn, 1, 100).unwrap();
+            assert_eq!(
+                read_needs_attention(&conn),
+                expected,
+                "{login}: {mentions:?}"
+            );
+        }
     }
 
     // ===== resolved-thread nags (ADR 0031) =====
@@ -918,8 +932,8 @@ mod tests {
         let conn = fresh_db();
         seed_account_repo_pr(&conn, "alice", "bob");
         seed_thread(&conn, 5001, "RT_a", 1);
-        seed_review_comment(&conn, 6001, 5001, "alice", 10, 0);
-        seed_review_comment(&conn, 6002, 5001, "bob", 30, 0);
+        seed_review_comment(&conn, 6001, 5001, "alice", 10, "");
+        seed_review_comment(&conn, 6002, 5001, "bob", 30, "");
         recompute_needs_attention(&conn, 1, 100).unwrap();
         assert_eq!(read_needs_attention(&conn), 1);
     }
@@ -930,7 +944,7 @@ mod tests {
         let conn = fresh_db();
         seed_account_repo_pr(&conn, "alice", "bob");
         seed_thread(&conn, 5001, "RT_a", 1);
-        seed_review_comment(&conn, 6001, 5001, "alice", 10, 0);
+        seed_review_comment(&conn, 6001, 5001, "alice", 10, "");
         recompute_needs_attention(&conn, 1, 100).unwrap();
         assert_eq!(read_needs_attention(&conn), 0);
     }
@@ -941,8 +955,8 @@ mod tests {
     fn general_stream_other_reply_after_my_comment_fires() {
         let conn = fresh_db();
         seed_account_repo_pr(&conn, "alice", "bob");
-        seed_issue_comment(&conn, 7001, "alice", 10, 0);
-        seed_issue_comment(&conn, 7002, "bob", 20, 0);
+        seed_issue_comment(&conn, 7001, "alice", 10, "");
+        seed_issue_comment(&conn, 7002, "bob", 20, "");
         recompute_needs_attention(&conn, 1, 100).unwrap();
         assert_eq!(read_needs_attention(&conn), 1);
     }
@@ -951,7 +965,7 @@ mod tests {
     fn general_stream_mention_when_i_never_posted_fires() {
         let conn = fresh_db();
         seed_account_repo_pr(&conn, "alice", "bob");
-        seed_issue_comment(&conn, 7001, "bob", 10, 1);
+        seed_issue_comment(&conn, 7001, "bob", 10, " alice ");
         recompute_needs_attention(&conn, 1, 100).unwrap();
         assert_eq!(read_needs_attention(&conn), 1);
     }
@@ -962,7 +976,7 @@ mod tests {
         // ahead of the only other comment, so the unit is settled.
         let conn = fresh_db();
         seed_account_repo_pr(&conn, "alice", "bob");
-        seed_issue_comment(&conn, 7001, "bob", 20, 1);
+        seed_issue_comment(&conn, 7001, "bob", 20, " alice ");
         conn.execute(
             "UPDATE pull_request_viewer_relations
                 SET general_stream_seen_at = 25
@@ -1064,26 +1078,20 @@ mod tests {
         .unwrap();
     }
 
-    /// Insert one formal review on PR 100. `mentions_viewer` feeds branch E.
+    /// Insert one formal review on PR 100.
     fn seed_review(
         conn: &Connection,
         review_id: i64,
         reviewer_login: &str,
         state: &str,
         submitted_at: i64,
-        mentions_viewer: i64,
+        mentions: &str,
     ) {
         conn.execute(
             "INSERT INTO reviews
-                (id, pull_request_id, reviewer_login, state, submitted_at, mentions_viewer)
+                (id, pull_request_id, reviewer_login, state, submitted_at, mentions)
                 VALUES (?1, 100, ?2, ?3, ?4, ?5)",
-            params![
-                review_id,
-                reviewer_login,
-                state,
-                submitted_at,
-                mentions_viewer
-            ],
+            params![review_id, reviewer_login, state, submitted_at, mentions],
         )
         .unwrap();
     }
@@ -1138,7 +1146,7 @@ mod tests {
         // (-> 0) lights it for the PR author.
         let conn = fresh_db();
         seed_pr_with_decision(&conn, "alice", "alice", Some("CHANGES_REQUESTED"));
-        seed_review(&conn, 9001, "bob", "CHANGES_REQUESTED", 1000, 0);
+        seed_review(&conn, 9001, "bob", "CHANGES_REQUESTED", 1000, "");
         recompute_needs_attention(&conn, 1, 100).unwrap();
         assert_eq!(
             read_needs_attention(&conn),
@@ -1163,7 +1171,7 @@ mod tests {
         // reviews_seen_at (NULL -> 0), lights the reviews unit.
         let conn = fresh_db();
         seed_account_repo_pr(&conn, "alice", "bob");
-        seed_review(&conn, 9001, "carol", "COMMENTED", 1000, 1);
+        seed_review(&conn, 9001, "carol", "COMMENTED", 1000, " alice ");
         recompute_needs_attention(&conn, 1, 100).unwrap();
         assert_eq!(
             read_needs_attention(&conn),
@@ -1193,7 +1201,7 @@ mod tests {
         // someone else that does NOT mention me is not an attention signal.
         let conn = fresh_db();
         seed_account_repo_pr(&conn, "alice", "bob");
-        seed_review(&conn, 9001, "carol", "COMMENTED", 1000, 0);
+        seed_review(&conn, 9001, "carol", "COMMENTED", 1000, "");
         recompute_needs_attention(&conn, 1, 100).unwrap();
         assert_eq!(
             read_needs_attention(&conn),
@@ -1273,8 +1281,8 @@ mod tests {
                 (id, pull_request_id, is_resolved, is_outdated, node_id)
                 VALUES (5001, 100, 0, 0, 'RT_h');
              INSERT INTO review_comments
-                (id, review_thread_id, author_login, body, created_at, mentions_viewer)
-                VALUES (6001, 5001, 'bob', 'ping @me', 10, 1);",
+                (id, review_thread_id, author_login, body, created_at, mentions)
+                VALUES (6001, 5001, 'bob', 'ping @me', 10, ' me ');",
         )
         .unwrap();
 
@@ -1314,8 +1322,8 @@ mod tests {
                 (id, pull_request_id, is_resolved, is_outdated, node_id)
                 VALUES (5001, 100, 0, 0, 'RT_n');
              INSERT INTO review_comments
-                (id, review_thread_id, author_login, body, created_at, mentions_viewer)
-                VALUES (6001, 5001, 'bob', 'ping @alice', 10, 1);",
+                (id, review_thread_id, author_login, body, created_at, mentions)
+                VALUES (6001, 5001, 'bob', 'ping @alice', 10, ' alice ');",
         )
         .unwrap();
 

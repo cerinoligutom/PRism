@@ -267,7 +267,7 @@ fn build_sql(
 /// admits every tracked account; a login collision among the user's own
 /// identities means at least one of them genuinely authored the comment, so
 /// the involvement signal stays correct. Contrast with
-/// `sync::worker::scan_mentions_and_recompute_attention`, which keys against
+/// `sync::worker::triage_recompute::recompute_attention`, which keys against
 /// `pr.author_login` (a recorded login on the PR's host) and therefore needs
 /// the viewer-host = PR-host guard to avoid cross-host false positives.
 fn thread_buckets_subquery(in_scope_predicate: &str) -> String {

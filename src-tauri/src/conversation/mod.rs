@@ -7,6 +7,7 @@
 //! `docs/contracts/conversation-depth.md`.
 
 pub mod commands;
+pub(crate) mod mentions;
 pub mod query;
 pub mod types;
 pub(crate) mod writer;

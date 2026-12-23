@@ -11,6 +11,7 @@
 use rusqlite::params;
 
 use super::super::{rfc3339_to_unix, unix_now};
+use crate::conversation::mentions::mentioned_logins;
 use crate::conversation::writer::{
     update_thread_diff_hunk, upsert_issue_comment, upsert_review_comment,
 };
@@ -227,8 +228,8 @@ pub(super) fn write_reviews(
         tx.execute(
             "INSERT INTO reviews
                 (pull_request_id, node_id, reviewer_login, state, submitted_at,
-                 body, body_html, url)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 body, body_html, url, mentions)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
              ON CONFLICT(node_id) WHERE node_id IS NOT NULL DO UPDATE SET
                 pull_request_id = excluded.pull_request_id,
                 reviewer_login = excluded.reviewer_login,
@@ -236,7 +237,8 @@ pub(super) fn write_reviews(
                 submitted_at = excluded.submitted_at,
                 body = excluded.body,
                 body_html = COALESCE(excluded.body_html, reviews.body_html),
-                url = COALESCE(excluded.url, reviews.url)",
+                url = COALESCE(excluded.url, reviews.url),
+                mentions = excluded.mentions",
             params![
                 pr_id,
                 review.id,
@@ -246,6 +248,11 @@ pub(super) fn write_reviews(
                 review.body,
                 review.body_html,
                 review.url,
+                review
+                    .body
+                    .as_deref()
+                    .map(mentioned_logins)
+                    .unwrap_or_default(),
             ],
         )?;
 

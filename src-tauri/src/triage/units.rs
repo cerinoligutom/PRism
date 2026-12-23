@@ -130,9 +130,9 @@ pub fn advance_read_watermark(
 ///
 /// - `n.unit_kind = 'thread'`: the review thread whose `node_id = n.unit_ref`
 ///   on `n.pull_request_id` is involved-and-lit for `n.account_id` - I authored
-///   the PR, OR I have a comment in the thread, OR a comment has
-///   `mentions_viewer = 1`; AND an other-authored comment in that thread is
-///   newer than `MAX(thread_read_state.seen_at, my latest comment.created_at)`.
+///   the PR, OR I have a comment in the thread, OR a comment mentions me; AND
+///   an other-authored comment in that thread is newer than
+///   `MAX(thread_read_state.seen_at, my latest comment.created_at)`.
 /// - `n.unit_kind = 'general'`: the same shape over `n.pull_request_id`'s
 ///   `issue_comments`, watermark `MAX(rel.general_stream_seen_at, my latest
 ///   issue_comment.created_at)`.
@@ -182,7 +182,7 @@ pub(crate) fn row_unit_needs_me_predicate() -> &'static str {
                    OR EXISTS (
                        SELECT 1 FROM review_comments c
                         WHERE c.review_thread_id = t.id
-                          AND c.mentions_viewer = 1
+                          AND instr(c.mentions, ' ' || lower(viewer.login) || ' ') > 0
                    )
                )
                AND EXISTS (
@@ -227,7 +227,7 @@ pub(crate) fn row_unit_needs_me_predicate() -> &'static str {
                    OR EXISTS (
                        SELECT 1 FROM issue_comments ic
                         WHERE ic.pull_request_id = pr.id
-                          AND ic.mentions_viewer = 1
+                          AND instr(ic.mentions, ' ' || lower(viewer.login) || ' ') > 0
                    )
                )
                AND EXISTS (
@@ -293,7 +293,7 @@ pub(crate) fn row_unit_needs_me_predicate() -> &'static str {
              WHERE rv.pull_request_id = n.pull_request_id
                AND pr_host_acc.host = viewer.host
                AND rv.reviewer_login <> viewer.login
-               AND rv.mentions_viewer = 1
+               AND instr(rv.mentions, ' ' || lower(viewer.login) || ' ') > 0
                AND COALESCE(rv.submitted_at, 0) > COALESCE(rel.reviews_seen_at, 0)
         ))
     ) THEN 1 ELSE 0 END"
