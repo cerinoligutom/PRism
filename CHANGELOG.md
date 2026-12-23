@@ -106,6 +106,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - Removing an account while it syncs no longer leaves "Sync failed" in the status bar (#498).
 - Picking another interval in Settings -> Sync applies right away. After Manual, PRism didn't sync by itself again until you refreshed (#500).
 - Code in diffs and comments is highlighted in packaged builds, not only in development (#503).
+- Pull request titles are readable at every window size. At the default size they had room for two or three words, and in a narrow window there was no title at all. The other columns now get narrower with the list. The density switch is no longer cut off, and the example row on "How signals work" shows its title (#504).
 
 ### Security
 

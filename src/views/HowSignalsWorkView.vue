@@ -316,6 +316,8 @@ function noop(): void {}
   border: 1px solid var(--border-1);
   border-radius: var(--r-2);
   overflow: hidden;
+  /* The row fits itself to the width of this container. */
+  container: pr-list / inline-size;
 }
 
 .signals-guide__model {

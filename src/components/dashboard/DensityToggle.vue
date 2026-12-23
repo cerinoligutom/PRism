@@ -66,7 +66,7 @@ function select(value: RowDensity): void {
             <path d="M2 4h12M2 12h12" />
           </svg>
         </span>
-        <span>{{ option.label }}</span>
+        <span class="@max-[1000px]/pr-list:sr-only">{{ option.label }}</span>
       </button>
     </PRismTooltip>
   </div>

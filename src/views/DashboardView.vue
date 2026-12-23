@@ -513,13 +513,14 @@ watch(
           @update:model-value="onSearchUpdate"
         />
         <DensityToggle
+          class="shrink-0"
           :model-value="dashboard.density"
           @update:model-value="onDensityUpdate"
         />
         <PRismTooltip text="Refresh" :as-child="true">
           <button
             type="button"
-            class="btn btn-icon"
+            class="btn btn-icon shrink-0"
             aria-label="Refresh"
             :disabled="dashboard.loading || isSyncing"
             @click="refresh"
@@ -540,7 +541,7 @@ watch(
         <PRismPopover :as-child="true" side="bottom" align="end">
           <button
             type="button"
-            class="btn btn-icon dashboard__legend-btn"
+            class="btn btn-icon dashboard__legend-btn shrink-0"
             aria-label="Row icon legend"
           >
             <svg
@@ -868,11 +869,14 @@ watch(
 </template>
 
 <style scoped>
+/* The rows, the group headers and the density toggle fit themselves to the
+ * width of `pr-list`. */
 .dashboard {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  container: pr-list / inline-size;
 }
 
 .dashboard__header {
@@ -948,11 +952,13 @@ watch(
   font-weight: 600;
   letter-spacing: -0.5px;
   color: var(--text-strong);
+  white-space: nowrap;
 }
 
 .dashboard__count {
   font-size: var(--fs-12);
   color: var(--text-faint);
+  white-space: nowrap;
 }
 
 .dashboard__spacer {

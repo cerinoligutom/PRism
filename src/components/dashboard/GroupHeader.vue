@@ -514,4 +514,16 @@ function onGitHub(event: MouseEvent): void {
   width: 28px;
   flex-shrink: 0;
 }
+
+/* The row's gap and right padding at this width, see `PullRequestRow`. */
+@container pr-list (max-width: 999px) {
+  .group-header {
+    padding-right: var(--s-3);
+  }
+
+  .group-header__left,
+  .group-header__actions {
+    gap: var(--s-2);
+  }
+}
 </style>
