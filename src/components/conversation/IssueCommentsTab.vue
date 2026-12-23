@@ -78,6 +78,7 @@ async function openCommentOnGitHub(url: string | null): Promise<void> {
           <PRismTooltip
             v-if="entry.comment.url !== null && entry.comment.url.length > 0"
             text="Open comment on GitHub"
+            :as-child="true"
           >
             <button
               type="button"

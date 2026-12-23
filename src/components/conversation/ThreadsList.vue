@@ -270,8 +270,8 @@ async function openCommentOnGitHub(
         tabindex="0"
         :aria-expanded="isExpanded(thread.id)"
         @click="toggleExpanded(thread)"
-        @keydown.enter.prevent="toggleExpanded(thread)"
-        @keydown.space.prevent="toggleExpanded(thread)"
+        @keydown.enter.self.prevent="toggleExpanded(thread)"
+        @keydown.space.self.prevent="toggleExpanded(thread)"
       >
         <PRismTooltip :as-child="true">
           <span
@@ -414,6 +414,7 @@ async function openCommentOnGitHub(
                   <PRismTooltip
                     v-if="comment.url !== null && comment.url.length > 0"
                     text="Open comment on GitHub"
+                    :as-child="true"
                   >
                     <button
                       type="button"
@@ -482,7 +483,7 @@ async function openCommentOnGitHub(
             >
               Mark seen
             </PRismButton>
-            <PRismTooltip :text="expandTooltip(thread)">
+            <PRismTooltip :text="expandTooltip(thread)" :as-child="true">
               <button
                 type="button"
                 class="thread-card__icon-btn"
@@ -511,6 +512,7 @@ async function openCommentOnGitHub(
             <PRismTooltip
               v-if="thread.url !== null && thread.url.length > 0"
               text="Open thread on GitHub"
+              :as-child="true"
             >
               <button
                 type="button"

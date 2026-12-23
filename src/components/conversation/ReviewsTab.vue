@@ -102,6 +102,7 @@ const orderedReviews = computed<readonly ReviewView[]>(() => {
           <PRismTooltip
             v-if="entry.review.url !== null && entry.review.url.length > 0"
             text="Open review on GitHub"
+            :as-child="true"
           >
             <button
               type="button"

@@ -112,6 +112,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - "Mark all as read" in the inbox lasts. It used to clear the markers until the next refresh, because it only saved something for notifications whose pull request was already deleted. It now marks what the notifications are about as seen, so the attention dots and the badge go out as well (#507).
 - Switching to PRism no longer opens a pull request that a notification was about. Only clicking the notification does, and that works however old it is. On Windows it has to be on screen still (#508).
 - One press of Escape closes the pull request that you opened. The first press used to close a tooltip (#509).
+- Enter and Space on a button inside a notification or a review thread use that button. They used to open the notification, or to expand the thread. Tab stops at each of these buttons once instead of twice (#510).
 
 ### Security
 
