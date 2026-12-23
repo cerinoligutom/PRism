@@ -62,7 +62,8 @@ Each view supports search, grouping (repo, org, or none), and sorting (updated, 
 Any open PR that involves the user (author, assignee, commenter, or mentioned) is automatically tracked and appears in the **Watching** view (PRD §5.5).
 
 - A PR leaves the other views when it's closed or merged, and shows up in Archive after 30 days without activity (`pull_requests.updated_at` as the clock). Settings -> Sync changes the window, and 0 turns it off.
-- PRism deletes closed and merged PRs 60 days after they were archived. Open PRs stay in Archive until you unarchive them.
+- PRism deletes closed and merged PRs 60 days after they were archived, or 60 days after they ended if auto-archive is off. Open PRs that involve you stay in Archive until you unarchive them.
+- An open PR that stops involving you leaves your views. PRism remembers what you'd read and archived for 60 days, in case it comes back.
 - Open PRs count as stale after 7 days without activity but stay visible. The "Stale" filter chip picks them out.
 - Archive is reversible (Unarchive from the Archive view); manual archive is also available from the PR row overflow menu. See ADR 0018.
 

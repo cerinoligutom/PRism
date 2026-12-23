@@ -5,7 +5,7 @@
 - **Issue:** [#189](https://github.com/cerinoligutom/PRism/issues/189)
 - **Deciders:** @cerinoligutom
 
-> **Update (2026-12-24, [ADR 0035](0035-sync-changed-pull-requests-individually.md)):** closed and merged pull requests now reach the archive. Before, the sync dropped them when they left the search results. One that's reopened comes back out, unless it was archived by hand while it was open. The permanent delete suggested at the end exists, after 60 days and only for closed and merged pull requests.
+> **Update (2026-12-24, [ADR 0035](0035-sync-changed-pull-requests-individually.md)):** closed and merged pull requests now reach the archive. Before, the sync dropped them when they left the search results. One that's reopened comes back out, unless it was archived by hand while it was open. The permanent delete suggested at the end exists, after 60 days. Open pull requests stay for as long as they concern the account.
 
 ## Context
 

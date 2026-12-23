@@ -46,8 +46,8 @@ pub const SYNC_ACTIVITY_EVENT: &str = "sync://activity";
 | `pr_failed`         | `number`, `owner`, `name`, `url`, `error_message: string`      | warn  | One PR couldn't be synced. The cycle goes on, and the next one tries it again. Surfaces a deep-link button. |
 | `pr_detail_empty`   | `number`, `owner`, `name`, `body_prefix: string`               | warn  | GitHub's answer had no PR in it. `body_prefix` is the start of the response. |
 | `phase_completed`   | `phase`, `summary: string`                                     | info  | `summary` is a short, human-readable wrap-up of the phase.            |
-| `cycle_completed`   | `prs_visited: u32`, `summary: string`                          | info  | Terminal success event for one cycle. `prs_visited` is how many PRs are up to date now, fetched or not. |
-| `cycle_failed`      | `error_message: string`, `error_kind: string`                  | error | Terminal failure. `error_kind` is `discovery` / `enrichment` / `client_build`. `error_message` is the truncated underlying error. |
+| `cycle_completed`   | `prs_visited: u32`, `summary: string`                          | info  | Terminal success event for one cycle. `prs_visited` is how many PRs are up to date now, fetched or not. `summary` counts the ones that failed. |
+| `cycle_failed`      | `error_message: string`, `error_kind: string`                  | error | Terminal failure. A cycle that couldn't fetch some PRs only fails if it gave up and none are up to date. `error_kind` is `discovery` / `enrichment` / `client_build`. `error_message` is the truncated underlying error. |
 | `rate_limit_pause`  | `reset_in_seconds: u64`                                        | warn  | The cycle stopped because GitHub limited the account, or its budget is below the guard. |
 
 The pre-rendered `message` field is what the panel renders in each row; the structured `kind` payload is what filters and deep-links read from.

@@ -3,7 +3,7 @@
 > **Amended by [ADR 0029](../adr/0029-sync-owns-conversation-persistence.md) (2026-05-26).**
 > The "Comment-fetch strategy is capped + lazy" decision below is superseded: sync's `PR_DETAIL_QUERY` now fetches every comment field (`body`, `bodyHTML`, `bodyText`, `diffHunk`, `databaseId`, `path`, `line`, `originalLine`) for both `reviewThreads.comments` and `issueComments`, and persists them into `review_comments` / `issue_comments` from inside the cycle transaction. The lazy hydrator (`fetch_pr_conversation`, `PR_COMMENTS_QUERY`) is gone; the drawer reads the cached `HydratedConversation` via `load_pr_conversation` (a synchronous DB read). The `review_threads.head_comment_*` denorm columns dropped in migration 0024 — the read query derives the head from `review_comments ORDER BY created_at ASC LIMIT 1`. Sync emits a single `dashboard://refresh` event at end of cycle; the dashboard and conversation stores listen on that one signal.
 >
-> **Amended by [ADR 0035](../adr/0035-sync-changed-pull-requests-individually.md) (2026-12-24).** Only pull requests that changed are fetched, without a cap per cycle, and there's no 304 to handle: `events = None` means that the account can't read the timeline. Resolving a thread doesn't count as a change on GitHub, so every sync asks for `isResolved` again, for the first 100 threads of each pull request.
+> **Amended by [ADR 0035](../adr/0035-sync-changed-pull-requests-individually.md) (2026-12-24).** Only pull requests that changed are fetched, without a cap per cycle, and there's no 304 to handle: `events = None` means that the account can't read the timeline. Resolving a thread doesn't count as a change on GitHub, so every sync asks for `isResolved` again, for the first 100 threads of each pull request. A review comment counts from when it was published, not from when it was written, and its id comes from `fullDatabaseId`. The conversation is read for every account that the pull request concerns (`account_ids`): a thread is unread if any of them hasn't seen it, and involved if any of them is.
 >
 > Until this contract is rewritten end-to-end (tracked separately), prefer the ADR for the current shape; the sections below that describe `PR_COMMENTS_QUERY`, `fetch_pr_conversation`, the lazy-hydrator atomicity contract, and the `head_comment_*` columns describe the M3 design that ADR 0029 retired.
 
@@ -288,7 +288,7 @@ reviewThreads(first: 100) {
   }
 }
 
-reviews(first: 30) {
+reviews(last: 100) {
   nodes {
     id
     state
@@ -304,7 +304,7 @@ issueComments(first: 50) {
 ```
 
 - `reviewThreads` already exists; M3-A extends the inner selection.
-- `reviews` is new — M2 only read the aggregate `reviewDecision`.
+- `reviews` is new: M2 only read the aggregate `reviewDecision`. It asks for the newest ones: GitHub counts every reply in a thread as a review, so a busy PR has more than 30 ([#492](https://github.com/cerinoligutom/PRism/issues/492)).
 - `issueComments` is new; M3-A reads `totalCount` and writes it to `pull_requests.issue_comments_count`. No per-comment node persistence in the cycle.
 
 Wave 2-A also extends the deserialiser structs in `queries.rs` for the new fields.
@@ -517,6 +517,9 @@ pub struct IssueComment {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct HydratedConversation {
     pub pull_request_id: i64,
+    /// The accounts that the PR concerns, whatever its state. Marking part of
+    /// the conversation as seen has to reach all of them.
+    pub account_ids: Vec<i64>,
     pub threads: Vec<PullRequestThread>,
     pub thread_comments: Vec<ThreadComment>,
     pub issue_comments: Vec<IssueComment>,
