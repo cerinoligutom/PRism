@@ -97,7 +97,7 @@ There's no rule that keeps a tracked pull request quiet. It takes a mention, a r
 ### Neutral / follow-ups
 
 - Lists can have thousands of rows now. The slowest dashboard query takes 12 ms with 1,000 tracked pull requests and 50 ms with 4,000. A row takes 2 ms to render, so a list of more than 100 only renders the rows near its visible part.
-- A repository that's renamed on GitHub stays tracked, because GitHub answers to the old name as well.
+- A repository that's renamed on GitHub stays tracked, because GitHub answers to the old name as well. If another repository takes that name, PRism can't find the renamed one any more. The activity panel says so in every sync, until the list in Settings -> Repositories brings the new name (ADR 0035).
 
 ## References
 

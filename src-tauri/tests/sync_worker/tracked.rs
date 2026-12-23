@@ -2,6 +2,8 @@
 
 use prism_lib::auth::store::Account;
 use prism_lib::dashboard::DashboardView::{Archive, Assigned, Authored, Tracked, Watching};
+use prism_lib::github::{RepoNode, RepoOwner};
+use prism_lib::repos::store::upsert_for_account;
 use prism_lib::sync::CycleOutcome;
 use prism_lib::triage::query::{count_sidebar_attention, mark_archived};
 
@@ -191,6 +193,40 @@ async fn a_repository_that_is_renamed_stays_tracked() {
     assert_eq!((listed.number, listed.repo.name.as_str()), (51, "renamed"));
 }
 
+/// Somebody renames `repo` to `legacy`, and creates another `repo`.
+#[tokio::test]
+async fn a_repository_whose_name_another_one_takes_stays_tracked() {
+    let (world, alice) = tracking().await;
+    world.sync(&alice).await;
+
+    world
+        .github
+        .change(50, |pull| pull.repo.name = "legacy".into());
+    world.github.open(pull(51, "carol").in_repo(200, "repo"));
+    world.github.trouble("repo (old 1)", Trouble::Unreadable);
+    for _ in 0..2 {
+        world.sync(&alice).await;
+        assert!(world.numbers(Tracked, &alice).is_empty());
+    }
+    let failed = world.activity("repo_failed");
+    assert_eq!(failed.len(), 1);
+    assert_eq!(failed[0]["name"], "repo (old 1)");
+
+    // What Settings does with GitHub's list of repositories.
+    let renamed = RepoNode {
+        id: 100,
+        name: "legacy".into(),
+        owner: RepoOwner {
+            login: "owner".into(),
+        },
+        visibility: "public".into(),
+    };
+    upsert_for_account(&mut world.prism.db.lock().unwrap(), 1, &[renamed]).unwrap();
+    world.sync(&alice).await;
+
+    assert_eq!(world.numbers(Tracked, &alice), [50]);
+}
+
 #[tokio::test]
 async fn untracking_a_repository_removes_what_doesnt_involve_the_account() {
     let (world, alice) = tracking().await;
@@ -292,20 +328,25 @@ async fn two_accounts_can_track_the_same_repository() {
 }
 
 #[tokio::test]
-async fn a_pull_request_that_another_account_has_read_isnt_unread_again() {
+async fn a_pull_request_that_was_opened_as_another_account_isnt_unread_again() {
     let world = World::new().await;
     let alice = world.sign_in(1, "alice");
     let bob = world.sign_in(2, "bob");
-    world.github.open(pull(42, "bob"));
+    let mut blocked = pull(42, "bob");
+    blocked.review("carol", "CHANGES_REQUESTED");
+    let reviewed_at = blocked.reviews[0].submitted_at;
+    world.github.open(blocked);
     world.sync(&bob).await;
-    world.execute(
-        "UPDATE pull_request_viewer_relations SET read_at = 1, read_pr_updated_at = 1779271200",
-    );
+    world.open(&bob, 1042);
 
     world.track(&alice, 100, "repo");
     world.sync(&alice).await;
 
     assert!(!world.only(Tracked, &alice).unread);
+    let seen_at: Option<i64> = world.read(
+        "SELECT changes_requested_seen_at FROM pull_request_viewer_relations WHERE account_id = 1",
+    );
+    assert_eq!(seen_at, Some(reviewed_at));
 }
 
 #[tokio::test]
