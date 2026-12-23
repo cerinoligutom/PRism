@@ -282,6 +282,7 @@ impl Pull {
                 "author": { "login": review.author },
                 "state": review.state,
                 "body": review.body,
+                "bodyHTML": rendered(&review.body),
                 "submittedAt": rfc3339(review.submitted_at),
             })
         });
@@ -337,6 +338,7 @@ impl Pull {
                     "url": format!("{}#{}", self.url(), comment.id),
                     "author": { "login": comment.author },
                     "body": comment.body,
+                    "bodyHTML": rendered(&comment.body),
                     "bodyText": comment.body,
                     "createdAt": rfc3339(comment.created_at),
                     "publishedAt": rfc3339(comment.published_at),
@@ -539,6 +541,29 @@ fn timeline_number(path: &str) -> i64 {
         .and_then(|path| path.rsplit('/').next())
         .and_then(|number| number.parse().ok());
     number.unwrap_or_else(|| panic!("unexpected path: {path}"))
+}
+
+/// A comment's Markdown as HTML, with only what PRism looks at: a link for each
+/// word that mentions somebody, unless it's in backticks.
+fn rendered(body: &str) -> String {
+    let word = |word: &str| match word.strip_prefix('@') {
+        Some(rest) => {
+            let end = rest.find(|c: char| !c.is_ascii_alphanumeric());
+            let (login, after) = rest.split_at(end.unwrap_or(rest.len()));
+            format!(
+                r#"<a class="user-mention notranslate" href="https://github.com/{login}">@{login}</a>{after}"#
+            )
+        }
+        None => word.to_owned(),
+    };
+    let parts = body.split('`').enumerate().map(|(index, part)| {
+        if index % 2 == 1 {
+            return format!("<code>{part}</code>");
+        }
+        let words: Vec<String> = part.split(' ').map(word).collect();
+        words.join(" ")
+    });
+    format!("<p>{}</p>", parts.collect::<String>())
 }
 
 fn merge(into: &mut Value, more: Value) {

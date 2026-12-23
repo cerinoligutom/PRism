@@ -248,11 +248,7 @@ pub(super) fn write_reviews(
                 review.body,
                 review.body_html,
                 review.url,
-                review
-                    .body
-                    .as_deref()
-                    .map(mentioned_logins)
-                    .unwrap_or_default(),
+                mentioned_logins(review.body_html.as_deref()),
             ],
         )?;
 

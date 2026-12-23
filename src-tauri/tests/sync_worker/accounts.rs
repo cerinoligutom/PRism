@@ -183,3 +183,21 @@ async fn a_mention_is_for_the_account_it_names() {
     assert!(!world.only(Watching, &alice).needs_attention);
     assert!(world.only(Watching, &bob).needs_attention);
 }
+
+#[tokio::test]
+async fn a_login_in_code_is_not_a_mention() {
+    let world = World::new().await;
+    let alice = world.sign_in(1, "alice");
+    world.github.open(pull(42, "carol").involves("alice"));
+    world.sync(&alice).await;
+
+    for body in ["Run `npm i @alice/tools` first.", "Any thoughts, @alice?"] {
+        assert!(!world.only(Watching, &alice).needs_attention);
+        assert_eq!(world.prism.notify_sink.count(), 0);
+        world.github.change(42, |pull| pull.comment("bob", body));
+        world.sync(&alice).await;
+    }
+
+    assert!(world.only(Watching, &alice).needs_attention);
+    assert_eq!(world.prism.notify_sink.count(), 1);
+}

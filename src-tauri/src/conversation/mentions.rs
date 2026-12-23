@@ -3,70 +3,87 @@
 //! The logins are stored with the comment, so it doesn't matter which account
 //! synced it or when (issue #486).
 
-/// The logins that `body` mentions, in the form the `mentions` columns have:
+/// The logins that a comment mentions, in the form the `mentions` columns have:
 /// lower case with a space around each, so that looking for `' alice '` finds
 /// `@Alice` but not `@alice-bot`. Empty if it mentions nobody.
 ///
-/// Markdown isn't parsed, so a mention in a quote or a code block counts too.
-pub(crate) fn mentioned_logins(body: &str) -> String {
+/// `body_html` is the comment as GitHub renders it, which has a link for each
+/// mention. The Markdown doesn't say as much: `@alice` can also be code, or the
+/// start of a package name (issue #496).
+pub(crate) fn mentioned_logins(body_html: Option<&str>) -> String {
+    let logins = body_html
+        .unwrap_or_default()
+        .split("<a ")
+        .skip(1)
+        .filter_map(|link| link.split_once('>'))
+        .filter(|(attributes, _)| attributes.contains("class=\"user-mention"))
+        .filter_map(|(_, rest)| rest.strip_prefix('@')?.split('<').next());
+
     let mut mentions = String::new();
-    let mut parts = body.split('@');
-    let mut before = parts.next().unwrap_or_default();
-    for after in parts {
-        let end = after.find(|c| !is_login_char(c)).unwrap_or(after.len());
-        // Logins never end in an underscore, but Markdown's italics do.
-        let login = after[..end].trim_end_matches('_');
-        let is_address = before.ends_with(|c: char| c.is_ascii_alphanumeric());
-        if !login.is_empty() && !is_address {
-            if mentions.is_empty() {
-                mentions.push(' ');
-            }
-            mentions.push_str(&login.to_ascii_lowercase());
+    for login in logins {
+        if mentions.is_empty() {
             mentions.push(' ');
         }
-        before = after;
+        mentions.push_str(&login.to_ascii_lowercase());
+        mentions.push(' ');
     }
     mentions
-}
-
-/// Enterprise Managed Users have an underscore in their login.
-fn is_login_char(c: char) -> bool {
-    c.is_ascii_alphanumeric() || c == '-' || c == '_'
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// GitHub's link for `@login`.
+    fn mention(login: &str) -> String {
+        format!(
+            "<a class=\"user-mention notranslate\" data-hovercard-type=\"user\" \
+             data-hovercard-url=\"/users/{login}/hovercard\" \
+             data-octo-click=\"hovercard-link-click\" \
+             data-octo-dimensions=\"link_type:self\" \
+             href=\"https://github.com/{login}\">@{login}</a>"
+        )
+    }
+
     #[test]
     fn finds_every_login_that_is_mentioned() {
-        for (body, expected) in [
-            ("hey @alice please review", " alice "),
-            ("ping @alice", " alice "),
-            ("@Alice and @bob-2, thoughts?", " alice bob-2 "),
+        let (alice, bob) = (mention("Alice"), mention("bob-2"));
+        for (html, expected) in [
+            (format!("<p>{alice}</p>"), " alice "),
             (
-                "@alice, @alice. (@alice) @alice's",
-                " alice alice alice alice ",
+                format!("<p>{alice} and <strong>{bob}</strong>?</p>"),
+                " alice bob-2 ",
             ),
-            ("**@alice** _@bob_ |@carol|", " alice bob carol "),
-            ("请@alice看一下", " alice "),
-            ("cc @alice_acme", " alice_acme "),
+            (
+                format!("<blockquote>\n<p>{alice} said so</p>\n</blockquote>"),
+                " alice ",
+            ),
+            (format!("<p>{}</p>", mention("alice_acme")), " alice_acme "),
         ] {
-            assert_eq!(mentioned_logins(body), expected, "{body:?}");
+            assert_eq!(mentioned_logins(Some(&html)), expected, "{html}");
         }
     }
 
     #[test]
     fn finds_nobody_where_nobody_is_mentioned() {
-        for body in ["", "alice", "trailing @", "@ alice", "alice@example.com"] {
-            assert_eq!(mentioned_logins(body), "", "{body:?}");
+        for html in [
+            None,
+            Some(""),
+            Some("<p>Run <code class=\"notranslate\">npm i @alice/tools</code></p>"),
+            Some("<p>@alice/tools and mail@alice</p>"),
+            Some("<p><a href=\"https://example.com\" rel=\"nofollow\">@alice</a></p>"),
+            Some("<p><a class=\"team-mention\" href=\"https://github.com/orgs/a\">@a/b</a></p>"),
+            Some("<pre>&lt;a class=\"user-mention\"&gt;@alice&lt;/a&gt;</pre>"),
+        ] {
+            assert_eq!(mentioned_logins(html), "", "{html:?}");
         }
     }
 
     #[test]
     fn a_longer_login_is_somebody_else() {
-        for body in ["@alice-bot", "@alicia", "@alice_two", "@alice123"] {
-            assert!(!mentioned_logins(body).contains(" alice "), "{body:?}");
+        for login in ["alice-bot", "alicia", "alice_two", "alice123"] {
+            let mentions = mentioned_logins(Some(&mention(login)));
+            assert!(!mentions.contains(" alice "), "{mentions:?}");
         }
     }
 }

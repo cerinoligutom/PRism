@@ -94,7 +94,7 @@ pub(crate) fn upsert_review_comment(
             comment.side,
             comment.url,
             comment.body_html,
-            mentioned_logins(&comment.body),
+            mentioned_logins(comment.body_html.as_deref()),
         ],
     )?;
     Ok(())
@@ -139,7 +139,7 @@ pub(crate) fn upsert_issue_comment(
             comment.database_id,
             comment.url,
             comment.body_html,
-            mentioned_logins(&comment.body),
+            mentioned_logins(comment.body_html.as_deref()),
         ],
     )?;
     Ok(())
