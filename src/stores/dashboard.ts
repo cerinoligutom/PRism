@@ -569,7 +569,8 @@ export const useDashboardStore = defineStore("dashboard", () => {
     }
   }
 
-  async function setView(next: DashboardView): Promise<void> {
+  /** Switch the view without loading it, for a caller that isn't ready to. */
+  function enterView(next: DashboardView): void {
     if (view.value === next) return;
     view.value = next;
     // View change resets chips + search but preserves sort per the contract.
@@ -585,6 +586,11 @@ export const useDashboardStore = defineStore("dashboard", () => {
     // Watching, then marking-read the lot from one toolbar). The selected
     // payloads ride along in `selectedRows` so the bulk action paths don't
     // need the previous view's rows to still be in `pullRequests`.
+  }
+
+  async function setView(next: DashboardView): Promise<void> {
+    if (view.value === next) return;
+    enterView(next);
     await load();
   }
 
@@ -1048,6 +1054,7 @@ export const useDashboardStore = defineStore("dashboard", () => {
     visibleRowIds,
     counts,
     load,
+    enterView,
     setView,
     setGroup,
     setSort,

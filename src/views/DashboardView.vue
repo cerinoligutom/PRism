@@ -457,15 +457,11 @@ async function ensureReposHydrated(): Promise<void> {
 }
 
 onMounted(async () => {
-  // Back from Settings or a PR's own page, so carry on from the same row.
-  if (routeView() === dashboard.view) focusRow(dashboard.focusedPullRequestId);
-  await accounts.refresh();
   const next = routeView();
-  if (next !== null) {
-    // Use the bare ref so the initial load runs even when the route's view
-    // matches the store default.
-    dashboard.view = next;
-  }
+  if (next !== null) dashboard.enterView(next);
+  // Back from Settings or a PR's own page, so carry on from the same row.
+  focusRow(dashboard.focusedPullRequestId);
+  await accounts.refresh();
   restorePersistedScope();
   // Run the repos hydration alongside the dashboard load so the Tracked
   // empty-state branching (`hasTrackedRepos`) has data the moment the
