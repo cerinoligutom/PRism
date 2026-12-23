@@ -1,8 +1,8 @@
 //! Sync polling scheduler configuration.
 //!
-//! Default interval and clamping live here. The worker reads `SchedulerConfig`
-//! once per cycle so settings changes pick up on the next tick without
-//! restarting the task.
+//! Default interval and clamping live here. Each account's loop waits for its
+//! next cycle with [`SchedulerConfig::wait`], so a new interval applies to the
+//! wait in progress without restarting the task.
 //!
 //! The current interval is persisted on the `app_settings` singleton so the
 //! user's chosen cadence survives an app restart. Helpers below read/write
@@ -10,12 +10,15 @@
 //! `set_sync_interval` command writes on every change.
 //!
 //! `0` is a sentinel for Manual mode (issue #358): the per-account loop parks
-//! until an explicit refresh nudge arrives. It mirrors `auto_archive_days = 0`
-//! as the "off" value and bypasses the `[MIN, MAX]` clamp.
+//! until an explicit refresh nudge arrives or another interval is picked. It
+//! mirrors `auto_archive_days = 0` as the "off" value and bypasses the
+//! `[MIN, MAX]` clamp.
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+
+use tokio::sync::watch;
+use tokio::time::{timeout, Instant};
 
 use crate::db::{lock_db, DbHandle};
 
@@ -31,12 +34,12 @@ pub const MANUAL_INTERVAL_SECS: u64 = 0;
 /// run. Mirrors PRD §8.2 / ADR 0004 ("under 20% of 5000/hr per account").
 pub const RATE_BUDGET_GUARD_PCT: u8 = 20;
 
-/// Atomic poll-interval container so the worker reads the latest value without
-/// locking. The setter clamps positive values to `[MIN_INTERVAL_SECS,
-/// MAX_INTERVAL_SECS]`; `0` passes through as the Manual sentinel.
+/// The poll interval, which tells every loop that's waiting when it changes. The
+/// setter clamps positive values to `[MIN_INTERVAL_SECS, MAX_INTERVAL_SECS]`; `0`
+/// passes through as the Manual sentinel.
 #[derive(Debug)]
 pub struct SchedulerConfig {
-    interval_secs: AtomicU64,
+    interval_secs: watch::Sender<u64>,
 }
 
 impl Default for SchedulerConfig {
@@ -48,7 +51,7 @@ impl Default for SchedulerConfig {
 impl SchedulerConfig {
     pub fn new(interval_secs: u64) -> Self {
         Self {
-            interval_secs: AtomicU64::new(clamp_interval_secs(interval_secs)),
+            interval_secs: watch::Sender::new(clamp_interval_secs(interval_secs)),
         }
     }
 
@@ -57,11 +60,11 @@ impl SchedulerConfig {
     }
 
     pub fn interval(&self) -> Duration {
-        Duration::from_secs(self.interval_secs.load(Ordering::Relaxed))
+        Duration::from_secs(self.interval_secs())
     }
 
     pub fn interval_secs(&self) -> u64 {
-        self.interval_secs.load(Ordering::Relaxed)
+        *self.interval_secs.borrow()
     }
 
     /// `true` when the scheduler is in Manual mode (interval == 0). The
@@ -70,12 +73,33 @@ impl SchedulerConfig {
         self.interval_secs() == MANUAL_INTERVAL_SECS
     }
 
-    /// Replace the interval. Positive values clamp to the nearest bound; `0`
-    /// passes through and parks the per-account loop until an explicit
-    /// refresh nudge fires.
+    /// Replace the interval, for the waits in progress as well. Positive values
+    /// clamp to the nearest bound; `0` passes through as Manual mode.
     pub fn set_interval(&self, secs: u64) {
-        self.interval_secs
-            .store(clamp_interval_secs(secs), Ordering::Relaxed);
+        self.interval_secs.send_replace(clamp_interval_secs(secs));
+    }
+
+    /// Wait until the next cycle is due, which in Manual mode it never is. If the
+    /// interval changes in the meantime, the new one counts from when the wait
+    /// began. `show` gets the seconds that are left, at first and after every
+    /// change.
+    pub async fn wait(&self, show: impl Fn(Option<u64>)) {
+        let began = Instant::now();
+        let mut interval = self.interval_secs.subscribe();
+        loop {
+            let secs = *interval.borrow_and_update();
+            if secs == MANUAL_INTERVAL_SECS {
+                show(None);
+                let _ = interval.changed().await;
+                continue;
+            }
+            let left = secs.saturating_sub(began.elapsed().as_secs());
+            show(Some(left));
+            let change = timeout(Duration::from_secs(left), interval.changed());
+            if change.await.is_err() {
+                return;
+            }
+        }
     }
 }
 
@@ -118,7 +142,7 @@ pub fn read_persisted_interval(db: &DbHandle) -> Option<u64> {
 }
 
 /// Write the (clamped) poll interval back to `app_settings`. Called from
-/// the `set_sync_interval` Tauri command after the in-memory atomic has
+/// the `set_sync_interval` Tauri command after the in-memory value has
 /// been updated, so a write failure doesn't desync the runtime — the
 /// runtime change still applies; only the persisted value is missed.
 pub fn write_persisted_interval(db: &DbHandle, secs: u64) -> Result<(), rusqlite::Error> {
@@ -133,6 +157,10 @@ pub fn write_persisted_interval(db: &DbHandle, secs: u64) -> Result<(), rusqlite
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+
+    use tokio::time::sleep;
+
     use super::*;
 
     #[test]
@@ -187,6 +215,49 @@ mod tests {
         assert_eq!(clamp_interval_secs(60), 60);
         assert_eq!(clamp_interval_secs(1_800), 1_800);
         assert_eq!(clamp_interval_secs(3_600), 3_600);
+    }
+
+    /// How many seconds a wait takes if the interval changes in the meantime, or
+    /// `None` if it's still going on a day later.
+    async fn wait_with_change(from: u64, to: u64, changed_after: u64) -> Option<u64> {
+        let cfg = SchedulerConfig::new(from);
+        let began = Instant::now();
+        let change = async {
+            sleep(Duration::from_secs(changed_after)).await;
+            cfg.set_interval(to);
+            sleep(Duration::from_secs(86_400)).await;
+        };
+        tokio::select! {
+            _ = cfg.wait(|_| {}) => Some(began.elapsed().as_secs()),
+            _ = change => None,
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_new_interval_counts_from_when_the_wait_began() {
+        for (from, to, changed_after, ends_after) in [
+            (MANUAL_INTERVAL_SECS, 300, 60, Some(300)),
+            (MANUAL_INTERVAL_SECS, 300, 600, Some(600)),
+            (3600, 30, 60, Some(60)),
+            (30, 3600, 10, Some(3600)),
+            (300, 300, 60, Some(300)),
+            (300, MANUAL_INTERVAL_SECS, 60, None),
+        ] {
+            let ended_after = wait_with_change(from, to, changed_after).await;
+            assert_eq!(ended_after, ends_after, "{from} to {to}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_wait_shows_what_is_left_after_a_change() {
+        let cfg = SchedulerConfig::new(MANUAL_INTERVAL_SECS);
+        let shown = RefCell::new(Vec::new());
+        let change = async {
+            sleep(Duration::from_secs(60)).await;
+            cfg.set_interval(300);
+        };
+        tokio::join!(cfg.wait(|left| shown.borrow_mut().push(left)), change);
+        assert_eq!(shown.into_inner(), [None, Some(240)]);
     }
 
     #[test]

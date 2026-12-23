@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use serde::Serialize;
 
@@ -134,11 +134,6 @@ pub fn format_rfc3339(t: SystemTime) -> Option<String> {
     odt.format(&Rfc3339).ok()
 }
 
-/// Round a `Duration` to a whole-second count, never less than 1.
-pub fn seconds_floor(d: Duration) -> u64 {
-    d.as_secs().max(1)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,13 +161,6 @@ mod tests {
         assert!(map.snapshot(1).is_some());
         map.forget(1);
         assert!(map.snapshot(1).is_none());
-    }
-
-    #[test]
-    fn seconds_floor_clamps_below_one_second() {
-        assert_eq!(seconds_floor(Duration::from_millis(0)), 1);
-        assert_eq!(seconds_floor(Duration::from_millis(500)), 1);
-        assert_eq!(seconds_floor(Duration::from_secs(7)), 7);
     }
 
     #[test]
