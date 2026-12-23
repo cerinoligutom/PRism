@@ -72,3 +72,5 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - The attention dot, app icon badge, inbox, and sidebar count update as soon as you open a PR or mark something seen, instead of on the next sync (#437, #449, #456).
 
 ### Security
+
+- Updated the TLS, HTTP, JSON, SQLite, and HTML-sanitising libraries, along with the other Rust and npm dependencies, to versions with no known vulnerabilities. Building from source now needs Rust 1.92 or later (#464).

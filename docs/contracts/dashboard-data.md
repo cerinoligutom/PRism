@@ -559,7 +559,6 @@ ADR 0016 reshapes the union path (`account_id = None`). One row per PR, with per
 | --- | --- | --- |
 | `unread` | `MAX` across relation rows. Row reads unread when any in-scope account is unread. | Same `CASE WHEN read_at IS NULL THEN 1 ...` projected verbatim. |
 | `needs_attention` | `MAX` across relation rows. | Projected verbatim from `rel.needs_attention`. |
-| `mentioned_count_unread` | `SUM` across relation rows. | Projected verbatim from `rel.mentioned_count_unread`. |
 | `reviewers` | Union by login (existing dedupe logic). `is_you` flips when the reviewer matches any in-scope account's `(login, host)` and the matched account shares the PR's owning host. | `is_you` flips when the reviewer matches the active account's `(login, host)`. |
 | `account_ids` | `GROUP_CONCAT(DISTINCT rel.account_id ORDER BY rel.account_id)` parsed to `Vec<i64>`. | `CAST(a.id AS TEXT)` parsed to a 1-element vector. |
 
@@ -569,9 +568,9 @@ The SQL composition: `GROUP BY pr.id` after a `LEFT JOIN pull_request_viewer_rel
 
 The union path's relation join is a `LEFT JOIN`, never `INNER`. A failing account whose relation rows got pruned mid-cycle never drops PRs another account also sees. Healthy accounts keep contributing their relations; the merge aggregates over zero or more rows per PR. ADR 0016 ("Failure isolation - option 1").
 
-### Mark-read fan-out
+### Open fan-out
 
-`mark_pr_read` and `mark_pr_unread` accept `account_id: Option<i64>`. `Some(id)` keeps the existing single-account flip (and UPSERTs the relation row for `mark_pr_read` so a Team-view auto-mark still works). `None` (the unified-row affordance) fans the flip out across every existing relation owner for the PR in one transaction; per-account write failures log and continue so partial successes persist (ADR 0016 mark-read option 1). The frontend's row-level Mark Unread action passes `null` so the merged row's dot settles uniformly. `auto_mark_read` in the conversation hydrator follows the same fan-out: every relation owner gets the flip, with the repo's owning account always included (to UPSERT the row if a Team-view PR has no relations yet).
+Opening a PR (`load_pr_conversation`) advances the open watermark for every relation owner in one transaction. A PR with no relation rows is left alone. The `mark_pr_read` and `mark_pr_unread` commands that used to fan out here were removed by ADR [0033](../adr/0033-single-attention-dot-and-action-scoped-clearing.md).
 
 ## ADR cross-references
 
