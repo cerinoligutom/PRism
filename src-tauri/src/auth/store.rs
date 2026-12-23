@@ -1,9 +1,8 @@
 //! Account metadata store.
 //!
 //! Persists the non-secret half of an account (label, host, login, scopes,
-//! expiry) to the `accounts` table in the SQLite cache. The PAT itself is
-//! never stored here — it lives in the OS keychain under `(SERVICE,
-//! account_id)`.
+//! expiry) to the `accounts` table in the SQLite cache. Tokens are never
+//! stored here — they live in the OS keychain under `(SERVICE, account_id)`.
 //!
 //! The trait exists so tests can substitute an in-memory backing store
 //! without touching SQLite.
@@ -17,8 +16,8 @@ use thiserror::Error;
 
 pub use crate::github::auth::{AccountHandle, AccountId};
 
-/// Non-secret account metadata. The PAT itself is never stored here — it
-/// lives in the OS keychain under `(SERVICE, account_id)`.
+/// Non-secret account metadata. Tokens are never stored here — they live in
+/// the OS keychain under `(SERVICE, account_id)`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Account {
     pub id: AccountId,
@@ -26,9 +25,8 @@ pub struct Account {
     pub host: String,
     pub login: String,
     pub scopes: Vec<String>,
-    /// RFC-3339 timestamp from the GitHub `github-authentication-token-expiration`
-    /// response header, or `None` if the header was absent (classic PATs
-    /// without an expiry, or fine-grained PATs the user has not set one on).
+    /// RFC-3339 expiry of a personal access token added before ADR 0034, if it
+    /// has one. `None` for a GitHub sign-in, which renews itself.
     pub expires_at: Option<String>,
     /// GitHub avatar URL for `login`, resolved at read time via
     /// `LEFT JOIN users ON users.login = accounts.login` (ADR 0013). The

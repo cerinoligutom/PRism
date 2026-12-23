@@ -1,6 +1,6 @@
 # 0005 — Authentication: PAT-only stored in OS keychain
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR 0034](0034-sign-in-with-github-device-flow.md) (2026-12-23)
 - **Date:** 2026-05-19
 - **Issue:** [#4](https://github.com/cerinoligutom/PRism/issues/4)
 - **Deciders:** @cerinoligutom

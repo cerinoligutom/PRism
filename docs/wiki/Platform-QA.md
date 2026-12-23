@@ -7,9 +7,24 @@ The checklist covers macOS, Windows, and Linux. Some items only apply to one OS;
 ## Before you start
 
 - [ ] Latest `main` builds locally (`pnpm tauri:build`).
-- [ ] A throwaway GitHub account with a fresh fine-grained PAT is available for the install / reauth scenarios.
-- [ ] A second PAT (or the same one re-issued) is ready for the reauth flow.
+- [ ] Your default browser is signed in to a throwaway GitHub account that hasn't approved PRism yet.
+- [ ] A second GitHub account is available, for signing in as the wrong person.
 - [ ] At least one repo with open PRs the test account participates in.
+- [ ] An organisation that restricts OAuth apps, with an open PR in a private repo that the test account participates in.
+
+## Signing in
+
+These checks behave the same everywhere, so any one platform will do.
+
+- [ ] Declining on GitHub shows that the request was declined, and **Try again** gets a new code.
+- [ ] **Cancel** goes back to the label you typed. Approving the old code afterwards doesn't connect an account.
+- [ ] A code left alone for 15 minutes shows as expired, and **Try again** gets a new one.
+- [ ] With the network off, starting a sign-in says GitHub can't be reached. Losing the network while a code is on screen doesn't end the sign-in; approving it works once you're back online.
+- [ ] Connecting an account that's already connected is refused and names it.
+- [ ] **Sign in again** with the browser signed in to the second account is refused and names both accounts. The account keeps syncing.
+- [ ] PRism keeps syncing past 8 hours, including after the computer has been asleep, without asking anyone to sign in.
+- [ ] Revoking PRism on GitHub (**Settings -> Accounts -> Review access on GitHub**) brings up "Sign in again" at the next sync, and signing in again resumes it.
+- [ ] The restricted organisation's private PR stays hidden while everything else syncs. It appears after an owner approves PRism.
 
 ## macOS
 
@@ -19,15 +34,16 @@ Tested on the latest two major macOS versions. Apple silicon and Intel both coun
 
 - [ ] Bundled `.dmg` mounts and the app drags into `/Applications` without Gatekeeper blocking it (signed build only - unsigned local builds will warn, that's expected).
 - [ ] First launch: the dashboard shows "Connect a GitHub account to get started", and **Connect GitHub** opens onboarding.
-- [ ] Adding the first account triggers the macOS Keychain prompt to allow access; granting access stores the PAT.
+- [ ] **Copy code and open GitHub** copies the code and opens the page to enter it in the default browser.
+- [ ] Approving the first account triggers the macOS Keychain prompt to allow access; granting access connects the account.
 - [ ] First sync completes within ~30 seconds for an account with under 100 PRs. The activity feed shows the phases in order (discovering, fetching detail, pruning).
 
 ### Reauth flow
 
 - [ ] Open Keychain Access and delete (or rename) the PRism entry for the account.
 - [ ] Reopen PRism: after the first sync attempt, the status bar shows "Sign in again".
-- [ ] Settings -> Accounts shows the re-auth banner and marks the account "Token needs re-auth". **Re-authenticate** opens the reauth dialog.
-- [ ] Pasting a fresh PAT into the dialog re-validates the account and resumes sync.
+- [ ] Settings -> Accounts says the account is signed out, on a banner and on its card. **Sign in again** opens a dialog with a new code.
+- [ ] Approving the code closes the dialog and resumes sync.
 
 ### Notifications
 
@@ -67,15 +83,16 @@ Tested on Windows 11 (and Windows 10 if the build still targets it). Requires We
 
 - [ ] The `.msi` (or `.exe`) installer runs without SmartScreen blocking (signed build only; unsigned will warn).
 - [ ] First launch: WebView2 loads cleanly; the dashboard shows "Connect a GitHub account to get started", and **Connect GitHub** opens onboarding.
-- [ ] Adding the first account stores the PAT in Windows Credential Manager - verify via `control /name Microsoft.CredentialManager` that an entry exists under PRism.
+- [ ] **Copy code and open GitHub** copies the code and opens the page to enter it in the default browser.
+- [ ] Approving the first account stores its sign-in in Windows Credential Manager - verify via `control /name Microsoft.CredentialManager` that an entry exists under PRism.
 - [ ] First sync completes within ~30 seconds for a small account.
 
 ### Reauth flow
 
 - [ ] Open Credential Manager and remove the PRism credential.
 - [ ] Reopen PRism: after the first sync attempt, the status bar shows "Sign in again".
-- [ ] Settings -> Accounts shows the re-auth banner and marks the account "Token needs re-auth". **Re-authenticate** opens the reauth dialog.
-- [ ] Pasting a fresh PAT re-validates and resumes sync.
+- [ ] Settings -> Accounts says the account is signed out, on a banner and on its card. **Sign in again** opens a dialog with a new code.
+- [ ] Approving the code closes the dialog and resumes sync.
 
 ### Notifications
 
@@ -115,15 +132,16 @@ Tested on the latest Ubuntu LTS and one rolling distro (Arch / Fedora) if availa
 
 - [ ] The `.AppImage` (or `.deb`) runs without complaint after `chmod +x` on AppImage, or `dpkg -i` for `.deb`.
 - [ ] First launch: the dashboard shows "Connect a GitHub account to get started", and **Connect GitHub** opens onboarding.
-- [ ] Adding the first account prompts for libsecret access (GNOME Keyring or KWallet, depending on desktop); granting access stores the PAT.
+- [ ] **Copy code and open GitHub** copies the code and opens the page to enter it in the default browser (verify on both X11 and Wayland).
+- [ ] Approving the first account prompts for libsecret access (GNOME Keyring or KWallet, depending on desktop); granting access connects the account.
 - [ ] First sync completes within ~30 seconds for a small account.
 
 ### Reauth flow
 
 - [ ] Remove the PRism entry from the keyring (`seahorse` on GNOME, KWalletManager on KDE).
 - [ ] Reopen PRism: after the first sync attempt, the status bar shows "Sign in again".
-- [ ] Settings -> Accounts shows the re-auth banner and marks the account "Token needs re-auth". **Re-authenticate** opens the reauth dialog.
-- [ ] Pasting a fresh PAT re-validates and resumes sync.
+- [ ] Settings -> Accounts says the account is signed out, on a banner and on its card. **Sign in again** opens a dialog with a new code.
+- [ ] Approving the code closes the dialog and resumes sync.
 
 ### Notifications
 

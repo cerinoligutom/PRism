@@ -18,7 +18,7 @@ pub mod graphql;
 pub mod rate_limit;
 pub mod rest;
 
-pub use auth::{AccountHandle, AccountId, AuthError, StaticTokenSource, TokenSource};
+pub use auth::{AccountHandle, AccountId, AuthError, Renewal, StaticTokenSource, TokenSource};
 pub use client::{Conditional, GitHubClient, GitHubClientBuilder};
 pub use error::{GitHubError, GraphqlError};
 pub use etag::{graphql_key, rest_key, EtagEntry, EtagStore, InMemoryEtagStore};

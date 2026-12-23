@@ -56,14 +56,9 @@ pnpm dev
 
 ## Authentication
 
-PRism reads GitHub data with a Personal Access Token (PAT), stored exclusively in the OS keychain (ADR [0005](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0005-pat-auth-and-keychain-storage.md)). Fine-grained PATs are recommended.
+PRism signs in with GitHub and keeps the tokens in the OS keychain (ADR [0034](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0034-sign-in-with-github-device-flow.md)). On first launch, click **Connect GitHub**, then **Sign in with GitHub**, and enter the code PRism shows you on GitHub. The [FAQ](FAQ#why-does-github-ask-me-to-approve-write-access) explains the access it asks for.
 
-On first launch, open Settings → Accounts → Add account. The app links to GitHub's PAT creation page with the scopes pre-filled.
-
-Required scopes:
-
-- **Classic PAT:** `repo` (read), `read:org`, `read:user`. Note: `repo` includes write — PRism never writes; consider fine-grained instead.
-- **Fine-grained PAT:** Read access to **Contents**, **Issues**, **Pull requests**, **Metadata**, **Members**, **Profile**.
+A build from source signs in through the same OAuth app as the released builds. If you ship builds of a fork, [register your own](Releasing#4-register-the-oauth-app).
 
 ## Development workflow
 

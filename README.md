@@ -32,7 +32,7 @@ PRism gives developers, reviewers, and engineering leads a single focused dashbo
 
 Pre-release. The v1 features are on `main`, but nothing has been tagged yet, so the Releases page is empty. The first release is waiting on the one-time updater signing setup ([#323](https://github.com/cerinoligutom/PRism/issues/323)). Until then, [build from source](#getting-started-development).
 
-For v1, github.com is the only validated host; GitHub Enterprise hosts have the wiring in place but are not validated. See ADR [0016](docs/adr/0016-unified-multi-account-dashboard.md).
+PRism connects to github.com only. It can't sign in to GitHub Enterprise Server. See ADR [0034](docs/adr/0034-sign-in-with-github-device-flow.md).
 
 ## Stack
 
@@ -41,7 +41,7 @@ For v1, github.com is the only validated host; GitHub Enterprise hosts have the 
 - [Reka UI](https://reka-ui.com/) headless components + Tailwind CSS
 - Pinia, Vue Router, [VueUse](https://vueuse.org/)
 - SQLite (embedded) for local cache
-- OS keychain for PAT storage (macOS Keychain / Windows Credential Manager / libsecret)
+- OS keychain for GitHub tokens (macOS Keychain / Windows Credential Manager / libsecret)
 
 See [docs/adr/0002-stack-tauri-vue-typescript.md](docs/adr/0002-stack-tauri-vue-typescript.md) for the decision record.
 
@@ -100,23 +100,21 @@ The first time PRism opens you'll see a three-step onboarding flow.
 
 A short intro to what PRism does: a local, read-only dashboard that watches every PR you care about and surfaces conversation depth, reviewer status, and time-in-status across multiple GitHub accounts. Click **Connect GitHub** to move on.
 
-### 2. Add a Personal Access Token
+### 2. Sign in with GitHub
 
-PRism authenticates against GitHub with a PAT, stored in the OS keychain. Two tabs are available:
+Give the account a label if you want one (e.g. _Work_, _Personal_) and click **Sign in with GitHub**. PRism shows a short code, and **Copy code and open GitHub** takes you to the page to enter it. Once you approve PRism there, the app moves on by itself.
 
-- **Fine-grained** (recommended): narrower scope, explicit repository selection. PRism can't verify the granted permissions ahead of time (GitHub doesn't expose them), so tick the listed permissions on the PAT page before pasting the token.
-- **Classic**: broader `repo` / `read:org` / `read:user` scopes. PRism reads the granted scopes back from GitHub and gates **Connect** until the required ones are present.
+GitHub uses whichever account your browser is signed in to, so switch there first if you're connecting a different one.
 
-The form has an **Account label** (e.g. _Work_, _Personal_), a **Host** (`github.com` by default; use your GHES host for GitHub Enterprise, which is wired but not validated in v1), and a **Personal Access Token** field. Paste the token; PRism auto-detects whether it's fine-grained or classic from the prefix, switches the help to match, and validates the token on blur.
+PRism asks for:
 
-The **Create a new PAT** link on the form jumps to GitHub with the relevant scopes pre-filled. The minimum scopes are:
+- **`repo`** to read pull requests in private repositories. GitHub has no read-only version of it, so you'll be asked to approve write access. PRism never writes to GitHub: approve, comment and merge all open GitHub itself.
+- **`read:org`** to read which teams were asked to review.
+- **`offline_access`** to stay signed in without asking you again.
 
-- **Fine-grained:** read-only on **Contents**, **Pull requests**, **Metadata**; plus **Members** (read-only) when the token's resource owner is an organisation.
-- **Classic:** `repo`, `read:org`, `read:user`.
+The sign-in is kept in the OS keychain and renews itself. You'll need to sign in again if you revoke PRism on GitHub or leave it closed for six months. **Settings -> Accounts -> Review access on GitHub** opens the page where you can check or revoke its access.
 
-PRism never writes to GitHub. Approve / comment / merge actions all open GitHub itself.
-
-See GitHub's docs for the full picture: [Managing your personal access tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens).
+Some organisations restrict OAuth apps or use single sign-on, which can hide their private pull requests from PRism. The [FAQ](https://github.com/cerinoligutom/PRism/wiki/FAQ) covers both.
 
 ### 3. First sync
 
@@ -124,7 +122,7 @@ Once the account is connected, PRism kicks off the first fetch in the background
 
 ## Where to add more accounts later
 
-Open **Settings -> Accounts -> + Add account** to walk through the same PAT flow at any time. The dashboard unifies PRs across every connected account by default (see [ADR-0016](docs/adr/0016-unified-multi-account-dashboard.md)).
+Open **Settings -> Accounts -> + Add account** to sign in to another one at any time. The dashboard unifies PRs across every connected account by default (see [ADR-0016](docs/adr/0016-unified-multi-account-dashboard.md)).
 
 To change which orgs and repos PRism watches, go to **Settings -> Repositories** and toggle entries on or off.
 

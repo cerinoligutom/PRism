@@ -8,10 +8,11 @@ use std::sync::Arc;
 
 use prism_lib::github::graphql::PrCoord;
 use prism_lib::github::{
-    list_pr_timeline, AccountHandle, Conditional, EtagStore, GitHubClient, GitHubError,
-    InMemoryEtagStore, ListTimeline, RepoCoord, StaticTokenSource,
+    list_pr_timeline, AccountHandle, AuthError, Conditional, EtagStore, GitHubClient, GitHubError,
+    InMemoryEtagStore, ListTimeline, Renewal, RepoCoord, StaticTokenSource, TokenSource,
 };
 use prism_lib::sync::{latest_status_change, QualifyingEvent};
+use secrecy::{ExposeSecret, SecretString};
 use serde_json::json;
 use time::macros::datetime;
 use url::Url;
@@ -25,12 +26,16 @@ const GRAPHQL_ERRORS: &str = include_str!("fixtures/graphql_errors.json");
 const REST_TIMELINE_FIXTURE: &str = include_str!("fixtures/timeline_full_lifecycle.json");
 
 async fn client_against(server: &MockServer) -> GitHubClient {
+    client_with(server, Arc::new(StaticTokenSource::new("ghp_test_pat")))
+}
+
+fn client_with(server: &MockServer, token_source: Arc<dyn TokenSource>) -> GitHubClient {
     let base = Url::parse(&server.uri()).unwrap();
     let rest = base.join("/").unwrap();
     let graphql = base.join("/graphql").unwrap();
     GitHubClient::builder()
         .account(AccountHandle::new(1, "github.com", "tester"))
-        .token_source(Arc::new(StaticTokenSource::new("ghp_test_pat")))
+        .token_source(token_source)
         .etag_store(Arc::new(InMemoryEtagStore::new()))
         .base_rest_url(rest)
         .base_graphql_url(graphql)
@@ -611,4 +616,230 @@ async fn rest_timeline_pagination_respects_max_pages_cap() {
     .await
     .unwrap();
     assert!(result.is_modified());
+}
+
+/// Hands out `gho_expired`, then whatever `renewal` says once it's rejected.
+struct ExpiredTokenSource {
+    renewal: fn() -> Result<Option<SecretString>, AuthError>,
+}
+
+impl TokenSource for ExpiredTokenSource {
+    fn token(&self, _account: &AccountHandle) -> Result<SecretString, AuthError> {
+        Ok(SecretString::from("gho_expired"))
+    }
+
+    fn renew(self: Arc<Self>, _account: &AccountHandle, rejected: SecretString) -> Renewal {
+        assert_eq!(rejected.expose_secret(), "gho_expired");
+        let renewal = (self.renewal)();
+        Box::pin(async move { renewal })
+    }
+}
+
+async fn mount_rejection_of_expired_token(server: &MockServer) {
+    Mock::given(header("authorization", "Bearer gho_expired"))
+        .respond_with(ResponseTemplate::new(401))
+        .expect(1)
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn an_expired_token_is_renewed_and_the_request_sent_again() {
+    let renewing = || {
+        Arc::new(ExpiredTokenSource {
+            renewal: || Ok(Some(SecretString::from("gho_renewed"))),
+        })
+    };
+
+    let rest = MockServer::start().await;
+    mount_rejection_of_expired_token(&rest).await;
+    Mock::given(method("GET"))
+        .and(header("authorization", "Bearer gho_renewed"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&rest)
+        .await;
+    let response = client_with(&rest, renewing())
+        .get_conditional("/repos/owner/repo/pulls/42")
+        .await;
+    assert!(response.unwrap().is_modified());
+
+    let graphql = MockServer::start().await;
+    mount_rejection_of_expired_token(&graphql).await;
+    Mock::given(method("POST"))
+        .and(header("authorization", "Bearer gho_renewed"))
+        .and(wiremock::matchers::body_partial_json(json!({
+            "variables": { "number": 42 }
+        })))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw(PR_DETAIL_FIXTURE.as_bytes().to_vec(), "application/json"),
+        )
+        .expect(1)
+        .mount(&graphql)
+        .await;
+    let coord = PrCoord {
+        owner: "owner",
+        name: "repo",
+        number: 42,
+    };
+    let detail = client_with(&graphql, renewing()).pr_detail(coord).await;
+    assert_eq!(detail.unwrap().expect("pull request").number, 42);
+}
+
+#[tokio::test]
+async fn a_token_that_cannot_be_renewed_is_unauthorized() {
+    let server = MockServer::start().await;
+    mount_rejection_of_expired_token(&server).await;
+    let source = ExpiredTokenSource {
+        renewal: || Ok(None),
+    };
+
+    let err = client_with(&server, Arc::new(source))
+        .get_conditional("/user/repos")
+        .await
+        .unwrap_err();
+
+    assert!(matches!(err, GitHubError::Unauthorized), "got {err:?}");
+}
+
+#[tokio::test]
+async fn a_renewal_that_fails_is_not_reported_as_unauthorized() {
+    let server = MockServer::start().await;
+    mount_rejection_of_expired_token(&server).await;
+    let source = ExpiredTokenSource {
+        renewal: || Err(AuthError::RenewalFailed("offline".into())),
+    };
+
+    let err = client_with(&server, Arc::new(source))
+        .get_conditional("/user/repos")
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(err, GitHubError::Auth(AuthError::RenewalFailed(_))),
+        "got {err:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_403_is_only_a_rate_limit_when_github_says_so() {
+    let (limited, refused) = (true, false);
+    let cases = [
+        (
+            "retry-after header",
+            ResponseTemplate::new(403).insert_header("retry-after", "60"),
+            limited,
+        ),
+        (
+            "budget spent",
+            ResponseTemplate::new(403).insert_header("x-ratelimit-remaining", "0"),
+            limited,
+        ),
+        (
+            "secondary limit named only in the message",
+            ResponseTemplate::new(403).set_body_json(json!({
+                "message": "You have exceeded a secondary rate limit. Please wait a few minutes before you try again.",
+            })),
+            limited,
+        ),
+        (
+            "organisation blocks the app",
+            ResponseTemplate::new(403)
+                .insert_header("x-ratelimit-remaining", "4998")
+                .set_body_json(json!({
+                    "message": "Although you appear to have the correct authorization credentials, the `acme` organization has enabled OAuth App access restrictions",
+                })),
+            refused,
+        ),
+        (
+            "organisation needs single sign-on",
+            ResponseTemplate::new(403).set_body_json(json!({
+                "message": "Resource protected by organization SAML enforcement. You must grant your OAuth token access to this organization.",
+            })),
+            refused,
+        ),
+    ];
+
+    for (name, reply, is_limited) in cases {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(reply)
+            .mount(&server)
+            .await;
+
+        let err = client_against(&server)
+            .await
+            .get_conditional("/user/repos")
+            .await
+            .unwrap_err();
+
+        let as_expected = match err {
+            GitHubError::RateLimited { .. } => is_limited,
+            GitHubError::Forbidden => !is_limited,
+            _ => false,
+        };
+        assert!(as_expected, "{name} mapped to {err:?}");
+    }
+}
+
+#[tokio::test]
+async fn graphql_data_survives_only_errors_about_unreadable_fields() {
+    let error =
+        |kind: &str, path: serde_json::Value| json!({ "type": kind, "path": path, "message": "x" });
+    let nested = json!(["repository", "pullRequest"]);
+    let cases = [
+        (
+            "one hidden field",
+            vec![error("FORBIDDEN", nested.clone())],
+            true,
+        ),
+        (
+            "a missing record",
+            vec![error("NOT_FOUND", nested.clone())],
+            true,
+        ),
+        (
+            "a refusal of the whole query",
+            vec![error("FORBIDDEN", json!(null))],
+            false,
+        ),
+        (
+            "a rate limit",
+            vec![error("RATE_LIMITED", nested.clone())],
+            false,
+        ),
+        (
+            "a hidden field next to a real failure",
+            vec![
+                error("FORBIDDEN", nested.clone()),
+                json!({ "message": "Something went wrong while executing your query." }),
+            ],
+            false,
+        ),
+    ];
+
+    for (name, errors, usable) in cases {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "data": { "repository": null },
+                "errors": errors,
+            })))
+            .mount(&server)
+            .await;
+
+        let coord = PrCoord {
+            owner: "owner",
+            name: "repo",
+            number: 1,
+        };
+        let result = client_against(&server).await.pr_detail(coord).await;
+
+        match result {
+            Ok(None) => assert!(usable, "{name} should have failed the request"),
+            Err(GitHubError::Graphql(_)) => assert!(!usable, "{name} should be tolerated"),
+            other => panic!("{name} gave {other:?}"),
+        }
+    }
 }

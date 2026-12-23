@@ -46,10 +46,13 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - The app icon badge counts PRs that need you instead of unread PRs (#432).
 - A single "Notify when a PR needs me" toggle replaces the separate attention and mention toggles (#435).
 - Opening a PR no longer clears its conversations. They stay lit until you reply, the thread is resolved, or you mark them seen. Review requests and requested changes do clear when you open the PR, and light up again on a newer one (#428, #456).
+- Connect accounts with "Sign in with GitHub" instead of a Personal Access Token. PRism shows a short code to enter on GitHub, then keeps itself signed in. Accounts you added with a token keep working until GitHub rejects it, and signing in again keeps their read and archive state (#476).
 
 ### Deprecated
 
 ### Removed
+
+- Adding an account with a Personal Access Token, and adding GitHub Enterprise Server hosts, which were never tested. PRism signs in to github.com only (#476).
 
 ### Fixed
 
@@ -58,6 +61,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - Dashboard PR row polish: time column drops the hour remainder past a week (so "120d" no longer wraps), reviewer-stack tooltip hit area matches the visible avatars, and the reviewer summary numbers share a single vertical baseline (#360).
 - Group header "active X ago" reflects the latest activity in the group (matches the freshest row and updates when the group filter flips between repo / org / none) and shows a single combined tooltip instead of two stacked chips (#364).
 - Clicking a row in the Notifications inbox now opens the PR in drawer mode as well as route mode; the handler navigates to the matching dashboard view before expanding the drawer so the host is mounted (#400).
+- A deleted repository, or an organisation that blocks PRism, no longer stops the rest of the account from syncing (#476).
 - Clicking a desktop OS notification now honours the active detail surface (drawer mode opens the drawer; route mode opens the detail route, unchanged). The desktop, deep-link, and inbox click paths now share one routing helper so future surface changes only need one edit (#410).
 - Sync cycle now surfaces a warn-level activity row + tracing log when the PR-detail GraphQL response resolves `repository.pullRequest` to null, carrying the PR coordinates and a 256-byte body excerpt so the silent miss (which leaves detail-derived columns and the conversation tables empty) is diagnosable without enabling `RUST_LOG` (#402).
 - Removing an account now also purges the `etags` rows the sync worker stamped under that account's key prefix; the accounts DELETE alone left every cached REST + GraphQL entry on disk because `etags` has no foreign key on `accounts` (#405).

@@ -1,11 +1,15 @@
 //! GitHub authentication abstractions.
 //!
-//! The [`TokenSource`] trait decouples the HTTP client from the concrete PAT
-//! storage layer. Issue #10 plugs `KeychainTokenSource` in behind this trait;
-//! tests use [`StaticTokenSource`].
+//! The [`TokenSource`] trait decouples the HTTP client from where tokens are
+//! stored. Production uses `KeychainTokenSource`; tests use
+//! [`StaticTokenSource`].
+
+use std::fmt;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
 
 use secrecy::SecretString;
-use std::fmt;
 use thiserror::Error;
 
 /// Stable identifier for an account row.
@@ -17,7 +21,7 @@ pub type AccountId = u64;
 /// Per-account context passed to a [`TokenSource`].
 ///
 /// Cloneable so it can be carried alongside the client; contains no secret
-/// material (the PAT is fetched on demand from the source).
+/// material (the token is fetched on demand from the source).
 #[derive(Clone, Debug)]
 pub struct AccountHandle {
     pub id: AccountId,
@@ -37,12 +41,25 @@ impl AccountHandle {
     }
 }
 
-/// Returns the PAT for the given account.
+/// Resolves to a token to retry with, or `None` when the person has to sign
+/// in again.
+pub type Renewal =
+    Pin<Box<dyn Future<Output = Result<Option<SecretString>, AuthError>> + Send + 'static>>;
+
+/// Returns the access token for the given account.
 ///
 /// Implementations should fetch fresh on every call. The token must never be
 /// cached on the client struct, written to logs, or surfaced in error messages.
 pub trait TokenSource: Send + Sync {
     fn token(&self, account: &AccountHandle) -> Result<SecretString, AuthError>;
+
+    /// Replace a token GitHub has just rejected.
+    ///
+    /// Taking `rejected` lets an implementation notice that another request
+    /// already did the work. The default suits tokens that can't be renewed.
+    fn renew(self: Arc<Self>, _account: &AccountHandle, _rejected: SecretString) -> Renewal {
+        Box::pin(std::future::ready(Ok(None)))
+    }
 }
 
 #[derive(Debug, Error)]
@@ -58,6 +75,10 @@ pub enum AuthError {
     Keychain(#[from] crate::auth::keychain::KeychainError),
     #[error("token is empty for account {0}")]
     Empty(AccountId),
+    /// The token expired and GitHub couldn't be asked for a new one. Trying
+    /// again later may work, so this must not send the person to sign in.
+    #[error("couldn't renew the GitHub sign-in: {0}")]
+    RenewalFailed(String),
 }
 
 /// In-process token source for tests and the legacy demo path.

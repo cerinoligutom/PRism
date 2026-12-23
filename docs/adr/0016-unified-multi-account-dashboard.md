@@ -1,9 +1,11 @@
 # 0016 - Unified multi-account dashboard: dedupe-and-merge, query-time threads rollup, per-account failure isolation
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [ADR 0034](0034-sign-in-with-github-device-flow.md) (2026-12-23)
 - **Date:** 2026-05-21
 - **Issue:** [#163](https://github.com/cerinoligutom/PRism/issues/163)
 - **Deciders:** @cerinoligutom
+
+> **Superseded in part by [ADR 0034](0034-sign-in-with-github-device-flow.md) (2026-12-23).** PRism signs in to github.com only, so an Enterprise host can't be added any more and `user_endpoint` is gone. The `host` column and the host-aware clients stay. The original decisions below stand as the historical record.
 
 ## Context
 

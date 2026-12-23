@@ -212,11 +212,11 @@ pub async fn run_one_cycle(
         ))) => {
             let state = ctx.state.update(account.id, |s| {
                 s.phase = SyncPhase::Unauthorized;
-                s.message = Some("token rejected; reauthenticate".into());
+                s.message = Some("signed out; sign in again".into());
                 s.next_sync_in_seconds = None;
             });
             emit_status(&ctx.emit, &state);
-            emit_activity_cycle_failed(ctx, account, "discovery", "token rejected; reauthenticate");
+            emit_activity_cycle_failed(ctx, account, "discovery", "signed out; sign in again");
             report.outcome = CycleOutcome::Unauthorized;
             return finalise_with_budget(report, client, pre_budget);
         }
@@ -321,16 +321,11 @@ pub async fn run_one_cycle(
             Err(SyncRepoError::Unauthorized) => {
                 let state = ctx.state.update(account.id, |s| {
                     s.phase = SyncPhase::Unauthorized;
-                    s.message = Some("token rejected; reauthenticate".into());
+                    s.message = Some("signed out; sign in again".into());
                     s.next_sync_in_seconds = None;
                 });
                 emit_status(&ctx.emit, &state);
-                emit_activity_cycle_failed(
-                    ctx,
-                    account,
-                    "enrichment",
-                    "token rejected; reauthenticate",
-                );
+                emit_activity_cycle_failed(ctx, account, "enrichment", "signed out; sign in again");
                 report.outcome = CycleOutcome::Unauthorized;
                 return finalise_with_budget(report, client, pre_budget);
             }
@@ -817,7 +812,7 @@ async fn sync_repo(
         }
 
         // Timeline (REST) — feeds the latest-status-change derivation (ADR 0007).
-        let timeline = timeout(
+        let timeline = match timeout(
             Duration::from_secs(30),
             list_pr_timeline(
                 client,
@@ -831,7 +826,24 @@ async fn sync_repo(
         )
         .await
         .map_err(|_| SyncRepoError::Other(format!("timeline timeout for #{}", pr.number)))?
-        .map_err(|err| SyncRepoError::from_err_for(err, RateResource::Core))?;
+        {
+            Ok(timeline) => timeline,
+            // This account can no longer read the PR: its organisation blocks
+            // the app, or the repository is gone. Discovery has stopped
+            // returning it, so the prune phase drops it once the cycle ends.
+            Err(err @ (GitHubError::Forbidden | GitHubError::NotFound)) => {
+                tracing::warn!(
+                    account_id = account.id,
+                    owner = %repo.owner,
+                    name = %repo.name,
+                    number = pr.number,
+                    %err,
+                    "skipping a pull request this account can't read"
+                );
+                continue;
+            }
+            Err(err) => return Err(SyncRepoError::from_err_for(err, RateResource::Core)),
+        };
 
         let events = match timeline {
             ListTimeline::Events(e) => Some(e),

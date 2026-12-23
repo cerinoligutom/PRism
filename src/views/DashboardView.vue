@@ -654,7 +654,7 @@ watch(
         <h2 class="dashboard-empty__title">Connect a GitHub account to get started</h2>
         <p class="dashboard-empty__copy">
           PRism watches the pull requests you care about across every repo and
-          org you choose. Your token never leaves your machine.
+          org you choose. Your sign-in never leaves your machine.
         </p>
         <PRismButton to="/onboarding" variant="primary" size="lg">
           Connect GitHub

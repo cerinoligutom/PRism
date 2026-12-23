@@ -119,7 +119,7 @@ impl From<keyring::Error> for KeychainError {
     }
 }
 
-/// Storage backend for PAT material. Implementations either talk to the OS
+/// Storage backend for GitHub tokens. Implementations either talk to the OS
 /// keychain (production) or hold values in memory (tests).
 ///
 /// Returning `Option<SecretString>` from `get` makes "no entry" a normal

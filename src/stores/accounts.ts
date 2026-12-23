@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 import { useAppearanceStore } from "@/stores/appearance";
 import { useDashboardStore } from "@/stores/dashboard";
@@ -23,43 +23,37 @@ export interface Account {
   readonly avatar_url: string | null;
 }
 
-export type PermissionState = "granted" | "missing" | "unknown";
+/** What a sign-in is for. Mirrors `SignInTarget` in `src-tauri/src/auth/sign_in.rs`. */
+export type SignInTarget =
+  | { readonly kind: "new"; readonly label: string }
+  | { readonly kind: "existing"; readonly account_id: number };
 
-export interface PermissionChecks {
-  readonly contents: PermissionState;
-  readonly pull_requests: PermissionState;
-  readonly metadata: PermissionState;
-  readonly members: PermissionState;
-}
-
-export interface ValidateTokenResult {
-  readonly login: string;
-  readonly scopes: readonly string[];
-  readonly expires_at: string | null;
-  readonly permissions: PermissionChecks;
-}
-
-export interface AddAccountInput {
-  readonly label: string;
-  readonly host: string;
-  readonly token: string;
+/** What someone needs to approve the sign-in on GitHub. */
+export interface SignInPrompt {
+  readonly user_code: string;
+  readonly verification_uri: string;
 }
 
 type AuthCommandError =
-  | { kind: "unauthorized" }
-  | { kind: "forbidden" }
-  | { kind: "network"; host: string }
+  | { kind: "network" }
+  | { kind: "cancelled" }
+  | { kind: "declined" }
+  | { kind: "code_expired" }
+  | { kind: "unknown_client" }
+  | { kind: "device_flow_disabled" }
+  | { kind: "refused"; code: string }
+  | { kind: "missing_scopes"; missing: readonly string[] }
   | { kind: "not_found" }
+  | { kind: "unsupported_host"; host: string }
   | { kind: "login_mismatch"; expected_login: string; actual_login: string }
-  | {
-      kind: "duplicate_account";
-      existing_label: string;
-      login: string;
-      host: string;
-    }
+  | { kind: "duplicate_account"; existing_label: string; login: string }
   | { kind: "keychain_unavailable"; hint: string }
   | { kind: "keychain_access_denied" }
   | { kind: "internal" };
+
+function isAuthCommandError(raw: unknown): raw is AuthCommandError {
+  return typeof raw === "object" && raw !== null && "kind" in raw;
+}
 
 /**
  * Translates the structured Rust error into a single user-facing message.
@@ -67,26 +61,37 @@ type AuthCommandError =
  * on `AuthCommandError` in `src-tauri/src/auth/commands.rs`.
  */
 function formatAuthError(raw: unknown): string {
-  if (typeof raw === "object" && raw !== null && "kind" in raw) {
-    const err = raw as AuthCommandError;
-    switch (err.kind) {
-      case "unauthorized":
-        return "GitHub rejected the token. Check that it hasn't expired or been revoked.";
-      case "forbidden":
-        return "Token is missing one of the required permissions.";
+  if (isAuthCommandError(raw)) {
+    switch (raw.kind) {
       case "network":
-        return `Couldn't reach ${err.host}. Check your connection or the host name.`;
+        return "Couldn't reach GitHub. Check your connection, then try again.";
+      case "cancelled":
+        return "Sign-in cancelled.";
+      case "declined":
+        return "The request was declined on GitHub, so nothing changed.";
+      case "code_expired":
+        return "The code expired before it was approved. Try again for a new one.";
+      case "unknown_client":
+        return "GitHub doesn't recognise this version of PRism, so it can't sign you in. Install the latest version, then try again.";
+      case "device_flow_disabled":
+        return "Signing in with a code is turned off for PRism on GitHub. Please report this on PRism's issue tracker.";
+      case "refused":
+        return `GitHub refused the sign-in (${raw.code}). Try again in a few minutes.`;
+      case "missing_scopes":
+        return `GitHub didn't grant all the access PRism needs (missing ${raw.missing.join(", ")}). Try again and approve everything it asks for.`;
       case "not_found":
-        return "Account not found.";
+        return "This account is no longer connected.";
+      case "unsupported_host":
+        return `PRism can only sign in to github.com, so it can't renew access to ${raw.host}.`;
       case "login_mismatch":
-        return `This token authenticates as ${err.actual_login}, but the account is ${err.expected_login}. To switch identity, remove the account and add it again.`;
+        return `GitHub signed you in as ${raw.actual_login}, but this account is ${raw.expected_login}. Switch to ${raw.expected_login} on github.com, then try again.`;
       case "duplicate_account":
-        return `An account for ${err.login} on ${err.host} is already connected (${err.existing_label}). Remove it before adding a new PAT for this user, or extend its scopes instead.`;
+        return `${raw.login} is already connected (${raw.existing_label}). To add a different account, switch to it on github.com, then try again.`;
       case "keychain_unavailable":
         // Hint copy is OS-specific and assembled by the Rust keychain layer
         // (`backend_unavailable_hint`); render it verbatim so the frontend
         // doesn't need to know the host platform.
-        return `Couldn't reach the OS credential store. ${err.hint}`;
+        return `Couldn't reach the OS credential store. ${raw.hint}`;
       case "keychain_access_denied":
         return "The OS credential store refused access. Approve the keychain prompt, or re-grant PRism access in your system settings.";
       case "internal":
@@ -116,30 +121,39 @@ export const useAccountsStore = defineStore("accounts", () => {
     }
   }
 
-  async function validateToken(host: string, token: string): Promise<ValidateTokenResult> {
+  /**
+   * Connects an account, or signs an existing one in again. `onPrompt` gets
+   * the code to enter on GitHub, then the promise stays pending until that's
+   * approved or refused. Resolves `null` if the sign-in was cancelled.
+   *
+   * Failures are thrown and leave `lastError` alone: the sign-in UI shows them
+   * next to the code, and the accounts panel would repeat them behind it.
+   */
+  async function signIn(
+    target: SignInTarget,
+    onPrompt: (prompt: SignInPrompt) => void,
+  ): Promise<Account | null> {
     try {
-      return await invoke<ValidateTokenResult>("validate_token_cmd", {
-        input: { host, token },
+      const account = await invoke<Account>("sign_in", {
+        target,
+        onPrompt: new Channel<SignInPrompt>(onPrompt),
       });
+      await refresh();
+      return account;
     } catch (err) {
+      if (isAuthCommandError(err) && err.kind === "cancelled") return null;
       throw new Error(formatAuthError(err));
     }
   }
 
-  async function addAccount(input: AddAccountInput): Promise<Account> {
-    loading.value = true;
-    lastError.value = null;
-    try {
-      const account = await invoke<Account>("add_account", { input });
-      accounts.value = [...accounts.value, account];
-      return account;
-    } catch (err) {
-      const message = formatAuthError(err);
-      lastError.value = message;
-      throw new Error(message);
-    } finally {
-      loading.value = false;
-    }
+  /** Stops the sign-in in progress, if there is one. */
+  async function cancelSignIn(): Promise<void> {
+    await invoke<void>("cancel_sign_in");
+  }
+
+  /** GitHub's page for reviewing or revoking PRism's access. */
+  async function githubAccessUrl(): Promise<string> {
+    return await invoke<string>("github_access_url");
   }
 
   async function removeAccount(id: number): Promise<void> {
@@ -170,29 +184,6 @@ export const useAccountsStore = defineStore("accounts", () => {
     }
   }
 
-  /**
-   * Per-account re-auth (issue #59). Validates the new PAT against the
-   * account's existing host, confirms the returned login matches, swaps the
-   * keychain entry under the same `accountId`, and nudges the sync worker so
-   * a parked `unauthorized` cycle wakes immediately.
-   *
-   * The token never leaves this function: it's passed to the Tauri command
-   * as a string and is wiped from the call frame on return. The backend
-   * surfaces a `login_mismatch` error if the PAT belongs to a different
-   * identity; the modal renders the formatted message inline.
-   */
-  async function updateToken(accountId: number, token: string): Promise<void> {
-    try {
-      await invoke<void>("update_token", { input: { account_id: accountId, token } });
-      // Pull the fresh metadata (scopes + expiry refresh from the validation
-      // response) back into the local store so the Settings card updates
-      // without a full reload.
-      await refresh();
-    } catch (err) {
-      throw new Error(formatAuthError(err));
-    }
-  }
-
   function clearError(): void {
     lastError.value = null;
   }
@@ -204,10 +195,10 @@ export const useAccountsStore = defineStore("accounts", () => {
     isEmpty,
     count,
     refresh,
-    validateToken,
-    addAccount,
+    signIn,
+    cancelSignIn,
+    githubAccessUrl,
     removeAccount,
-    updateToken,
     clearError,
   };
 });

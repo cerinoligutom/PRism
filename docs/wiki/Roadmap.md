@@ -10,7 +10,7 @@ PRism v1 is delivered across seven milestones. Each milestone is tracked in GitH
 | [M4 — Triage UX](https://github.com/cerinoligutom/PRism/milestone/4) | Sorting, quick-filter chips, search, unread/mention highlighting, "needs my attention" composite signal |
 | [M5 — Multi-account & GHE](https://github.com/cerinoligutom/PRism/milestone/5) | Multiple PATs, per-account host config, GHE compatibility testing |
 | [M6 — Notifications & polish](https://github.com/cerinoligutom/PRism/milestone/6) | Desktop notifications, in-app badges, settings UI, last-synced indicator, manual refresh, archive bucket, TTL |
-| [M7 — Hardening & launch](https://github.com/cerinoligutom/PRism/milestone/7) | Performance tuning, rate-limit guardrails, error handling, keychain edge cases, cross-platform QA (see [Platform QA](Platform-QA)). Also picks up the cosmetic Team -> Tracked rename (#220) since the current "Team" view is per-repo opt-in, not GitHub-Teams-driven |
+| [M7 — Hardening & launch](https://github.com/cerinoligutom/PRism/milestone/7) | Performance tuning, rate-limit guardrails, error handling, keychain edge cases, cross-platform QA (see [Platform QA](Platform-QA)). Also picks up the cosmetic Team -> Tracked rename (#220) since the current "Team" view is per-repo opt-in, not GitHub-Teams-driven, and replaces the PATs from M1 and M5 with GitHub sign-in ([#476](https://github.com/cerinoligutom/PRism/issues/476)) |
 
 Milestone order is indicative; M1 must land first, but the others overlap.
 
@@ -42,13 +42,15 @@ Deferred to post-v1; tracked separately when committed:
 - Custom automation rules / workflow triggers.
 - Shared / synced team views.
 - Webhook-driven real-time updates (would require a hosted relay).
-- OAuth Device Flow or GitHub App auth.
+- GitHub App auth.
+- Signing in to GitHub Enterprise Server.
 
 ## Possible post-v1 directions
 
 Not commitments — see [Architecture](Architecture) for the v1 boundaries:
 
-- OAuth Device Flow or GitHub App auth as PAT alternatives.
+- GitHub App auth, for read-only permissions.
+- Signing in to GitHub Enterprise Server.
 - Lightweight write actions (approve, comment, mark thread resolved).
 - Inline diff viewer.
 - Multi-platform expansion.

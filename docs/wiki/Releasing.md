@@ -43,6 +43,18 @@ Repo Settings -> Secrets and variables -> Actions. Confirm:
 
 No other secrets are required - the release pipeline is unsigned at the OS level on macOS and Windows (per ADR-0023).
 
+### 4. Register the OAuth app
+
+People sign in to GitHub through an OAuth app that belongs to the project (see [ADR-0034](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0034-sign-in-with-github-device-flow.md)). The official one is registered to `cerinoligutom` and its client ID is in the code, so follow these steps only for a fork, or to replace the app if it's ever deleted:
+
+1. Open <https://github.com/settings/applications/new>.
+2. Fill in **Application name** with `PRism`, which people see when they approve it, and **Homepage URL** with the repository's address.
+3. Repeat the homepage URL under **Redirect URI**. PRism doesn't use it, but GitHub won't save the app without one.
+4. Tick **Enable Device Flow**, leave **Expire user access tokens** ticked, and register the app.
+5. Copy the **Client ID** into `CLIENT_ID` in `src-tauri/src/auth/oauth.rs` and commit it. It's public, and PRism doesn't need a client secret.
+
+Keep the app once people are using it. Deleting it signs everyone out, and a new client ID needs a new release.
+
 ## Cutting a release
 
 ### 1. Platform-QA on the current `main`
@@ -143,4 +155,5 @@ Tracked separately, not blocking v1.0:
 - [ADR-0023](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0023-release-pipeline.md) - release pipeline + signing strategy.
 - [ADR-0024](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0024-auto-update-mechanism.md) - auto-update mechanism + opt-in default.
 - [ADR-0025](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0025-in-app-changelog.md) - in-app "What's new" dialog.
+- [ADR-0034](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0034-sign-in-with-github-device-flow.md) - signing in with GitHub.
 - [Platform-QA](Platform-QA) - per-platform pre-release checklist.
