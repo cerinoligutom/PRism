@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { invoke } from "@tauri-apps/api/core";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { listen } from "@tauri-apps/api/event";
+import { computed, onMounted, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
 
+import { useTauriListener } from "@/composables/useTauriListener";
 import { useAccountsStore } from "@/stores/accounts";
 import { useDashboardStore, type DashboardView } from "@/stores/dashboard";
 import { useNotificationsStore } from "@/stores/notifications";
@@ -36,12 +37,7 @@ interface SidebarAttentionCounts {
   readonly tracked: number;
 }
 
-interface SyncStatusEvent {
-  readonly account_id: number;
-  readonly phase: string;
-}
-
-const SYNC_STATUS_EVENT = "sync://status";
+const DASHBOARD_REFRESH_EVENT = "dashboard://refresh";
 
 // Per-view attention totals: PRs whose `needs_attention = 1` for the
 // account(s) currently in scope. Aggregated across every tracked account when
@@ -54,7 +50,7 @@ const attention = ref<SidebarAttentionCounts>({
   tracked: 0,
 });
 
-let statusUnlisten: UnlistenFn | null = null;
+const listener = useTauriListener();
 
 // ADR 0018: archived rows are excluded from `count_sidebar_attention` server-
 // side, so the Archive entry never carries an attention dot. Keeping it out
@@ -112,25 +108,17 @@ watch(
   () => void refreshAttention(),
 );
 
-onMounted(async () => {
-  await Promise.all([refreshAttention(), notifications.loadUnreadCount()]);
-  statusUnlisten = await listen<SyncStatusEvent>(SYNC_STATUS_EVENT, (event) => {
-    if (event.payload.phase === "synced") {
-      void refreshAttention();
-      // The dispatch hook writes inbox rows during a sync cycle, so a
-      // completed cycle is the right moment to pick up any new unread
-      // notifications without inventing a separate event channel.
-      void notifications.loadUnreadCount();
-    }
-  });
-});
-
-onBeforeUnmount(() => {
-  if (statusUnlisten !== null) {
-    statusUnlisten();
-    statusUnlisten = null;
-  }
-});
+onMounted(() =>
+  Promise.all([
+    // A sync sends this too, and so does everything that clears a dot in the
+    // list. The notifications store updates the unread count on its own.
+    listener.bind(() =>
+      Promise.all([listen(DASHBOARD_REFRESH_EVENT, () => void refreshAttention())]),
+    ),
+    refreshAttention(),
+    notifications.loadUnreadCount(),
+  ]),
+);
 </script>
 
 <template>
