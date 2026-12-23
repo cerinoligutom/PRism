@@ -22,7 +22,7 @@ use prism_lib::github::GitHubClient;
 use prism_lib::sync::{AccountSyncState, ClientFactory, CycleOutcome, SchedulerConfig};
 use rusqlite::params;
 use secrecy::{ExposeSecret, SecretString};
-use wiremock::matchers::{body_string_contains, header, method, path};
+use wiremock::matchers::{any, body_string_contains, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 mod accounts;
@@ -478,6 +478,30 @@ async fn remove_account_cancels_task_and_clears_state() {
     assert!(harness.state.snapshot(9).is_none());
 
     worker.shutdown();
+}
+
+#[tokio::test]
+async fn removing_an_account_stops_its_running_sync() {
+    let server = server_for_worker().await;
+    let harness = setup_harness(&server);
+    seed_account(&harness, 1, "alice");
+    // It would still be waiting for GitHub when the test gives up.
+    Mock::given(any())
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(60)))
+        .mount(&server)
+        .await;
+    let worker = prism_lib::sync::spawn_worker(harness.ctx());
+    let latest_activity_is = |kind: &'static str| {
+        let activity = harness.emit.payloads("sync://activity");
+        activity.last().is_some_and(|event| event["kind"] == kind)
+    };
+    wait_until(|| latest_activity_is("phase_started")).await;
+
+    assert!(worker.remove_account(1));
+
+    // The status bar takes a sync for running until it hears that it's over.
+    wait_until(|| latest_activity_is("cycle_completed")).await;
+    assert!(harness.state.snapshot(1).is_none());
 }
 
 #[tokio::test]

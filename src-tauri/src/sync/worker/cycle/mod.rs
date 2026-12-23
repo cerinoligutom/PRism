@@ -30,7 +30,7 @@ mod sweeps;
 #[cfg(test)]
 mod tests;
 
-pub(super) use activity::emit_activity_cycle_failed;
+pub(super) use activity::{emit_activity_cycle_failed, emit_activity_cycle_stopped};
 
 use activity::{
     emit_activity_cycle_completed, emit_activity_cycle_started, emit_activity_phase_completed,

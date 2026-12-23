@@ -377,7 +377,16 @@ async fn account_loop(
             }
         }
 
-        let report = run_one_cycle(&ctx, &client, &account).await;
+        // A sync that goes on after its account was removed fails, and the status
+        // bar would keep showing that (issue #498). It holds no lock and no
+        // transaction at the points where it can stop.
+        let report = tokio::select! {
+            _ = cancel.cancelled() => {
+                cycle::emit_activity_cycle_stopped(&ctx, &account);
+                return;
+            }
+            report = run_one_cycle(&ctx, &client, &account) => report,
+        };
         match &report.outcome {
             CycleOutcome::Unauthorized => {
                 suspended_for_reauth = true;

@@ -3,6 +3,7 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use prism_lib::auth::store::{Account, AccountStore, SqlAccountStore};
 use prism_lib::db::{open_at, DbHandle};
@@ -306,6 +307,17 @@ pub async fn mount_discovery_of_one(server: &MockServer, qualifier: &str) {
         .mount(server)
         .await;
     mount_empty_discovery(server).await;
+}
+
+/// Wait for something that a worker does in the background.
+pub async fn wait_until(is_done: impl Fn() -> bool) {
+    let waiting = async {
+        while !is_done() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let waited = tokio::time::timeout(Duration::from_secs(5), waiting).await;
+    assert!(waited.is_ok(), "it didn't happen");
 }
 
 /// Make the next sync fetch every pull request again, as if they had changed.

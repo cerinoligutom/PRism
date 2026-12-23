@@ -250,6 +250,25 @@ pub(super) fn emit_activity_cycle_completed(
     );
 }
 
+/// The account was removed, or PRism is quitting. The status bar shows a sync as
+/// running until one of these events says that it has ended.
+pub(in crate::sync::worker) fn emit_activity_cycle_stopped(ctx: &WorkerContext, account: &Account) {
+    record_activity(
+        &ctx.activity,
+        ctx.emit.as_ref(),
+        ActivityEventBuilder::new(
+            ActivityLevel::Info,
+            Some(account.id),
+            ActivityKind::CycleCompleted {
+                prs_visited: 0,
+                summary: "stopped".to_string(),
+            },
+            format!("Sync stopped for {}", account.login),
+        )
+        .build(),
+    );
+}
+
 pub(in crate::sync::worker) fn emit_activity_cycle_failed(
     ctx: &WorkerContext,
     account: &Account,
