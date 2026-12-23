@@ -462,15 +462,20 @@ async fn a_sync_fetches_100_tracked_pull_requests_at_most() {
     let (world, alice) = tracking().await;
     world.github.hide(50);
     open_many(&world, 1..=130);
+    // The dashboard says "not fetched yet" for a row without this.
+    let not_fetched = || {
+        let rows = world.list(Tracked, &alice);
+        rows.iter().filter(|pr| pr.changed_files.is_none()).count()
+    };
 
     world.sync(&alice).await;
     let first = world.github.take_calls();
-    assert_eq!(details(&first), 100);
+    assert_eq!((details(&first), not_fetched()), (100, 30));
     assert!(first.contains(&Call::Detail(130)) && !first.contains(&Call::Detail(30)));
 
     world.sync(&alice).await;
     let second = world.github.take_calls();
-    assert_eq!(details(&second), 30);
+    assert_eq!((details(&second), not_fetched()), (30, 0));
     assert!(second.contains(&Call::Detail(30)));
 }
 

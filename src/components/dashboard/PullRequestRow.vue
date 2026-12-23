@@ -172,6 +172,13 @@ const changedFiles = computed<number | null>(
   () => props.pullRequest.changed_files,
 );
 
+/**
+ * False until a sync has fetched the PR for the first time. Tracked can list
+ * more PRs than one sync fetches, and without this they'd look like they have
+ * no reviewers or threads. Only fetching a PR fills in `changed_files`.
+ */
+const isFetched = computed<boolean>(() => changedFiles.value !== null);
+
 const sinceLabel = computed<string>(() =>
   sinceLabelFor(props.pullRequest, nowSeconds.value),
 );
@@ -556,16 +563,21 @@ function onSelectKey(event: KeyboardEvent): void {
         </PRismTooltip>
       </div>
 
-      <div class="pr-row__threads">
-        <ThreadsBar :threads="pullRequest.threads" />
-      </div>
+      <template v-if="isFetched">
+        <div class="pr-row__threads">
+          <ThreadsBar :threads="pullRequest.threads" />
+        </div>
 
-      <div class="pr-row__reviewers">
-        <ReviewerStack :reviewers="pullRequest.reviewers" />
-      </div>
+        <div class="pr-row__reviewers">
+          <ReviewerStack :reviewers="pullRequest.reviewers" />
+        </div>
 
-      <div class="pr-row__ci">
-        <CiBadge :ci="pullRequest.ci" />
+        <div class="pr-row__ci">
+          <CiBadge :ci="pullRequest.ci" />
+        </div>
+      </template>
+      <div v-else class="pr-row__unfetched">
+        Checks, reviews and comments not fetched yet
       </div>
 
       <PRismTooltip :text="timeCellTooltip" :as-child="true">
@@ -1039,6 +1051,14 @@ function onSelectKey(event: KeyboardEvent): void {
   display: flex;
   align-items: center;
   gap: 5px;
+}
+
+/* Takes the place of the threads, reviewers and checks. */
+.pr-row__unfetched {
+  grid-column: span 3;
+  font-family: var(--font-mono);
+  font-size: var(--fs-11);
+  color: var(--text-faint);
 }
 
 .pr-row__time {

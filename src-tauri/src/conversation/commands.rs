@@ -5,7 +5,7 @@
 //! cache readers: synchronous DB queries that return whatever the most recent
 //! sync cycle wrote. See `docs/contracts/conversation-depth.md` for the shape.
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Runtime, State};
 use thiserror::Error;
@@ -313,14 +313,17 @@ fn build_hydrated(
     conn: &Connection,
     pull_request_id: i64,
 ) -> Result<Option<HydratedConversation>, rusqlite::Error> {
-    let exists: bool = conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM pull_requests WHERE id = ?1)",
-        params![pull_request_id],
-        |row| row.get(0),
-    )?;
-    if !exists {
+    // Only fetching a PR fills in how many files it changes.
+    let is_fetched = conn
+        .query_row(
+            "SELECT changed_files IS NOT NULL FROM pull_requests WHERE id = ?1",
+            params![pull_request_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(is_fetched) = is_fetched else {
         return Ok(None);
-    }
+    };
     let account_ids = accounts_concerned(conn, pull_request_id)?;
     let threads = threads_as_seen_by(conn, pull_request_id, &account_ids)?;
     let thread_comments = query::list_thread_comments(conn, pull_request_id)?;
@@ -330,6 +333,7 @@ fn build_hydrated(
     Ok(Some(HydratedConversation {
         pull_request_id,
         account_ids,
+        is_fetched,
         threads,
         thread_comments,
         issue_comments,
@@ -388,7 +392,6 @@ fn threads_as_seen_by(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rusqlite::OptionalExtension;
     use std::sync::{Arc, Mutex};
 
     fn seed_two_unit_pr() -> DbHandle {
@@ -456,6 +459,18 @@ mod tests {
             )
             .unwrap();
         assert_eq!(hydrated_response(&db, 100).unwrap().account_ids, [2]);
+    }
+
+    #[test]
+    fn a_conversation_says_whether_it_has_been_fetched() {
+        let db = seed_two_unit_pr();
+        assert!(!hydrated_response(&db, 100).unwrap().is_fetched);
+
+        db.lock()
+            .unwrap()
+            .execute_batch("UPDATE pull_requests SET changed_files = 3")
+            .unwrap();
+        assert!(hydrated_response(&db, 100).unwrap().is_fetched);
     }
 
     #[test]

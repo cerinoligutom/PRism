@@ -323,6 +323,7 @@ impl Pull {
         let more = json!({
             "merged": self.state == "MERGED",
             "mergeable": self.mergeable,
+            "changedFiles": 1,
             "reviewDecision": decision.map(|review| review.state),
             "reviewRequests": { "nodes": review_requests.collect::<Vec<_>>() },
             "commits": { "nodes": [{ "commit": { "statusCheckRollup": checks } }] },
@@ -545,9 +546,7 @@ impl State {
             },
         }
     }
-}
 
-impl State {
     /// Answer a request with one alias per repository: `repo0`, `repo1`, and so
     /// on. The cursor is the number of pull requests on the pages before.
     fn list(&mut self, aliases: Range<usize>, variables: &Value) -> ResponseTemplate {
