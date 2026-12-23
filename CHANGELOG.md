@@ -13,16 +13,25 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - Auto-update toggle in Settings, opt-in by default (#308).
 - In-app "What's new" dialog (#305).
 - `E` keyboard shortcut to archive (or unarchive on the Archive view) the focused PR row; arrow keys move the focus highlight through the list (#332).
-- "Mark all read" action in the dashboard header clears unread / mention state on every PR matching the active view + chip filter (#336).
 - Bulk multi-select on dashboard rows with an inline checkbox; the toolbar above the list archives every selected PR in one batched write per account, with Shift+click for range extension (#331).
 - Configurable auto-archive window in Settings -> Sync; defaults to 30 days, 0 disables auto-archive, capped at 365 (#333).
-- Cross-platform unread badge parity: Windows taskbar overlay icon and Linux Unity launcher D-Bus count signal, fed by the same `count_global_unread` query the macOS dock badge already uses (#330).
+- App icon badge on Windows (taskbar overlay) and Linux (desktops that listen for the Unity launcher D-Bus signal), showing the same count as the macOS dock badge (#330).
 - `prism://` custom URL scheme for deep-linking into a specific PR; URL shape `prism://pr/<owner>/<repo>/<number>` with an optional `?host=` query for non-github.com PRs, falling back to opening on GitHub when PRism isn't tracking the PR (#339).
 - Hover tooltip on the `PRismAvatarStack` overflow pill listing the hidden logins, with one-line / per-line / "...and N more" formatting based on count (#341).
 - "Every 30 minutes", "Every hour", and "Manual" options in Settings -> Sync; Manual (sentinel `sync_interval_seconds = 0`) parks the scheduler so only `Cmd+R` and the Refresh button trigger a cycle, and the status bar shows "On demand" with no "Next in" countdown (#358).
 - Dashboard PR row time cell now self-updates every minute (no more frozen "56s ago"), shows a combined tooltip explaining the last-updated timestamp + the status label, and colour-codes the status chip (green for approved, red for failing / changes / conflicts, yellow for stale). Reviewer summary numbers right-align to the column edge instead of hugging a variable-width avatar stack (#362).
 - "Open on Unravel" button on each PR row, beside "Open on GitHub". Opens `https://www.unravel.sh/{owner}/{repo}/pull/{number}` externally via `tauri-plugin-opener` (#368).
 - Conversation stats sidebar (oldest unresolved, avg response, resolution rate, comments, participants, reviews submitted, last activity) is now visible on every PR detail tab in both drawer and detail-route modes; a new "Comments" tab renders the PR-level issue comments via the existing markdown pipeline (#408).
+- "View changelog" button in Settings -> About opens the full changelog at any time, including unreleased changes (#375, #377).
+- Notifications inbox in the sidebar. Every desktop notification also lands there, with read / unread state and an unread count on the sidebar entry. Settings -> Notifications sets how many to keep (500 by default) (#378, #379, #380).
+- The first sync shows how many pull requests it has fetched so far, and the last onboarding step now ends with "Go to dashboard" (#388).
+- Sort direction toggle, plus "select all" and "Open all" (in GitHub or Unravel) on each group header. Selected rows stay selected when you switch views (#420).
+- "Open on Unravel" and "Open on GitHub" buttons in the header of the PR drawer and detail page (#424).
+- One attention dot on each PR row for anything that needs you, next to an icon for your own review state: author, review requested, changes requested, approved, or commented (#435, #456).
+- "How signals work" page in the sidebar, explaining each dot, icon, and count, and what clears it (#436).
+- Clicking a notification about a review thread, on the desktop or in the inbox, opens the PR at that thread (#437).
+- "Mark seen" on each thread, and "Mark all seen" on the Comments and Reviews tabs. Expanding a thread, staying on either tab for about a second, or arriving from a notification does the same (#437, #456).
+- Notifications when your review is requested, when changes are requested on your PR (#450), and when a review @-mentions you (#456).
 
 ### Changed
 
@@ -30,8 +39,13 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - Multi-account dashboard rows show the union of involved threads across every tracked account; a thread visible to two accounts counts once and the threads-bar matches the unified view's account scope (#338).
 - Status timeline tab now renders the wider GitHub event set per ADR-0027: label add/remove, assignee add/remove, milestone add/remove, force-pushes, base-branch changes, and lock/unlock (#342).
 - Renamed the "Assigned to me" sidebar entry and view title to "Review requested" so the label matches the underlying `is_review_requested` predicate (and doesn't get confused with GitHub's `assignees` array); route slug is now `/dashboard/review-requested`. Every view also gained a one-line subtitle explaining what's inside (#366).
-- Threads, Reviews, and Comments tabs in the PR detail view now share a consistent bordered + filled card chrome with an accent-colour border on hover, and the comment / review body and author lines step up one token to the 14px design-system body size for more comfortable reading. The conversation stats sidebar also gets its own scroll body so it stays visible while the active tab scrolls under it. The state-badge tooltip on each thread now renders the same INVOLVED / OUTDATED chip pills used inline, and the Threads tab header gains an info button explaining the badge colours and chip meanings. The ThreadsBar segment and breakdown tooltips swap their plain text / colour-dot rendering for the same icon + badge swatch used in the conversation legend so the visual identity carries across the dashboard row and the PR detail surfaces. The dashboard toolbar gains a matching info button whose popover documents the row state icons (needs review / changes / approved / draft / stale), the unread dot, and the thread bucket badges in one place (#413).
+- Threads, Reviews, and Comments tabs in the PR detail view now share a consistent bordered + filled card chrome with an accent-colour border on hover, and the comment / review body and author lines step up one token to the 14px design-system body size for more comfortable reading. The conversation stats sidebar also gets its own scroll body so it stays visible while the active tab scrolls under it. The state-badge tooltip on each thread now renders the same INVOLVED / OUTDATED chip pills used inline, and the Threads tab header gains an info button explaining the badge colours and chip meanings. The ThreadsBar segment and breakdown tooltips swap their plain text / colour-dot rendering for the same icon + badge swatch used in the conversation legend so the visual identity carries across the dashboard row and the PR detail surfaces. The dashboard toolbar gains a matching info button whose popover explains the attention dot, your review state icons, and the thread badges in one place (#413, #435).
 - Application bundle identifier changed from `com.cerinoligutom.prism` to `com.zeferinix.prism` ahead of v1 distribution. Clean cutover, no migration: the first launch under the new id starts fresh on onboarding, so pilot users must re-add their GitHub accounts. The previous install's per-id state is orphaned rather than deleted; remove it manually if desired. On macOS that is `~/Library/Application Support/com.cerinoligutom.prism/`, `~/Library/Caches/com.cerinoligutom.prism/`, `~/Library/WebKit/com.cerinoligutom.prism/`, and the Keychain entries under service `com.cerinoligutom.prism` (#384).
+- Legends open on click instead of hover, stay open until you dismiss them, and include a colour key. PRs without review threads show `0/0` instead of a dash, and reviewer counts read approved / commented / changes requested (#424).
+- The status bar and the sync activity panel describe the same step in the same words, and a rejected token reads "Sign in again" (#394).
+- The app icon badge counts PRs that need you instead of unread PRs (#432).
+- A single "Notify when a PR needs me" toggle replaces the separate attention and mention toggles (#435).
+- Opening a PR no longer clears its conversations. They stay lit until you reply, the thread is resolved, or you mark them seen. Review requests and requested changes do clear when you open the PR, and light up again on a newer one (#428, #456).
 
 ### Deprecated
 
@@ -41,12 +55,20 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 
 - Conversation drawer / route refreshes in place when a sync cycle completes; cached entries for non-visible PRs drop so the next open re-hydrates (#337).
 - Dashboard "Refresh now" / "Try again" buttons trigger a sync cycle instead of re-running the local DB query, matching the `Cmd/Ctrl+R` keyboard binding (#356).
-- Dashboard PR row polish: time column drops the hour remainder past a week (so "120d" no longer wraps), reviewer-stack tooltip hit area matches the visible avatars, and the `changes / approved / total` summary numbers share a single vertical baseline (#360).
+- Dashboard PR row polish: time column drops the hour remainder past a week (so "120d" no longer wraps), reviewer-stack tooltip hit area matches the visible avatars, and the reviewer summary numbers share a single vertical baseline (#360).
 - Group header "active X ago" reflects the latest activity in the group (matches the freshest row and updates when the group filter flips between repo / org / none) and shows a single combined tooltip instead of two stacked chips (#364).
 - Clicking a row in the Notifications inbox now opens the PR in drawer mode as well as route mode; the handler navigates to the matching dashboard view before expanding the drawer so the host is mounted (#400).
 - Clicking a desktop OS notification now honours the active detail surface (drawer mode opens the drawer; route mode opens the detail route, unchanged). The desktop, deep-link, and inbox click paths now share one routing helper so future surface changes only need one edit (#410).
 - Sync cycle now surfaces a warn-level activity row + tracing log when the PR-detail GraphQL response resolves `repository.pullRequest` to null, carrying the PR coordinates and a 256-byte body excerpt so the silent miss (which leaves detail-derived columns and the conversation tables empty) is diagnosable without enabling `RUST_LOG` (#402).
 - Removing an account now also purges the `etags` rows the sync worker stamped under that account's key prefix; the accounts DELETE alone left every cached REST + GraphQL entry on disk because `etags` has no foreign key on `accounts` (#405).
 - Sync cycle no longer stamps the pre-flight, post-flight body-hash, or repair cache markers for a PR when the detail GraphQL response resolves `repository.pullRequest` to null; previously all three were written regardless, locking the empty state in so future cycles skipped the fetch and the conversation tables stayed empty forever. The next cycle now retries on the normal path until discovery prunes the relation or GitHub returns the full payload (#403).
+- Remove works again on the Accounts panel, now behind a confirmation dialog, and "+ Add account" sits below the account list (#386).
+- Sidebar counts keep updating after a sync while you're on Settings, Notifications, or onboarding (#390).
+- PRs no longer go missing from "Authored by me" and "Review requested" when GitHub's search response hasn't changed since the last sync (#396).
+- PRs that wrongly showed no reviewers fill in on a later sync (#397).
+- Thread counts, mentions, and the attention dot refresh on every sync, not only after you open the PR (#422).
+- Using the same login on github.com and an Enterprise host no longer flags one host's PRs as needing you on the other (#430).
+- The attention toggle in Settings -> Notifications now takes effect; it was ignored before (#430).
+- The attention dot, app icon badge, inbox, and sidebar count update as soon as you open a PR or mark something seen, instead of on the next sync (#437, #449, #456).
 
 ### Security
