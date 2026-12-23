@@ -591,6 +591,35 @@ async fn manual_interval_parks_loop_until_refresh_nudge() {
 }
 
 #[tokio::test]
+async fn a_new_interval_applies_to_the_wait_in_progress() {
+    // Issue #500: nothing woke the loop, so after Manual mode it never synced
+    // again by itself.
+    let server = server_for_worker().await;
+    let mut harness = setup_harness(&server);
+    harness.config = Arc::new(SchedulerConfig::new(prism_lib::sync::MANUAL_INTERVAL_SECS));
+    seed_account(&harness, 1, "alice");
+    mount_empty_discovery(&server).await;
+    let worker = prism_lib::sync::spawn_worker(harness.ctx());
+    let next_sync = || harness.state.snapshot(1).unwrap().next_sync_in_seconds;
+
+    // The first of these says that the sync is over, the second that the wait
+    // has begun.
+    let is_synced = |status: &serde_json::Value| status["phase"] == "synced";
+    let statuses = || harness.emit.payloads(prism_lib::sync::SYNC_STATUS_EVENT);
+    wait_until(|| statuses().iter().filter(|status| is_synced(status)).count() == 2).await;
+    assert_eq!(next_sync(), None);
+
+    worker.config().set_interval(300);
+    wait_until(|| next_sync().is_some()).await;
+
+    worker
+        .config()
+        .set_interval(prism_lib::sync::MANUAL_INTERVAL_SECS);
+    wait_until(|| next_sync().is_none()).await;
+    worker.shutdown();
+}
+
+#[tokio::test]
 async fn discovery_upserts_repo_pr_and_relation_then_runs_enrichment() {
     // End-to-end Wave 2-A flow: an Authored discovery hit auto-seeds the repo,
     // upserts the PR row, writes a relation with is_authored=1, and the

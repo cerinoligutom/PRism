@@ -32,7 +32,7 @@ use crate::sync::events::{
     SyncErrorPayload, SyncStatusPayload, SYNC_ERROR_EVENT, SYNC_STATUS_EVENT,
 };
 use crate::sync::scheduler::SchedulerConfig;
-use crate::sync::state::{seconds_floor, AccountSyncState, SyncPhase, SyncStateMap};
+use crate::sync::state::{AccountSyncState, SyncPhase, SyncStateMap};
 
 mod cycle;
 mod dispatch;
@@ -414,34 +414,26 @@ async fn account_loop(
     }
 }
 
-/// Sleep until the next interval boundary, watching for cancellation +
-/// manual-refresh nudges. Updates the state map's `next_sync_in_seconds`
-/// once at the start so the UI countdown is anchored. In Manual mode
-/// (`interval_secs == 0`) the loop parks until an explicit refresh nudge or
-/// cancellation; `next_sync_in_seconds` is cleared so the UI hides the
-/// "next in" chip.
+/// Wait until the account's next cycle is due, and show when that is. In Manual
+/// mode it's never due, and the UI hides the "next in" chip. A manual refresh or
+/// the removal of the account ends the wait early.
 async fn wait_for_next(
     ctx: &WorkerContext,
     account_id: AccountId,
     cancel: &CancellationToken,
     refresh: &Arc<Notify>,
 ) {
-    if ctx.config.is_manual() {
+    let show = |seconds_left| {
         let next_state = ctx.state.update(account_id, |s| {
-            s.next_sync_in_seconds = None;
+            s.next_sync_in_seconds = seconds_left;
         });
         emit_status(&ctx.emit, &next_state);
-        let _ = park_until_refresh(cancel, refresh).await;
-        return;
+    };
+    tokio::select! {
+        _ = cancel.cancelled() => {}
+        _ = refresh.notified() => {}
+        _ = ctx.config.wait(show) => {}
     }
-
-    let interval = ctx.config.interval();
-    let next_state = ctx.state.update(account_id, |s| {
-        s.next_sync_in_seconds = Some(seconds_floor(interval));
-    });
-    emit_status(&ctx.emit, &next_state);
-
-    let _ = sleep_or_refresh(cancel, refresh, interval).await;
 }
 
 /// Sleep for `duration`, short-circuiting on either cancellation (returns
