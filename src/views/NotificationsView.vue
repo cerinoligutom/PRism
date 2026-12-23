@@ -124,6 +124,7 @@ async function lookupPr(
       owner: notification.owner,
       repo: notification.repo,
       number: notification.pr_number,
+      accountId: notification.account_id,
     });
   } catch (err) {
     if (isNotFound(err)) return null;

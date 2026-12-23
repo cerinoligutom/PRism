@@ -13,7 +13,7 @@ use crate::sync::discovery::DiscoveredPr;
 
 use super::super::enrichment::compute_ci_rollup;
 use super::super::WorkerContext;
-use super::{budget, CycleError};
+use super::{budget, CycleError, MAX_FAILURES_IN_A_ROW};
 
 /// How many pull requests to ask for at once. GitHub takes up to five seconds
 /// to answer for this many, and gives up after ten.
@@ -21,6 +21,9 @@ const BATCH_SIZE: usize = 25;
 
 /// Refresh all of `prs`, and return how many of them that failed for. The next
 /// sync tries those again.
+///
+/// One pull request that GitHub can't answer for fails its whole batch, so a
+/// batch that fails is asked for again in halves.
 pub(super) async fn run(
     ctx: &WorkerContext,
     client: &GitHubClient,
@@ -28,15 +31,27 @@ pub(super) async fn run(
     prs: &[&DiscoveredPr],
 ) -> Result<u32, CycleError> {
     let mut failed = 0;
-    for batch in prs.chunks(BATCH_SIZE) {
+    let mut failed_in_a_row = 0;
+    let mut batches: Vec<&[&DiscoveredPr]> = prs.chunks(BATCH_SIZE).rev().collect();
+    while let Some(batch) = batches.pop() {
         budget::check(client, RateResource::Graphql)?;
-        match refresh(&ctx.db, client, batch).await {
-            Err(CycleError::Other(err)) => {
-                let count = batch.len();
-                tracing::warn!(account_id = account.id, count, %err, "couldn't refresh pull requests");
-                failed += count as u32;
+        match (refresh(&ctx.db, client, batch).await, batch) {
+            (Ok(()), _) => failed_in_a_row = 0,
+            (Err(CycleError::Other(err)), [pr]) => {
+                let pull_request_id = pr.pull_request_id;
+                tracing::warn!(account_id = account.id, pull_request_id, %err, "couldn't refresh a pull request");
+                failed += 1;
+                failed_in_a_row += 1;
+                if failed_in_a_row == MAX_FAILURES_IN_A_ROW {
+                    let left: usize = batches.iter().map(|batch| batch.len()).sum();
+                    return Ok(failed + left as u32);
+                }
             }
-            result => result?,
+            (Err(CycleError::Other(_)), batch) => {
+                let (first, second) = batch.split_at(batch.len() / 2);
+                batches.extend([second, first]);
+            }
+            (Err(stop), _) => return Err(stop),
         }
     }
     Ok(failed)

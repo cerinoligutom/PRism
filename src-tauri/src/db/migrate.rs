@@ -39,7 +39,7 @@ const MIGRATION_SOURCES: &[&str] = &[
     include_str!("../../migrations/0027_drop_dead_notification_columns.sql"),
     include_str!("../../migrations/0028_reviews_unit_and_obligation_onset.sql"),
     include_str!("../../migrations/0029_repo_github_id.sql"),
-    include_str!("../../migrations/0030_pull_request_detail_marker.sql"),
+    include_str!("../../migrations/0030_pull_request_sync_state.sql"),
     include_str!("../../migrations/0031_deleted_pull_request_notifications.sql"),
     include_str!("../../migrations/0032_comment_mentions.sql"),
 ];
@@ -80,7 +80,7 @@ const MIGRATION_FILENAMES: &[&str] = &[
     "0027_drop_dead_notification_columns.sql",
     "0028_reviews_unit_and_obligation_onset.sql",
     "0029_repo_github_id.sql",
-    "0030_pull_request_detail_marker.sql",
+    "0030_pull_request_sync_state.sql",
     "0031_deleted_pull_request_notifications.sql",
     "0032_comment_mentions.sql",
 ];
@@ -1315,6 +1315,43 @@ mod tests {
             "last_emitted_role must default NULL (re-armed)"
         );
     }
+
+    /// Discovery stored a repo under GitHub's id, together with a PR. Settings
+    /// stored the others under a local one.
+    #[test]
+    fn migration_0029_knows_the_repos_that_have_prs_by_githubs_id() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply_pragmas(&conn).unwrap();
+        let before_0029 = MIGRATION_SOURCES.iter().take(28).map(|sql| M::up(sql));
+        Migrations::new(before_0029.collect())
+            .to_latest(&mut conn)
+            .unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, label, host, login, created_at)
+                VALUES (1, 'a', 'github.com', 'me', 0);
+             INSERT INTO repos (id, account_id, owner, name, visibility)
+                VALUES (1, 1, 'owner', 'from-settings', 'public'),
+                       (500, 1, 'owner', 'from-discovery', 'public');
+             INSERT INTO pull_requests
+                (id, repo_id, number, title, state, is_draft, author_login,
+                 created_at, updated_at, base_ref, head_ref)
+                VALUES (100, 500, 1, 't', 'open', 0, 'me', 0, 0, 'main', 'f');",
+        )
+        .unwrap();
+
+        migrations().to_latest(&mut conn).unwrap();
+
+        let mut stmt = conn
+            .prepare("SELECT id, github_id FROM repos ORDER BY id")
+            .unwrap();
+        let ids: Vec<(i64, Option<i64>)> = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(ids, [(1, None), (500, Some(500))]);
+    }
+
     /// 0032 replaces "mentions the viewer" with the logins themselves. The
     /// viewer was the account that the pull request is stored under.
     #[test]

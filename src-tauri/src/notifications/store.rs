@@ -689,6 +689,21 @@ mod tests {
     }
 
     #[test]
+    fn live_row_reads_as_read_once_the_pr_stopped_concerning_the_account() {
+        let conn = fresh();
+        seed_live_fixture(&conn);
+        seed_lit_thread(&conn, 200, "RT_lit", 20);
+        let id = insert_thread_row(&conn, "RT_lit");
+        assert!(find(&conn, id).unwrap().unwrap().unread);
+
+        conn.execute("UPDATE pull_request_viewer_relations SET gone_at = 1", [])
+            .unwrap();
+
+        assert!(!find(&conn, id).unwrap().unwrap().unread);
+        assert_eq!(count_unread(&conn).unwrap(), 0);
+    }
+
+    #[test]
     fn live_general_stream_row_follows_general_unit() {
         let conn = fresh();
         seed_live_fixture(&conn);

@@ -3,7 +3,7 @@
 use prism_lib::dashboard::DashboardView::{Authored, Watching};
 use prism_lib::sync::CycleOutcome;
 
-use crate::github::{pull, Call};
+use crate::github::{pull, Call, LAST_UPDATED};
 use crate::world::World;
 
 #[tokio::test]
@@ -35,6 +35,70 @@ async fn a_mention_dated_before_the_previous_sync_ended_is_noticed() {
     world.sync(&bob).await;
 
     assert!(world.only(Watching, &bob).needs_attention);
+}
+
+// Nobody sees the comments of a review before it's submitted, which can be long
+// after they were written.
+
+#[tokio::test]
+async fn a_mention_in_a_review_that_took_a_while_notifies() {
+    let world = World::new().await;
+    let alice = world.sign_in(1, "alice");
+    world.github.open(pull(42, "alice"));
+    world.sync(&alice).await;
+    world.github.change(42, |pull| pull.comment("bob", "Why?"));
+    world.sync(&alice).await;
+    assert_eq!(world.prism.notify_sink.count(), 1);
+
+    world.github.change(42, |pull| {
+        pull.review_thread("carol", "@alice this loses data");
+        pull.threads[0].comments[0].created_at = LAST_UPDATED;
+    });
+    world.sync(&alice).await;
+
+    assert_eq!(world.prism.notify_sink.count(), 2);
+}
+
+#[tokio::test]
+async fn a_reply_written_before_the_thread_was_seen_needs_attention() {
+    let world = World::new().await;
+    let alice = world.sign_in(1, "alice");
+    let mut reviewed = pull(42, "alice");
+    reviewed.review_thread("bob", "Typo?");
+    world.github.open(reviewed);
+    world.sync(&alice).await;
+    world.execute(&format!(
+        "INSERT INTO thread_read_state (account_id, review_thread_node_id, seen_at)
+            VALUES (1, 'PRRT_1042_0', {})",
+        LAST_UPDATED + 600
+    ));
+
+    world.github.change(42, |pull| {
+        pull.updated_at = LAST_UPDATED + 1800;
+        pull.reply("carol", "It loses data as well.");
+        pull.threads[0].comments[1].created_at = LAST_UPDATED + 300;
+    });
+    world.sync(&alice).await;
+
+    assert!(world.only(Authored, &alice).needs_attention);
+}
+
+/// Every reply in a review thread is a review of its own, so 40 are few.
+#[tokio::test]
+async fn requested_changes_are_noticed_after_many_other_reviews() {
+    let world = World::new().await;
+    let alice = world.sign_in(1, "alice");
+    let mut busy = pull(42, "alice");
+    for _ in 0..40 {
+        busy.review("bob", "COMMENTED");
+    }
+    busy.review("carol", "CHANGES_REQUESTED");
+    world.github.open(busy);
+
+    world.sync(&alice).await;
+
+    assert!(world.only(Authored, &alice).needs_attention);
+    assert_eq!(world.prism.notify_sink.count(), 1);
 }
 
 #[tokio::test]

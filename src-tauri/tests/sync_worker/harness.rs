@@ -189,6 +189,13 @@ impl Harness {
     }
 }
 
+/// A server for a test that starts a worker, which can still be syncing when the
+/// test ends. `MockServer::start` would give the server to another test then, and
+/// that one would receive the rest of the requests.
+pub async fn server_for_worker() -> MockServer {
+    MockServer::builder().start().await
+}
+
 pub fn setup_harness(server: &MockServer) -> Harness {
     let tmp = TempDir::new().expect("tempdir");
     let db = open_at(&tmp.path().join("prism.sqlite")).expect("open db");

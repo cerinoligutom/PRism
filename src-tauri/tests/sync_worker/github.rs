@@ -32,13 +32,17 @@ pub struct GitHub {
     state: Arc<Mutex<State>>,
 }
 
+type Change = Box<dyn FnOnce(&mut Vec<Pull>) + Send>;
+
 #[derive(Default)]
 struct State {
     pulls: Vec<Pull>,
-    failures: HashMap<Call, u16>,
+    failures: HashMap<Call, ResponseTemplate>,
     calls: Vec<Call>,
     /// How much of the GraphQL budget of 5,000 has been used.
     used: u64,
+    /// What happens on GitHub before the worker can ask for a second page.
+    between_pages: Option<Change>,
 }
 
 #[derive(Clone)]
@@ -55,9 +59,13 @@ pub struct Pull {
     pub involved: Vec<String>,
     pub comments: Vec<Comment>,
     pub threads: Vec<Thread>,
+    /// Oldest first, as GitHub returns them.
+    pub reviews: Vec<Review>,
     /// The combined result of the checks, or `None` without any.
     pub checks: Option<&'static str>,
     pub mergeable: &'static str,
+    /// Whether GitHub runs out of time on every refresh that includes this one.
+    pub refresh_fails: bool,
 }
 
 #[derive(Clone)]
@@ -72,7 +80,10 @@ pub struct Comment {
     pub id: String,
     pub author: String,
     pub body: String,
+    /// When it was written, which can be long before anybody else sees it: a
+    /// review's comments are published together.
     pub created_at: i64,
+    pub published_at: i64,
 }
 
 #[derive(Clone)]
@@ -80,6 +91,13 @@ pub struct Thread {
     pub id: String,
     pub is_resolved: bool,
     pub comments: Vec<Comment>,
+}
+
+#[derive(Clone)]
+pub struct Review {
+    pub author: String,
+    pub state: &'static str,
+    pub submitted_at: i64,
 }
 
 /// An open pull request in `owner/repo`, with the database id 1000 + `number`.
@@ -99,8 +117,10 @@ pub fn pull(number: i64, author: &str) -> Pull {
         involved: Vec::new(),
         comments: Vec::new(),
         threads: Vec::new(),
+        reviews: Vec::new(),
         checks: None,
         mergeable: "MERGEABLE",
+        refresh_fails: false,
     }
 }
 
@@ -134,12 +154,31 @@ impl Pull {
         });
     }
 
+    /// Reply in the first review thread.
+    pub fn reply(&mut self, author: &str, body: &str) {
+        self.updated_at += 60;
+        let index = self.threads[0].comments.len();
+        let reply = self.new_comment("PRRC_reply", index, author, body);
+        self.threads[0].comments.push(reply);
+    }
+
+    /// Submit a review. GitHub moves `updatedAt` along with it.
+    pub fn review(&mut self, author: &str, state: &'static str) {
+        self.updated_at += 60;
+        self.reviews.push(Review {
+            author: author.into(),
+            state,
+            submitted_at: self.updated_at,
+        });
+    }
+
     fn new_comment(&self, kind: &str, index: usize, author: &str, body: &str) -> Comment {
         Comment {
             id: format!("{kind}_{}_{index}", self.id),
             author: author.into(),
             body: body.into(),
             created_at: self.updated_at,
+            published_at: self.updated_at,
         }
     }
 
@@ -163,7 +202,7 @@ impl Pull {
         json!({
             "__typename": "PullRequest",
             "id": self.node_id(),
-            "databaseId": self.id,
+            "fullDatabaseId": self.id.to_string(),
             "number": self.number,
             "title": format!("Pull request {}", self.number),
             "url": self.url(),
@@ -183,7 +222,26 @@ impl Pull {
         })
     }
 
-    fn detail(&self) -> Value {
+    /// The reviews that `query` asks for: the oldest with `first`, the newest
+    /// with `last`.
+    fn reviews_for(&self, query: &str) -> &[Review] {
+        let Some((_, rest)) = query.split_once(" reviews(") else {
+            return &[];
+        };
+        let argument = rest
+            .split_once(')')
+            .and_then(|(arguments, _)| arguments.split_once(": "));
+        let (side, count) = argument.expect("one argument");
+        let count: usize = count.parse().expect("a number");
+        let left_out = self.reviews.len().saturating_sub(count);
+        match side {
+            "first" => &self.reviews[..self.reviews.len() - left_out],
+            "last" => &self.reviews[left_out..],
+            _ => panic!("unexpected argument: {side}"),
+        }
+    }
+
+    fn detail(&self, query: &str) -> Value {
         let last_page = json!({ "hasNextPage": false, "endCursor": null });
         let review_requests = self
             .review_requests
@@ -201,6 +259,18 @@ impl Pull {
                 },
             })
         });
+        let reviews = self.reviews_for(query).iter().map(|review| {
+            json!({
+                "id": format!("PRR_{}_{}", self.id, review.submitted_at),
+                "author": { "login": review.author },
+                "state": review.state,
+                "submittedAt": rfc3339(review.submitted_at),
+            })
+        });
+        let decision = self
+            .reviews
+            .iter()
+            .rfind(|review| review.state != "COMMENTED");
         let checks = self.checks.map(|state| {
             json!({ "state": state, "contexts": { "totalCount": 1, "nodes": [
                 { "__typename": "StatusContext", "state": state },
@@ -211,10 +281,11 @@ impl Pull {
         let more = json!({
             "merged": self.state == "MERGED",
             "mergeable": self.mergeable,
+            "reviewDecision": decision.map(|review| review.state),
             "reviewRequests": { "nodes": review_requests.collect::<Vec<_>>() },
             "commits": { "nodes": [{ "commit": { "statusCheckRollup": checks } }] },
             "reviewThreads": { "pageInfo": last_page, "nodes": threads.collect::<Vec<_>>() },
-            "reviews": { "nodes": [] },
+            "reviews": { "nodes": reviews.collect::<Vec<_>>() },
             "issueComments": {
                 "totalCount": self.comments.len(),
                 "pageInfo": last_page,
@@ -236,6 +307,7 @@ impl Pull {
                     "body": comment.body,
                     "bodyText": comment.body,
                     "createdAt": rfc3339(comment.created_at),
+                    "publishedAt": rfc3339(comment.published_at),
                 })
             })
             .collect()
@@ -286,7 +358,17 @@ impl GitHub {
 
     /// Answer `call` with an HTTP error until [`recover`](Self::recover).
     pub fn fail(&self, call: Call, status: u16) {
-        self.state().failures.insert(call, status);
+        self.fail_with(call, ResponseTemplate::new(status));
+    }
+
+    pub fn fail_with(&self, call: Call, answer: ResponseTemplate) {
+        self.state().failures.insert(call, answer);
+    }
+
+    /// Change the pull requests once GitHub has answered with a page that has
+    /// another one after it.
+    pub fn between_pages(&self, change: impl FnOnce(&mut Vec<Pull>) + Send + 'static) {
+        self.state().between_pages = Some(Box::new(change));
     }
 
     /// Pretend that `used` of the 5,000 GraphQL requests per hour are gone.
@@ -313,28 +395,44 @@ impl State {
         rate_headers_for("graphql", 5000 - self.used, 5000).set_body_json(data)
     }
 
-    fn answer(&self, call: Call, request: &Asked) -> ResponseTemplate {
-        if let Some(status) = self.failures.get(&call) {
-            return ResponseTemplate::new(*status).insert_header("retry-after", "1");
+    /// The most recently updated pull requests come first, 50 to a page. The
+    /// cursor is how many there are on the pages before.
+    fn search(&mut self, request: &Asked) -> ResponseTemplate {
+        let query = request.variables["q"].as_str().expect("a search query");
+        let mut matching: Vec<&Pull> = self
+            .pulls
+            .iter()
+            .filter(|pull| pull.matches(query, &request.viewer))
+            .collect();
+        matching.sort_by_key(|pull| (-pull.updated_at, pull.id));
+        let after = request.variables["after"].as_str();
+        let start: usize = after.map_or(0, |cursor| cursor.parse().expect("our cursor"));
+        let end = matching.len().min(start + 50);
+        let page = matching.get(start..end).unwrap_or_default();
+        let has_next_page = end < matching.len();
+        let answer = self.graphql(json!({ "data": { "search": {
+            "pageInfo": { "hasNextPage": has_next_page, "endCursor": end.to_string() },
+            "nodes": page.iter().map(|pull| pull.summary()).collect::<Vec<_>>(),
+        } } }));
+        if has_next_page {
+            if let Some(change) = self.between_pages.take() {
+                change(&mut self.pulls);
+            }
+        }
+        answer
+    }
+
+    fn answer(&mut self, call: Call, request: &Asked) -> ResponseTemplate {
+        if let Some(answer) = self.failures.get(&call) {
+            return answer.clone();
         }
         let found = |number| self.pulls.iter().find(|pull| pull.number == number);
         match call {
-            Call::Search => {
-                let query = request.variables["q"].as_str().expect("a search query");
-                let nodes: Vec<Value> = self
-                    .pulls
-                    .iter()
-                    .filter(|pull| pull.matches(query, &request.viewer))
-                    .map(Pull::summary)
-                    .collect();
-                self.graphql(json!({ "data": { "search": {
-                    "pageInfo": { "hasNextPage": false, "endCursor": null },
-                    "nodes": nodes,
-                } } }))
-            }
+            Call::Search => self.search(request),
             Call::Detail(number) => match found(number) {
-                Some(pull) => self
-                    .graphql(json!({ "data": { "repository": { "pullRequest": pull.detail() } } })),
+                Some(pull) => self.graphql(json!({ "data": { "repository": {
+                        "pullRequest": pull.detail(&request.query),
+                    } } })),
                 None => self.graphql(json!({
                     "data": { "repository": { "pullRequest": null } },
                     "errors": [{
@@ -346,10 +444,16 @@ impl State {
             },
             Call::Refresh => {
                 let ids = request.variables["ids"].as_array().expect("a list of ids");
-                let nodes: Vec<Value> = ids
+                let asked: Vec<Option<&Pull>> = ids
                     .iter()
                     .map(|id| self.pulls.iter().find(|pull| *id == pull.node_id()))
-                    .map(|pull| pull.map_or(Value::Null, Pull::detail))
+                    .collect();
+                if asked.iter().flatten().any(|pull| pull.refresh_fails) {
+                    return ResponseTemplate::new(502);
+                }
+                let nodes: Vec<Value> = asked
+                    .into_iter()
+                    .map(|pull| pull.map_or(Value::Null, |pull| pull.detail(&request.query)))
                     .collect();
                 self.graphql(json!({ "data": { "nodes": nodes } }))
             }
@@ -364,6 +468,8 @@ struct Asked {
     /// Who `@me` is. [`crate::harness::MockServerFactory`] uses the login as
     /// the token.
     viewer: String,
+    /// Empty for a REST request.
+    query: String,
     variables: Value,
 }
 
@@ -373,6 +479,7 @@ impl Respond for GitHub {
         let body: Value = serde_json::from_slice(&request.body).unwrap_or_default();
         let asked = Asked {
             viewer: token.trim_start_matches("Bearer ").to_owned(),
+            query: body["query"].as_str().unwrap_or_default().to_owned(),
             variables: body["variables"].clone(),
         };
         let call = match body["query"].as_str() {

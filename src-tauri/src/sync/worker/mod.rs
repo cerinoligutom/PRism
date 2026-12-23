@@ -386,26 +386,16 @@ async fn account_loop(
                 continue;
             }
             CycleOutcome::RateLimited { reset_in_seconds } => {
-                // Honour the upstream reset hint if we have one. Without a
-                // hint, fall back to the configured interval — or park
-                // entirely in Manual mode (interval == 0) since there's no
-                // auto cadence to wait on.
-                match reset_in_seconds {
+                // In Manual mode (interval == 0) there's no auto cadence to
+                // wait on, so without an upstream reset hint, park entirely.
+                let go_on = match reset_in_seconds {
                     Some(secs) => {
-                        if !sleep_or_refresh(&cancel, &refresh, Duration::from_secs(*secs)).await {
-                            return;
-                        }
+                        sleep_or_refresh(&cancel, &refresh, Duration::from_secs(*secs)).await
                     }
-                    None if ctx.config.is_manual() => {
-                        if !park_until_refresh(&cancel, &refresh).await {
-                            return;
-                        }
-                    }
-                    None => {
-                        if !sleep_or_refresh(&cancel, &refresh, ctx.config.interval()).await {
-                            return;
-                        }
-                    }
+                    None => park_until_refresh(&cancel, &refresh).await,
+                };
+                if !go_on {
+                    return;
                 }
             }
             _ => {

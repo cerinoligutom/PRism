@@ -230,6 +230,9 @@ pub struct IssueComment {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HydratedConversation {
     pub pull_request_id: i64,
+    /// The accounts that the PR concerns, whatever its state. Marking part of
+    /// the conversation as seen has to reach all of them.
+    pub account_ids: Vec<i64>,
     pub threads: Vec<PullRequestThread>,
     pub thread_comments: Vec<ThreadComment>,
     pub issue_comments: Vec<IssueComment>,

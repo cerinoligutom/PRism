@@ -50,8 +50,7 @@ pub fn advance_thread_seen(
 /// MAX-only via `COALESCE(...)` so a NULL column (never marked) or a smaller
 /// stored value both yield `seen_at`, while a larger stored value is kept.
 /// No-op when the relation row is missing (the conversation surface marks
-/// units seen against rows the viewer already has a relation to; a Team-view
-/// PR with no relation row has no general-stream watermark to advance).
+/// units seen against rows the viewer already has a relation to).
 pub fn advance_general_stream_seen(
     conn: &Connection,
     account_id: i64,
@@ -101,8 +100,8 @@ pub fn advance_reviews_seen(
 /// `updated_at` so a later update re-flags the row unread.
 ///
 /// UPDATE-only (no UPSERT) so it is a no-op on a missing relation row, matching
-/// [`advance_general_stream_seen`]: opening a Team-view PR the viewer has no
-/// relation to must not manufacture one.
+/// [`advance_general_stream_seen`]: opening a PR the viewer has no relation to
+/// must not manufacture one.
 pub fn advance_read_watermark(
     conn: &Connection,
     account_id: i64,
@@ -126,7 +125,8 @@ pub fn advance_read_watermark(
 /// `notifications n` row. Resolves `n.unit_kind` / `n.unit_ref` against the
 /// same per-unit watermark shape the roll-up uses, host-gated.
 ///
-/// Result `1` (unread) iff ANY of:
+/// Result `1` (unread) iff the PR still concerns the account (ADR 0035) and ANY
+/// of:
 ///
 /// - `n.unit_kind = 'thread'`: the review thread whose `node_id = n.unit_ref`
 ///   on `n.pull_request_id` is involved-and-lit for `n.account_id` - I authored
@@ -161,7 +161,12 @@ pub fn advance_read_watermark(
 /// References only `n.account_id`, `n.pull_request_id`, `n.unit_kind`, and
 /// `n.unit_ref`, so a caller can embed it under any `notifications n` scope.
 pub(crate) fn row_unit_needs_me_predicate() -> &'static str {
-    "CASE WHEN (
+    "CASE WHEN EXISTS (
+        SELECT 1 FROM pull_request_viewer_relations rel
+         WHERE rel.account_id = n.account_id
+           AND rel.pull_request_id = n.pull_request_id
+           AND rel.gone_at IS NULL
+    ) AND (
         (n.unit_kind = 'thread' AND EXISTS (
             SELECT 1
               FROM review_threads t
@@ -489,7 +494,7 @@ mod tests {
         .unwrap();
 
         // No relation row yet: the UPDATE is a clean no-op and manufactures
-        // nothing (matches the general-stream / Team-view PR semantic).
+        // nothing (matches the general-stream semantic).
         advance_read_watermark(&conn, 1, 100, 999).unwrap();
         let count: i64 = conn
             .query_row(

@@ -20,6 +20,20 @@ use rusqlite::{params, params_from_iter, Connection};
 use crate::dashboard::DashboardView;
 use crate::triage::types::{ChipKey, FilterChipCounts, SidebarAttentionCounts};
 
+/// Whether the relation `rel` can show its PR in the four views of open PRs: it
+/// still concerns the account (ADR 0035), which hasn't archived it (ADR 0018).
+pub(crate) const IN_OPEN_VIEWS: &str = "(rel.archived_at IS NULL AND rel.gone_at IS NULL)";
+
+/// Whether the account of the relation `rel` tracks the repository `r`. Accounts
+/// can share a repository, and its PRs are stored under one of them, so this
+/// goes by name.
+pub(crate) const TRACKED_BY_ACCOUNT: &str = "EXISTS (
+    SELECT 1 FROM repos tracked
+     WHERE tracked.account_id = rel.account_id
+       AND tracked.owner = r.owner
+       AND tracked.name = r.name
+       AND tracked.is_tracked = 1)";
+
 /// Set `archived_at = now` for one `(account_id, pull_request_id)` pair.
 /// UPSERTs the relation row so an account whose viewer has never opened the
 /// PR's drawer (no row yet) can still archive it from the unified row's
@@ -131,7 +145,9 @@ pub fn mark_prs_archived(
 /// Account-agnostic by design (ADR 0018, decision 2): the predicate
 /// depends only on `pull_requests.state` + `updated_at`, so the sweep
 /// writes across every relation owner in one statement instead of
-/// fanning per-account. Returns the number of rows archived this call.
+/// fanning per-account. An account that the PR had stopped concerning before
+/// it ended has no use for it in its archive, so that relation is left out.
+/// Returns the number of rows archived this call.
 pub fn auto_archive_sweep(conn: &Connection, days: i64) -> Result<usize, rusqlite::Error> {
     // 0 (and negative, defensively) means "disable auto-archive". Skip the
     // UPDATE entirely so the sentinel is a true no-op rather than a
@@ -145,6 +161,7 @@ pub fn auto_archive_sweep(conn: &Connection, days: i64) -> Result<usize, rusqlit
         "UPDATE pull_request_viewer_relations
             SET archived_at = strftime('%s','now')
           WHERE archived_at IS NULL
+            AND gone_at IS NULL
             AND pull_request_id IN (
                 SELECT id FROM pull_requests
                  WHERE state IN ('closed', 'merged')
@@ -163,9 +180,13 @@ pub fn auto_archive_sweep(conn: &Connection, days: i64) -> Result<usize, rusqlit
 /// An open PR can be archived too, by hand. It stays however long ago that was
 /// (issue #488), and for 60 days after it ends.
 ///
+/// `days` is the same setting that [`auto_archive_sweep`] takes. While that's
+/// disabled, nothing else archives the PRs that the user leaves, so those don't
+/// keep a PR for longer than the 60 days.
+///
 /// Returns the number of `pull_requests` rows deleted. Cascade-deleted
 /// rows in related tables are not counted (SQLite's cascade is silent).
-pub fn archive_retention_sweep(conn: &Connection) -> Result<usize, rusqlite::Error> {
+pub fn archive_retention_sweep(conn: &Connection, days: i64) -> Result<usize, rusqlite::Error> {
     conn.execute(
         "DELETE FROM pull_requests
           WHERE id IN (
@@ -180,16 +201,25 @@ pub fn archive_retention_sweep(conn: &Connection) -> Result<usize, rusqlite::Err
                  AND NOT EXISTS (
                        SELECT 1 FROM pull_request_viewer_relations rel
                         WHERE rel.pull_request_id = pr.id
-                          AND (rel.archived_at IS NULL
+                          AND ((rel.archived_at IS NULL AND ?1)
                                OR rel.archived_at >= strftime('%s','now','-60 days'))
                      )
           )",
+        params![days > 0],
+    )
+}
+
+/// Forget the PRs that stopped concerning an account 60 days ago, together with
+/// what the user had read and archived there (ADR 0035).
+pub fn forget_gone(conn: &Connection) -> Result<usize, rusqlite::Error> {
+    conn.execute(
+        "DELETE FROM pull_request_viewer_relations
+          WHERE gone_at < strftime('%s','now','-60 days')",
         [],
     )
 }
 
-/// Delete the PRs that no account has a relation to any more, because the sync
-/// found that they stopped concerning the last one (ADR 0035). Returns how many
+/// Delete the PRs that no account has a relation to any more. Returns how many
 /// there were.
 pub fn delete_unrelated(conn: &Connection) -> Result<usize, rusqlite::Error> {
     conn.execute(
@@ -209,7 +239,8 @@ pub fn delete_unrelated(conn: &Connection) -> Result<usize, rusqlite::Error> {
 /// recompute) embeds this verbatim so the model never drifts apart again
 /// (ADR 0031, the consolidation; supersedes the ADR 0015 four-signal formula).
 ///
-/// `needs_attention = 1` for `(account, pr)` iff the PR is open and ANY of:
+/// `needs_attention = 1` for `(account, pr)` iff the PR is open, still concerns
+/// the account (ADR 0035) and ANY of:
 ///
 /// - (A) **a review thread needs me.** For a thread `t` on the PR I am
 ///   _involved_ in (I authored the PR, OR I have a comment in `t`, OR a comment
@@ -243,14 +274,13 @@ pub fn delete_unrelated(conn: &Connection) -> Result<usize, rusqlite::Error> {
 /// login-string match counts, so a viewer sharing a login on two hosts never
 /// inherits the other identity's involvement.
 ///
-/// The expression references only `rel.account_id`, `rel.pull_request_id`, and
-/// `rel.general_stream_seen_at`, so any caller can wrap it in its own WHERE
-/// scope (a single pair, an IN-set of PR ids, or every row). The repeated
-/// `viewer` / `pr_host_acc` joins per branch resolve the same row each time;
-/// at v1 per-PR sizes the planner collapses them and the duplication keeps each
-/// branch independently legible.
+/// The expression references only columns of `rel`, so any caller can wrap it in
+/// its own WHERE scope (a single pair, an IN-set of PR ids, or every row). The
+/// repeated `viewer` / `pr_host_acc` joins per branch resolve the same row each
+/// time; at v1 per-PR sizes the planner collapses them and the duplication keeps
+/// each branch independently legible.
 pub(crate) fn needs_attention_case_expr() -> &'static str {
-    "CASE WHEN EXISTS (
+    "CASE WHEN rel.gone_at IS NULL AND EXISTS (
         SELECT 1 FROM pull_requests pr
          WHERE pr.id = rel.pull_request_id AND pr.state = 'open'
     ) AND (
@@ -383,9 +413,8 @@ pub(crate) fn needs_attention_case_expr() -> &'static str {
 /// one `(account_id, pull_request_id)` pair using the ADR-0031 roll-up via
 /// [`needs_attention_case_expr`].
 ///
-/// The UPDATE is a no-op when the relation row doesn't exist for the pair
-/// (Tracked-view PRs never get a row - see contract). Callers that need the row
-/// present should UPSERT first.
+/// The UPDATE is a no-op when the relation row doesn't exist for the pair.
+/// Callers that need the row present should UPSERT first.
 ///
 /// ADR 0031 moves all toast dispatch onto the sync worker's edge-with-re-arm
 /// path (`sync::worker::triage_recompute`), so this read/clear-driven recompute
@@ -436,21 +465,33 @@ pub fn chip_predicate(chip: ChipKey) -> &'static str {
     }
 }
 
+/// SQL predicate fragment for the PRs in `view`, against the relation `rel` to a
+/// PR in the repository `r`. The dashboard query and the chip counts share it,
+/// so both see the same rows.
+///
+/// The Archive view shows PRs that would be in any of the others, so it only
+/// asks whether the account archived them.
+pub(crate) fn view_predicate(view: DashboardView) -> &'static str {
+    match view {
+        DashboardView::Authored => "rel.is_authored = 1",
+        DashboardView::Assigned => "rel.is_review_requested = 1",
+        DashboardView::Watching => "rel.is_involved = 1",
+        DashboardView::Tracked => TRACKED_BY_ACCOUNT,
+        DashboardView::Archive => "rel.archived_at IS NOT NULL",
+    }
+}
+
 /// Common view-scoped FROM clause for the chip-count SELECTs. Joins
 /// `pull_requests` with the account's relation row so every chip predicate
 /// (including `rel.needs_attention = 1`) can reference `rel.*` uniformly.
 ///
-/// Single-account (`Some(id)`):
-/// Authored / Assigned / Watching gate on the matching relation flag against
-/// the active account; the LEFT JOIN inside the tracked variant lets
-/// `rel.needs_attention` resolve to NULL (which the count predicate then
-/// ignores) when the active account has no relation row for a Tracked-view PR.
+/// Single-account (`Some(id)`): one row for each relation of the active account
+/// that [`view_predicate`] admits.
 ///
 /// Unified (`None`) (ADR 0016, issue #171):
 /// Mirrors the dashboard query's union-mode FROM shape so the chip-count and
-/// the chip-filtered dashboard list see the same row set. The view filter for
-/// Authored / Assigned / Watching becomes an EXISTS sub-query (matching any
-/// tracked account's relation row); Tracked stays gated on `r.is_tracked`.
+/// the chip-filtered dashboard list see the same row set. The view filter
+/// becomes an EXISTS sub-query (matching any tracked account's relation row).
 /// The relation is brought in via LEFT JOIN _without_ an account predicate so
 /// `rel.needs_attention` resolves against every relation owner, mirroring the
 /// dashboard query's `MAX(needs_attention)` semantics. The chip predicate is
@@ -458,112 +499,36 @@ pub fn chip_predicate(chip: ChipKey) -> &'static str {
 /// `COUNT(DISTINCT pr.id)` so a PR matched via two relation rows still counts
 /// as one.
 ///
+/// Chip counts leave out the same rows as the lists ([`IN_OPEN_VIEWS`]), so the
+/// numbers match.
+///
 /// The single-account path uses `?1` for the account id; the union path takes
 /// no parameters. The caller binds the matching length-0 or length-1 vector
 /// when running the prepared statement.
-fn chip_count_from_clause(view: DashboardView, account_id: Option<i64>) -> &'static str {
-    // ADR 0018, decision 5: chip counts exclude archived rows so the chip
-    // numbers match the dashboard list shapes. Single-account paths add
-    // `AND rel.archived_at IS NULL` to the WHERE for the relation-backed
-    // views and to the LEFT JOIN's ON clause for the Tracked view. Unified
-    // paths mirror the dashboard query's `archived_at IS NULL` predicate on
-    // both the EXISTS sub-query and the LEFT JOIN.
-    //
-    // The Archive view (ADR 0018) is intentionally not part of this match.
-    // The chip set doesn't apply to the archive surface in this PR (see
-    // `archive_view_query` in `dashboard::query` for the rationale); the
-    // frontend hides the chip rail on the archive route in W2. Reaching here
-    // with `DashboardView::Archive` would mean a caller bypassed that guard;
-    // the explicit panic surfaces the misuse during development.
-    match (view, account_id) {
-        (DashboardView::Authored, Some(_)) => {
+fn chip_count_from_clause(view: DashboardView, account_id: Option<i64>) -> String {
+    let in_view = view_predicate(view);
+    match account_id {
+        Some(_) => format!(
             "FROM pull_request_viewer_relations rel
              JOIN pull_requests pr ON pr.id = rel.pull_request_id
-             WHERE rel.is_authored = 1
+             JOIN repos r ON r.id = pr.repo_id
+             WHERE {in_view}
                AND rel.account_id = ?1
-               AND rel.archived_at IS NULL"
-        }
-        (DashboardView::Assigned, Some(_)) => {
-            "FROM pull_request_viewer_relations rel
-             JOIN pull_requests pr ON pr.id = rel.pull_request_id
-             WHERE rel.is_review_requested = 1
-               AND rel.account_id = ?1
-               AND rel.archived_at IS NULL"
-        }
-        (DashboardView::Watching, Some(_)) => {
-            "FROM pull_request_viewer_relations rel
-             JOIN pull_requests pr ON pr.id = rel.pull_request_id
-             WHERE rel.is_involved = 1
-               AND rel.account_id = ?1
-               AND rel.archived_at IS NULL"
-        }
-        (DashboardView::Tracked, Some(_)) => {
+               AND {IN_OPEN_VIEWS}"
+        ),
+        None => format!(
             "FROM pull_requests pr
              JOIN repos r ON r.id = pr.repo_id
              LEFT JOIN pull_request_viewer_relations rel
                 ON rel.pull_request_id = pr.id
-               AND rel.account_id = ?1
-               AND rel.archived_at IS NULL
-             WHERE r.is_tracked = 1 AND r.account_id = ?1"
-        }
-        (DashboardView::Authored, None) => {
-            "FROM pull_requests pr
-             LEFT JOIN pull_request_viewer_relations rel
-                ON rel.pull_request_id = pr.id
-               AND rel.archived_at IS NULL
+               AND {IN_OPEN_VIEWS}
              WHERE EXISTS (
-                SELECT 1 FROM pull_request_viewer_relations rel_filter
-                 WHERE rel_filter.pull_request_id = pr.id
-                   AND rel_filter.is_authored = 1
-                   AND rel_filter.archived_at IS NULL
+                SELECT 1 FROM pull_request_viewer_relations rel
+                 WHERE rel.pull_request_id = pr.id
+                   AND {in_view}
+                   AND {IN_OPEN_VIEWS}
              )"
-        }
-        (DashboardView::Assigned, None) => {
-            "FROM pull_requests pr
-             LEFT JOIN pull_request_viewer_relations rel
-                ON rel.pull_request_id = pr.id
-               AND rel.archived_at IS NULL
-             WHERE EXISTS (
-                SELECT 1 FROM pull_request_viewer_relations rel_filter
-                 WHERE rel_filter.pull_request_id = pr.id
-                   AND rel_filter.is_review_requested = 1
-                   AND rel_filter.archived_at IS NULL
-             )"
-        }
-        (DashboardView::Watching, None) => {
-            "FROM pull_requests pr
-             LEFT JOIN pull_request_viewer_relations rel
-                ON rel.pull_request_id = pr.id
-               AND rel.archived_at IS NULL
-             WHERE EXISTS (
-                SELECT 1 FROM pull_request_viewer_relations rel_filter
-                 WHERE rel_filter.pull_request_id = pr.id
-                   AND rel_filter.is_involved = 1
-                   AND rel_filter.archived_at IS NULL
-             )"
-        }
-        (DashboardView::Tracked, None) => {
-            "FROM pull_requests pr
-             JOIN repos r ON r.id = pr.repo_id
-             LEFT JOIN pull_request_viewer_relations rel
-                ON rel.pull_request_id = pr.id
-               AND rel.archived_at IS NULL
-             WHERE r.is_tracked = 1
-               AND (NOT EXISTS (
-                       SELECT 1 FROM pull_request_viewer_relations rel_any
-                        WHERE rel_any.pull_request_id = pr.id
-                    )
-                    OR EXISTS (
-                       SELECT 1 FROM pull_request_viewer_relations rel_un
-                        WHERE rel_un.pull_request_id = pr.id
-                          AND rel_un.archived_at IS NULL
-                    ))"
-        }
-        (DashboardView::Archive, _) => {
-            // Archive view has no chip rail in this PR; reaching here is a
-            // programmer error.
-            panic!("chip counts are not supported for the Archive view")
-        }
+        ),
     }
 }
 
@@ -636,41 +601,31 @@ pub fn list_filter_chip_counts(
 /// Count PRs whose `pull_request_viewer_relations.needs_attention = 1` for
 /// the given account, bucketed by the four dashboard views. The partial
 /// index `idx_pr_viewer_relations_attention` keeps the per-account scan to
-/// the attention rows; the per-view buckets then gate by the matching
-/// relation flag or, for Tracked, the repo's `is_tracked = 1` AND
-/// `account_id = ?` predicates the dashboard Tracked view uses.
-///
-/// The Tracked count is account-scoped because `needs_attention` is itself a
-/// per-account signal: even though the Tracked view's row set comes from
-/// `is_tracked` repos rather than relation flags, the attention column is
-/// only meaningful for the active account. The repo-owner predicate matches
-/// the Tracked view's `r.account_id = ?` filter so the badge can't over-count
-/// cross-account relation rows.
+/// the attention rows; the per-view buckets then gate by [`view_predicate`].
 ///
 /// ADR 0018, decision 5: archived rows do not contribute to attention totals.
-/// `rel.archived_at IS NULL` gates the per-account scan so an archived PR
-/// keeps `needs_attention = 1` on disk (the recompute path stays archive-
-/// agnostic) but stops boosting the sidebar count chip. Closed PRs don't
-/// contribute either, because none of the four views lists them.
+/// [`IN_OPEN_VIEWS`] gates the per-account scan so an archived PR keeps
+/// `needs_attention = 1` on disk (the recompute path stays archive-agnostic)
+/// but stops boosting the sidebar count chip. Closed PRs don't contribute
+/// either, because none of the four views lists them.
 pub fn count_sidebar_attention(
     conn: &Connection,
     account_id: i64,
 ) -> Result<SidebarAttentionCounts, rusqlite::Error> {
-    let mut stmt = conn.prepare(
-        "SELECT
-            SUM(CASE WHEN rel.is_authored = 1         THEN 1 ELSE 0 END) AS authored,
-            SUM(CASE WHEN rel.is_review_requested = 1 THEN 1 ELSE 0 END) AS assigned,
-            SUM(CASE WHEN rel.is_involved = 1         THEN 1 ELSE 0 END) AS watching,
-            SUM(CASE WHEN r.is_tracked = 1 AND r.account_id = ?1
-                                                      THEN 1 ELSE 0 END) AS tracked
+    let mut stmt = conn.prepare(&format!(
+        "SELECT SUM({authored}), SUM({assigned}), SUM({watching}), SUM({tracked})
            FROM pull_request_viewer_relations rel
            JOIN pull_requests pr ON pr.id = rel.pull_request_id
            JOIN repos r ON r.id = pr.repo_id
           WHERE rel.account_id = ?1
             AND rel.needs_attention = 1
-            AND rel.archived_at IS NULL
+            AND {IN_OPEN_VIEWS}
             AND pr.state = 'open'",
-    )?;
+        authored = view_predicate(DashboardView::Authored),
+        assigned = view_predicate(DashboardView::Assigned),
+        watching = view_predicate(DashboardView::Watching),
+        tracked = view_predicate(DashboardView::Tracked),
+    ))?;
     let counts = stmt.query_row(params![account_id], |row| {
         Ok(SidebarAttentionCounts {
             authored: row.get::<_, Option<i64>>(0)?.unwrap_or(0),
@@ -1304,10 +1259,10 @@ mod tests {
 
     #[test]
     fn rollup_no_relation_row_with_fresh_activity_stays_zero() {
-        // A Tracked/Team PR with no relation row for the viewer: fresh
-        // conversation activity can't light a relation that doesn't exist
-        // (the recompute UPDATE matches zero rows). Pairs with the conversation
-        // surface reporting `is_involved = 0` in the same shape.
+        // A PR with no relation row for the viewer: fresh conversation activity
+        // can't light a relation that doesn't exist (the recompute UPDATE
+        // matches zero rows). Pairs with the conversation surface reporting
+        // `is_involved = 0` in the same shape.
         let conn = fresh_db();
         conn.execute_batch(
             "INSERT INTO accounts (id, label, host, login, created_at)
@@ -1582,10 +1537,7 @@ mod tests {
     }
 
     #[test]
-    fn list_filter_chip_counts_tracked_view_uses_repo_flag_not_relations() {
-        // Tracked-view rows surface via `repos.is_tracked = 1`; the
-        // needs_attention count comes from the LEFT JOIN to relations on the
-        // active account.
+    fn list_filter_chip_counts_tracked_view_needs_no_relation_flag() {
         let conn = fresh_db();
         conn.execute_batch(
             r#"
@@ -1764,10 +1716,7 @@ mod tests {
     }
 
     #[test]
-    fn list_filter_chip_counts_union_tracked_view_surfaces_tracked_repo_pr_without_relations() {
-        // Tracked view in unified mode shows PRs from any tracked repo on
-        // any tracked account, even when the active user has no relation row
-        // for the PR. Mirrors the dashboard query's Tracked union path.
+    fn list_filter_chip_counts_union_tracked_view_covers_every_accounts_repos() {
         let conn = fresh_db();
         conn.execute_batch(
             r#"
@@ -1786,6 +1735,11 @@ mod tests {
                  0, strftime('%s','now'), 'main', 'feat-a'),
                 (200, 20, 1, 'bob-tracked',   'open', 1, 'someone-else',
                  0, strftime('%s','now'), 'main', 'feat-b');
+
+            INSERT INTO pull_request_viewer_relations
+                (account_id, pull_request_id, relation_observed_at) VALUES
+                (1, 100, 0),
+                (2, 200, 0);
             "#,
         )
         .unwrap();
@@ -1886,18 +1840,14 @@ mod tests {
         assert_eq!(counts.tracked, 0);
     }
 
-    /// The Tracked bucket must mirror the dashboard Tracked view's
-    /// `r.account_id = ?` predicate so a relation row owned by account 1
-    /// on a tracked repo owned by account 2 doesn't over-count.
+    /// Another account tracking the repo doesn't put its PRs into this account's
+    /// Tracked view, so the bucket must not count them either.
     #[test]
-    fn count_sidebar_attention_tracked_requires_repo_owner_matches_active_account() {
+    fn count_sidebar_attention_tracked_ignores_repos_that_another_account_tracks() {
         let conn = fresh_db();
         seed_sidebar_fixture(&conn);
-        // Seed account 2 + a tracked repo it owns, plus a PR in that repo.
-        // Then attach a relation row from account 1's perspective with
-        // needs_attention = 1. The dashboard Tracked view scoped to account
-        // 1 would NOT show this PR (repo owner is 2), so the count must
-        // agree.
+        // Bob tracks repo 30. Alice is involved with a PR there that needs her
+        // attention, but doesn't track the repo herself.
         conn.execute_batch(
             "INSERT INTO accounts (id, label, host, login, created_at)
                 VALUES (2, 'b', 'github.com', 'bob', 0);
@@ -1914,8 +1864,6 @@ mod tests {
         )
         .unwrap();
         let counts = count_sidebar_attention(&conn, 1).unwrap();
-        // Watching catches PR 500 (alice is involved). Tracked must not,
-        // because repo 30 is owned by account 2.
         assert_eq!(counts.watching, 1);
         assert_eq!(counts.tracked, 0);
     }
@@ -2484,14 +2432,14 @@ mod tests {
     #[test]
     fn archive_retention_sweep_returns_zero_on_empty_db() {
         let conn = fresh_db();
-        assert_eq!(archive_retention_sweep(&conn).unwrap(), 0);
+        assert_eq!(archive_retention_sweep(&conn, 30).unwrap(), 0);
     }
 
     #[test]
     fn archive_retention_sweep_deletes_pr_archived_past_60_days() {
         let conn = fresh_db();
         seed_pr_with_archive_age(&conn, 100, Some(61));
-        let deleted = archive_retention_sweep(&conn).unwrap();
+        let deleted = archive_retention_sweep(&conn, 30).unwrap();
         assert_eq!(deleted, 1);
         assert!(!pr_exists(&conn, 100), "PR row removed");
         let rel_count: i64 = conn
@@ -2508,7 +2456,7 @@ mod tests {
     fn archive_retention_sweep_skips_pr_archived_under_60_days() {
         let conn = fresh_db();
         seed_pr_with_archive_age(&conn, 100, Some(59));
-        let deleted = archive_retention_sweep(&conn).unwrap();
+        let deleted = archive_retention_sweep(&conn, 30).unwrap();
         assert_eq!(deleted, 0);
         assert!(pr_exists(&conn, 100), "PR row retained");
     }
@@ -2528,7 +2476,7 @@ mod tests {
                 VALUES (2, 100, 0, NULL);",
         )
         .unwrap();
-        let deleted = archive_retention_sweep(&conn).unwrap();
+        let deleted = archive_retention_sweep(&conn, 30).unwrap();
         assert_eq!(deleted, 0);
         assert!(pr_exists(&conn, 100));
     }
@@ -2547,15 +2495,15 @@ mod tests {
                 VALUES (2, 100, 0, strftime('%s','now','-30 days'));",
         )
         .unwrap();
-        let deleted = archive_retention_sweep(&conn).unwrap();
+        let deleted = archive_retention_sweep(&conn, 30).unwrap();
         assert_eq!(deleted, 0);
         assert!(pr_exists(&conn, 100));
     }
 
     #[test]
     fn archive_retention_sweep_skips_pr_with_no_relations() {
-        // Tracked-view-only PRs (no viewer relations) are out of scope. The
-        // user never engaged with them; archive retention doesn't apply.
+        // PRs without viewer relations are out of scope: nobody archived them,
+        // so archive retention doesn't apply.
         let conn = fresh_db();
         conn.execute_batch(
             "INSERT OR IGNORE INTO accounts (id, label, host, login, created_at)
@@ -2569,7 +2517,7 @@ mod tests {
                         0, 0, 'main', 'feat');",
         )
         .unwrap();
-        let deleted = archive_retention_sweep(&conn).unwrap();
+        let deleted = archive_retention_sweep(&conn, 30).unwrap();
         assert_eq!(deleted, 0);
         assert!(pr_exists(&conn, 100));
     }

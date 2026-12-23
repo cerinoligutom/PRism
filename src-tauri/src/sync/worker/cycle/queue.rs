@@ -17,6 +17,8 @@ pub(super) struct QueuedPr {
     pub number: i64,
     /// Whether this sync's searches returned it.
     pub found: bool,
+    /// When fetching it last failed, unless it has worked since.
+    failed_at: Option<i64>,
 }
 
 impl QueuedPr {
@@ -31,6 +33,9 @@ impl QueuedPr {
 /// The account's pull requests that changed since they were last fetched, plus
 /// the open ones that the searches stopped returning. Those come first, because
 /// they may be over; the rest are in order of their last change.
+///
+/// The ones that failed wait until after all the others, longest ago first. So
+/// a few that always fail can't keep the sync from getting to the rest.
 pub(super) fn outdated(
     db: &DbHandle,
     account_id: AccountId,
@@ -41,11 +46,13 @@ pub(super) fn outdated(
     let mut stmt = conn.prepare(
         "SELECT pr.id, pr.repo_id, r.owner, r.name, pr.number,
                 pr.state = 'open',
-                COALESCE(rel.detail_updated_at < pr.updated_at, 1)
+                COALESCE(rel.detail_updated_at < pr.updated_at, 1),
+                rel.detail_failed_at
            FROM pull_request_viewer_relations rel
            JOIN pull_requests pr ON pr.id = rel.pull_request_id
            JOIN repos r ON r.id = pr.repo_id
           WHERE rel.account_id = ?1
+            AND rel.gone_at IS NULL
           ORDER BY pr.updated_at DESC",
     )?;
     let rows = stmt.query_map(params![account_id as i64], |row| {
@@ -57,6 +64,7 @@ pub(super) fn outdated(
             name: row.get(3)?,
             number: row.get(4)?,
             found: found.contains(&id),
+            failed_at: row.get(7)?,
         };
         let is_open: bool = row.get(5)?;
         let changed: bool = row.get(6)?;
@@ -65,7 +73,7 @@ pub(super) fn outdated(
     let mut queue: Vec<QueuedPr> = rows
         .filter_map(Result::transpose)
         .collect::<rusqlite::Result<_>>()?;
-    queue.sort_by_key(|pr| pr.found);
+    queue.sort_by_key(|pr| (pr.failed_at, pr.found));
     Ok(queue)
 }
 

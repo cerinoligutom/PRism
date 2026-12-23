@@ -180,6 +180,8 @@ export interface IssueComment {
 
 export interface HydratedConversation {
   readonly pull_request_id: number;
+  /** The accounts that the PR concerns, whatever its state. */
+  readonly account_ids: readonly number[];
   readonly threads: readonly PullRequestThread[];
   readonly thread_comments: readonly ThreadComment[];
   readonly issue_comments: readonly IssueComment[];

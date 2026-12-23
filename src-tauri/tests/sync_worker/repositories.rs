@@ -87,3 +87,24 @@ async fn a_repository_recreated_under_the_same_name_does_not_break_the_sync() {
     assert_eq!(ids, [2042]);
     assert_eq!(repositories(&world, 1).len(), 1);
 }
+
+#[tokio::test]
+async fn a_pull_request_that_took_over_a_number_is_not_taken_for_the_one_before() {
+    let world = World::new().await;
+    let alice = world.sign_in(1, "alice");
+    world.github.open(pull(42, "alice"));
+    world.sync(&alice).await;
+
+    // The repository was made again, and somebody else's came to be number 42.
+    world.github.change(42, |pull| {
+        pull.repo.id = 200;
+        pull.id = 2042;
+        pull.author = "mallory".into();
+        pull.state = "MERGED";
+    });
+    assert_eq!(world.sync(&alice).await, CycleOutcome::Completed);
+
+    let author: String = world.read("SELECT author_login FROM pull_requests WHERE id = 1042");
+    assert_eq!(author, "alice");
+    assert!(world.numbers(Authored, &alice).is_empty());
+}

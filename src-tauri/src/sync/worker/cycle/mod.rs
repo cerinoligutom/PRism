@@ -39,7 +39,8 @@ use activity::{
 };
 use queue::QueuedPr;
 
-/// Once this many pull requests in a row have failed, the next one will too.
+/// Once this many pull requests in a row have failed, the next one likely will
+/// too.
 const MAX_FAILURES_IN_A_ROW: u32 = 5;
 
 /// GitHub asks clients it has limited to wait at least this long. Its clock can
@@ -174,7 +175,7 @@ async fn enrich(
 ) -> Result<Synced, CycleError> {
     emit_activity_phase_started(ctx, account, SyncPhaseLabel::Enrichment);
     let queue = queue::outdated(&ctx.db, account.id, found)?;
-    let (fetched, not_fetched) = fetch_all(ctx, client, account, &queue).await?;
+    let fetched = fetch_all(ctx, client, account, &queue).await?;
 
     let queued: HashSet<i64> = queue.iter().map(|pr| pr.id).collect();
     let unchanged: Vec<&DiscoveredPr> = found
@@ -183,54 +184,66 @@ async fn enrich(
         .collect();
     let not_refreshed = refresh::run(ctx, client, account, &unchanged).await?;
 
-    let failed = not_fetched + not_refreshed;
-    let summary = format!("fetched detail for {fetched} pull request(s)");
+    let synced = Synced {
+        up_to_date: fetched.stored + unchanged.len() as u32 - not_refreshed,
+        failed: fetched.failed + not_refreshed,
+    };
+    if let (0, Some(cause)) = (synced.up_to_date, fetched.gave_up) {
+        return Err(CycleError::Other(cause));
+    }
+    let summary = format!("fetched detail for {} pull request(s)", fetched.stored);
     emit_activity_phase_completed(
         ctx,
         account,
         SyncPhaseLabel::Enrichment,
-        with_failures(summary, failed),
+        with_failures(summary, synced.failed),
     );
-    Ok(Synced {
-        up_to_date: fetched + unchanged.len() as u32 - not_refreshed,
-        failed,
-    })
+    Ok(synced)
+}
+
+#[derive(Debug, Default)]
+struct Fetched {
+    stored: u32,
+    failed: u32,
+    /// Why the end of the queue wasn't tried. It counts as failed.
+    gave_up: Option<String>,
 }
 
 /// Fetch the pull requests in `queue`. One that fails is reported and tried
-/// again in the next sync, and the others go on (issue #483). Returns how many
-/// were stored and how many failed.
+/// again in the next sync, and the others go on (issue #483).
 async fn fetch_all(
     ctx: &WorkerContext,
     client: &GitHubClient,
     account: &Account,
     queue: &[QueuedPr],
-) -> Result<(u32, u32), CycleError> {
+) -> Result<Fetched, CycleError> {
     let total = queue.len() as u32;
-    let mut fetched = 0;
-    let mut failed = 0;
+    let mut fetched = Fetched::default();
     let mut failed_in_a_row = 0;
     for (current, pr) in (1..).zip(queue) {
         match pull_request::sync(ctx, client, account, pr).await {
             Ok(stored) => {
-                fetched += u32::from(stored);
+                fetched.stored += u32::from(stored);
                 failed_in_a_row = 0;
             }
             Err(CycleError::Other(message)) => {
-                failed += 1;
-                failed_in_a_row += 1;
+                pull_request::mark_failed(&ctx.db, account.id, pr.id)?;
                 emit_activity_pr_failed(ctx, account, pr, &message);
+                fetched.failed += 1;
+                failed_in_a_row += 1;
                 if failed_in_a_row == MAX_FAILURES_IN_A_ROW {
-                    return Err(CycleError::Other(format!(
+                    fetched.failed += total - current;
+                    fetched.gave_up = Some(format!(
                         "gave up after {failed_in_a_row} pull requests in a row: {message}"
-                    )));
+                    ));
+                    break;
                 }
             }
             Err(stop) => return Err(stop),
         }
         emit_activity_phase_progress(ctx, account, SyncPhaseLabel::Enrichment, current, total);
     }
-    Ok((fetched, failed))
+    Ok(fetched)
 }
 
 fn with_failures(summary: String, failed: u32) -> String {
@@ -306,7 +319,8 @@ fn finish_early(
     }
 }
 
-/// Show that the account waits for its rate limit, and for how long.
+/// Show that the account waits for its rate limit, and for how long: until the
+/// next regular sync if GitHub doesn't say.
 fn pause(
     ctx: &WorkerContext,
     client: &GitHubClient,
@@ -314,7 +328,10 @@ fn pause(
     resource: RateResource,
     retry_after: Option<Duration>,
 ) -> CycleOutcome {
-    let wait = retry_after.map(|wait| wait.max(MIN_RATE_LIMIT_WAIT));
+    let next_sync = (!ctx.config.is_manual()).then(|| ctx.config.interval());
+    let wait = retry_after
+        .or(next_sync)
+        .map(|wait| wait.max(MIN_RATE_LIMIT_WAIT));
     let reset_in_seconds = wait.map(|wait| wait.as_secs());
     let budget = client.rate().snapshot().for_bucket(resource);
     let pct = budget::remaining_pct(budget.remaining, budget.limit).unwrap_or(0);

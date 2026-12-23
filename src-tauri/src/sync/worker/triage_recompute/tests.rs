@@ -309,8 +309,9 @@ fn needs_attention_does_not_fire_cross_host_for_requested_reviewer_match() {
     db.lock()
         .unwrap()
         .execute_batch(
-            "INSERT INTO requested_reviewers (pull_request_id, login, reviewer_type)
-                VALUES (100, 'me', 'user');",
+            "INSERT INTO requested_reviewers
+                (pull_request_id, login, reviewer_type, requested_at)
+                VALUES (100, 'me', 'user', 20);",
         )
         .unwrap();
 
@@ -749,6 +750,23 @@ fn read_last_emitted_role(db: &DbHandle, account_id: i64, pr_id: i64) -> Option<
         .unwrap()
 }
 
+/// Bob asks for changes in a review submitted at `submitted_at`.
+fn seed_blocking_review(db: &DbHandle, submitted_at: i64) {
+    db.lock()
+        .unwrap()
+        .execute(
+            "INSERT INTO reviews (pull_request_id, reviewer_login, state, submitted_at)
+                VALUES (100, 'bob', 'CHANGES_REQUESTED', ?1)",
+            params![submitted_at],
+        )
+        .unwrap();
+}
+
+fn open_pr(db: &DbHandle, read_at: i64) {
+    let conn = db.lock().unwrap();
+    crate::triage::units::advance_read_watermark(&conn, 1, 100, read_at).unwrap();
+}
+
 /// Filter the cycle's triggers down to role-obligation kinds (the two role
 /// `unit_kind`s) so a conversation trigger in the same cycle doesn't confuse
 /// the role-only assertions.
@@ -773,8 +791,9 @@ fn becoming_requested_reviewer_emits_one_role_trigger() {
     db.lock()
         .unwrap()
         .execute_batch(
-            "INSERT INTO requested_reviewers (pull_request_id, login, reviewer_type)
-                VALUES (100, 'me', 'user');",
+            "INSERT INTO requested_reviewers
+                (pull_request_id, login, reviewer_type, requested_at)
+                VALUES (100, 'me', 'user', 20);",
         )
         .unwrap();
 
@@ -801,8 +820,9 @@ fn still_requested_next_cycle_emits_nothing() {
     db.lock()
         .unwrap()
         .execute_batch(
-            "INSERT INTO requested_reviewers (pull_request_id, login, reviewer_type)
-                VALUES (100, 'me', 'user');",
+            "INSERT INTO requested_reviewers
+                (pull_request_id, login, reviewer_type, requested_at)
+                VALUES (100, 'me', 'user', 20);",
         )
         .unwrap();
 
@@ -828,8 +848,9 @@ fn removed_from_requested_reviewers_rearms_then_refires() {
     db.lock()
         .unwrap()
         .execute_batch(
-            "INSERT INTO requested_reviewers (pull_request_id, login, reviewer_type)
-                VALUES (100, 'me', 'user');",
+            "INSERT INTO requested_reviewers
+                (pull_request_id, login, reviewer_type, requested_at)
+                VALUES (100, 'me', 'user', 20);",
         )
         .unwrap();
     assert_eq!(
@@ -860,8 +881,9 @@ fn removed_from_requested_reviewers_rearms_then_refires() {
     db.lock()
         .unwrap()
         .execute_batch(
-            "INSERT INTO requested_reviewers (pull_request_id, login, reviewer_type)
-                VALUES (100, 'me', 'user');",
+            "INSERT INTO requested_reviewers
+                (pull_request_id, login, reviewer_type, requested_at)
+                VALUES (100, 'me', 'user', 20);",
         )
         .unwrap();
     let readded = write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
@@ -876,6 +898,7 @@ fn removed_from_requested_reviewers_rearms_then_refires() {
 fn authored_pr_changes_requested_emits_then_rearms_on_approval_then_refires() {
     let (db, repo_id, pr_id) = seed_db_with_pr();
     seed_relation(&db, 1, pr_id);
+    seed_blocking_review(&db, 20);
     db.lock()
         .unwrap()
         .execute(
@@ -933,14 +956,16 @@ fn changes_requested_wins_when_both_obligations_hold() {
     // held, prefer 'changes_requested'.
     let (db, repo_id, pr_id) = seed_db_with_pr();
     seed_relation(&db, 1, pr_id);
+    seed_blocking_review(&db, 20);
     db.lock()
         .unwrap()
         .execute_batch(
             "UPDATE pull_requests
                 SET author_login = 'me', review_decision = 'CHANGES_REQUESTED'
               WHERE id = 100;
-             INSERT INTO requested_reviewers (pull_request_id, login, reviewer_type)
-                VALUES (100, 'me', 'user');",
+             INSERT INTO requested_reviewers
+                (pull_request_id, login, reviewer_type, requested_at)
+                VALUES (100, 'me', 'user', 20);",
         )
         .unwrap();
 
@@ -958,6 +983,7 @@ fn changes_requested_wins_when_both_obligations_hold() {
 fn changes_requested_on_other_authors_pr_emits_no_role_trigger() {
     let (db, repo_id, pr_id) = seed_db_with_pr();
     seed_relation(&db, 1, pr_id);
+    seed_blocking_review(&db, 20);
     db.lock()
         .unwrap()
         .execute(
@@ -984,6 +1010,7 @@ fn conversation_crossing_and_new_role_in_one_cycle_emit_both() {
     seed_relation(&db, 1, pr_id);
     // 'me' authored the PR + a thread crossing, AND CHANGES_REQUESTED on it.
     seed_authored_thread_with_reply(&db, "RT_both", 10, 20);
+    seed_blocking_review(&db, 20);
     db.lock()
         .unwrap()
         .execute(
@@ -1011,6 +1038,53 @@ fn conversation_crossing_and_new_role_in_one_cycle_emit_both() {
 }
 
 #[test]
+fn a_request_from_before_the_pr_was_opened_emits_nothing_until_the_next_one() {
+    let (db, repo_id, pr_id) = seed_db_with_pr();
+    seed_relation(&db, 1, pr_id);
+    db.lock()
+        .unwrap()
+        .execute_batch(
+            "INSERT INTO requested_reviewers
+                (pull_request_id, login, reviewer_type, requested_at)
+                VALUES (100, 'me', 'user', 20);",
+        )
+        .unwrap();
+    open_pr(&db, 30);
+    let opened = write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
+    assert!(role_triggers(&opened).is_empty());
+
+    db.lock()
+        .unwrap()
+        .execute("UPDATE requested_reviewers SET requested_at = 40", [])
+        .unwrap();
+    let asked_again = write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
+    assert_eq!(role_triggers(&asked_again).len(), 1);
+}
+
+#[test]
+fn a_second_blocking_review_emits_again_once_the_pr_was_opened_in_between() {
+    let (db, repo_id, pr_id) = seed_db_with_pr();
+    seed_relation(&db, 1, pr_id);
+    seed_blocking_review(&db, 20);
+    db.lock()
+        .unwrap()
+        .execute_batch(
+            "UPDATE pull_requests SET author_login = 'me', review_decision = 'CHANGES_REQUESTED'",
+        )
+        .unwrap();
+    let first = write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
+    assert_eq!(role_triggers(&first).len(), 1);
+
+    open_pr(&db, 30);
+    let opened = write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
+    assert!(role_triggers(&opened).is_empty());
+
+    seed_blocking_review(&db, 40);
+    let second = write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
+    assert_eq!(role_triggers(&second).len(), 1);
+}
+
+#[test]
 fn role_dispatch_is_a_noop_cross_host() {
     // Account 2 (github.acme.corp) shares login `me`; a requested-reviewer
     // record on the github.com PR refers to the github.com identity, so
@@ -1020,8 +1094,9 @@ fn role_dispatch_is_a_noop_cross_host() {
     db.lock()
         .unwrap()
         .execute_batch(
-            "INSERT INTO requested_reviewers (pull_request_id, login, reviewer_type)
-                VALUES (100, 'me', 'user');",
+            "INSERT INTO requested_reviewers
+                (pull_request_id, login, reviewer_type, requested_at)
+                VALUES (100, 'me', 'user', 20);",
         )
         .unwrap();
 

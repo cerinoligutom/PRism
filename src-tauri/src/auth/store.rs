@@ -10,7 +10,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, Transaction};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -138,23 +138,7 @@ impl AccountStore for SqlAccountStore {
         let tx = conn
             .transaction()
             .map_err(|e| StoreError::Io(e.to_string()))?;
-        // Deleting the account deletes its repos, and the PRs in them. Accounts
-        // can share a repo, so hand over the PRs that concern another account
-        // to that account's row for the repo first (issue #487).
-        tx.execute(
-            "UPDATE OR IGNORE pull_requests
-                SET repo_id = other.id
-               FROM repos own, repos other, pull_request_viewer_relations rel
-              WHERE own.id = pull_requests.repo_id
-                AND own.account_id = ?1
-                AND other.owner = own.owner
-                AND other.name = own.name
-                AND rel.pull_request_id = pull_requests.id
-                AND rel.account_id = other.account_id
-                AND rel.account_id <> ?1",
-            params![id as i64],
-        )
-        .map_err(|e| StoreError::Io(e.to_string()))?;
+        hand_over_shared_prs(&tx, id as i64).map_err(|e| StoreError::Io(e.to_string()))?;
         // The `etags` table has no FK to `accounts` (issue #405), so the
         // accounts DELETE alone leaves the REST responses cached for this
         // account on disk. Keys are formatted `{account_id}:{method}:{rest}`
@@ -191,6 +175,42 @@ impl AccountStore for SqlAccountStore {
             .map_err(|e| StoreError::Io(e.to_string()))?;
         Ok((max_id as AccountId) + 1)
     }
+}
+
+/// Deleting an account deletes its repos, and the PRs in them. Accounts can
+/// share a repo, so give the PRs that concern another account to that account's
+/// row for the repo (issue #487). It has none yet if it hasn't synced since the
+/// two shared one, and the row can still have the name from before a rename.
+fn hand_over_shared_prs(tx: &Transaction<'_>, account_id: i64) -> rusqlite::Result<()> {
+    tx.execute(
+        "INSERT INTO repos (account_id, github_id, owner, name, visibility)
+         SELECT DISTINCT rel.account_id, own.github_id, own.owner, own.name, own.visibility
+           FROM repos own
+           JOIN pull_requests pr ON pr.repo_id = own.id
+           JOIN pull_request_viewer_relations rel ON rel.pull_request_id = pr.id
+          WHERE own.account_id = ?1
+            AND rel.account_id <> ?1
+         ON CONFLICT DO NOTHING",
+        params![account_id],
+    )?;
+    tx.execute(
+        "UPDATE OR IGNORE pull_requests
+            SET repo_id = (
+                SELECT other.id
+                  FROM repos own, repos other, pull_request_viewer_relations rel
+                 WHERE own.id = pull_requests.repo_id
+                   AND rel.pull_request_id = pull_requests.id
+                   AND other.account_id = rel.account_id
+                   AND other.account_id <> own.account_id
+                   AND (other.github_id = own.github_id
+                        OR (other.owner = own.owner AND other.name = own.name))
+                 ORDER BY other.github_id = own.github_id DESC
+                 LIMIT 1
+            )
+          WHERE repo_id IN (SELECT id FROM repos WHERE account_id = ?1)",
+        params![account_id],
+    )?;
+    Ok(())
 }
 
 fn row_to_account(row: &rusqlite::Row<'_>) -> rusqlite::Result<Account> {

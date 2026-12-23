@@ -59,7 +59,7 @@ pub(super) fn write_review_threads(
 
     for thread in threads {
         let head = thread.comments.nodes.first();
-        let head_created_at = head.and_then(|c| rfc3339_to_unix(&c.created_at));
+        let head_created_at = head.and_then(|c| rfc3339_to_unix(c.visible_since()));
         // `PullRequestReviewThread` has no `url` field on GitHub's GraphQL
         // schema (issue #115). The thread permalink is the head comment's
         // url; absent a head comment, leave the column NULL.
@@ -260,7 +260,7 @@ pub(super) fn write_reviews(
     }
 
     // Pruning: any review row whose node_id wasn't in the latest fetch is
-    // gone upstream; drop it locally.
+    // gone upstream, or no longer one of the newest 100; drop it locally.
     for stale in &existing {
         tx.execute(
             "DELETE FROM reviews

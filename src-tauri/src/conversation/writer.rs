@@ -48,7 +48,7 @@ pub(crate) fn upsert_review_comment(
         .as_ref()
         .map(|a| a.login.as_str())
         .unwrap_or("");
-    let created_at = rfc3339_to_unix(&comment.created_at).unwrap_or(0);
+    let created_at = rfc3339_to_unix(comment.visible_since()).unwrap_or(0);
     if let Some(actor) = comment.author.as_ref() {
         upsert_user_avatar(tx, &actor.login, actor.avatar_url.as_deref(), created_at)?;
     }

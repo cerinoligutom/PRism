@@ -261,7 +261,8 @@ fn unarchive_if_reopened(tx: &Transaction<'_>, pr_id: i64) -> rusqlite::Result<(
 }
 
 /// Set the flags to what the searches say now, and leave what the user has read
-/// or archived alone. A search that was cut short says nothing about the pull
+/// or archived alone, also where the pull request had stopped concerning the
+/// account in between. A search that was cut short says nothing about the pull
 /// requests it left out, so its flag stays on where it was.
 fn upsert_viewer_relation(
     tx: &Transaction<'_>,
@@ -280,7 +281,8 @@ fn upsert_viewer_relation(
             is_review_requested = excluded.is_review_requested
                                   | (is_review_requested & ?7),
             is_involved = excluded.is_involved | (is_involved & ?8),
-            relation_observed_at = excluded.relation_observed_at",
+            relation_observed_at = excluded.relation_observed_at,
+            gone_at = NULL",
         params![
             account_id,
             pr_id,

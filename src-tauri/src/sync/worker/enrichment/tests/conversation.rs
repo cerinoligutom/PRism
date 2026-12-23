@@ -82,6 +82,7 @@ pub(super) fn thread(spec: ThreadSpec<'_>) -> ReviewThread {
         body_html: None,
         body_text: "head body".into(),
         created_at: created_at.into(),
+        published_at: None,
         path: None,
         line: None,
         original_line: None,

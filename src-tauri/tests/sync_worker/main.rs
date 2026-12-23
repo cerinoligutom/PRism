@@ -31,6 +31,7 @@ mod failures;
 mod github;
 mod harness;
 mod lifecycle;
+mod missed;
 mod repositories;
 mod world;
 
@@ -399,7 +400,7 @@ async fn add_account_hot_spawns_a_new_per_account_task() {
     // Then hot-add an account via the public WorkerHandle::add_account hook
     // and verify (a) refresh_account now finds it, and (b) the state map
     // has a baseline entry for the new id.
-    let server = MockServer::start().await;
+    let server = server_for_worker().await;
     let harness = setup_harness(&server);
     let ctx = harness.ctx();
     let worker = prism_lib::sync::spawn_worker(ctx);
@@ -417,9 +418,8 @@ async fn add_account_hot_spawns_a_new_per_account_task() {
 
     // refresh_account succeeds → the slot exists.
     assert!(worker.refresh_account(7));
-    // State map seeded with the baseline.
-    let state = harness.state.snapshot(7).expect("baseline state seeded");
-    assert_eq!(state.phase, prism_lib::sync::SyncPhase::Idle);
+    // The state map has a baseline, or already what the first cycle made of it.
+    assert!(harness.state.snapshot(7).is_some());
 
     worker.shutdown();
 }
@@ -435,7 +435,7 @@ async fn on_token_updated_nudges_the_account_loop() {
     // contract `refresh_account` already documents; the test pins the
     // listener wiring so a future refactor doesn't silently break re-auth.
     use prism_lib::auth::commands::AccountChangeListener;
-    let server = MockServer::start().await;
+    let server = server_for_worker().await;
     let harness = setup_harness(&server);
     let ctx = harness.ctx();
     let worker = prism_lib::sync::spawn_worker(ctx);
@@ -460,7 +460,7 @@ async fn on_token_updated_nudges_the_account_loop() {
 #[tokio::test]
 async fn remove_account_cancels_task_and_clears_state() {
     // Hot-add then hot-remove: the slot disappears and the state map forgets.
-    let server = MockServer::start().await;
+    let server = server_for_worker().await;
     let harness = setup_harness(&server);
     // Spawn first (empty store) so the hot-add path is exercised explicitly,
     // not the startup auto-discovery branch.
@@ -487,7 +487,7 @@ async fn manual_interval_parks_loop_until_refresh_nudge() {
     // both halves: the post-cycle state lands as Synced with no "next in"
     // hint, and only a `refresh_account` call produces a second Syncing
     // emission.
-    let server = MockServer::start().await;
+    let server = server_for_worker().await;
     let mut harness = setup_harness(&server);
     harness.config = Arc::new(SchedulerConfig::new(prism_lib::sync::MANUAL_INTERVAL_SECS));
     let _account = seed_account(&harness, 1, "alice");
@@ -846,6 +846,7 @@ fn pr_detail_body_with_threads_and_issue_comments(
                 "repository": {{
                     "pullRequest": {{
                         "id": "PR_test",
+                        "fullDatabaseId": "999",
                         "number": 42,
                         "title": "Threaded PR",
                         "isDraft": false,
@@ -1920,12 +1921,14 @@ fn seed_relation(h: &Harness, account_id: u64, pr_id: i64) {
         .unwrap();
 }
 
+/// The PRs that still concern the account.
 fn relation_pr_ids(h: &Harness, account_id: u64) -> Vec<i64> {
     let conn = h.db.lock().unwrap();
     let mut stmt = conn
         .prepare(
             "SELECT pull_request_id FROM pull_request_viewer_relations
-              WHERE account_id = ?1 ORDER BY pull_request_id",
+              WHERE account_id = ?1 AND gone_at IS NULL
+              ORDER BY pull_request_id",
         )
         .unwrap();
     let ids = stmt

@@ -1,5 +1,5 @@
-//! What happens to a pull request that ends, or that stops involving the
-//! account.
+//! What happens to a pull request that ends, or that involves the account in
+//! another way than before.
 
 use prism_lib::auth::store::Account;
 use prism_lib::dashboard::DashboardView::{self, Archive, Assigned, Authored, Tracked, Watching};
@@ -146,26 +146,18 @@ async fn an_open_pull_request_archived_long_ago_is_kept() {
 }
 
 #[tokio::test]
-async fn a_pull_request_that_stops_involving_the_account_is_removed() {
-    let world = World::new().await;
-    let bob = world.sign_in(2, "bob");
-    world.github.open(pull(42, "alice").asks("bob"));
-    world.sync(&bob).await;
+async fn a_merged_pull_request_does_not_stay_for_ever_without_auto_archive() {
+    for (days, left) in [(59, 1), (61, 0)] {
+        let (world, alice) = synced_pull_request().await;
+        world.execute("UPDATE app_settings SET auto_archive_days = 0");
+        world.github.change(42, |pull| {
+            pull.state = "MERGED";
+            pull.updated_at = unix_now() - days * 86400;
+        });
 
-    world.github.change(42, |pull| pull.review_requests.clear());
-    world.sync(&bob).await;
+        world.sync(&alice).await;
 
-    assert!(world.numbers(Assigned, &bob).is_empty());
-    assert_eq!(world.read::<i64>("SELECT COUNT(*) FROM pull_requests"), 0);
-}
-
-#[tokio::test]
-async fn a_pull_request_the_account_can_no_longer_read_is_removed() {
-    let (world, alice) = synced_pull_request().await;
-
-    world.github.hide(42);
-    assert_eq!(world.sync(&alice).await, CycleOutcome::Completed);
-
-    assert!(world.numbers(Authored, &alice).is_empty());
-    assert_eq!(world.read::<i64>("SELECT COUNT(*) FROM pull_requests"), 0);
+        let count: i64 = world.read("SELECT COUNT(*) FROM pull_requests");
+        assert_eq!(count, left, "{days} days after it ended");
+    }
 }

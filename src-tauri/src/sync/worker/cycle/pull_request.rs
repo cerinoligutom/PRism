@@ -23,8 +23,8 @@ use super::CycleError;
 const MAX_EXTRA_PAGES: usize = 4;
 const MAX_TIMELINE_PAGES: usize = 5;
 
-/// Bring one pull request up to date for this account. Returns whether there
-/// was something to store.
+/// Bring one pull request up to date for this account. Returns whether it's
+/// still one of the account's.
 ///
 /// Every request has the client's timeout, so none of them can hang the sync.
 pub(super) async fn sync(
@@ -41,18 +41,18 @@ pub(super) async fn sync(
         // The account can't read it any more, unless the search still finds it.
         // Then the next sync tries again.
         if !pr.found {
-            forget(&ctx.db, account.id, pr.id)?;
+            mark_gone(&ctx.db, account.id, pr.id)?;
         }
         return Ok(false);
     };
-    if !pr.found && detail.state == "OPEN" {
-        // Still open, so the searches don't return it because it has nothing to
-        // do with the account any more, or because it's past their limit.
-        forget(&ctx.db, account.id, pr.id)?;
-        return Ok(false);
-    }
     let events = fetch_timeline(client, pr).await?;
 
+    // Still open, so the searches don't return it because it has nothing to do
+    // with the account any more, or because they missed it.
+    let is_gone = !pr.found && detail.state == "OPEN";
+    if is_gone {
+        mark_gone(&ctx.db, account.id, pr.id)?;
+    }
     let triggers = write_pr_updates(
         &ctx.db,
         account.id,
@@ -62,6 +62,9 @@ pub(super) async fn sync(
         events.as_deref(),
     )?;
     dispatch_triggers(&ctx.db, &ctx.notify_sink, &triggers);
+    if is_gone {
+        return Ok(false);
+    }
     // Last, so that a failure above means it's fetched again (issue #484).
     mark_fetched(&ctx.db, account.id, pr.id, &detail, started_at)?;
     emit_activity_pr_fetched(ctx, account, pr);
@@ -94,7 +97,9 @@ async fn fetch_detail(
         None if pr.found => emit_activity_pr_detail_empty(ctx, account, pr, &body),
         None => {}
     }
-    Ok(detail)
+    // In a repository that was deleted and created again, the number belongs to
+    // another pull request.
+    Ok(detail.filter(|detail| detail.database_id == pr.id))
 }
 
 /// `None` when the account can read the pull request but not its timeline.
@@ -113,11 +118,34 @@ async fn fetch_timeline(
     }
 }
 
-/// The pull request no longer concerns this account. The row itself goes at the
-/// end of the sync, unless another account still needs it.
-fn forget(db: &DbHandle, account_id: AccountId, pr_id: i64) -> rusqlite::Result<()> {
+/// The pull request doesn't concern this account any more, as far as this sync
+/// can tell. What the user has read and archived stays, because a search that
+/// missed it returns it again the next time. It's fetched again then.
+fn mark_gone(db: &DbHandle, account_id: AccountId, pr_id: i64) -> rusqlite::Result<()> {
     lock_db(db)?.execute(
-        "DELETE FROM pull_request_viewer_relations
+        "UPDATE pull_request_viewer_relations
+            SET is_authored = 0,
+                is_review_requested = 0,
+                is_involved = 0,
+                needs_attention = 0,
+                detail_updated_at = NULL,
+                detail_failed_at = NULL,
+                gone_at = unixepoch()
+          WHERE account_id = ?1 AND pull_request_id = ?2",
+        params![account_id as i64, pr_id],
+    )?;
+    Ok(())
+}
+
+/// Let the other pull requests go first in the next sync.
+pub(super) fn mark_failed(
+    db: &DbHandle,
+    account_id: AccountId,
+    pr_id: i64,
+) -> rusqlite::Result<()> {
+    lock_db(db)?.execute(
+        "UPDATE pull_request_viewer_relations
+            SET detail_failed_at = unixepoch()
           WHERE account_id = ?1 AND pull_request_id = ?2",
         params![account_id as i64, pr_id],
     )?;
@@ -137,7 +165,8 @@ fn mark_fetched(
     let updated_at = rfc3339_to_unix(&detail.updated_at).unwrap_or(0);
     lock_db(db)?.execute(
         "UPDATE pull_request_viewer_relations
-            SET detail_updated_at = ?3
+            SET detail_updated_at = ?3,
+                detail_failed_at = NULL
           WHERE account_id = ?1 AND pull_request_id = ?2",
         params![account_id as i64, pr_id, updated_at.min(started_at - 1)],
     )?;

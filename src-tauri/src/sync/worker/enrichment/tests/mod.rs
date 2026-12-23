@@ -64,6 +64,7 @@ fn detail_with(
 ) -> PullRequestDetail {
     PullRequestDetail {
         id: "PR_test".into(),
+        database_id: 100,
         number: 42,
         title: "Add a thing".into(),
         is_draft: false,
