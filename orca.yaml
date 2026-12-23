@@ -1,0 +1,11 @@
+# Orca settings for this repo: https://orca.dev/docs/model/orca-yaml
+
+scripts:
+  # Runs in every new worktree. Both lockfiles are enforced, as in CI. Crates are
+  # fetched up front so agents without network access can still build.
+  setup: |
+    cargo fetch --locked --manifest-path src-tauri/Cargo.toml
+    pnpm install --frozen-lockfile
+
+# Without this, an agent started with the worktree races the install.
+setupAgentStartupPolicy: wait-for-setup

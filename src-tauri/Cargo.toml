@@ -6,7 +6,7 @@ authors = ["PRism contributors"]
 license = "MIT"
 repository = "https://github.com/cerinoligutom/PRism"
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.92"
 
 [lib]
 name = "prism_lib"
@@ -25,7 +25,7 @@ tauri-plugin-process = "2.3.1"
 tauri-plugin-deep-link = "2.4.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-reqwest = { version = "0.13", default-features = false, features = ["json", "gzip", "rustls", "webpki-roots", "http2", "charset"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "gzip", "rustls", "http2", "charset"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 tokio-util = { version = "0.7", default-features = false }
 thiserror = "2"
@@ -35,7 +35,7 @@ url = "2"
 http = "1"
 sha2 = "0.10"
 time = { version = "0.3", features = ["serde", "serde-well-known", "macros"] }
-rusqlite = { version = "0.39", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 rusqlite_migration = "2"
 keyring = { version = "3.6", default-features = false, features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 # Native error dialog shown when Tauri setup or `run()` fails. We use `rfd`
@@ -44,7 +44,7 @@ keyring = { version = "3.6", default-features = false, features = ["apple-native
 # error. Default features (`xdg-portal`, `async-std`) are disabled - the
 # portal backend has no message-dialog API and we only need the synchronous
 # `MessageDialog::show()`. GTK3 is already a transitive Tauri 2 dep on Linux.
-rfd = { version = "0.17", default-features = false, features = ["gtk3"] }
+rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt"] }
 
