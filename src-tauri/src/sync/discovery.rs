@@ -15,7 +15,7 @@ use serde_json::json;
 use thiserror::Error;
 
 use crate::db::DbHandle;
-use crate::github::graphql::{DiscoveryData, DiscoveryNode, DiscoveryPullRequest, DISCOVERY_QUERY};
+use crate::github::graphql::{DiscoveryData, DiscoveryPullRequest, DISCOVERY_QUERY};
 use crate::github::{AccountId, GitHubClient, GitHubError};
 
 /// Max search-result pages walked per query. 4 pages * 50 nodes = 200 results
@@ -266,23 +266,12 @@ async fn run_relation_query(
             // the cached page would have re-stamped, then skip the heavy
             // per-node upserts. The prune phase keys off `relation_observed_at`, so
             // bumping it is what keeps these rows alive across this cycle.
-            let prs: Vec<&DiscoveryPullRequest> = data
-                .search
-                .nodes
-                .iter()
-                .filter_map(|n| match n {
-                    DiscoveryNode::PullRequest(pr) => Some(pr.as_ref()),
-                    _ => None,
-                })
-                .collect();
+            let prs: Vec<&DiscoveryPullRequest> = data.search.pull_requests().collect();
             acc.touch_cached_nodes(relation, &prs)?;
             acc.report.pages_skipped_via_cache += 1;
         } else {
-            for node in &data.search.nodes {
-                let DiscoveryNode::PullRequest(pr) = node else {
-                    continue;
-                };
-                acc.ingest_node(relation, pr.as_ref())?;
+            for pr in data.search.pull_requests() {
+                acc.ingest_node(relation, pr)?;
             }
         }
 

@@ -6,7 +6,7 @@
 //! - [`refresh_account_repos`] — call GitHub's `/user/repos` and upsert.
 //!
 //! Token material never crosses the command boundary; the refresh command goes
-//! through the shared [`GitHubClient`] which reads PATs from the OS keychain
+//! through the shared [`GitHubClient`] which reads tokens from the OS keychain
 //! per request.
 
 use std::sync::Arc;
@@ -18,7 +18,7 @@ use thiserror::Error;
 use crate::auth::commands::AuthState;
 use crate::auth::store::Account;
 use crate::db::{DbHandle, SqliteEtagStore};
-use crate::github::auth::TokenSource;
+use crate::github::auth::{AuthError, TokenSource};
 use crate::github::rest::{list_user_repos, ListRepos};
 use crate::github::{EtagStore, GitHubClient, GitHubError};
 use crate::repos::store;
@@ -50,6 +50,10 @@ impl From<GitHubError> for ReposCommandError {
             GitHubError::Unauthorized => ReposCommandError::Unauthorized,
             GitHubError::RateLimited { .. } => ReposCommandError::RateLimited,
             GitHubError::NotFound => ReposCommandError::RepoNotFound,
+            // The sign-in had expired and GitHub couldn't be reached to renew it.
+            GitHubError::Auth(AuthError::RenewalFailed(_)) => ReposCommandError::Network {
+                host: "github.com".into(),
+            },
             GitHubError::Network(e) => ReposCommandError::Network {
                 host: e
                     .url()

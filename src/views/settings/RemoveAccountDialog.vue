@@ -65,9 +65,10 @@ function handleConfirm(): void {
 
         <div class="remove-account-modal__body">
           <p class="remove-account-modal__warning">
-            This will delete the PAT from the OS keychain and clear the
-            unread / archive state stored locally for this account. Re-adding
-            the same identity later starts from a clean slate.
+            This will delete the saved sign-in from the OS keychain and clear
+            the unread / archive state stored locally for this account.
+            Re-adding the same identity later starts from a clean slate.
+            PRism's access on GitHub stays in place until you revoke it there.
           </p>
 
           <footer class="remove-account-modal__foot">

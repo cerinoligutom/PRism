@@ -15,7 +15,7 @@ This page is the durable source of truth for PRism's system design. Each load-be
 │  │   Pinia / VueUse)   │        │     - GraphQL (primary)     │    │
 │  │                     │        │     - REST (fallback)       │    │
 │  │  Reads from SQLite, │        │  - storage (SQLite)         │    │
-│  │  renders dashboard. │        │  - keychain (PAT storage)   │    │
+│  │  renders dashboard. │        │  - keychain (GitHub tokens) │    │
 │  └─────────────────────┘        │  - notifications (native)   │    │
 │                                 └─────────────────────────────┘    │
 │                                          │           │              │
@@ -34,12 +34,12 @@ This page is the durable source of truth for PRism's system design. Each load-be
 - **Tauri 2** core (Rust + system webview) — ADR [0002](../../docs/adr/0002-stack-tauri-vue-typescript.md).
 - **Vue 3 + TypeScript** frontend via Vite, with Reka UI (headless), Tailwind, Pinia, Vue Router (where multi-view), VueUse — ADR 0002.
 - **SQLite** for the local cache, via `rusqlite` from the Rust core — ADR [0003](../../docs/adr/0003-local-storage-sqlite.md).
-- **OS keychain** for PAT storage via Tauri secure storage APIs — ADR [0005](../../docs/adr/0005-pat-auth-and-keychain-storage.md).
+- **OS keychain** for GitHub tokens via Tauri secure storage APIs — ADR [0034](../../docs/adr/0034-sign-in-with-github-device-flow.md).
 - **GraphQL-first** GitHub client, with REST only for endpoints GraphQL doesn't cover — ADR [0006](../../docs/adr/0006-graphql-first-rest-fallback.md).
 
 ## Data flow
 
-1. **Auth.** User adds a labelled PAT per account (PRD §5.1). The token goes to the OS keychain; non-secret metadata (label, host, login, scopes) goes to the `accounts` table in SQLite. Validation hits `GET /user` before storing. Per-account `host` and `user_endpoint` route requests at github.com or a configured GHE host; for v1, github.com is the only validated host, GHE code paths are capable but unvalidated (ADR [0016](../../docs/adr/0016-unified-multi-account-dashboard.md)). See ADR 0005.
+1. **Auth.** Each account signs in to github.com through the OAuth device flow. PRism shows a code, the person approves it on GitHub, and `GET /user` identifies the account before anything is stored. The access token and refresh token go to the OS keychain; non-secret metadata (label, host, login, scopes) goes to the `accounts` table in SQLite. When GitHub rejects an access token, the client renews it and repeats the request. See ADR 0034.
 2. **Sync.** A Rust worker polls per account on the configured interval (default 5 minutes, from 30 seconds up to 1 hour, or Manual to sync only on request). Each poll uses ETag / `If-Modified-Since` conditional requests; per-resource ETags live in SQLite. Failures and rate-limit hits are isolated per account. See ADR [0004](../../docs/adr/0004-sync-polling-with-etag.md).
 3. **Storage.** PRs, reviews, review threads, review comments, issue comments, timeline events, check runs, repos, and accounts live in SQLite. The cache is single-writer (sync worker) / multi-reader (UI). See ADR 0003.
 4. **Status reconstruction.** "Latest status change" is not a native GitHub field. It's derived from the REST timeline events API, picking the most recent of `ready_for_review`, `convert_to_draft`, `review_requested`, `reviewed`, `merged`, `closed`, `reopened`. See ADR [0007](../../docs/adr/0007-status-timeline-from-timeline-events-api.md).
@@ -106,7 +106,7 @@ Out of scope for v1: `prism://search?q=...` and other non-PR routes.
 
 ## Out of scope for v1
 
-Write actions, inline diff viewing, non-GitHub platforms, AI features, mobile/web, team analytics, custom automation, shared team views, webhook real-time updates, OAuth or GitHub App auth. See [Roadmap](Roadmap) for what's deferred to post-v1.
+Write actions, inline diff viewing, non-GitHub platforms, AI features, mobile/web, team analytics, custom automation, shared team views, webhook real-time updates, GitHub App auth, GitHub Enterprise Server. See [Roadmap](Roadmap) for what's deferred to post-v1.
 
 ## Decision records
 

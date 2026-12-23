@@ -19,6 +19,16 @@ pub struct GraphqlError {
     pub kind: Option<String>,
 }
 
+impl GraphqlError {
+    /// Whether GitHub withheld a single field because the account can't read
+    /// it, for example a pull request in an organisation that blocks the app.
+    /// The field comes back `null` and the rest of the response is usable.
+    pub fn is_unreadable_field(&self) -> bool {
+        matches!(self.kind.as_deref(), Some("FORBIDDEN" | "NOT_FOUND"))
+            && self.path.as_ref().is_some_and(|path| !path.is_empty())
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum GitHubError {
     #[error("network: {0}")]
@@ -32,6 +42,11 @@ pub enum GitHubError {
 
     #[error("token expired or invalid")]
     Unauthorized,
+
+    /// The account isn't allowed to read this. Rate limits also arrive as a
+    /// 403 but map to [`GitHubError::RateLimited`].
+    #[error("access denied")]
+    Forbidden,
 
     #[error("not found")]
     NotFound,

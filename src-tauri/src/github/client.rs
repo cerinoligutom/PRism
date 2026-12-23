@@ -2,8 +2,8 @@
 //!
 //! One `GitHubClient` per account. The struct holds a `reqwest::Client`, the
 //! account context, the rate-limit budget, and an ETag store; it does **not**
-//! hold the PAT (auth headers are injected per-request via the [`TokenSource`]
-//! trait, so a leaked client never carries the secret).
+//! hold the token (auth headers are injected per-request via the
+//! [`TokenSource`] trait, so a leaked client never carries the secret).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,8 +11,8 @@ use std::time::Duration;
 use bytes::Bytes;
 use http::HeaderMap;
 use reqwest::header::{HeaderName, HeaderValue, ACCEPT, AUTHORIZATION, USER_AGENT};
-use reqwest::{Method, Response, StatusCode};
-use secrecy::ExposeSecret;
+use reqwest::{Method, RequestBuilder, Response, StatusCode};
+use secrecy::{ExposeSecret, SecretString};
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 use url::Url;
@@ -23,7 +23,7 @@ use crate::github::etag::{graphql_key, rest_key, EtagEntry, EtagStore, InMemoryE
 use crate::github::rate_limit::RateBudget;
 
 /// Default `User-Agent` sent with every request.
-const DEFAULT_USER_AGENT: &str = concat!("PRism/", env!("CARGO_PKG_VERSION"));
+pub(crate) const DEFAULT_USER_AGENT: &str = concat!("PRism/", env!("CARGO_PKG_VERSION"));
 
 /// Result of a conditional GET.
 #[derive(Debug)]
@@ -120,14 +120,11 @@ impl GitHubClient {
             .request(Method::GET, url)
             .header(ACCEPT, "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28");
-        req = self.attach_auth(req)?;
         if let Some(entry) = cached.as_ref() {
             req = req.header(http::header::IF_NONE_MATCH, entry.etag.as_str());
         }
 
-        let response = req.send().await?;
-        self.rate.update_from_headers(response.headers());
-
+        let response = self.send(req).await?;
         match response.status() {
             StatusCode::NOT_MODIFIED => Ok(Conditional::NotModified),
             s if s.is_success() => {
@@ -144,14 +141,16 @@ impl GitHubClient {
                     headers,
                 })
             }
-            s => Err(map_error_status(s, response).await),
+            _ => Err(map_error_status(response).await),
         }
     }
 
     /// POST a GraphQL query and deserialise the `data` payload into `T`.
     ///
     /// Errors in the GraphQL response's `errors` array surface as
-    /// [`GitHubError::Graphql`] even if the HTTP status is 200.
+    /// [`GitHubError::Graphql`] even if the HTTP status is 200. The exception
+    /// is a field the account can't read: it comes back `null`, so `T` has to
+    /// allow for that wherever GitHub may withhold something.
     pub async fn post_graphql<T>(
         &self,
         query: &str,
@@ -181,35 +180,42 @@ impl GitHubClient {
             "variables": vars,
         });
 
-        let mut req = self
+        let req = self
             .inner
             .request(Method::POST, self.base_graphql_url.clone())
             .header(ACCEPT, "application/json")
             .json(&payload);
-        req = self.attach_auth(req)?;
 
-        let response = req.send().await?;
-        self.rate.update_from_headers(response.headers());
-
-        let status = response.status();
-        if !status.is_success() {
-            return Err(map_error_status(status, response).await);
+        let response = self.send(req).await?;
+        if !response.status().is_success() {
+            return Err(map_error_status(response).await);
         }
 
         let body = response.bytes().await?;
         let envelope: GraphqlEnvelope<T> = serde_json::from_slice(&body)?;
-        if let Some(errors) = envelope.errors {
-            if !errors.is_empty() {
-                return Err(GitHubError::Graphql(errors));
-            }
+        let errors = envelope.errors.unwrap_or_default();
+        if !errors.iter().all(GraphqlError::is_unreadable_field) {
+            return Err(GitHubError::Graphql(errors));
         }
-        let data = envelope.data.ok_or_else(|| {
-            GitHubError::Graphql(vec![GraphqlError {
-                message: "graphql response had neither data nor errors".to_string(),
-                path: None,
-                kind: None,
-            }])
-        })?;
+        let Some(data) = envelope.data else {
+            return Err(GitHubError::Graphql(if errors.is_empty() {
+                vec![GraphqlError {
+                    message: "graphql response had neither data nor errors".to_string(),
+                    path: None,
+                    kind: None,
+                }]
+            } else {
+                errors
+            }));
+        };
+        if let Some(first) = errors.first() {
+            tracing::warn!(
+                account_id = self.account.id,
+                withheld = errors.len(),
+                reason = %first.message,
+                "github left out part of a response this account can't read"
+            );
+        }
         Ok((data, body))
     }
 
@@ -244,17 +250,32 @@ impl GitHubClient {
         matched
     }
 
-    fn attach_auth(
-        &self,
-        req: reqwest::RequestBuilder,
-    ) -> Result<reqwest::RequestBuilder, GitHubError> {
-        let secret = self.token_source.token(&self.account)?;
-        let header_value = format!("Bearer {}", secret.expose_secret());
-        let mut hv = HeaderValue::from_str(&header_value)
-            .map_err(|e| GitHubError::InvalidHeader(e.to_string()))?;
-        hv.set_sensitive(true);
-        Ok(req.header(AUTHORIZATION, hv))
+    /// Send a request with the account's token, renewing the token and trying
+    /// once more if GitHub rejects it.
+    async fn send(&self, req: RequestBuilder) -> Result<Response, GitHubError> {
+        let token = self.token_source.token(&self.account)?;
+        let retry = req.try_clone();
+        let mut response = authorise(req, &token)?.send().await?;
+
+        if response.status() == StatusCode::UNAUTHORIZED {
+            let renewed = Arc::clone(&self.token_source)
+                .renew(&self.account, token)
+                .await?;
+            if let (Some(retry), Some(renewed)) = (retry, renewed) {
+                response = authorise(retry, &renewed)?.send().await?;
+            }
+        }
+
+        self.rate.update_from_headers(response.headers());
+        Ok(response)
     }
+}
+
+fn authorise(req: RequestBuilder, token: &SecretString) -> Result<RequestBuilder, GitHubError> {
+    let mut value = HeaderValue::from_str(&format!("Bearer {}", token.expose_secret()))
+        .map_err(|e| GitHubError::InvalidHeader(e.to_string()))?;
+    value.set_sensitive(true);
+    Ok(req.header(AUTHORIZATION, value))
 }
 
 /// GraphQL response envelope. `data` is generic so callers pick the shape.
@@ -270,17 +291,37 @@ fn default_none<T>() -> Option<T> {
     None
 }
 
-async fn map_error_status(status: StatusCode, response: Response) -> GitHubError {
-    match status {
+async fn map_error_status(response: Response) -> GitHubError {
+    let retry_after = parse_retry_after(response.headers());
+    match response.status() {
         StatusCode::UNAUTHORIZED => GitHubError::Unauthorized,
         StatusCode::NOT_FOUND => GitHubError::NotFound,
-        StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS => {
-            let retry_after = parse_retry_after(response.headers());
-            GitHubError::RateLimited { retry_after }
+        StatusCode::TOO_MANY_REQUESTS => GitHubError::RateLimited { retry_after },
+        StatusCode::FORBIDDEN => {
+            if is_rate_limit(response).await {
+                GitHubError::RateLimited { retry_after }
+            } else {
+                GitHubError::Forbidden
+            }
         }
-        s if s.is_server_error() => GitHubError::Server { status: s.as_u16() },
         s => GitHubError::Server { status: s.as_u16() },
     }
+}
+
+/// Tell a rate limit from a refusal, since GitHub answers both with a 403.
+/// Most limits show in the headers; some secondary limits only say so in the
+/// message.
+async fn is_rate_limit(response: Response) -> bool {
+    let headers = response.headers();
+    if headers.contains_key("retry-after")
+        || headers
+            .get("x-ratelimit-remaining")
+            .is_some_and(|remaining| remaining == "0")
+    {
+        return true;
+    }
+    let message = response.text().await.unwrap_or_default();
+    message.to_ascii_lowercase().contains("rate limit")
 }
 
 /// Parse the `Retry-After` header (RFC 9110 §10.2.3, formerly RFC 7231

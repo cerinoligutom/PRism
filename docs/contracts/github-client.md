@@ -90,14 +90,20 @@ pub struct AccountHandle {
     pub label: String,        // user-visible label
 }
 
+pub type Renewal =
+    Pin<Box<dyn Future<Output = Result<Option<SecretString>, AuthError>> + Send + 'static>>;
+
 pub trait TokenSource: Send + Sync {
     fn token(&self, account: &AccountHandle) -> Result<SecretString, AuthError>;
+    fn renew(self: Arc<Self>, account: &AccountHandle, rejected: SecretString) -> Renewal;
 }
 ```
 
-`#10` provides the concrete `KeychainTokenSource`. Both client implementations depend on the trait, not the concrete type, so they can be unit-tested with a fixture `TokenSource` that returns a fake PAT.
+`#10` provides the concrete `KeychainTokenSource`. Both client implementations depend on the trait, not the concrete type, so they can be unit-tested with a fixture `TokenSource` that returns a fake token.
 
 The token is fetched fresh on every request (cheap — keychain access is local). It is never copied into the `GitHubClient` struct or logged.
+
+When GitHub rejects a token, the client hands it to `renew` and repeats the request once with the token it gets back. `renew` resolves to `None` when the person has to sign in again, which is also its default for tokens that can't be renewed. Several requests can be rejected at the same time, so an implementation compares `rejected` with what it has stored to see whether another request already did the work. See ADR [0034](../adr/0034-sign-in-with-github-device-flow.md).
 
 ## Rate-limit accounting
 
@@ -157,6 +163,8 @@ pub enum GitHubError {
     RateLimited { retry_after: Option<Duration> },
     #[error("token expired or invalid")]
     Unauthorized,
+    #[error("access denied")]
+    Forbidden,
     #[error("not found")]
     NotFound,
     #[error("github 5xx: {status}")] Server { status: u16 },
@@ -165,7 +173,11 @@ pub enum GitHubError {
 }
 ```
 
-A 401 from any endpoint surfaces as `Unauthorized` — the sync worker maps this to an "expired token" UI state without needing endpoint-specific knowledge.
+A 401 from any endpoint surfaces as `Unauthorized` once renewing the token hasn't helped — the sync worker maps this to an "expired token" UI state without needing endpoint-specific knowledge.
+
+GitHub uses a 403 for both rate limits and refusals. It's `RateLimited` when the response has a `retry-after` header, `x-ratelimit-remaining: 0` or a message that mentions a rate limit, and `Forbidden` otherwise.
+
+A GraphQL response can hold data and errors together. If every error is a `FORBIDDEN` or `NOT_FOUND` on one field, `post_graphql` returns the data with those fields `null`, so query types have to allow for that wherever GitHub may withhold something. Any other error fails the call with `Graphql`.
 
 ## Coordination notes for the parallel agents
 
@@ -176,6 +188,6 @@ A 401 from any endpoint surfaces as `Unauthorized` — the sync worker maps this
 
 ## Out of scope for v1
 
-- OAuth or GitHub App auth (PAT only, ADR 0005).
+- GitHub App auth (OAuth app only, ADR 0034).
 - Webhook / streaming receivers (polling only, ADR 0004).
 - Mutations — both clients are read-only in v1 (PRD §3).

@@ -20,7 +20,7 @@ body:
       label: Steps to reproduce
       description: Minimal steps to trigger the bug.
       placeholder: |
-        1. Add a PAT for account "Work".
+        1. Sign in to account "Work".
         2. Open the "Authored by me" view.
         3. ...
     validations:

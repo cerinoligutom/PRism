@@ -109,7 +109,7 @@ fn under_guard_keys_against_active_resource_bucket() {
 // --- SyncRepoError auth routing (issue #236) ---
 //
 // A missing or empty keychain entry surfaces as `GitHubError::Auth(...)`
-// from `attach_auth`, which the worker must route through the same
+// from `GitHubClient::send`, which the worker must route through the same
 // `Unauthorized` path as a 401 so the reauth dialog opens. An OS-level
 // keychain failure (`AuthError::Keychain`) stays on the generic-failure
 // path so a transient libsecret blip doesn't trigger reauth.
@@ -119,6 +119,7 @@ fn under_guard_keys_against_active_resource_bucket() {
 // tests pass an arbitrary one.
 
 use crate::auth::keychain::MockKeychain;
+use crate::auth::oauth::OAuthClient;
 use crate::auth::token_source::KeychainTokenSource;
 use crate::github::auth::{AccountHandle, AuthError, TokenSource};
 
@@ -151,10 +152,11 @@ fn sync_repo_error_keeps_auth_keychain_on_generic_failure_path() {
 fn mock_keychain_none_chains_to_sync_repo_unauthorized() {
     // Reproduces the worker-level discovery flow: `KeychainTokenSource`
     // wrapping a `MockKeychain` that returns `Ok(None)` produces
-    // `AuthError::Missing`, which `attach_auth` wraps in
+    // `AuthError::Missing`, which `GitHubClient::send` wraps in
     // `GitHubError::Auth(...)`. The `SyncRepoError` conversion must
     // funnel that into the `Unauthorized` arm.
-    let src = KeychainTokenSource::new(MockKeychain::new());
+    let oauth = OAuthClient::github().unwrap();
+    let src = KeychainTokenSource::new(std::sync::Arc::new(MockKeychain::new()), oauth);
     let handle = AccountHandle::new(1, "github.com", "me");
 
     let auth_err = src.token(&handle).expect_err("missing keychain entry");

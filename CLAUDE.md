@@ -8,7 +8,7 @@ This file is the source of truth for working on PRism with Claude Code. Other ag
 
 PRism is a cross-platform desktop dashboard for managing GitHub pull requests. The MVP (v1) is **read-only**: it observes and surfaces PR state; all writes happen on GitHub itself. See [README.md](README.md) for the overview and the [wiki Architecture page](https://github.com/cerinoligutom/PRism/wiki/Architecture) for the system design.
 
-**Stack:** Tauri 2 (Rust core + system webview), Vue 3 + TypeScript via Vite, Reka UI + Tailwind CSS, Pinia, Vue Router, VueUse, embedded SQLite, OS keychain for PAT storage. Architectural decisions live in [docs/adr/](docs/adr/).
+**Stack:** Tauri 2 (Rust core + system webview), Vue 3 + TypeScript via Vite, Reka UI + Tailwind CSS, Pinia, Vue Router, VueUse, embedded SQLite, OS keychain for GitHub tokens. Architectural decisions live in [docs/adr/](docs/adr/).
 
 ## Working agreements
 
@@ -138,7 +138,7 @@ Australian English in prose, documentation, comments, and code identifiers.
 ## Security
 
 - **Never hardcode credentials, tokens, or secrets. Never commit sensitive data.**
-- PATs for GitHub are stored exclusively in the OS keychain via Tauri's secure storage APIs. No PAT material is written to logs, crash reports, or telemetry.
+- GitHub tokens are stored exclusively in the OS keychain via Tauri's secure storage APIs. No token material is written to logs, crash reports, or telemetry.
 - Never trust user input — validate and sanitise.
 - Parameterised SQL only — never string concatenation.
 - Never expose internal errors or system details to end users.

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismCallout from "@/components/ui/PRismCallout.vue";
@@ -9,13 +10,14 @@ import RemoveAccountDialog from "./RemoveAccountDialog.vue";
 import { useAccountsStore, type Account } from "@/stores/accounts";
 import { useSyncStore } from "@/stores/sync";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const accountsStore = useAccountsStore();
 const syncStore = useSyncStore();
 
 // Per-account re-auth (issue #59): when non-null, the `ReauthDialog` opens
-// targeting this account. Triggered from the card's Re-auth button and from
-// the danger banner's Re-authenticate action; closes via Cancel / Esc /
-// overlay click / successful submit.
+// targeting this account. Triggered from the card and from the danger banner;
+// closes via Cancel / Esc / a successful sign-in.
 const reauthTarget = ref<Account | null>(null);
 
 // Per-account remove confirmation (issue #386): `window.confirm` is unreliable
@@ -55,6 +57,13 @@ const bannerAccounts = computed(() =>
   ),
 );
 
+const cards = computed(() =>
+  accountsStore.accounts.map((account) => {
+    const signedOut = expiredAccountIds.value.has(account.id);
+    return { account, signedOut, expiry: signedOut ? null : tokenExpiry(account) };
+  }),
+);
+
 const sublabel = computed(() => {
   const n = accountsStore.count;
   return `${n} ACCOUNT${n === 1 ? "" : "S"}`;
@@ -89,29 +98,18 @@ function initials(account: Account): string {
     .join("") || "?";
 }
 
-function tokenStatus(account: Account): {
-  state: "valid" | "expiring" | "expired";
-  daysRemaining: number | null;
-} {
-  if (expiredAccountIds.value.has(account.id)) {
-    return { state: "expired", daysRemaining: null };
-  }
-  if (!account.expires_at) {
-    return { state: "valid", daysRemaining: null };
-  }
-  const expiry = new Date(account.expires_at);
-  if (Number.isNaN(expiry.getTime())) {
-    return { state: "valid", daysRemaining: null };
-  }
-  const now = Date.now();
-  const days = Math.round((expiry.getTime() - now) / (1000 * 60 * 60 * 24));
-  if (days <= 0) {
-    return { state: "expired", daysRemaining: days };
-  }
-  if (days <= 14) {
-    return { state: "expiring", daysRemaining: days };
-  }
-  return { state: "valid", daysRemaining: days };
+/**
+ * Only a token added before GitHub sign-in has an expiry date, because a
+ * sign-in renews itself.
+ */
+function tokenExpiry(account: Account): { text: string; soon: boolean } | null {
+  const daysLeft = Math.ceil((Date.parse(account.expires_at ?? "") - Date.now()) / DAY_MS);
+  if (Number.isNaN(daysLeft)) return null;
+  if (daysLeft <= 0) return { text: "token has expired", soon: true };
+  return {
+    text: `token expires in ${daysLeft} day${daysLeft === 1 ? "" : "s"}`,
+    soon: daysLeft <= 14,
+  };
 }
 
 function openRemove(account: Account): void {
@@ -128,7 +126,7 @@ async function confirmRemove(): Promise<void> {
   try {
     // Schema cascades on `accounts.id` deletion (init.sql, 0002), so the
     // user's per-account read / archive state in `pull_request_viewer_relations`
-    // is dropped alongside the PAT.
+    // is dropped alongside the saved sign-in.
     await accountsStore.removeAccount(account.id);
   } catch {
     // Store has already populated lastError for the banner.
@@ -151,9 +149,18 @@ function closeReauth(): void {
 
 function onReauthSuccess(accountId: number): void {
   // Hide the banner now rather than waiting for the woken worker to report
-  // back. If the new PAT itself 401s on the next cycle the banner re-appears
-  // via the `auth://reauth-required` event.
+  // back. If GitHub rejects the new sign-in too, the banner re-appears via the
+  // `auth://reauth-required` event.
   dismissedAccountIds.value.add(accountId);
+}
+
+async function reviewAccess(): Promise<void> {
+  try {
+    await openUrl(await accountsStore.githubAccessUrl());
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.warn("failed to open GitHub's access page", err);
+  }
 }
 
 onMounted(async () => {
@@ -196,16 +203,16 @@ onUnmounted(() => {
       <div class="accounts-panel__banner-body">
         <div>
           <div class="accounts-panel__banner-title">
-            The token for <strong>{{ account.label }}</strong> needs re-authentication.
+            <strong>{{ account.label }}</strong> is signed out.
           </div>
           <div class="accounts-panel__banner-desc">
-            PRism stopped syncing PRs from this account. Re-add the PAT to resume.
+            GitHub no longer accepts its sign-in, so its PRs have stopped syncing.
           </div>
         </div>
         <div class="accounts-panel__banner-actions">
           <PRismButton @click="dismissReauth(account)">Dismiss</PRismButton>
           <PRismButton variant="primary" @click="openReauth(account)">
-            Re-authenticate
+            Sign in again
           </PRismButton>
         </div>
       </div>
@@ -216,7 +223,7 @@ onUnmounted(() => {
         <div class="accounts-panel__section-head-text">
           <h3 class="accounts-panel__section-title">GitHub accounts</h3>
           <span class="accounts-panel__section-desc">
-            PATs are stored exclusively in the OS keychain. PRism never writes them to disk or logs.
+            Sign-ins are kept in the OS keychain, never on disk or in logs.
           </span>
         </div>
       </div>
@@ -232,10 +239,10 @@ onUnmounted(() => {
 
       <div v-else class="accounts-panel__list">
         <article
-          v-for="account in accountsStore.accounts"
+          v-for="{ account, signedOut, expiry } in cards"
           :key="account.id"
           class="account-card"
-          :class="{ 'account-card--expired': expiredAccountIds.has(account.id) }"
+          :class="{ 'account-card--expired': signedOut }"
         >
           <span
             class="avatar account-card__avatar"
@@ -258,44 +265,28 @@ onUnmounted(() => {
               <span class="account-card__host">{{ account.host }}</span>
             </div>
             <div class="account-card__sub">
-              <template v-if="tokenStatus(account).state === 'expired'">
-                <span class="account-card__sub-err">Token needs re-auth</span>
-              </template>
-              <template v-else>
-                <span class="account-card__sub-ok">Token valid</span>
-              </template>
+              <span v-if="signedOut" class="account-card__sub-err">Signed out</span>
+              <span v-else class="account-card__sub-ok">Signed in</span>
               <span class="account-card__sep">·</span>
               <span class="account-card__login">{{ account.login }}</span>
               <template v-if="account.scopes.length > 0">
                 <span class="account-card__sep">·</span>
                 <span class="account-card__scopes">{{ account.scopes.join(", ") }}</span>
               </template>
-              <template v-if="account.expires_at">
+              <template v-if="expiry">
                 <span class="account-card__sep">·</span>
-                <span>expires&nbsp;</span>
-                <strong
-                  :class="{
-                    'account-card__warning': tokenStatus(account).state === 'expiring',
-                    'account-card__danger': tokenStatus(account).state === 'expired',
-                  }"
-                >
-                  <template v-if="tokenStatus(account).daysRemaining === null">
-                    {{ account.expires_at }}
-                  </template>
-                  <template v-else-if="tokenStatus(account).daysRemaining! > 0">
-                    in {{ tokenStatus(account).daysRemaining }} days
-                  </template>
-                  <template v-else>
-                    {{ -tokenStatus(account).daysRemaining! }} days ago
-                  </template>
-                </strong>
+                <strong :class="{ 'account-card__warning': expiry.soon }">{{ expiry.text }}</strong>
               </template>
             </div>
           </div>
           <div class="account-card__actions">
             <PRismButton size="sm" @click="openRemove(account)">Remove</PRismButton>
-            <PRismButton size="sm" variant="primary" @click="openReauth(account)">
-              Re-auth
+            <PRismButton
+              size="sm"
+              :variant="signedOut ? 'primary' : 'default'"
+              @click="openReauth(account)"
+            >
+              Sign in again
             </PRismButton>
           </div>
         </article>
@@ -303,6 +294,11 @@ onUnmounted(() => {
       </div>
 
       <div v-if="!accountsStore.isEmpty" class="accounts-panel__list-footer">
+        <p class="accounts-panel__access-hint">
+          Missing an organisation's pull requests? An owner may need to approve PRism. If it
+          uses single sign-on, sign in to it in your browser, then sign in again here.
+        </p>
+        <PRismButton size="sm" @click="reviewAccess">Review access on GitHub</PRismButton>
         <PRismButton to="/onboarding" variant="primary" size="sm">
           + Add account
         </PRismButton>
@@ -446,7 +442,14 @@ onUnmounted(() => {
 .accounts-panel__list-footer {
   margin-top: var(--s-4);
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.accounts-panel__access-hint {
+  margin: 0 auto 0 0;
+  font-size: var(--fs-12);
+  color: var(--text-mute);
 }
 
 .accounts-panel__error {
@@ -557,10 +560,6 @@ onUnmounted(() => {
 
 .account-card__warning {
   color: var(--warning);
-}
-
-.account-card__danger {
-  color: var(--danger);
 }
 
 .account-card__actions {

@@ -2,7 +2,7 @@
 //!
 //! Module wiring landed across M1 (issues #8-#14) and M2 (issue #35+):
 //! - `db`: SQLite schema + migration runner
-//! - `auth`: PAT + OS keychain
+//! - `auth`: GitHub sign-in + OS keychain
 //! - `github`: GraphQL + REST clients
 //! - `sync`: background worker
 //! - `dashboard`: dashboard query surface (M2)
@@ -85,11 +85,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_metadata::get_app_metadata,
-            auth::commands::add_account,
+            auth::commands::cancel_sign_in,
+            auth::commands::github_access_url,
             auth::commands::list_accounts,
             auth::commands::remove_account,
-            auth::commands::update_token,
-            auth::commands::validate_token_cmd,
+            auth::commands::sign_in,
             conversation::commands::get_pr_conversation_stats,
             conversation::commands::list_pr_threads,
             conversation::commands::list_pr_timeline_events,
@@ -229,7 +229,7 @@ fn run_setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
 
     // Build the worker context against the live keychain + DB. Reading
     // back the auth state lets us share the same `TokenSource` the
-    // `add_account` command uses, so re-auth doesn't require a restart.
+    // `sign_in` command uses, so re-auth doesn't require a restart.
     let auth_state = app.state::<auth::commands::AuthState>();
     let etag_store: Arc<dyn github::EtagStore> =
         Arc::new(db::SqliteEtagStore::new(db_handle.clone()));

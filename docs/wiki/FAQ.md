@@ -10,17 +10,28 @@ V1, yes. PRism observes and surfaces state; all write actions (approve, comment,
 
 V1 has no hosted backend, which a webhook callback needs. Polling with ETag / `If-Modified-Since` keeps us inside the rate-limit budget. See ADR [0004](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0004-sync-polling-with-etag.md).
 
-## Why PATs and not OAuth?
+## Why does GitHub ask me to approve write access?
 
-OAuth web flow needs a public callback URL, which would require hosting. Device Flow is viable and is on the post-v1 list. See ADR [0005](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0005-pat-auth-and-keychain-storage.md).
+Reading pull requests in private repositories takes the `repo` scope, and GitHub has no read-only version of it for OAuth apps. PRism never writes to GitHub. See ADR [0034](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0034-sign-in-with-github-device-flow.md).
+
+## Why are some of my organisation's pull requests missing?
+
+Two GitHub settings can hide an organisation's private repositories from PRism. Its public ones still show up.
+
+- **App restrictions** are on by default for new organisations, and an owner has to approve PRism. In PRism, open **Settings -> Accounts -> Review access on GitHub**, then click **Request access** next to the organisation.
+- **Single sign-on** has to be active in your browser when you approve PRism. Sign in to the organisation there, then use **Sign in again** in **Settings -> Accounts**. If its pull requests are still missing, revoke PRism on GitHub and sign in once more.
 
 ## Where does my token live?
 
-Exclusively in the OS keychain — macOS Keychain, Windows Credential Manager, or libsecret on Linux. Never in plaintext files, logs, or telemetry. See ADR 0005 and PRD §7.4, §8.4.
+Exclusively in the OS keychain — macOS Keychain, Windows Credential Manager, or libsecret on Linux. Never in plaintext files, logs, or telemetry. See ADR 0034 and PRD §7.4, §8.4.
+
+## How do I take away PRism's access?
+
+Open **Settings -> Accounts -> Review access on GitHub** and revoke it there. **Remove** deletes the account and its token from your computer, but only GitHub can cancel the access itself.
 
 ## Does PRism work with GitHub Enterprise?
 
-Each account has its own host setting, but v1 is only validated against github.com, so treat Enterprise hosts as untested. See ADR [0016](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0016-unified-multi-account-dashboard.md), PRD §5.1 and §8.5.
+Enterprise Cloud organisations on github.com work like any other. Enterprise Server and ghe.com don't, because PRism can only sign in to github.com. See ADR 0034.
 
 ## How fresh is the data I see?
 

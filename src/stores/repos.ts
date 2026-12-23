@@ -33,7 +33,7 @@ function formatReposError(raw: unknown): string {
       case "repo_not_found":
         return "Repository not found.";
       case "unauthorized":
-        return "GitHub rejected the token. Re-authenticate the account.";
+        return "GitHub no longer accepts this account's sign-in. Sign in again under Settings → Accounts.";
       case "rate_limited":
         return "GitHub rate-limited the request. Try again later.";
       case "network":

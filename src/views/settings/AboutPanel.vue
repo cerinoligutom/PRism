@@ -144,7 +144,7 @@ const copyButtonLabel = computed<string>(() => {
       <div class="about-panel__section-head">
         <h3 class="about-panel__section-title">Diagnostics</h3>
         <span class="about-panel__section-desc">
-          Paste this block into a bug report. No PATs, no PR data — only build identifiers and connected hosts.
+          Paste this block into a bug report. No sign-in details, no PR data — only build identifiers and connected hosts.
         </span>
       </div>
 

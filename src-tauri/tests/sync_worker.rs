@@ -16,7 +16,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use prism_lib::auth::keychain::{KeychainBackend, MockKeychain};
+use prism_lib::auth::oauth::OAuthClient;
 use prism_lib::auth::store::{Account, AccountStore, SqlAccountStore};
+use prism_lib::auth::tokens::Credential;
+use prism_lib::auth::KeychainTokenSource;
 use prism_lib::db::{open_at, DbHandle};
 use prism_lib::github::{
     AccountHandle, EtagStore, GitHubClient, GitHubError, InMemoryEtagStore, StaticTokenSource,
@@ -27,6 +31,7 @@ use prism_lib::sync::{
     ReauthNotifier, SchedulerConfig, SkipReason, SyncStateMap, WorkerContext,
 };
 use rusqlite::params;
+use secrecy::{ExposeSecret, SecretString};
 use tempfile::TempDir;
 use url::Url;
 use wiremock::matchers::{body_string_contains, header, method, path};
@@ -2790,4 +2795,324 @@ async fn pr_detail_null_pull_request_leaves_cache_markers_unstamped() {
             .is_none(),
         "repair marker must stay absent when pullRequest is null"
     );
+}
+
+/// Wording and shape follow GitHub's own replies for an organisation that has
+/// OAuth app access restrictions turned on.
+const OAUTH_RESTRICTION_MESSAGE: &str = "Although you appear to have the correct authorization \
+     credentials, the `blocked` organization has enabled OAuth App access restrictions";
+
+fn forbidden_at(path: serde_json::Value) -> serde_json::Value {
+    serde_json::json!({
+        "type": "FORBIDDEN",
+        "path": path,
+        "message": OAUTH_RESTRICTION_MESSAGE,
+    })
+}
+
+#[tokio::test]
+async fn discovery_keeps_readable_pull_requests_when_an_organisation_blocks_the_app() {
+    let server = MockServer::start().await;
+    let harness = setup_harness(&server);
+    let account = seed_account(&harness, 1, "alice");
+
+    let mut partial: serde_json::Value =
+        serde_json::from_str(DISCOVERY_ONE_AUTHORED_FIXTURE).unwrap();
+    let nodes = partial["data"]["search"]["nodes"].as_array_mut().unwrap();
+    nodes.insert(0, serde_json::Value::Null);
+    partial["errors"] =
+        serde_json::json!([forbidden_at(serde_json::json!(["search", "nodes", 0]))]);
+
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("author:@me"))
+        .respond_with(rate_headers(4999, 5000).set_body_json(partial))
+        .mount(&server)
+        .await;
+    mount_empty_discovery(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("PrDetail"))
+        .respond_with(
+            rate_headers(4997, 5000)
+                .set_body_raw(PR_DETAIL_FIXTURE.as_bytes().to_vec(), "application/json"),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/owner/repo/issues/42/timeline"))
+        .respond_with(rate_headers(4996, 5000).set_body_raw(
+            REST_TIMELINE_FIXTURE.as_bytes().to_vec(),
+            "application/json",
+        ))
+        .mount(&server)
+        .await;
+
+    let ctx = harness.ctx();
+    let client = harness.factory.build(&account).unwrap();
+    let report = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
+
+    assert_eq!(report.outcome, CycleOutcome::Completed);
+    assert_eq!(relation_pr_ids(&harness, 1), vec![999]);
+}
+
+/// An account that moves from a token to an OAuth sign-in still has pull
+/// requests cached from organisations that haven't approved the app. Those
+/// have to age out like any other stale row instead of failing every cycle.
+#[tokio::test]
+async fn cycle_drops_a_cached_pull_request_the_account_can_no_longer_read() {
+    let server = MockServer::start().await;
+    let harness = setup_harness(&server);
+    let account = seed_account(&harness, 1, "alice");
+    // Repos sync in name order, so the unreadable one comes first.
+    seed_repo_with_pr(&harness, 50, 1, "blocked", "private", 500, 7);
+    seed_relation(&harness, 1, 500);
+
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("author:@me"))
+        .respond_with(rate_headers(4999, 5000).set_body_raw(
+            DISCOVERY_ONE_AUTHORED_FIXTURE.as_bytes().to_vec(),
+            "application/json",
+        ))
+        .mount(&server)
+        .await;
+    mount_empty_discovery(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("PrDetail"))
+        .and(body_string_contains("\"owner\":\"blocked\""))
+        .respond_with(rate_headers(4998, 5000).set_body_json(serde_json::json!({
+            "data": { "repository": null },
+            "errors": [forbidden_at(serde_json::json!(["repository"]))],
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/blocked/private/issues/7/timeline"))
+        .respond_with(
+            ResponseTemplate::new(403)
+                .insert_header("x-ratelimit-limit", "5000")
+                .insert_header("x-ratelimit-remaining", "4997")
+                .set_body_json(serde_json::json!({ "message": OAUTH_RESTRICTION_MESSAGE })),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("PrDetail"))
+        .and(body_string_contains("\"owner\":\"owner\""))
+        .respond_with(
+            rate_headers(4997, 5000)
+                .set_body_raw(PR_DETAIL_FIXTURE.as_bytes().to_vec(), "application/json"),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/owner/repo/issues/42/timeline"))
+        .respond_with(rate_headers(4996, 5000).set_body_raw(
+            REST_TIMELINE_FIXTURE.as_bytes().to_vec(),
+            "application/json",
+        ))
+        .mount(&server)
+        .await;
+
+    let ctx = harness.ctx();
+    let client = harness.factory.build(&account).unwrap();
+    let report = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
+
+    assert_eq!(report.outcome, CycleOutcome::Completed);
+    assert_eq!(
+        relation_pr_ids(&harness, 1),
+        vec![999],
+        "the unreadable PR is pruned and the readable one is kept"
+    );
+}
+
+/// A repository that was deleted, or that the account lost access to, answers
+/// `NOT_FOUND` instead of `FORBIDDEN`. It must not block the rest either.
+#[tokio::test]
+async fn cycle_completes_when_a_cached_repository_no_longer_exists() {
+    let server = MockServer::start().await;
+    let harness = setup_harness(&server);
+    let account = seed_account(&harness, 1, "alice");
+    seed_repo_with_pr(&harness, 50, 1, "gone", "repo", 500, 7);
+    seed_relation(&harness, 1, 500);
+
+    mount_empty_discovery(&server).await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("PrDetail"))
+        .respond_with(rate_headers(4998, 5000).set_body_json(serde_json::json!({
+            "data": { "repository": null },
+            "errors": [{
+                "type": "NOT_FOUND",
+                "path": ["repository"],
+                "message": "Could not resolve to a Repository with the name 'gone/repo'.",
+            }],
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/repos/gone/repo/issues/7/timeline"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+
+    let ctx = harness.ctx();
+    let client = harness.factory.build(&account).unwrap();
+    let report = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
+
+    assert_eq!(report.outcome, CycleOutcome::Completed);
+    assert!(relation_pr_ids(&harness, 1).is_empty());
+}
+
+fn seed_relation(h: &Harness, account_id: u64, pr_id: i64) {
+    h.db.lock()
+        .unwrap()
+        .execute(
+            "INSERT INTO pull_request_viewer_relations
+                (account_id, pull_request_id, is_authored, is_review_requested,
+                 is_involved, relation_observed_at)
+                VALUES (?1, ?2, 1, 0, 0, 1)",
+            params![account_id as i64, pr_id],
+        )
+        .unwrap();
+}
+
+fn relation_pr_ids(h: &Harness, account_id: u64) -> Vec<i64> {
+    let conn = h.db.lock().unwrap();
+    let mut stmt = conn
+        .prepare(
+            "SELECT pull_request_id FROM pull_request_viewer_relations
+              WHERE account_id = ?1 ORDER BY pull_request_id",
+        )
+        .unwrap();
+    let ids = stmt
+        .query_map(params![account_id as i64], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<Vec<i64>, _>>()
+        .unwrap();
+    ids
+}
+
+/// An account whose sign-in expired: GitHub rejects `gho_old` and accepts
+/// `gho_new`, which is what renewing with `ghr_old` returns.
+struct ExpiredSignIn {
+    harness: Harness,
+    account: Account,
+    client: GitHubClient,
+    keychain: Arc<MockKeychain>,
+}
+
+async fn setup_expired_sign_in(server: &MockServer, renewal: ResponseTemplate) -> ExpiredSignIn {
+    let harness = setup_harness(server);
+    let account = seed_account(&harness, 1, "alice");
+
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(header("authorization", "Bearer gho_old"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(header("authorization", "Bearer gho_new"))
+        .respond_with(rate_headers(4999, 5000).set_body_raw(
+            DISCOVERY_EMPTY_FIXTURE.as_bytes().to_vec(),
+            "application/json",
+        ))
+        .mount(server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/login/oauth/access_token"))
+        .and(body_string_contains("refresh_token=ghr_old"))
+        .respond_with(renewal)
+        .expect(1)
+        .mount(server)
+        .await;
+
+    let keychain = Arc::new(MockKeychain::new());
+    let oauth = OAuthClient::new("test-client", &server.uri(), &server.uri()).unwrap();
+    let token_source = Arc::new(KeychainTokenSource::new(keychain.clone(), oauth));
+    let expired = Credential {
+        access_token: SecretString::from("gho_old"),
+        refresh_token: Some(SecretString::from("ghr_old")),
+    };
+    token_source.store(&account.handle(), &expired).unwrap();
+
+    let client = GitHubClient::builder()
+        .account(account.handle())
+        .token_source(token_source)
+        .etag_store(harness.factory.etags.clone())
+        .base_rest_url(harness.factory.rest.clone())
+        .base_graphql_url(harness.factory.graphql.clone())
+        .build()
+        .unwrap();
+    ExpiredSignIn {
+        harness,
+        account,
+        client,
+        keychain,
+    }
+}
+
+impl ExpiredSignIn {
+    async fn run_cycle(&self) -> CycleOutcome {
+        let ctx = self.harness.ctx();
+        prism_lib::sync::worker::run_one_cycle(&ctx, &self.client, &self.account)
+            .await
+            .outcome
+    }
+
+    fn stored(&self) -> String {
+        let entry = self.keychain.get(&1).unwrap().expect("credential kept");
+        entry.expose_secret().to_string()
+    }
+}
+
+#[tokio::test]
+async fn cycle_renews_an_expired_sign_in_and_carries_on() {
+    let server = MockServer::start().await;
+    let renewal = ResponseTemplate::new(200).set_body_json(serde_json::json!({
+        "access_token": "gho_new",
+        "refresh_token": "ghr_new",
+        "scope": "repo,read:org",
+    }));
+    let expired = setup_expired_sign_in(&server, renewal).await;
+
+    let outcome = expired.run_cycle().await;
+
+    // The account has no repos, so a cycle that reached the end says so.
+    assert_eq!(
+        outcome,
+        CycleOutcome::Skipped {
+            reason: SkipReason::NoReposConfigured
+        }
+    );
+    assert!(expired.stored().contains("ghr_new"));
+}
+
+#[tokio::test]
+async fn cycle_does_not_ask_to_sign_in_again_when_renewal_hits_an_outage() {
+    let server = MockServer::start().await;
+    let expired = setup_expired_sign_in(&server, ResponseTemplate::new(502)).await;
+
+    let outcome = expired.run_cycle().await;
+
+    assert!(
+        matches!(outcome, CycleOutcome::Failed { .. }),
+        "got {outcome:?}"
+    );
+    assert!(expired.stored().contains("ghr_old"));
+}
+
+#[tokio::test]
+async fn cycle_asks_to_sign_in_again_when_github_refuses_to_renew() {
+    let server = MockServer::start().await;
+    let refused = ResponseTemplate::new(200)
+        .set_body_json(serde_json::json!({ "error": "bad_refresh_token" }));
+    let expired = setup_expired_sign_in(&server, refused).await;
+
+    assert_eq!(expired.run_cycle().await, CycleOutcome::Unauthorized);
 }

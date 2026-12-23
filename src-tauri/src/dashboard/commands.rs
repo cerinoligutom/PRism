@@ -252,7 +252,7 @@ fn resolve_pr_by_coordinates(
 ) -> rusqlite::Result<PrCoordinatesMatch> {
     // ORDER BY the relation-present sort key (any non-null relation column
     // beats the all-null case) so accounts holding a real relation win when
-    // multiple PATs see the same repo. `id DESC` is the stable tiebreak.
+    // multiple accounts see the same repo. `id DESC` is the stable tiebreak.
     let row = conn
         .query_row(
             "SELECT a.id,

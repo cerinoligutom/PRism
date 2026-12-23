@@ -617,7 +617,18 @@ pub struct DiscoveryData {
 #[serde(rename_all = "camelCase")]
 pub struct DiscoverySearch {
     pub page_info: PageInfo,
-    pub nodes: Vec<DiscoveryNode>,
+    /// `None` marks a result GitHub withheld, such as a pull request in an
+    /// organisation that blocks the app.
+    pub nodes: Vec<Option<DiscoveryNode>>,
+}
+
+impl DiscoverySearch {
+    pub fn pull_requests(&self) -> impl Iterator<Item = &DiscoveryPullRequest> {
+        self.nodes.iter().filter_map(|node| match node {
+            Some(DiscoveryNode::PullRequest(pr)) => Some(pr.as_ref()),
+            Some(DiscoveryNode::Other) | None => None,
+        })
+    }
 }
 
 /// Search-result node. Type ISSUE returns issues and PRs; non-PR nodes
