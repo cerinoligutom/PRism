@@ -400,7 +400,7 @@ mod linux {
     //! properties. We emit `count` (i64) and `count-visible` (bool); the
     //! receiver hides the badge when `count-visible` is false.
     use std::collections::HashMap;
-    use zbus::zvariant::Value;
+    use zbus::Variant;
 
     /// Application URI used by D-Bus launcher receivers to match the signal
     /// against a running app. Derived from `tauri.conf.json`'s `identifier`
@@ -414,18 +414,22 @@ mod linux {
     /// caller can log them at debug level; the contract with `apply_badge` is
     /// best-effort, no panics, no retries.
     pub(super) fn emit_launcher_update(count: i64) -> zbus::Result<()> {
-        let connection = zbus::blocking::Connection::session()?;
         let path = launcher_object_path(DESKTOP_ENTRY_URI);
-        let mut props: HashMap<&str, Value<'_>> = HashMap::new();
-        props.insert("count", Value::I64(count));
-        props.insert("count-visible", Value::Bool(count > 0));
-        connection.emit_signal(
-            None::<&str>,
-            path.as_str(),
-            INTERFACE,
-            SIGNAL,
-            &(DESKTOP_ENTRY_URI, props),
-        )
+        let mut props: HashMap<&str, Variant<'_>> = HashMap::new();
+        props.insert("count", Variant::I64(count));
+        props.insert("count-visible", Variant::Bool(count > 0));
+        zbus::block_on(async {
+            let connection = zbus::Connection::session().await?;
+            connection
+                .emit_signal(
+                    None::<&str>,
+                    path.as_str(),
+                    INTERFACE,
+                    SIGNAL,
+                    &(DESKTOP_ENTRY_URI, props),
+                )
+                .await
+        })
     }
 
     /// `/com/canonical/unity/launcherentry/<crc32(uri)>` - the per-app object

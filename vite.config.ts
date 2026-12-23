@@ -19,7 +19,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     host: host || false,
-    hmr: host
+    ws: host
       ? {
           protocol: "ws",
           host,
@@ -33,12 +33,10 @@ export default defineConfig({
   envPrefix: ["VITE_", "TAURI_ENV_*"],
   build: {
     // Tauri's webview baseline: macOS Safari 15+ (macOS 11+) and WebView2
-    // (Chromium evergreen) on Windows. Older safari13 / chrome105 targets
-    // trip esbuild 0.28 + Vite 8's stricter downlevel checks (e.g. array
-    // destructuring assignment in vue-router).
+    // (Chromium evergreen) on Windows.
     target:
       process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome120" : "safari15",
-    minify: !process.env.TAURI_ENV_DEBUG ? "esbuild" : false,
+    minify: !process.env.TAURI_ENV_DEBUG,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
   },
 });

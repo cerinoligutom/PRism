@@ -59,7 +59,7 @@ jobs:
     outputs:
       body: ${{ steps.extract.outputs.body }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: CHANGELOG.md
           sparse-checkout-cone-mode: false
@@ -116,11 +116,11 @@ jobs:
       matrix:
         include:
           - label: macOS Intel
-            runner: macos-13
+            runner: macos-latest
             rust-targets: x86_64-apple-darwin
             tauri-args: '--target x86_64-apple-darwin'
           - label: macOS Apple Silicon
-            runner: macos-14
+            runner: macos-latest
             rust-targets: aarch64-apple-darwin
             tauri-args: '--target aarch64-apple-darwin'
           - label: Windows x64
@@ -128,12 +128,12 @@ jobs:
             rust-targets: ''
             tauri-args: ''
           - label: Linux x64
-            runner: ubuntu-22.04
+            runner: ubuntu-24.04
             rust-targets: ''
             tauri-args: ''
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Install Tauri Linux build deps
         # Mirrors ci.yml plus patchelf - patchelf is required for the
@@ -152,19 +152,15 @@ jobs:
             patchelf
 
       - name: Install pnpm
-        # `standalone: true` mirrors ci.yml - downloads pnpm's prebuilt
-        # binary directly so the runner's default Node doesn't trip
-        # pnpm 11's Node >= 22.13 engine check. Version still tracked
-        # via package.json's `packageManager` field.
-        uses: pnpm/action-setup@v4
+        # Version is read from package.json's `packageManager` field.
+        uses: pnpm/action-setup@v6
         with:
-          standalone: true
           run_install: false
 
       - name: Install Node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
           cache: 'pnpm'
 
       - name: Install Rust toolchain
@@ -176,15 +172,16 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
-          # Per-runner cache key so the four legs don't thrash a shared
-          # entry (different target triples produce different artefacts).
-          shared-key: release-${{ matrix.runner }}
+          # Per-leg cache key so the four legs don't thrash a shared entry
+          # (different target triples produce different artefacts). The
+          # target is part of it because both macOS legs use one runner type.
+          shared-key: release-${{ matrix.runner }}-${{ matrix.rust-targets }}
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Build and upload to draft Release
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # The Tauri updater key signs every installer across every

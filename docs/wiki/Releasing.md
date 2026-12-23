@@ -88,9 +88,9 @@ Squash-merge to `main`. The post-merge `tag-on-release-merge.yml` workflow detec
 
 The tag push triggers `release.yml`, which builds a four-platform matrix:
 
-- `macos-13` (Intel) and `macos-14` (Apple Silicon) -> `.dmg` + `.app`.
+- `macos-latest`, twice: once for Intel and once for Apple Silicon -> `.dmg` + `.app`.
 - `windows-latest` -> `.msi`.
-- `ubuntu-22.04` -> `.AppImage` + `.deb`.
+- `ubuntu-24.04` -> `.AppImage` + `.deb`.
 
 All artefacts are signed by the Tauri updater key (the same one from setup step 1) and uploaded to a **draft** GitHub Release at the new tag. Wait for the workflow to complete - the Rust matrix legs are the slow ones, typically several minutes per OS.
 
