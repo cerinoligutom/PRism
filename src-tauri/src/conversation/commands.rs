@@ -17,6 +17,7 @@ use crate::conversation::types::{
 use crate::db::DbHandle;
 use crate::notify::refresh_from_db as refresh_badge_from_db;
 use crate::sync::DASHBOARD_REFRESH_EVENT;
+use crate::triage::query::CONCERNS_ACCOUNT;
 
 /// User-facing error shape for `conversation::*` commands. Internal failures
 /// (lock poison, rusqlite errors) fold into a single opaque variant so
@@ -346,13 +347,21 @@ fn relation_owners(conn: &Connection, pull_request_id: i64) -> rusqlite::Result<
     owners.collect()
 }
 
-/// The accounts that the PR still concerns (ADR 0035).
+/// The accounts that the PR still concerns (ADR 0035), or if there are none, the
+/// ones that only track its repository (ADR 0036). Those would keep a thread
+/// unread that the others have dealt with.
 fn accounts_concerned(conn: &Connection, pull_request_id: i64) -> rusqlite::Result<Vec<i64>> {
-    let mut stmt = conn.prepare(
-        "SELECT account_id FROM pull_request_viewer_relations
-          WHERE pull_request_id = ?1 AND gone_at IS NULL
-          ORDER BY account_id",
-    )?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT rel.account_id FROM pull_request_viewer_relations rel
+          WHERE rel.pull_request_id = ?1
+            AND rel.gone_at IS NULL
+            AND {CONCERNS_ACCOUNT} = (
+                SELECT MAX({CONCERNS_ACCOUNT})
+                  FROM pull_request_viewer_relations rel
+                 WHERE rel.pull_request_id = ?1
+            )
+          ORDER BY rel.account_id"
+    ))?;
     let accounts = stmt.query_map(params![pull_request_id], |row| row.get(0))?;
     accounts.collect()
 }
@@ -473,6 +482,20 @@ mod tests {
         let result = hydrated_response(&db, 999);
 
         assert!(matches!(result, Err(ConversationCommandError::NotFound)));
+    }
+
+    #[test]
+    fn an_account_that_only_tracks_the_repository_waits_for_the_ones_it_concerns() {
+        let db = seed_shared_pr();
+        assert_eq!(hydrated_response(&db, 100).unwrap().account_ids, [1, 2]);
+
+        db.lock()
+            .unwrap()
+            .execute_batch(
+                "UPDATE pull_request_viewer_relations SET is_involved = 1 WHERE account_id = 2",
+            )
+            .unwrap();
+        assert_eq!(hydrated_response(&db, 100).unwrap().account_ids, [2]);
     }
 
     fn read_thread_seen(db: &DbHandle, node_id: &str) -> Option<i64> {

@@ -4,9 +4,10 @@
 //! 2. [`queue`] picks the ones that changed, or that the searches stopped
 //!    returning, and [`pull_request`] fetches them one at a time.
 //! 3. [`refresh`] asks for the little that can change on the others.
-//! 4. [`sweeps`] archive and delete what's over.
+//! 4. [`tracked`] lists the open pull requests of the repositories the account
+//!    tracks, and steps 2 and 3 follow for those (ADR 0036).
+//! 5. [`sweeps`] archive and delete what's over.
 
-use std::collections::HashSet;
 use std::time::{Duration, SystemTime};
 
 use crate::auth::store::Account;
@@ -29,6 +30,7 @@ mod refresh;
 mod sweeps;
 #[cfg(test)]
 mod tests;
+mod tracked;
 
 pub(super) use activity::{emit_activity_cycle_failed, emit_activity_cycle_stopped};
 
@@ -37,10 +39,10 @@ use activity::{
     emit_activity_phase_progress, emit_activity_phase_started, emit_activity_pr_failed,
     emit_activity_rate_pause,
 };
-use queue::QueuedPr;
+use queue::{Plan, QueuedPr};
+use tracked::{Listed, TrackedRepo};
 
-/// Once this many pull requests in a row have failed, the next one likely will
-/// too.
+/// Once this many requests in a row have failed, the next one likely will too.
 const MAX_FAILURES_IN_A_ROW: u32 = 5;
 
 /// GitHub asks clients it has limited to wait at least this long. Its clock can
@@ -116,34 +118,99 @@ pub async fn run_one_cycle(
     }
 }
 
-/// How a sync left the account's pull requests.
-#[derive(Debug, Clone, Copy)]
+/// How a sync, or a part of it, left the account's pull requests.
+#[derive(Debug, Default)]
 struct Synced {
     up_to_date: u32,
     failed: u32,
+    /// Why the last ones weren't tried. They count as failed.
+    gave_up: Option<PhaseError>,
+}
+
+/// What went wrong, and in which phase.
+type PhaseError = (SyncPhaseLabel, CycleError);
+
+impl Synced {
+    fn and(self, other: Self) -> Self {
+        Self {
+            up_to_date: self.up_to_date + other.up_to_date,
+            failed: self.failed + other.failed,
+            gave_up: self.gave_up.or(other.gave_up),
+        }
+    }
+
+    /// Giving up only counts as a failure if it left nothing up to date.
+    fn or_failure(self) -> Result<Self, PhaseError> {
+        match self.gave_up {
+            Some(cause) if self.up_to_date == 0 => Err(cause),
+            _ => Ok(self),
+        }
+    }
 }
 
 async fn run_phases(
     ctx: &WorkerContext,
     client: &GitHubClient,
     account: &Account,
-) -> Result<Synced, (SyncPhaseLabel, CycleError)> {
+) -> Result<Synced, PhaseError> {
     let found = discover(ctx, client, account)
         .await
         .map_err(|err| (SyncPhaseLabel::Discovery, err))?;
-    let synced = enrich(ctx, client, account, &found).await;
-    if synced.is_ok() {
-        prune(ctx, account);
-    }
-
+    let synced = sync_found(ctx, client, account, &found).await;
     // Discovery has stored something, so show it even if the sync ends here.
-    // ADR 0029: one refresh signal for every cache-mutating write.
+    show(ctx);
+    synced
+}
+
+async fn sync_found(
+    ctx: &WorkerContext,
+    client: &GitHubClient,
+    account: &Account,
+    found: &[DiscoveredPr],
+) -> Result<Synced, PhaseError> {
+    let plan = queue::own(&ctx.db, account.id, found);
+    let own = enrich(ctx, client, account, plan).await?.or_failure()?;
+    let tracked = sync_tracked(ctx, client, account).await;
+    prune(ctx, account);
+    own.and(tracked?).or_failure()
+}
+
+/// Sync the pull requests that are only there because the account tracks their
+/// repository. That can take a while, so whatever is known is shown before each
+/// step.
+async fn sync_tracked(
+    ctx: &WorkerContext,
+    client: &GitHubClient,
+    account: &Account,
+) -> Result<Synced, PhaseError> {
+    let failed = |err| (SyncPhaseLabel::Tracked, err);
+    let repos = tracked::repositories(&ctx.db, account.id).map_err(|err| failed(err.into()))?;
+    if repos.is_empty() {
+        return Ok(Synced::default());
+    }
+    show(ctx);
+    let mut listed = list_tracked(ctx, client, account, &repos)
+        .await
+        .map_err(failed)?;
+    show(ctx);
+    let gave_up = listed.gave_up.take();
+    let plan = queue::tracked(&ctx.db, account.id, &listed);
+    let synced = enrich(ctx, client, account, plan).await?;
+    Ok(Synced {
+        gave_up: gave_up
+            .map(|cause| failed(CycleError::Other(cause)))
+            .or(synced.gave_up),
+        ..synced
+    })
+}
+
+/// ADR 0029: one refresh signal for every cache-mutating write.
+fn show(ctx: &WorkerContext) {
     ctx.badge.refresh();
     ctx.emit.emit(
         crate::sync::DASHBOARD_REFRESH_EVENT,
         &serde_json::Value::Null,
     );
-    synced.map_err(|err| (SyncPhaseLabel::Enrichment, err))
 }
 
 async fn discover(
@@ -167,30 +234,52 @@ async fn discover(
     Ok(found)
 }
 
+async fn list_tracked(
+    ctx: &WorkerContext,
+    client: &GitHubClient,
+    account: &Account,
+    repos: &[TrackedRepo],
+) -> Result<Listed, CycleError> {
+    emit_activity_phase_started(ctx, account, SyncPhaseLabel::Tracked);
+    let listed = tracked::list(ctx, client, account, repos).await?;
+    let summary = format!(
+        "listed {} pull request(s) in {} repo(s)",
+        listed.pulls.len(),
+        repos.len()
+    );
+    emit_activity_phase_completed(
+        ctx,
+        account,
+        SyncPhaseLabel::Tracked,
+        with_failures(summary, listed.failed),
+    );
+    Ok(listed)
+}
+
+/// Bring pull requests up to date, in the order of the plan.
 async fn enrich(
     ctx: &WorkerContext,
     client: &GitHubClient,
     account: &Account,
-    found: &[DiscoveredPr],
-) -> Result<Synced, CycleError> {
+    plan: rusqlite::Result<Plan<'_>>,
+) -> Result<Synced, PhaseError> {
+    let failed = |err| (SyncPhaseLabel::Enrichment, err);
     emit_activity_phase_started(ctx, account, SyncPhaseLabel::Enrichment);
-    let queue = queue::outdated(&ctx.db, account.id, found)?;
-    let fetched = fetch_all(ctx, client, account, &queue).await?;
-
-    let queued: HashSet<i64> = queue.iter().map(|pr| pr.id).collect();
-    let unchanged: Vec<&DiscoveredPr> = found
-        .iter()
-        .filter(|pr| !queued.contains(&pr.pull_request_id))
-        .collect();
-    let not_refreshed = refresh::run(ctx, client, account, &unchanged).await?;
+    let plan = plan.map_err(|err| failed(err.into()))?;
+    let fetched = fetch_all(ctx, client, account, &plan.fetch)
+        .await
+        .map_err(failed)?;
+    let not_refreshed = refresh::run(ctx, client, account, &plan.refresh)
+        .await
+        .map_err(failed)?;
 
     let synced = Synced {
-        up_to_date: fetched.stored + unchanged.len() as u32 - not_refreshed,
+        up_to_date: fetched.stored + plan.refresh.len() as u32 - not_refreshed,
         failed: fetched.failed + not_refreshed,
+        gave_up: fetched
+            .gave_up
+            .map(|cause| failed(CycleError::Other(cause))),
     };
-    if let (0, Some(cause)) = (synced.up_to_date, fetched.gave_up) {
-        return Err(CycleError::Other(cause));
-    }
     let summary = format!("fetched detail for {} pull request(s)", fetched.stored);
     emit_activity_phase_completed(
         ctx,

@@ -10,7 +10,7 @@ import {
   type DeepLinkTarget,
   type PrCoordinates,
 } from "@/lib/deepLinks";
-import { useDashboardStore } from "@/stores/dashboard";
+import { useDashboardStore, type DashboardView } from "@/stores/dashboard";
 
 /**
  * Frontend half of the `prism://` deep-link surface (issue #339).
@@ -43,7 +43,7 @@ interface PrCoordinatesMatch {
   readonly number: number;
   readonly owner: string;
   readonly name: string;
-  readonly view: "authored" | "assigned" | "watching" | "archive";
+  readonly view: DashboardView;
 }
 
 interface PrLookupErrorPayload {

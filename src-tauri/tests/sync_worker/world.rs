@@ -10,6 +10,7 @@ use prism_lib::triage::query::recompute_needs_attention;
 use prism_lib::triage::units::{
     advance_general_stream_seen, advance_read_watermark, advance_reviews_seen, advance_thread_seen,
 };
+use rusqlite::params;
 use rusqlite::types::FromSql;
 use serde_json::Value;
 use wiremock::MockServer;
@@ -35,6 +36,18 @@ impl World {
 
     pub fn sign_in(&self, id: u64, login: &str) -> Account {
         seed_account(&self.prism, id, login)
+    }
+
+    /// Track `owner/{name}`, as the switch in Settings does.
+    pub fn track(&self, account: &Account, id: i64, name: &str) {
+        let conn = self.prism.db.lock().unwrap();
+        conn.execute(
+            "INSERT INTO repos (account_id, github_id, owner, name, visibility, is_tracked)
+                VALUES (?1, ?2, 'owner', ?3, 'public', 1)
+             ON CONFLICT (account_id, owner, name) DO UPDATE SET is_tracked = 1",
+            params![account.id as i64, id, name],
+        )
+        .unwrap();
     }
 
     pub async fn sync(&self, account: &Account) -> CycleOutcome {

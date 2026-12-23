@@ -245,7 +245,7 @@ fn tracked_view_returns_only_prs_in_repos_that_each_account_tracks() {
 }
 
 /// Accounts that share a repo have a `repos` row each, and its PRs are stored
-/// under one of them (ADR 0035).
+/// under one of them (ADR 0036).
 #[test]
 fn tracked_view_returns_prs_in_a_repo_that_two_accounts_track() {
     let conn = fresh_db();

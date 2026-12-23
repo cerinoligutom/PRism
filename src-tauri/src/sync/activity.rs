@@ -49,7 +49,7 @@ pub enum ActivityLevel {
 pub enum ActivityKind {
     /// A new sync cycle began for an account.
     CycleStarted,
-    /// A phase boundary inside a cycle - discovery / enrichment / pruning.
+    /// A phase boundary inside a cycle, see [`SyncPhaseLabel`].
     PhaseStarted { phase: SyncPhaseLabel },
     /// Progress within a phase. `current` / `total` are 1-based.
     PhaseProgress {
@@ -68,6 +68,14 @@ pub enum ActivityKind {
     /// one tries this PR again.
     PrFailed {
         number: i64,
+        owner: String,
+        name: String,
+        url: String,
+        error_message: String,
+    },
+    /// The open PRs of a tracked repository couldn't be listed (issue #489). It
+    /// keeps the ones it had, and the next cycle tries again.
+    RepoFailed {
         owner: String,
         name: String,
         url: String,
@@ -107,13 +115,16 @@ pub enum ActivityKind {
 /// Phase label used by the activity feed.
 ///
 /// Distinct from `SyncPhase` because the feed cares about cycle sub-phases
-/// (discovery / enrichment / pruning), whereas `SyncPhase` tracks the
+/// (discovery / enrichment / tracked / pruning), whereas `SyncPhase` tracks the
 /// account's overall state (idle / syncing / synced / error / ...).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SyncPhaseLabel {
     Discovery,
     Enrichment,
+    /// Listing the open PRs of tracked repositories. When there are any, a
+    /// second enrichment phase follows.
+    Tracked,
     Pruning,
 }
 
@@ -122,6 +133,7 @@ impl SyncPhaseLabel {
         match self {
             Self::Discovery => "discovery",
             Self::Enrichment => "enrichment",
+            Self::Tracked => "tracked",
             Self::Pruning => "pruning",
         }
     }

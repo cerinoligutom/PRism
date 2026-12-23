@@ -68,7 +68,8 @@ async fn a_merged_pull_request_is_fetched_once_more_and_then_left_alone() {
     assert!(world.github.take_calls().contains(&Call::Detail(42)));
     world.sync(&alice).await;
 
-    assert_eq!(world.github.take_calls(), [Call::Search; 3]);
+    let quiet = [Call::Search, Call::Search, Call::Search, Call::List(1)];
+    assert_eq!(world.github.take_calls(), quiet);
 }
 
 #[tokio::test]

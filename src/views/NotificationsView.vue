@@ -7,7 +7,7 @@ import { useRouter } from "vue-router";
 import NotificationRow from "@/components/notifications/NotificationRow.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import { useThreadDeepLink } from "@/composables/useThreadDeepLink";
-import { useDashboardStore } from "@/stores/dashboard";
+import { useDashboardStore, type DashboardView } from "@/stores/dashboard";
 import { useNotificationsStore, type Notification } from "@/stores/notifications";
 import { useAppSettings } from "@/stores/settings";
 import { useToastStore } from "@/stores/toast";
@@ -29,7 +29,7 @@ interface PrCoordinatesMatch {
   readonly number: number;
   readonly owner: string;
   readonly name: string;
-  readonly view: "authored" | "assigned" | "watching" | "archive";
+  readonly view: DashboardView;
 }
 
 interface PrLookupErrorPayload {

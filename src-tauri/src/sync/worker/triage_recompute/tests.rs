@@ -214,8 +214,7 @@ fn needs_attention_clears_when_signal_disappears() {
 #[test]
 fn recompute_is_a_noop_when_relation_row_missing() {
     let (db, repo_id, pr_id) = seed_db_with_pr();
-    // Deliberately no `seed_relation` — Team-view path where this account
-    // has no discovered relation to the PR.
+    // Deliberately no `seed_relation`.
     db.lock()
         .unwrap()
         .execute_batch(

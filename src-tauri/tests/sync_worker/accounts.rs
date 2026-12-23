@@ -144,7 +144,7 @@ async fn tracked_has_a_shared_pull_request_whichever_account_found_it_first() {
     world.sync(&bob).await;
     world.sync(&alice).await;
 
-    assert_eq!(world.numbers(Tracked, &alice), [42, 44]);
+    assert_eq!(world.numbers(Tracked, &alice), [42, 43, 44]);
     assert!(world.numbers(Tracked, &bob).is_empty());
 }
 
@@ -158,10 +158,10 @@ async fn a_shared_pull_request_stays_in_tracked_after_a_rename() {
             .github
             .change(number, |pull| pull.repo.name = "renamed".into());
     }
-    for account in [&bob, &alice] {
-        world.sync(account).await;
-        assert_eq!(world.numbers(Tracked, &alice), [42]);
-    }
+    world.sync(&bob).await;
+    assert_eq!(world.numbers(Tracked, &alice), [42]);
+    world.sync(&alice).await;
+    assert_eq!(world.numbers(Tracked, &alice), [42, 43]);
 }
 
 #[tokio::test]

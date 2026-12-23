@@ -26,17 +26,19 @@ pub fn list_for_account(
     Ok(rows)
 }
 
-/// Flip the `is_tracked` flag for one repo. Returns the number of rows
-/// affected so callers can surface a not-found error if the id is stale.
+/// Flip the `is_tracked` flag for one repo. Returns the account it belongs to,
+/// or `None` if the id is stale.
 pub fn set_tracked(
     conn: &Connection,
     repo_id: i64,
     tracked: bool,
-) -> Result<usize, rusqlite::Error> {
-    conn.execute(
-        "UPDATE repos SET is_tracked = ?1 WHERE id = ?2",
+) -> Result<Option<i64>, rusqlite::Error> {
+    conn.query_row(
+        "UPDATE repos SET is_tracked = ?1 WHERE id = ?2 RETURNING account_id",
         params![tracked as i64, repo_id],
+        |row| row.get(0),
     )
+    .optional()
 }
 
 /// Upsert a batch of repos for an account, preserving each repo's existing
@@ -179,8 +181,8 @@ mod tests {
         )
         .unwrap();
         let local_id = inserted[0].id;
-        let affected = set_tracked(&conn, local_id, true).unwrap();
-        assert_eq!(affected, 1);
+        let account_id = set_tracked(&conn, local_id, true).unwrap();
+        assert_eq!(account_id, Some(1));
 
         // Same repo, slightly different visibility (e.g. user made it public).
         let after =
@@ -281,10 +283,9 @@ mod tests {
     }
 
     #[test]
-    fn set_tracked_returns_zero_for_unknown_repo() {
+    fn set_tracked_returns_none_for_unknown_repo() {
         let conn = fresh_conn();
-        let affected = set_tracked(&conn, 999, true).unwrap();
-        assert_eq!(affected, 0);
+        assert_eq!(set_tracked(&conn, 999, true).unwrap(), None);
     }
 
     #[test]

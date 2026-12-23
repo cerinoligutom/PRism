@@ -54,8 +54,9 @@ const dashboardRow = computed(
 );
 
 /**
- * The accounts this PR concerns. The mark-seen commands take a single
- * `account_id`, so the store fans out across these (mirroring the server-side
+ * The accounts this PR concerns, or the ones that only track its repository if
+ * there are none. The mark-seen commands take a single `account_id`, so the
+ * store fans out across these (mirroring the server-side
  * `auto_mark_units_seen` fan-out). They come with the conversation, because the
  * dashboard's list doesn't have a PR that's merged or closed. Empty for an
  * archived PR that no longer concerns anybody, in which case the mark-seen

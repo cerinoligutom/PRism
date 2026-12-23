@@ -15,7 +15,7 @@ pub enum DashboardView {
     Watching,
     /// Per-repo opt-in surface (issue #220, formerly named "Team"). PRs from
     /// repos with `is_tracked = 1` show up here regardless of whether they
-    /// involve the viewer.
+    /// involve the viewer (ADR 0036).
     Tracked,
     /// Archive bucket (ADR 0018). Returns only rows where the
     /// `pull_request_viewer_relations.archived_at` column is non-NULL. Ignores

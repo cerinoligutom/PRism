@@ -223,9 +223,9 @@ watch(
     </header>
 
     <p class="repositories-panel__intro">
-      Pick which repositories appear in your <strong>Tracked</strong> view.
-      PRism only watches the repos you opt in, so your connected accounts
-      stay focused on what you actually care about.
+      Pick the repositories for your <strong>Tracked</strong> view. It lists
+      every open pull request in them, including the ones that don't involve
+      you.
     </p>
 
     <div v-if="accountsStore.isEmpty" class="repositories-panel__empty">

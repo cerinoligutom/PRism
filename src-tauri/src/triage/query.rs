@@ -21,8 +21,14 @@ use crate::dashboard::DashboardView;
 use crate::triage::types::{ChipKey, FilterChipCounts, SidebarAttentionCounts};
 
 /// Whether the relation `rel` can show its PR in the four views of open PRs: it
-/// still concerns the account (ADR 0035), which hasn't archived it (ADR 0018).
+/// isn't gone (ADR 0035), and the account hasn't archived it (ADR 0018).
 pub(crate) const IN_OPEN_VIEWS: &str = "(rel.archived_at IS NULL AND rel.gone_at IS NULL)";
+
+/// Whether the PR of the relation `rel` has to do with the account: a search
+/// returned it. Without any flags, the account only tracks the repository, or
+/// the relation is gone.
+pub(crate) const CONCERNS_ACCOUNT: &str =
+    "(rel.is_authored = 1 OR rel.is_review_requested = 1 OR rel.is_involved = 1)";
 
 /// Whether the account of the relation `rel` tracks the repository `r`. Accounts
 /// can share a repository, and its PRs are stored under one of them, so this
@@ -225,6 +231,27 @@ pub fn forget_gone(conn: &Connection) -> Result<usize, rusqlite::Error> {
     conn.execute(
         "DELETE FROM pull_request_viewer_relations
           WHERE gone_at < strftime('%s','now','-60 days')",
+        [],
+    )
+}
+
+/// Delete the relations to PRs that have nothing to do with the account and are
+/// in a repository it doesn't track, or has stopped tracking (ADR 0036). The
+/// ones that are gone belonged to PRs that did, so [`forget_gone`] decides.
+pub fn delete_untracked_relations(conn: &Connection) -> Result<usize, rusqlite::Error> {
+    conn.execute(
+        &format!(
+            "DELETE FROM pull_request_viewer_relations
+              WHERE rowid IN (
+                  SELECT rel.rowid
+                    FROM pull_request_viewer_relations rel
+                    JOIN pull_requests pr ON pr.id = rel.pull_request_id
+                    JOIN repos r ON r.id = pr.repo_id
+                   WHERE rel.gone_at IS NULL
+                     AND NOT {CONCERNS_ACCOUNT}
+                     AND NOT {TRACKED_BY_ACCOUNT}
+              )"
+        ),
         [],
     )
 }

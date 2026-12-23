@@ -53,7 +53,8 @@ impl DiscoveryRelation {
     }
 }
 
-/// An open pull request that at least one of the searches returned.
+/// An open pull request that a search returned, or the listing of a tracked
+/// repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiscoveredPr {
     pub pull_request_id: i64,
@@ -146,8 +147,7 @@ async fn search(
 
 fn store(tx: &Transaction<'_>, account_id: i64, matches: &Matches) -> rusqlite::Result<()> {
     for (pr, relations) in matches.pulls.values() {
-        let repo_id = upsert_repo(tx, account_id, pr)?;
-        upsert_pull_request(tx, repo_id, pr)?;
+        store_pull_request(tx, account_id, pr)?;
         upsert_viewer_relation(
             tx,
             account_id,
@@ -157,6 +157,16 @@ fn store(tx: &Transaction<'_>, account_id: i64, matches: &Matches) -> rusqlite::
         )?;
     }
     Ok(())
+}
+
+/// Store what a search or listing says about a pull request, and its repository.
+pub(super) fn store_pull_request(
+    tx: &Transaction<'_>,
+    account_id: i64,
+    pr: &DiscoveryPullRequest,
+) -> rusqlite::Result<()> {
+    let repo_id = upsert_repo(tx, account_id, pr)?;
+    upsert_pull_request(tx, repo_id, pr)
 }
 
 /// Store the repository for this account, and return the row that `pr` belongs

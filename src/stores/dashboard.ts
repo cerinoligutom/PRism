@@ -121,9 +121,7 @@ export interface DashboardPullRequest {
   readonly repo: RepoRef;
   /**
    * Tracked accounts with a relation to this PR. Sorted ascending. Length 1
-   * in the single-account-filter path; 1..N in the unified path; empty for
-   * Tracked-view PRs in the unified path that have no relation rows (the
-   * view filter is `repos.is_tracked`, not the relations table). The first
+   * in the single-account-filter path; 1..N in the unified path. The first
    * id is the representative account when consumers need one. See
    * ADR 0016 ("Dashboard row shape - option 1").
    */
@@ -187,7 +185,7 @@ const VIEW_SUBTITLES: Record<DashboardView, string> = {
   assigned: "Pull requests awaiting your review.",
   watching: "Pull requests you've commented on, reviewed, or been mentioned in.",
   tracked: "All open pull requests in repositories you follow.",
-  archive: "Pull requests you've archived. Activity moves them back to the active list.",
+  archive: "Pull requests you've archived, and ones that closed or merged a while ago.",
 };
 
 function bucketKey(pr: DashboardPullRequest, group: DashboardGroup): string {
@@ -804,10 +802,7 @@ export const useDashboardStore = defineStore("dashboard", () => {
     if (selectedRows.value.size === 0) return;
     const selectedIds = Array.from(selectedRows.value.keys());
     // Group the selected PR ids by relation owner so each account gets one
-    // batched invoke. Rows with no `account_ids` (Tracked-view PRs with no
-    // relation in unified scope) can't archive - they're skipped silently
-    // for the same reason the per-row `canArchive` guard hides the menu
-    // entry on them. Reads from `selectedRows` instead of `pullRequests` so
+    // batched invoke. Reads from `selectedRows` instead of `pullRequests` so
     // rows the user staged from a different view (now unloaded) still
     // contribute their `account_ids` to the fan-out.
     const byAccount = new Map<number, number[]>();

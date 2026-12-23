@@ -4,6 +4,8 @@
 //! handle pagination for timeline events. Anything more bespoke should call
 //! `GitHubClient::post_graphql` directly.
 
+use std::collections::HashMap;
+
 use bytes::Bytes;
 use serde::de::DeserializeOwned;
 use serde_json::json;
@@ -11,8 +13,9 @@ use serde_json::json;
 use crate::github::client::GitHubClient;
 use crate::github::error::GitHubError;
 use crate::github::graphql::queries::{
-    PrDetailData, PrRefreshData, PrTimelineData, PullRequestDetail, PullRequestRefresh,
-    TimelineEvent, PR_DETAIL_QUERY, PR_REFRESH_QUERY, PR_TIMELINE_QUERY,
+    open_prs_query, OpenPrsPage, OpenPrsRepository, PrDetailData, PrRefreshData, PrTimelineData,
+    PullRequestDetail, PullRequestRefresh, TimelineEvent, PR_DETAIL_QUERY, PR_REFRESH_QUERY,
+    PR_TIMELINE_QUERY,
 };
 
 /// Repository + PR-number coordinates for a query.
@@ -21,6 +24,15 @@ pub struct PrCoord<'a> {
     pub owner: &'a str,
     pub name: &'a str,
     pub number: i64,
+}
+
+/// A page of a repository's pull requests: the first one, or the one after the
+/// cursor.
+#[derive(Debug, Clone, Copy)]
+pub struct RepoPage<'a> {
+    pub owner: &'a str,
+    pub name: &'a str,
+    pub after: Option<&'a str>,
 }
 
 impl GitHubClient {
@@ -164,6 +176,28 @@ impl GitHubClient {
             .post_graphql(PR_REFRESH_QUERY, json!({ "ids": node_ids }))
             .await?;
         Ok(data.nodes)
+    }
+
+    /// Fetch a page of the open PRs of each repository, most recently updated
+    /// first. The answers are in the order of `pages`, with `None` for a
+    /// repository that the account can't read.
+    pub async fn open_prs(
+        &self,
+        pages: &[RepoPage<'_>],
+    ) -> Result<Vec<Option<OpenPrsPage>>, GitHubError> {
+        let mut variables = serde_json::Map::new();
+        for (i, page) in pages.iter().enumerate() {
+            variables.insert(format!("owner{i}"), page.owner.into());
+            variables.insert(format!("name{i}"), page.name.into());
+            variables.insert(format!("after{i}"), page.after.into());
+        }
+        let mut data: HashMap<String, Option<OpenPrsRepository>> = self
+            .post_graphql(&open_prs_query(pages.len()), variables.into())
+            .await?;
+        Ok((0..pages.len())
+            .map(|i| data.remove(&format!("repo{i}")).flatten())
+            .map(|repo| repo.map(|repo| repo.pull_requests))
+            .collect())
     }
 
     /// Fetch a single page of timeline events.

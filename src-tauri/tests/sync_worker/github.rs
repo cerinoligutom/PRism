@@ -3,6 +3,7 @@
 //! request so a test can check what was asked for.
 
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde_json::{json, Value};
@@ -25,6 +26,17 @@ pub enum Call {
     Timeline(i64),
     /// The checks, merge status and threads of several pull requests.
     Refresh,
+    /// A page of the open pull requests of this many repositories.
+    List(usize),
+}
+
+/// Why the pull requests of a repository can't be listed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trouble {
+    /// GitHub says there's no such repository, or not for this account.
+    Unreadable,
+    /// Every request that asks for this repository fails.
+    Unavailable,
 }
 
 #[derive(Clone)]
@@ -38,6 +50,10 @@ type Change = Box<dyn FnOnce(&mut Vec<Pull>) + Send>;
 struct State {
     pulls: Vec<Pull>,
     failures: HashMap<Call, ResponseTemplate>,
+    /// By name of the repository.
+    trouble: HashMap<String, Trouble>,
+    /// The new names of repositories by their old ones, which still work.
+    renamed: HashMap<String, String>,
     calls: Vec<Call>,
     /// How much of the GraphQL budget of 5,000 has been used.
     used: u64,
@@ -129,6 +145,13 @@ pub fn pull(number: i64, author: &str) -> Pull {
 }
 
 impl Pull {
+    /// Put it in `owner/{name}` instead.
+    pub fn in_repo(mut self, id: i64, name: &str) -> Self {
+        self.repo.id = id;
+        self.repo.name = name.into();
+        self
+    }
+
     pub fn asks(mut self, reviewer: &str) -> Self {
         self.review_requests.push(reviewer.into());
         self.asked.push((reviewer.into(), self.updated_at));
@@ -405,13 +428,32 @@ impl GitHub {
         self.state().between_pages = Some(Box::new(change));
     }
 
+    /// Make listing the pull requests of `owner/{name}` fail until
+    /// [`recover`](Self::recover).
+    pub fn trouble(&self, name: &str, trouble: Trouble) {
+        self.state().trouble.insert(name.into(), trouble);
+    }
+
+    /// Rename `owner/{from}`, and leave a redirect.
+    pub fn rename(&self, from: &str, to: &str) {
+        let mut state = self.state();
+        state.renamed.insert(from.into(), to.into());
+        for pull in &mut state.pulls {
+            if pull.repo.name == from {
+                pull.repo.name = to.into();
+            }
+        }
+    }
+
     /// Pretend that `used` of the 5,000 GraphQL requests per hour are gone.
     pub fn use_up(&self, used: u64) {
         self.state().used = used;
     }
 
     pub fn recover(&self) {
-        self.state().failures.clear();
+        let mut state = self.state();
+        state.failures.clear();
+        state.trouble.clear();
     }
 
     /// Every request since the last time this was asked.
@@ -448,12 +490,17 @@ impl State {
             "pageInfo": { "hasNextPage": has_next_page, "endCursor": end.to_string() },
             "nodes": page.iter().map(|pull| pull.summary()).collect::<Vec<_>>(),
         } } }));
-        if has_next_page {
-            if let Some(change) = self.between_pages.take() {
-                change(&mut self.pulls);
-            }
-        }
+        self.turn_page(has_next_page);
         answer
+    }
+
+    fn turn_page(&mut self, has_next_page: bool) {
+        if !has_next_page {
+            return;
+        }
+        if let Some(change) = self.between_pages.take() {
+            change(&mut self.pulls);
+        }
     }
 
     fn answer(&mut self, call: Call, request: &Asked) -> ResponseTemplate {
@@ -491,11 +538,60 @@ impl State {
                     .collect();
                 self.graphql(json!({ "data": { "nodes": nodes } }))
             }
+            Call::List(count) => self.list(0..count, &request.variables),
             Call::Timeline(number) => match found(number) {
                 Some(pull) => rate_headers_for("core", 5000, 5000).set_body_json(pull.timeline()),
                 None => ResponseTemplate::new(404),
             },
         }
+    }
+}
+
+impl State {
+    /// Answer a request with one alias per repository: `repo0`, `repo1`, and so
+    /// on. The cursor is the number of pull requests on the pages before.
+    fn list(&mut self, aliases: Range<usize>, variables: &Value) -> ResponseTemplate {
+        const PAGE: usize = 50;
+        let mut data = json!({});
+        let mut errors = Vec::new();
+        let mut has_next_page = false;
+        for i in aliases {
+            let name = variables[format!("name{i}")].as_str().expect("a name");
+            assert_eq!(variables[format!("owner{i}")], "owner");
+            let alias = format!("repo{i}");
+            match self.trouble.get(name) {
+                Some(Trouble::Unavailable) => return ResponseTemplate::new(502),
+                Some(Trouble::Unreadable) => {
+                    data[&alias] = Value::Null;
+                    errors.push(json!({
+                        "type": "NOT_FOUND",
+                        "path": [alias],
+                        "message": format!("Could not resolve to a Repository named '{name}'."),
+                    }));
+                    continue;
+                }
+                None => {}
+            }
+            let name = self.renamed.get(name).map_or(name, String::as_str);
+            let mut open: Vec<&Pull> = self
+                .pulls
+                .iter()
+                .filter(|pull| pull.repo.name == name && pull.state == "OPEN")
+                .collect();
+            open.sort_by_key(|pull| (-pull.updated_at, pull.id));
+            let after = variables[format!("after{i}")].as_str();
+            let start: usize = after.map_or(0, |cursor| cursor.parse().expect("our cursor"));
+            let end = open.len().min(start + PAGE);
+            let page = open.get(start..end).unwrap_or_default();
+            has_next_page |= end < open.len();
+            data[&alias] = json!({ "pullRequests": {
+                "pageInfo": { "hasNextPage": end < open.len(), "endCursor": end.to_string() },
+                "nodes": page.iter().map(|pull| pull.summary()).collect::<Vec<_>>(),
+            } });
+        }
+        let answer = self.graphql(json!({ "data": data, "errors": errors }));
+        self.turn_page(has_next_page);
+        answer
     }
 }
 
@@ -524,6 +620,9 @@ impl Respond for GitHub {
                 Call::Detail(asked.variables["number"].as_i64().expect("a number"))
             }
             Some(query) if query.contains("RefreshPrs") => Call::Refresh,
+            Some(query) if query.contains("ListOpenPrs") => {
+                Call::List(query.matches("repository(").count())
+            }
             Some(query) => panic!("unexpected query: {query}"),
             None => Call::Timeline(timeline_number(request.url.path())),
         };
