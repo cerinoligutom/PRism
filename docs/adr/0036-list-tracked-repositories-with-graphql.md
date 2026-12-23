@@ -49,7 +49,7 @@ After the pull requests that involve the account (ADR 0035), a sync does three t
 
 The dashboard updates before the listing, after it, and at the end. A row that hasn't been fetched yet says so, and so does its conversation.
 
-Tracking a repository starts a sync. Untracking it hides its pull requests at once, and the next sync deletes the ones that don't involve the account.
+Tracking a repository starts a sync. Untracking it takes its pull requests out of Tracked at once, and the next sync deletes the ones that don't involve the account, archived or not.
 
 ### When a pull request leaves the list
 
@@ -58,14 +58,14 @@ Tracking a repository starts a sync. Untracking it hides its pull requests at on
 | It was merged or closed, or 200 others were updated after it | Deletes the relation, and with the last one the pull request |
 | The same, but the user had archived it | Looks it up once and keeps it, so Archive shows it as merged or closed. The 60 days of ADR 0035 apply |
 | It stopped involving the account | Keeps it in Tracked, with what the user has read |
-| Its repository couldn't be listed | Keeps everything, and asks again in the next sync |
+| Its repository couldn't be listed, or GitHub left something out of the list | Keeps everything, and asks again in the next sync |
 
 ADR 0035 keeps a relation for 60 days after the pull request stopped involving the account. One without flags goes at once. A busy repository merges dozens of pull requests a day, PRism stores the whole conversation of each, and all that's lost is whether the user had read it.
 
 ### When something fails
 
 - A request that fails is repeated for one repository at a time, so one that GitHub can't answer for doesn't take nine others along. After five failures in a row the sync stops listing and goes on with what it has.
-- A repository that's gone, or that the account can't read, is reported in the activity panel and never ends the listing.
+- A repository that's gone, or that the account can't read, is reported in the activity panel and never ends the listing. The panel holds 200 entries and a long sync has more, so its last one says how many repositories couldn't be listed.
 - The sync as a whole only counts as failed if nothing is up to date, as in ADR 0035.
 
 ### Attention
@@ -93,10 +93,13 @@ There's no rule that keeps a tracked pull request quiet. It takes a mention, a r
 - Only the 100 that were updated last are refreshed. The checks of an older one are as they were when it last changed.
 - A pull request that stops involving the account is missing from Tracked until the list brings it back. That's a matter of seconds, unless the repository can't be listed.
 - Accounts that track the same repository each fetch its pull requests.
+- If five repositories in a row fail in every sync, the ones after them are never listed.
 
 ### Neutral / follow-ups
 
-- Lists can have thousands of rows now. The slowest dashboard query takes 12 ms with 1,000 tracked pull requests and 50 ms with 4,000. A row takes 2 ms to render, so a list of more than 100 only renders the rows near its visible part.
+- Lists can have thousands of rows now. The slowest dashboard query takes 9 ms with 1,000 tracked pull requests and 34 ms with 4,000. A row takes 2 ms to render, so a list of more than 100 only renders the rows near its visible part. "Open all" asks before it opens more than 15 tabs.
+- A sync can take minutes, so filtering and archiving no longer wait for it to end.
+- Untracking a busy repository deletes hundreds of pull requests in one go. For each of them SQLite read all of `timeline_events` and `pull_request_viewer_relations`, which blocked the database for a second or more. Both have an index for it now, and deleting 1,000 takes about 10 ms.
 - A repository that's renamed on GitHub stays tracked, because GitHub answers to the old name as well. If another repository takes that name, PRism can't find the renamed one any more. The activity panel says so in every sync, until the list in Settings -> Repositories brings the new name (ADR 0035).
 
 ## References

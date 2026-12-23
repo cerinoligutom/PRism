@@ -47,7 +47,7 @@ pub const SYNC_ACTIVITY_EVENT: &str = "sync://activity";
 | `repo_failed`       | `owner`, `name`, `url`, `error_message: string`                | warn  | The open PRs of a tracked repository couldn't be listed. It keeps the ones it had, and the next cycle tries again. Surfaces a deep-link button. |
 | `pr_detail_empty`   | `number`, `owner`, `name`, `body_prefix: string`               | warn  | GitHub's answer had no PR in it. `body_prefix` is the start of the response. |
 | `phase_completed`   | `phase`, `summary: string`                                     | info  | `summary` is a short, human-readable wrap-up of the phase.            |
-| `cycle_completed`   | `prs_visited: u32`, `summary: string`                          | info  | Terminal success event for one cycle. `prs_visited` is how many PRs are up to date now, fetched or not. `summary` counts the ones that failed. |
+| `cycle_completed`   | `prs_visited: u32`, `summary: string`                          | info  | Terminal success event for one cycle. `prs_visited` is how many PRs are up to date now, fetched or not. `summary` also counts the ones that failed, and the tracked repositories that couldn't be listed. |
 | `cycle_failed`      | `error_message: string`, `error_kind: string`                  | error | Terminal failure. A cycle that couldn't fetch some PRs only fails if it gave up and none are up to date. `error_kind` is `discovery` / `enrichment` / `tracked` / `client_build`. `error_message` is the truncated underlying error. |
 | `rate_limit_pause`  | `reset_in_seconds: u64`                                        | warn  | The cycle stopped because GitHub limited the account, or its budget is below the guard. |
 

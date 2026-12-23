@@ -47,6 +47,8 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - The app icon badge counts PRs that need you instead of unread PRs (#432).
 - A single "Notify when a PR needs me" toggle replaces the separate attention and mention toggles (#435).
 - Opening a PR no longer clears its conversations. They stay lit until you reply, the thread is resolved, or you mark them seen. Review requests and requested changes do clear when you open the PR, and light up again on a newer one (#428, #456).
+- Filter chips, "Archive selected", and the `E` shortcut keep working while PRism syncs (#489).
+- "Open all" asks first when it would open more than 15 tabs (#489).
 - Connect accounts with "Sign in with GitHub" instead of a Personal Access Token. PRism shows a short code to enter on GitHub, then keeps itself signed in. Accounts you added with a token keep working until GitHub rejects it, and signing in again keeps their read and archive state (#476).
 
 ### Deprecated
