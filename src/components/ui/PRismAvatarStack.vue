@@ -134,6 +134,9 @@ const overflowTooltipText = computed<string>(() => {
 .prism-avatar-stack {
   display: inline-flex;
   align-items: center;
+  /* Keeps the z-index of the slots below to the stack, or the avatars would
+   * cover a sticky group header. */
+  isolation: isolate;
 }
 
 /* Each avatar (and the overflow pill) sits inside a positioned slot so the

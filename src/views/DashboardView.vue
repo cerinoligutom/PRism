@@ -747,7 +747,7 @@ function onFocusIn(event: FocusEvent): void {
       </div>
     </div>
 
-    <div v-else class="dashboard__list scroll" @focusin="onFocusIn">
+    <template v-else>
       <div
         v-if="hasSelection && !isArchive"
         class="dashboard__bulk-toolbar"
@@ -772,52 +772,54 @@ function onFocusIn(event: FocusEvent): void {
         </div>
       </div>
 
-      <section
-        v-for="bucket in dashboard.groups"
-        :key="bucket.key"
-        class="dashboard__group"
-      >
-        <GroupHeader
-          :label="bucket.label"
-          :org="bucket.org"
-          :count="bucket.items.length"
-          :failing="bucket.failingCount"
-          :latest-updated-at="bucket.latestUpdatedAt"
-          :collapsed="isGroupCollapsed(bucket.key)"
-          :selectable="!isArchive"
-          :selection-state="bucketSelectionState(bucket)"
-          @update:collapsed="(value: boolean) => dashboard.setGroupCollapsed(bucket.key, value)"
-          @toggle-select-all="(value: boolean) => onBucketToggleSelectAll(bucket, value)"
-          @open-all-unravel="onBucketOpenAllUnravel(bucket)"
-          @open-all-github="onBucketOpenAllGitHub(bucket)"
-        />
-        <TransitionGroup
-          v-show="!isGroupCollapsed(bucket.key)"
-          name="dashboard-row"
-          tag="div"
-          class="dashboard__rows"
+      <div class="dashboard__list scroll" @focusin="onFocusIn">
+        <section
+          v-for="bucket in dashboard.groups"
+          :key="bucket.key"
+          class="dashboard__group"
         >
-          <PullRequestRow
-            v-for="pr in bucket.items"
-            :key="`${pr.account_ids.join('-')}:${pr.id}`"
-            :pull-request="pr"
-            :density="dashboard.density"
-            :needs-attention="pr.needs_attention"
-            :accounts-by-id="accountMarkersById"
-            :single-account-scope="isSingleAccountScope"
-            :is-archive-view="isArchiveView"
-            :focused="pr.id === dashboard.focusedPullRequestId"
-            :selected="selectedRowIdsSet.has(pr.id)"
-            :selection-active="hasSelection"
-            :lazy="isLongList"
-            @open="openPullRequest"
-            @archive="onArchive"
-            @unarchive="onUnarchive"
-            @toggle-select="onToggleSelect"
+          <GroupHeader
+            :label="bucket.label"
+            :org="bucket.org"
+            :count="bucket.items.length"
+            :failing="bucket.failingCount"
+            :latest-updated-at="bucket.latestUpdatedAt"
+            :collapsed="isGroupCollapsed(bucket.key)"
+            :selectable="!isArchive"
+            :selection-state="bucketSelectionState(bucket)"
+            @update:collapsed="(value: boolean) => dashboard.setGroupCollapsed(bucket.key, value)"
+            @toggle-select-all="(value: boolean) => onBucketToggleSelectAll(bucket, value)"
+            @open-all-unravel="onBucketOpenAllUnravel(bucket)"
+            @open-all-github="onBucketOpenAllGitHub(bucket)"
           />
-        </TransitionGroup>
-      </section>
-    </div>
+          <TransitionGroup
+            v-show="!isGroupCollapsed(bucket.key)"
+            name="dashboard-row"
+            tag="div"
+            class="dashboard__rows"
+          >
+            <PullRequestRow
+              v-for="pr in bucket.items"
+              :key="`${pr.account_ids.join('-')}:${pr.id}`"
+              :pull-request="pr"
+              :density="dashboard.density"
+              :needs-attention="pr.needs_attention"
+              :accounts-by-id="accountMarkersById"
+              :single-account-scope="isSingleAccountScope"
+              :is-archive-view="isArchiveView"
+              :focused="pr.id === dashboard.focusedPullRequestId"
+              :selected="selectedRowIdsSet.has(pr.id)"
+              :selection-active="hasSelection"
+              :lazy="isLongList"
+              @open="openPullRequest"
+              @archive="onArchive"
+              @unarchive="onUnarchive"
+              @toggle-select="onToggleSelect"
+            />
+          </TransitionGroup>
+        </section>
+      </div>
+    </template>
 
     <div
       v-if="dashboard.archiveError !== null && dashboard.archiveError.length > 0"
@@ -1003,14 +1005,12 @@ function onFocusIn(event: FocusEvent): void {
   scroll-padding-top: 46px;
 }
 
-/* Sticky bulk-archive toolbar. Sits at the top of the scrolling list so it
- * stays visible while the user scrolls through a long selection. Matches the
- * existing `.dashboard__header` density - same horizontal padding, accent
- * border to read as an active mode banner rather than a notification. */
+/* Bulk-archive toolbar. Sits above the scrolling list so it stays visible while
+ * the user scrolls through a long selection, and leaves the list's top edge to
+ * the sticky group headers. Matches the existing `.dashboard__header` density -
+ * same horizontal padding, accent border to read as an active mode banner
+ * rather than a notification. */
 .dashboard__bulk-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 5;
   display: flex;
   align-items: center;
   gap: var(--s-3);

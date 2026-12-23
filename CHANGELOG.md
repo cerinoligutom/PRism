@@ -117,6 +117,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - A second click on the sync status closes its panel (#512).
 - Filters and the search no longer stay on when you go to another view by way of Settings or the inbox. An empty Archive said "No PRs match these filters", and had no way to turn them off (#513).
 - An empty inbox shows a notification that arrives while you have it open (#515).
+- Nothing covers a group's header any more while you scroll. The reviewers' avatars went over it, and so did the bar that appears when you select something (#514).
 
 ### Security
 
