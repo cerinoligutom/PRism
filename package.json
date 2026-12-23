@@ -6,16 +6,10 @@
   "description": "Cross-platform desktop dashboard for managing GitHub pull requests.",
   "license": "MIT",
   "engines": {
-    "node": ">=24",
-    "pnpm": ">=11"
+    "node": ">=26",
+    "pnpm": ">=12"
   },
-  "packageManager": "pnpm@11.1.2",
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild",
-      "vue-demi"
-    ]
-  },
+  "packageManager": "pnpm@12.29.0",
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
@@ -25,22 +19,22 @@
     "tauri:build": "tauri build",
     "typecheck": "vue-tsc --noEmit",
     "lint": "echo 'lint wiring lands in a follow-up PR' && exit 0",
-    "bump-version": "node --experimental-strip-types scripts/bump-version.ts",
-    "check-version": "node --experimental-strip-types scripts/bump-version.ts --check",
-    "stamp-changelog": "node --experimental-strip-types scripts/stamp-changelog.ts"
+    "bump-version": "node scripts/bump-version.ts",
+    "check-version": "node scripts/bump-version.ts --check",
+    "stamp-changelog": "node scripts/stamp-changelog.ts"
   },
   "dependencies": {
-    "@fontsource/mona-sans": "^5.3.1",
+    "@fontsource/mona-sans": "5.3.1",
     "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-deep-link": "2.6.3",
     "@tauri-apps/plugin-notification": "2.8.1",
     "@tauri-apps/plugin-opener": "2.7.3",
     "@tauri-apps/plugin-process": "2.4.0",
     "@tauri-apps/plugin-updater": "2.14.1",
-    "@vueuse/core": "14.4.0",
+    "@vueuse/core": "15.1.0",
     "dompurify": "3.5.1",
     "marked": "18.4.2",
-    "pinia": "3.0.4",
+    "pinia": "4.1.0",
     "reka-ui": "2.12.0",
     "shiki": "4.6.1",
     "vue": "3.5.47",
@@ -49,9 +43,8 @@
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
     "@tauri-apps/cli": "2.13.1",
-    "@types/node": "24.19.5",
+    "@types/node": "26.6.12",
     "@vitejs/plugin-vue": "6.1.1",
-    "esbuild": "0.28.2",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "vite": "8.4.4",

@@ -1,10 +1,11 @@
-//! Thin wrapper over the `keyring` crate so the storage backend can be
+//! Thin wrapper over the `keyring-core` crate so the storage backend can be
 //! swapped for an in-memory mock in tests without touching the OS keychain.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+use keyring_core::{CredentialStore, Entry};
 use secrecy::SecretString;
 use thiserror::Error;
 
@@ -21,20 +22,20 @@ const RETRY_ATTEMPTS: usize = 3;
 const RETRY_DELAY: Duration = Duration::from_millis(500);
 
 /// Run `fetch` up to `attempts` times, retrying only on
-/// [`keyring::Error::PlatformFailure`] (the macOS prompt race). Other variants
+/// [`keyring_core::Error::PlatformFailure`] (the macOS prompt race). Other variants
 /// return immediately so we don't paper over genuine failures.
 fn retry_on_platform_failure<T>(
     attempts: usize,
     delay: Duration,
-    mut fetch: impl FnMut() -> Result<T, keyring::Error>,
-) -> Result<T, keyring::Error> {
+    mut fetch: impl FnMut() -> Result<T, keyring_core::Error>,
+) -> Result<T, keyring_core::Error> {
     debug_assert!(attempts >= 1);
     let mut last = None;
     for attempt in 0..attempts {
         match fetch() {
             Ok(v) => return Ok(v),
-            Err(keyring::Error::PlatformFailure(e)) => {
-                last = Some(keyring::Error::PlatformFailure(e));
+            Err(keyring_core::Error::PlatformFailure(e)) => {
+                last = Some(keyring_core::Error::PlatformFailure(e));
                 if attempt + 1 < attempts {
                     thread::sleep(delay);
                 }
@@ -45,7 +46,7 @@ fn retry_on_platform_failure<T>(
     Err(last.expect("retry loop ran at least once"))
 }
 
-/// Typed surface over the subset of `keyring::Error` variants the renderer
+/// Typed surface over the subset of `keyring_core::Error` variants the renderer
 /// cares about. The renderer maps `BackendUnavailable` to a platform-specific
 /// install hint and `AccessDenied` to a permission-prompt message; `Corrupted`
 /// and `Other` fall through to a generic "something went wrong" line.
@@ -67,7 +68,7 @@ pub enum KeychainError {
     /// attribute, or multiple matching entries.
     #[error("keychain entry is corrupted")]
     Corrupted,
-    /// Fallback for `keyring::Error` variants that don't fit the buckets above
+    /// Fallback for `keyring_core::Error` variants that don't fit the buckets above
     /// (e.g. `TooLong`).
     #[error("keychain error: {0}")]
     Other(String),
@@ -89,15 +90,15 @@ fn backend_unavailable_hint() -> String {
     }
 }
 
-/// Maps a `keyring::Error` onto a `KeychainError` arm. `PlatformFailure` is
+/// Maps a `keyring_core::Error` onto a `KeychainError` arm. `PlatformFailure` is
 /// the ambiguous case: on Linux it's almost always libsecret being down, so we
 /// treat it as `BackendUnavailable`. On macOS the prompt race is caught by the
 /// retry layer; anything that reaches here post-retry is most likely a locked
 /// keychain, also `BackendUnavailable`. Other platforms keep the fallback.
-impl From<keyring::Error> for KeychainError {
-    fn from(err: keyring::Error) -> Self {
+impl From<keyring_core::Error> for KeychainError {
+    fn from(err: keyring_core::Error) -> Self {
         match err {
-            keyring::Error::PlatformFailure(cause) => {
+            keyring_core::Error::PlatformFailure(cause) => {
                 if cfg!(any(target_os = "linux", target_os = "macos")) {
                     KeychainError::BackendUnavailable {
                         hint: backend_unavailable_hint(),
@@ -106,11 +107,11 @@ impl From<keyring::Error> for KeychainError {
                     KeychainError::Other(cause.to_string())
                 }
             }
-            keyring::Error::NoStorageAccess(_) => KeychainError::AccessDenied,
-            keyring::Error::BadEncoding(_) | keyring::Error::Invalid(_, _) => {
-                KeychainError::Corrupted
-            }
-            keyring::Error::Ambiguous(_) => KeychainError::Corrupted,
+            keyring_core::Error::NoStorageAccess(_) => KeychainError::AccessDenied,
+            keyring_core::Error::BadEncoding(_)
+            | keyring_core::Error::BadDataFormat(_, _)
+            | keyring_core::Error::Invalid(_, _) => KeychainError::Corrupted,
+            keyring_core::Error::Ambiguous(_) => KeychainError::Corrupted,
             // `NoEntry` is handled at the call site (mapped to `Ok(None)` for
             // `get`, idempotent no-op for `delete`); if it escapes here treat
             // it as `Other` so the surface is at least loud.
@@ -131,7 +132,11 @@ pub trait KeychainBackend: Send + Sync {
     fn delete(&self, account: &AccountId) -> Result<(), KeychainError>;
 }
 
-/// Production backend backed by the OS keychain via the `keyring` crate.
+/// Production backend backed by the OS keychain via `keyring-core`.
+///
+/// The store is opened on every call. On Linux that is the step that connects
+/// to the secret service, so a service started after PRism is picked up on the
+/// next call instead of needing a relaunch.
 pub struct OsKeychain;
 
 impl OsKeychain {
@@ -139,8 +144,15 @@ impl OsKeychain {
         Self
     }
 
-    fn entry(account: &AccountId) -> Result<keyring::Entry, KeychainError> {
-        keyring::Entry::new(SERVICE, &account.to_string()).map_err(KeychainError::from)
+    fn entry(account: &AccountId) -> keyring_core::Result<Entry> {
+        #[cfg(target_os = "macos")]
+        let store: Arc<CredentialStore> = apple_native_keyring_store::keychain::Store::new()?;
+        #[cfg(target_os = "windows")]
+        let store: Arc<CredentialStore> = windows_native_keyring_store::Store::new()?;
+        #[cfg(target_os = "linux")]
+        let store: Arc<CredentialStore> = dbus_secret_service_keyring_store::Store::new()?;
+
+        Entry::new_in_store(&store, SERVICE, &account.to_string())
     }
 }
 
@@ -152,12 +164,12 @@ impl Default for OsKeychain {
 
 impl KeychainBackend for OsKeychain {
     fn get(&self, account: &AccountId) -> Result<Option<SecretString>, KeychainError> {
-        let entry = Self::entry(account)?;
-        let result =
-            retry_on_platform_failure(RETRY_ATTEMPTS, RETRY_DELAY, || entry.get_password());
+        let result = retry_on_platform_failure(RETRY_ATTEMPTS, RETRY_DELAY, || {
+            Self::entry(account)?.get_password()
+        });
         match result {
             Ok(token) => Ok(Some(SecretString::from(token))),
-            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(keyring_core::Error::NoEntry) => Ok(None),
             Err(e) => Err(KeychainError::from(e)),
         }
     }
@@ -170,7 +182,7 @@ impl KeychainBackend for OsKeychain {
     fn delete(&self, account: &AccountId) -> Result<(), KeychainError> {
         let entry = Self::entry(account)?;
         match entry.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
             Err(e) => Err(KeychainError::from(e)),
         }
     }
@@ -307,8 +319,10 @@ mod tests {
         kc.delete(&99).expect("delete should be idempotent");
     }
 
-    fn platform_failure() -> keyring::Error {
-        keyring::Error::PlatformFailure(Box::new(std::io::Error::other("simulated prompt race")))
+    fn platform_failure() -> keyring_core::Error {
+        keyring_core::Error::PlatformFailure(Box::new(std::io::Error::other(
+            "simulated prompt race",
+        )))
     }
 
     #[test]
@@ -333,7 +347,10 @@ mod tests {
             calls += 1;
             Err(platform_failure())
         });
-        assert!(matches!(result, Err(keyring::Error::PlatformFailure(_))));
+        assert!(matches!(
+            result,
+            Err(keyring_core::Error::PlatformFailure(_))
+        ));
         assert_eq!(calls, 3, "should have exhausted all attempts");
     }
 
@@ -342,9 +359,9 @@ mod tests {
         let mut calls = 0;
         let result = retry_on_platform_failure::<String>(3, Duration::from_millis(1), || {
             calls += 1;
-            Err(keyring::Error::NoEntry)
+            Err(keyring_core::Error::NoEntry)
         });
-        assert!(matches!(result, Err(keyring::Error::NoEntry)));
+        assert!(matches!(result, Err(keyring_core::Error::NoEntry)));
         assert_eq!(calls, 1, "NoEntry should not be retried");
     }
 
@@ -353,15 +370,18 @@ mod tests {
         let mut calls = 0;
         let result = retry_on_platform_failure::<String>(3, Duration::from_millis(1), || {
             calls += 1;
-            Err(keyring::Error::NoStorageAccess(Box::new(
+            Err(keyring_core::Error::NoStorageAccess(Box::new(
                 std::io::Error::other("denied"),
             )))
         });
-        assert!(matches!(result, Err(keyring::Error::NoStorageAccess(_))));
+        assert!(matches!(
+            result,
+            Err(keyring_core::Error::NoStorageAccess(_))
+        ));
         assert_eq!(calls, 1, "NoStorageAccess should not be retried");
     }
 
-    // ────── keyring::Error -> KeychainError variant mapping ──────
+    // ────── keyring_core::Error -> KeychainError variant mapping ──────
 
     #[test]
     fn platform_failure_maps_to_backend_unavailable_on_linux_and_macos() {
@@ -369,7 +389,7 @@ mod tests {
         // "backend not running / keychain locked" rather than the
         // first-launch prompt race. Render-friendly arm so the frontend
         // can surface install/unlock copy.
-        let err = KeychainError::from(keyring::Error::PlatformFailure(Box::new(
+        let err = KeychainError::from(keyring_core::Error::PlatformFailure(Box::new(
             std::io::Error::other("backend down"),
         )));
         if cfg!(any(target_os = "linux", target_os = "macos")) {
@@ -386,7 +406,7 @@ mod tests {
 
     #[test]
     fn no_storage_access_maps_to_access_denied() {
-        let err = KeychainError::from(keyring::Error::NoStorageAccess(Box::new(
+        let err = KeychainError::from(keyring_core::Error::NoStorageAccess(Box::new(
             std::io::Error::other("denied"),
         )));
         assert!(matches!(err, KeychainError::AccessDenied));
@@ -394,25 +414,37 @@ mod tests {
 
     #[test]
     fn bad_encoding_maps_to_corrupted() {
-        let err = KeychainError::from(keyring::Error::BadEncoding(vec![0xff, 0xfe]));
+        let err = KeychainError::from(keyring_core::Error::BadEncoding(vec![0xff, 0xfe]));
+        assert!(matches!(err, KeychainError::Corrupted));
+    }
+
+    #[test]
+    fn bad_data_format_maps_to_corrupted() {
+        let err = KeychainError::from(keyring_core::Error::BadDataFormat(
+            vec![0xff, 0xfe],
+            Box::new(std::io::Error::other("undecodable")),
+        ));
         assert!(matches!(err, KeychainError::Corrupted));
     }
 
     #[test]
     fn invalid_attribute_maps_to_corrupted() {
-        let err = KeychainError::from(keyring::Error::Invalid("service".into(), "empty".into()));
+        let err = KeychainError::from(keyring_core::Error::Invalid(
+            "service".into(),
+            "empty".into(),
+        ));
         assert!(matches!(err, KeychainError::Corrupted));
     }
 
     #[test]
     fn ambiguous_maps_to_corrupted() {
-        let err = KeychainError::from(keyring::Error::Ambiguous(Vec::new()));
+        let err = KeychainError::from(keyring_core::Error::Ambiguous(Vec::new()));
         assert!(matches!(err, KeychainError::Corrupted));
     }
 
     #[test]
     fn too_long_falls_back_to_other() {
-        let err = KeychainError::from(keyring::Error::TooLong("service".into(), 32));
+        let err = KeychainError::from(keyring_core::Error::TooLong("service".into(), 32));
         assert!(matches!(err, KeychainError::Other(_)));
     }
 
@@ -423,6 +455,29 @@ mod tests {
         if cfg!(target_os = "linux") {
             assert!(backend_unavailable_hint().contains("libsecret"));
         }
+    }
+
+    /// The one test that reaches the real OS keychain, so a normal `cargo test`
+    /// skips it. CI runs it on macOS and Windows, where the machine is thrown
+    /// away afterwards. Real account ids count up from 1 and never get this high.
+    #[test]
+    #[ignore = "writes to the OS keychain"]
+    fn os_keychain_saves_replaces_and_deletes_a_token() {
+        let kc = OsKeychain::new();
+        let account = AccountId::MAX;
+        let read = || {
+            kc.get(&account)
+                .unwrap()
+                .map(|token| token.expose_secret().to_owned())
+        };
+
+        kc.set(&account, "first").unwrap();
+        kc.set(&account, "second").unwrap();
+        let saved = read();
+        kc.delete(&account).unwrap();
+
+        assert_eq!(saved.as_deref(), Some("second"));
+        assert_eq!(read(), None, "the token should be gone after delete");
     }
 
     // ────── MockKeychain failure injection ──────

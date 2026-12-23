@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import { useTimestamp } from "@vueuse/core";
+import { useIntervalFn, useTimestamp } from "@vueuse/core";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
@@ -97,7 +97,9 @@ export const useSyncStore = defineStore("sync", () => {
    * so every consumer of the store updates from the same timer instead of
    * each subscribing its own interval.
    */
-  const nowMs = useTimestamp({ interval: 1000 });
+  const nowMs = useTimestamp({
+    scheduler: (tick) => useIntervalFn(tick, 1000),
+  });
 
   /**
    * Wall-clock time (ms since epoch) when each account's `next_sync_in_seconds`

@@ -1,3 +1,7 @@
-allowBuilds:
-  esbuild: true
-  vue-demi: true
+# Always pin exact versions on `pnpm add` (no ^ or ~ prefix).
+# Keeps installs deterministic between local dev, CI, and release builds.
+saveExact: true
+
+# Block install if engines.node in package.json doesn't match the current
+# toolchain. pnpm checks engines.pnpm either way.
+engineStrict: true

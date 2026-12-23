@@ -7,7 +7,7 @@
 //   pnpm bump-version 0.2.0     -> writes 0.2.0 into all three files
 //   pnpm check-version          -> CI guard; non-zero exit on drift
 //
-// Run via `node --experimental-strip-types` (set by the pnpm scripts).
+// Run directly by Node, which strips the types (see the pnpm scripts).
 
 import { readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";

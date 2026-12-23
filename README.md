@@ -75,9 +75,9 @@ SmartScreen recurs on the first launch after every auto-update; same **More info
 
 ### Linux x64
 
-Pick whichever format suits your distro. Both come from the latest release page.
+Pick whichever format suits your distro. Both come from the latest release page and need glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40, or later).
 
-**AppImage** (portable, works on any glibc-based distro):
+**AppImage** (portable):
 
 ```bash
 chmod +x PRism_X.Y.Z_amd64.AppImage
@@ -140,7 +140,7 @@ pnpm tauri:dev      # native window, hot reload
 pnpm tauri:build    # release binary under src-tauri/target/release/bundle/
 ```
 
-You need Node 24+ LTS, pnpm 11+, and Rust stable. Tauri's [Prerequisites guide](https://tauri.app/start/prerequisites/) covers the OS-specific bits.
+You need Node 26+ LTS, pnpm 12+, and Rust stable. Tauri's [Prerequisites guide](https://tauri.app/start/prerequisites/) covers the OS-specific bits.
 
 ## Project layout
 

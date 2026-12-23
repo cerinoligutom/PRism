@@ -5,7 +5,7 @@
 // Usage:
 //   pnpm stamp-changelog --version 0.2.0
 //
-// Run via `node --experimental-strip-types` (set by the pnpm script).
+// Run directly by Node, which strips the types (see the pnpm script).
 // Exit codes:
 //   0 - success
 //   1 - drift / conflict (CHANGELOG missing [Unreleased], or the target

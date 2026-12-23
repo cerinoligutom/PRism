@@ -33,11 +33,12 @@ secrecy = { version = "0.10", features = ["serde"] }
 bytes = "1"
 url = "2"
 http = "1"
-sha2 = "0.10"
+sha2 = "0.11"
 time = { version = "0.3", features = ["serde", "serde-well-known", "macros"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
 rusqlite_migration = "2"
-keyring = { version = "3.6", default-features = false, features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+# Shared keychain API. Each platform section below adds the store that backs it.
+keyring-core = "1"
 # Native error dialog shown when Tauri setup or `run()` fails. We use `rfd`
 # rather than `tauri-plugin-dialog` because the plugin requires the Tauri
 # runtime to be live, which is exactly what we cannot assume on a startup
@@ -51,14 +52,21 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["e
 # Linux taskbar badge (issue #330). Emits `com.canonical.Unity.LauncherEntry.Update`
 # on the session bus; Unity, KDE Plasma, and a handful of GNOME extensions
 # consume it. Best-effort - failure to connect (no D-Bus session, unsupported
-# desktop) is silently swallowed. `default-features = false` keeps the async-io
-# runtime out of the binary; `blocking-api` gives us the synchronous
-# `Connection::emit_signal` we use from the triage + sync paths.
+# desktop) is silently swallowed. `default-rt` is zbus's own small runtime,
+# which `zbus::block_on` needs to send from the synchronous triage + sync paths.
 # `crc32fast` computes the per-app object path id the launcher receivers expect.
 # Both crates are already in the dependency graph transitively via tauri.
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus = { version = "5.15", default-features = false, features = ["blocking-api"] }
+zbus = { version = "6", default-features = false, features = ["default-rt"] }
 crc32fast = "1.5"
+# Keychain store: the secret service (GNOME Keyring, KWallet), through libdbus.
+dbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-native-keyring-store = { version = "1", default-features = false }
 
 # Linux + Windows route inbound deep-links by spawning a new app instance with
 # the URL as a CLI argument; the single-instance plugin's `deep-link` feature
