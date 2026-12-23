@@ -1661,6 +1661,8 @@ async fn sync_cycle_persists_review_comments_so_involvement_bucket_lights_up() {
 
     // Pre-seed the viewer relation so the dashboard query has a row to project
     // (discovery is mocked empty to keep the cycle focused on enrichment).
+    // Stamped ahead of the clock: the cycle prunes rows stamped before the
+    // second it starts in, which may be a later second than this one.
     harness
         .db
         .lock()
@@ -1669,7 +1671,7 @@ async fn sync_cycle_persists_review_comments_so_involvement_bucket_lights_up() {
             "INSERT INTO pull_request_viewer_relations
                 (account_id, pull_request_id, is_authored, is_review_requested,
                  is_involved, relation_observed_at, needs_attention)
-                VALUES (1, 999, 1, 0, 0, strftime('%s','now'), 0)",
+                VALUES (1, 999, 1, 0, 0, strftime('%s','now','+1 hour'), 0)",
             [],
         )
         .unwrap();
@@ -2124,7 +2126,9 @@ async fn cycle_dispatches_one_unit_trigger_when_a_thread_crosses() {
     let account = seed_account(&harness, 1, "alice");
     seed_repo_with_pr(&harness, 100, 1, "owner", "repo", 999, 42);
 
-    // Baseline relation row for alice on PR 999: no prior dispatch.
+    // Baseline relation row for alice on PR 999: no prior dispatch. Stamped
+    // ahead of the clock so cycle 1 can't prune it, which would leave cycle 2
+    // with nothing to de-duplicate.
     harness
         .db
         .lock()
@@ -2133,7 +2137,7 @@ async fn cycle_dispatches_one_unit_trigger_when_a_thread_crosses() {
             "INSERT INTO pull_request_viewer_relations
                 (account_id, pull_request_id, is_authored, is_review_requested,
                  is_involved, relation_observed_at, needs_attention)
-                VALUES (1, 999, 1, 0, 0, strftime('%s','now'), 0)",
+                VALUES (1, 999, 1, 0, 0, strftime('%s','now','+1 hour'), 0)",
             [],
         )
         .unwrap();
