@@ -7,26 +7,28 @@
 //! * [`delete_notification`] - drop one row by id.
 //! * [`clear_all_notifications`] - wipe every row.
 //! * [`mark_notification_read`] - stamp `read_at` on one row.
-//! * [`mark_all_notifications_read`] - stamp `read_at` on every unread row.
+//! * [`mark_all_notifications_read`] - settle whatever makes a row unread.
 //! * [`unread_notification_count`] - read the current unread total.
 //!
 //! Read-after-write is the renderer's job: the v1 store calls `load()` after
 //! a delete / clear rather than threading the post-write state through the
 //! command return. This keeps the surface narrow and parallels the existing
-//! triage commands. The mark-read commands return the just-marked count so
-//! the sidebar chip can settle without a separate count round-trip when
-//! it's already in sync.
+//! triage commands. Marking every row read reaches further than the inbox, so
+//! that command emits the dashboard's refresh event, which the inbox and the
+//! sidebar chip listen to as well.
 //!
 //! Errors fold into the same opaque shape every other command in this crate
 //! uses so internals never leak to the renderer (CLAUDE.md security rule).
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, Runtime, State};
 use thiserror::Error;
 
 use crate::db::DbHandle;
 use crate::notifications::store;
 use crate::notifications::types::Notification;
+use crate::notify::refresh_from_db as refresh_badge_from_db;
+use crate::triage::commands::emit_dashboard_refresh;
 
 /// User-facing error shape for `notifications::*` commands. Mirrors the
 /// triage / dashboard convention: one opaque variant so rusqlite messages
@@ -96,16 +98,28 @@ pub fn mark_notification_read(
         .map_err(|e| internal(&format!("mark_notification_read: {e}")))
 }
 
-/// Mark every unread row read. Returns the rows actually updated so the
-/// caller can avoid a round-trip when the list was already fully read.
+/// Mark every unread row read. That marks what the rows are about as seen, so
+/// the attention dots, the dock badge and an open conversation change with it.
 #[tauri::command]
-pub fn mark_all_notifications_read(
+pub fn mark_all_notifications_read<R: Runtime>(
     db: State<'_, DbHandle>,
-) -> Result<i64, NotificationsCommandError> {
-    let conn = db.lock().map_err(|_| internal("db lock poisoned"))?;
-    store::mark_all_read(&conn)
-        .map(|n| n as i64)
-        .map_err(|e| internal(&format!("mark_all_notifications_read: {e}")))
+    app_handle: AppHandle<R>,
+) -> Result<(), NotificationsCommandError> {
+    mark_all_read_in_tx(&db)?;
+    emit_dashboard_refresh(&app_handle);
+    refresh_badge_from_db(&app_handle, &db);
+    Ok(())
+}
+
+fn mark_all_read_in_tx(db: &DbHandle) -> Result<(), NotificationsCommandError> {
+    let mut conn = db.lock().map_err(|_| internal("db lock poisoned"))?;
+    let tx = conn
+        .transaction()
+        .map_err(|e| internal(&format!("begin tx: {e}")))?;
+    store::mark_all_read(&tx)
+        .map_err(|e| internal(&format!("mark_all_notifications_read: {e}")))?;
+    tx.commit()
+        .map_err(|e| internal(&format!("commit tx: {e}")))
 }
 
 /// Current unread total. The sidebar chip uses this to refresh independently
@@ -191,13 +205,6 @@ mod tests {
             .map_err(|e| internal(&format!("mark_notification_read: {e}")))
     }
 
-    fn invoke_mark_all_read(db: &DbHandle) -> Result<i64, NotificationsCommandError> {
-        let conn = db.lock().map_err(|_| internal("db lock poisoned"))?;
-        store::mark_all_read(&conn)
-            .map(|n| n as i64)
-            .map_err(|e| internal(&format!("mark_all_notifications_read: {e}")))
-    }
-
     fn invoke_unread_count(db: &DbHandle) -> Result<i64, NotificationsCommandError> {
         let conn = db.lock().map_err(|_| internal("db lock poisoned"))?;
         store::count_unread(&conn).map_err(|e| internal(&format!("unread_notification_count: {e}")))
@@ -261,17 +268,13 @@ mod tests {
     }
 
     #[test]
-    fn mark_all_read_returns_count_and_zeros_unread() {
+    fn mark_all_read_zeros_unread() {
         let db = fresh_db();
         seed(&db, 1);
         seed(&db, 2);
         seed(&db, 3);
-        let marked = invoke_mark_all_read(&db).unwrap();
-        assert_eq!(marked, 3);
+        mark_all_read_in_tx(&db).unwrap();
         assert_eq!(invoke_unread_count(&db).unwrap(), 0);
-        // Calling again returns 0 because there's nothing left unread; the
-        // frontend uses that to skip the redundant refresh.
-        assert_eq!(invoke_mark_all_read(&db).unwrap(), 0);
     }
 
     #[test]

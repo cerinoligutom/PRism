@@ -140,7 +140,7 @@ pub fn mark_pr_unarchived<R: Runtime>(
 /// Fire-and-forget refresh signal. A failed emit logs and continues - the
 /// command's write already succeeded, and the frontend can recover via the
 /// next sync-cycle reload.
-fn emit_dashboard_refresh<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) fn emit_dashboard_refresh<R: Runtime>(app: &AppHandle<R>) {
     if let Err(err) = app.emit(DASHBOARD_REFRESH_EVENT, ()) {
         tracing::warn!(event = DASHBOARD_REFRESH_EVENT, %err, "failed to emit refresh event");
     }

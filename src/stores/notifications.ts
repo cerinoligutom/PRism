@@ -80,9 +80,8 @@ export interface Notification {
  * Read/unread state (ADR 0031): a row's unread state is the backend-derived
  * `unread` flag, not `read_at === null`. `load()` sets `unreadCount` by
  * summing that flag (the same value `unread_notification_count` returns), so
- * the chip and the dock badge agree by construction. `markRead(id)` /
- * `markAllRead()` flip the flag locally for snappiness; the next refresh
- * trusts the backend.
+ * the chip and the dock badge agree by construction. `markRead(id)` flips the
+ * flag locally for snappiness; the next refresh trusts the backend.
  *
  * Live refresh (issue #437): the dispatch hook writes inbox rows during a
  * sync cycle and the per-unit mark-seen path advances watermarks, both of
@@ -183,18 +182,19 @@ export const useNotificationsStore = defineStore("notifications", () => {
     }
   }
 
+  /**
+   * Mark what every unread row is about as seen. The backend answers with a
+   * `dashboard://refresh`, which brings the rows and the chip up to date along
+   * with the attention dots.
+   */
   async function markAllRead(): Promise<void> {
     if (unreadCount.value === 0) return;
-    const now = Math.floor(Date.now() / 1000);
-    list.value = list.value.map((n) =>
-      n.unread ? { ...n, unread: false, read_at: n.read_at ?? now } : n,
-    );
-    unreadCount.value = 0;
+    lastError.value = null;
     try {
-      await invoke<number>("mark_all_notifications_read");
+      await invoke<void>("mark_all_notifications_read");
     } catch (err) {
       lastError.value = formatError(err);
-      console.warn("notifications.markAllRead failed", err);
+      throw new Error(lastError.value);
     }
   }
 

@@ -147,7 +147,8 @@ export const SIGNAL_COPY: {
     },
     inbox: {
       label: "Inbox",
-      description: "The same lit units, listed so you can pick them up later.",
+      description:
+        'The same lit units, listed so you can pick them up later. "Mark all as read" marks them seen, so their dots go out too.',
     },
   },
   model: {
