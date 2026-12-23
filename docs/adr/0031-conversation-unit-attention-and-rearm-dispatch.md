@@ -1,9 +1,11 @@
 # 0031 - Conversation-unit attention model, derived inbox read-state, and edge-with-re-arm dispatch
 
-- **Status:** Accepted; superseded in part by [ADR 0033](0033-single-attention-dot-and-action-scoped-clearing.md) (2026-05-31)
+- **Status:** Accepted; superseded in part by [ADR 0033](0033-single-attention-dot-and-action-scoped-clearing.md) (2026-05-31) and [ADR 0035](0035-sync-changed-pull-requests-individually.md) (2026-12-24)
 - **Date:** 2026-05-31
 - **Issue:** [#428](https://github.com/cerinoligutom/PRism/issues/428)
 - **Deciders:** @cerinoligutom
+
+> **Superseded in part by [ADR 0035](0035-sync-changed-pull-requests-individually.md) (2026-12-24).** Only open pull requests need attention or notify. The `mentions_viewer` bit is now `mentions`, the logins a comment mentions, so each account matches its own. Deleting a pull request marks its notifications as read, so none of them turn unread as orphans.
 
 ## Context
 

@@ -95,12 +95,12 @@ pub enum ActivityKind {
     CycleCompleted { prs_visited: u32, summary: String },
     /// Cycle failed. `error_message` is the underlying error (truncated) and
     /// `error_kind` is a short categorisation (`discovery` / `enrichment` /
-    /// `pruning` / `client_build`).
+    /// `client_build`).
     CycleFailed {
         error_message: String,
         error_kind: String,
     },
-    /// Rate limit guard paused the cycle.
+    /// The account is rate limited, or its budget is below the guard.
     RateLimitPause { reset_in_seconds: u64 },
 }
 

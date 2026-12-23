@@ -57,13 +57,15 @@ type CountKey = "badge" | "sidebar" | "inbox";
 type CountCopy = Readonly<Record<CountKey, SignalCopy>>;
 
 /** The plain-English involvement model (ADR 0031): what lights a conversation
- * unit, what clears it, and the PR-level role obligations that sit beside it. */
+ * unit, what clears it, and the PR-level role obligations that sit beside it.
+ * `over` is what happens to both once the PR is merged or closed (ADR 0035). */
 type ModelKey =
   | "involvement"
   | "lights"
   | "clears"
   | "resolved"
-  | "obligations";
+  | "obligations"
+  | "over";
 
 type ModelCopy = Readonly<Record<ModelKey, SignalCopy>>;
 
@@ -173,6 +175,11 @@ export const SIGNAL_COPY: {
       label: "Review obligations",
       description:
         "Being asked to review, or changes requested on your own PR, lights the dot as a role you owe. It clears when you open the PR; the review-state glyph and the mergeable badge keep showing the obligation until you act on GitHub.",
+    },
+    over: {
+      label: "Merged and closed PRs",
+      description:
+        "Once a PR is merged or closed, its dot goes out and it stops notifying you. A conversation that's already in the inbox stays unread until you've seen it.",
     },
   },
 } as const;

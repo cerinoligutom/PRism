@@ -53,6 +53,7 @@ pub struct GitHubClient {
 impl GitHubClient {
     pub fn builder() -> GitHubClientBuilder { ... }
 
+    pub async fn get(&self, path: &str) -> Result<(Bytes, HeaderMap), GitHubError>;
     pub async fn get_conditional(&self, path: &str) -> Result<Conditional<Bytes>, GitHubError>;
     pub async fn post_graphql<T>(&self, query: &str, vars: serde_json::Value)
         -> Result<T, GitHubError>
@@ -78,6 +79,8 @@ pub fn parse_next_link(headers: &http::HeaderMap) -> Option<String>;
 ```
 
 Both clients construct one `GitHubClient` per account. The HTTP layer (reqwest), auth header construction, base URL routing (`github.com` vs Enterprise hosts), and rate-limit accounting all flow through this single struct.
+
+Use `get` unless losing one answer does no harm. `get_conditional` saves the ETag as soon as the response arrives, so if storing the body then fails, the next call gets a 304 and the change never shows. The sync worker doesn't use it for that reason (ADR [0035](../adr/0035-sync-changed-pull-requests-individually.md)).
 
 ## Auth
 
@@ -148,7 +151,7 @@ pub struct EtagEntry {
 }
 ```
 
-`#9` provides the SQLite-backed concrete impl. `#11` defines the trait + an in-memory impl for tests. The key naming convention is `{account_id}:{method}:{path}` for REST and `{account_id}:gql:{query_hash}` for GraphQL.
+`#9` provides the SQLite-backed concrete impl. `#11` defines the trait + an in-memory impl for tests. The key naming convention is `{account_id}:{method}:{path}`. Only the list of repositories in Settings uses the store.
 
 ## Errors
 
@@ -175,7 +178,7 @@ pub enum GitHubError {
 
 A 401 from any endpoint surfaces as `Unauthorized` once renewing the token hasn't helped — the sync worker maps this to an "expired token" UI state without needing endpoint-specific knowledge.
 
-GitHub uses a 403 for both rate limits and refusals. It's `RateLimited` when the response has a `retry-after` header, `x-ratelimit-remaining: 0` or a message that mentions a rate limit, and `Forbidden` otherwise.
+GitHub uses a 403 for both rate limits and refusals. It's `RateLimited` when the response has a `retry-after` header, `x-ratelimit-remaining: 0` or a message that mentions a rate limit, and `Forbidden` otherwise. GraphQL can also report a rate limit with a 200 and an entry in `errors`, and that's `RateLimited` too.
 
 A GraphQL response can hold data and errors together. If every error is a `FORBIDDEN` or `NOT_FOUND` on one field, `post_graphql` returns the data with those fields `null`, so query types have to allow for that wherever GitHub may withhold something. Any other error fails the call with `Graphql`.
 

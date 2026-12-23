@@ -241,6 +241,8 @@ Wave 2-B also extends `PullRequestDetail` in `queries.rs` to deserialise the new
 
 ## Sync cycle changes
 
+> **Superseded by [ADR 0035](../adr/0035-sync-changed-pull-requests-individually.md) (2026-12-24).** After discovery, the sync fetches the pull requests that changed or that the searches stopped returning, then refreshes check results, merge status and resolved threads for the others. Relations only go once GitHub says a pull request is still open and no longer involves the account, or can't be read. The team phase and the cap of 100 pull requests per cycle below were never built. [#489](https://github.com/cerinoligutom/PRism/issues/489) covers the team phase.
+
 The current cycle (per account) does:
 
 1. Read `repos` rows for the account.

@@ -5,6 +5,8 @@
 - **Issue:** [#189](https://github.com/cerinoligutom/PRism/issues/189)
 - **Deciders:** @cerinoligutom
 
+> **Update (2026-12-24, [ADR 0035](0035-sync-changed-pull-requests-individually.md)):** closed and merged pull requests now reach the archive. Before, the sync dropped them when they left the search results. One that's reopened comes back out, unless it was archived by hand while it was open. The permanent delete suggested at the end exists, after 60 days and only for closed and merged pull requests.
+
 ## Context
 
 M6 adds an Archive bucket and an inactivity TTL for closed / merged PRs. The roadmap line is "archive bucket, TTL"; the wiki Architecture page elaborates but contradicts itself:

@@ -1,5 +1,7 @@
 # Triage UX interface contract
 
+> **Amended by [ADR 0031](../adr/0031-conversation-unit-attention-and-rearm-dispatch.md), [ADR 0033](../adr/0033-single-attention-dot-and-action-scoped-clearing.md) and [ADR 0035](../adr/0035-sync-changed-pull-requests-individually.md) (2026-12-24).** The four-condition composite, the mention scan, `mentioned_count_unread` and `mention_scan_watermark_at` below are gone. Attention rolls up from conversation units, and only for open pull requests. Each comment stores the logins it mentions in `mentions` when it's written, so there's no scan.
+
 This document is the shared interface contract for **M4: sorting, filter chips, search, unread/mention highlighting, and the "needs my attention" composite signal**. It pins the schema additions, sync-cycle changes, Tauri command surface, DTO extensions, frontend component interfaces, store changes, and the file-ownership map for the six Wave-2 / Wave-3 implementation issues that fan out from this PR.
 
 If you're implementing any M4 issue, **read this end-to-end before writing code**. Anything ambiguous is a spec bug - open a PR or comment on the issue to refine the contract rather than silently diverging.

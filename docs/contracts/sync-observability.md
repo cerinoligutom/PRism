@@ -32,21 +32,23 @@ pub const SYNC_ACTIVITY_EVENT: &str = "sync://activity";
 | Level   | Use                                                                    |
 | ------- | ---------------------------------------------------------------------- |
 | `info`  | Cycle / phase boundaries, per-PR fetches, normal completion summaries. |
-| `warn`  | Rate-limit pauses; recoverable conditions that delay a cycle.          |
+| `warn`  | Rate-limit pauses; a PR that failed or came back empty.                |
 | `error` | Cycle failures (`cycle_failed` only).                                  |
 
 ### Variants
 
 | `kind`              | Extra fields                                                   | Level | Notes                                                                 |
 | ------------------- | -------------------------------------------------------------- | ----- | --------------------------------------------------------------------- |
-| `cycle_started`     | -                                                              | info  | One per cycle entry, after the rate-budget check.                     |
+| `cycle_started`     | -                                                              | info  | One per cycle entry.                                                  |
 | `phase_started`     | `phase: "discovery" \| "enrichment" \| "pruning"`              | info  | Fired on entry to each sub-phase.                                     |
 | `phase_progress`    | `phase`, `current: u32`, `total: u32`                          | info  | Enrichment only today. Fires once per PR; `total` is the cycle total. |
 | `pr_fetched`        | `number`, `owner`, `name`, `url`                               | info  | Surfaces a deep-link button in the panel.                             |
+| `pr_failed`         | `number`, `owner`, `name`, `url`, `error_message: string`      | warn  | One PR couldn't be synced. The cycle goes on, and the next one tries it again. Surfaces a deep-link button. |
+| `pr_detail_empty`   | `number`, `owner`, `name`, `body_prefix: string`               | warn  | GitHub's answer had no PR in it. `body_prefix` is the start of the response. |
 | `phase_completed`   | `phase`, `summary: string`                                     | info  | `summary` is a short, human-readable wrap-up of the phase.            |
-| `cycle_completed`   | `prs_visited: u32`, `summary: string`                          | info  | Terminal success event for one cycle.                                 |
-| `cycle_failed`      | `error_message: string`, `error_kind: string`                  | error | Terminal failure. `error_kind` is `discovery` / `enrichment` / `pruning` / `client_build`. `error_message` is the truncated underlying error. |
-| `rate_limit_pause`  | `reset_in_seconds: u64`                                        | warn  | Emitted when the rate-budget guard skips a cycle.                     |
+| `cycle_completed`   | `prs_visited: u32`, `summary: string`                          | info  | Terminal success event for one cycle. `prs_visited` is how many PRs are up to date now, fetched or not. |
+| `cycle_failed`      | `error_message: string`, `error_kind: string`                  | error | Terminal failure. `error_kind` is `discovery` / `enrichment` / `client_build`. `error_message` is the truncated underlying error. |
+| `rate_limit_pause`  | `reset_in_seconds: u64`                                        | warn  | The cycle stopped because GitHub limited the account, or its budget is below the guard. |
 
 The pre-rendered `message` field is what the panel renders in each row; the structured `kind` payload is what filters and deep-links read from.
 
@@ -109,7 +111,7 @@ The auto-open-on-hover behaviour is gated by an "acknowledged failure id" — op
 ### Per-row affordances
 
 - Relative timestamp (e.g. "2s ago", "1m ago"), level dot, message.
-- For `pr_fetched` events: an "↗" button that opens the PR URL via Tauri's opener.
+- For `pr_fetched` and `pr_failed` events: an "↗" button that opens the PR URL via Tauri's opener.
 - The most recent `cycle_failed` event has its row highlighted with a soft red background until the user opens / closes the panel.
 
 ### Positioning
@@ -140,5 +142,5 @@ src/components/
 
 - **SQLite-backed persistence.** Deferred until user demand. The session-scoped buffer suffices for the diagnostic UX the issue calls out; cross-session retention would need a schema and migration that isn't justified yet.
 - **Structured logging integration.** The activity events aren't wired into a structured log emitter; the buffer is purely the UI-facing surface today.
-- **Per-event PR-drawer opening.** The panel only ships the external-link affordance (`↗` on `pr_fetched` rows). Surfacing a row that opens the conversation drawer in-app is a follow-up.
+- **Per-event PR-drawer opening.** The panel only ships the external-link affordance (`↗` on `pr_fetched` and `pr_failed` rows). Surfacing a row that opens the conversation drawer in-app is a follow-up.
 - **Per-cycle telemetry rollup.** A "last N cycles summary" view isn't part of this feed; the panel is a flat event log.
