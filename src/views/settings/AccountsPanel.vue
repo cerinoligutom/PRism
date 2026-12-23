@@ -7,8 +7,10 @@ import PRismCallout from "@/components/ui/PRismCallout.vue";
 import ReauthDialog from "./ReauthDialog.vue";
 import RemoveAccountDialog from "./RemoveAccountDialog.vue";
 import { useAccountsStore, type Account } from "@/stores/accounts";
+import { useSyncStore } from "@/stores/sync";
 
 const accountsStore = useAccountsStore();
+const syncStore = useSyncStore();
 
 // Per-account re-auth (issue #59): when non-null, the `ReauthDialog` opens
 // targeting this account. Triggered from the card's Re-auth button and from
@@ -26,7 +28,19 @@ interface ReauthRequiredPayload {
   readonly label: string;
 }
 
-const expiredAccountIds = ref<Set<number>>(new Set());
+// Accounts whose token GitHub rejected. Read from the sync store because the
+// `auth://reauth-required` event only reaches this panel while it's open.
+const expiredAccountIds = computed<ReadonlySet<number>>(
+  () =>
+    new Set(
+      syncStore.accounts
+        .filter((state) => state.phase === "unauthorized")
+        .map((state) => state.account_id),
+    ),
+);
+
+// Banners the user has hidden. The account's card keeps its warning.
+const dismissedAccountIds = ref<Set<number>>(new Set());
 let unlistenReauth: UnlistenFn | null = null;
 
 // Tracks per-account `<img>` load failures (404 / stale URL / offline) so the
@@ -35,8 +49,10 @@ let unlistenReauth: UnlistenFn | null = null;
 // the row is re-rendered.
 const imageFailures = reactive<Set<number>>(new Set());
 
-const expiredAccounts = computed(() =>
-  accountsStore.accounts.filter((a) => expiredAccountIds.value.has(a.id))
+const bannerAccounts = computed(() =>
+  accountsStore.accounts.filter(
+    (a) => expiredAccountIds.value.has(a.id) && !dismissedAccountIds.value.has(a.id),
+  ),
 );
 
 const sublabel = computed(() => {
@@ -114,7 +130,6 @@ async function confirmRemove(): Promise<void> {
     // user's per-account read / archive state in `pull_request_viewer_relations`
     // is dropped alongside the PAT.
     await accountsStore.removeAccount(account.id);
-    expiredAccountIds.value.delete(account.id);
   } catch {
     // Store has already populated lastError for the banner.
   } finally {
@@ -123,7 +138,7 @@ async function confirmRemove(): Promise<void> {
 }
 
 function dismissReauth(account: Account): void {
-  expiredAccountIds.value.delete(account.id);
+  dismissedAccountIds.value.add(account.id);
 }
 
 function openReauth(account: Account): void {
@@ -135,18 +150,18 @@ function closeReauth(): void {
 }
 
 function onReauthSuccess(accountId: number): void {
-  // Clear any expired-marker the banner relied on so the success state is
-  // visible on the next render; the worker nudge handles waking the parked
-  // sync cycle. If the new PAT itself 401s on the next cycle the banner
-  // re-appears via the `auth://reauth-required` event.
-  expiredAccountIds.value.delete(accountId);
+  // Hide the banner now rather than waiting for the woken worker to report
+  // back. If the new PAT itself 401s on the next cycle the banner re-appears
+  // via the `auth://reauth-required` event.
+  dismissedAccountIds.value.add(accountId);
 }
 
 onMounted(async () => {
   await accountsStore.refresh();
   try {
+    // A fresh rejection brings back a banner the user had dismissed.
     unlistenReauth = await listen<ReauthRequiredPayload>("auth://reauth-required", (event) => {
-      expiredAccountIds.value.add(event.payload.account_id);
+      dismissedAccountIds.value.delete(event.payload.account_id);
     });
   } catch {
     // Tauri event bus unavailable (e.g. running outside the desktop shell).
@@ -167,7 +182,7 @@ onUnmounted(() => {
     </header>
 
     <PRismCallout
-      v-for="account in expiredAccounts"
+      v-for="account in bannerAccounts"
       :key="`banner-${account.id}`"
       variant="danger"
       class="accounts-panel__banner"
@@ -453,8 +468,10 @@ onUnmounted(() => {
   align-items: center;
 }
 
+/* Tints the card's own surface: the list behind it is border-coloured, and a
+   see-through card would pick that up. */
 .account-card--expired {
-  background: oklch(0.18 0.05 25 / 0.3);
+  background-image: linear-gradient(var(--danger-bg), var(--danger-bg));
 }
 
 .account-card__avatar {
