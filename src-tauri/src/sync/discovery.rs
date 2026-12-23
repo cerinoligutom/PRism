@@ -202,8 +202,8 @@ fn upsert_pull_request(
     if state == "open" {
         unarchive_if_reopened(tx, pr.database_id)?;
     }
-    // A repository that was deleted and created again starts counting from 1,
-    // so another pull request can still hold this number.
+    // Removing an account can move a pull request to the row of another
+    // repository with the same name, where it may hold this number.
     tx.execute(
         "DELETE FROM pull_requests WHERE repo_id = ?1 AND number = ?2 AND id <> ?3",
         params![repo_id, pr.number, pr.database_id],

@@ -63,8 +63,8 @@ pub fn upsert_for_account(
 /// Store one repo for an account and return its local id.
 ///
 /// GitHub's id decides which row a repo is, so a renamed or transferred repo
-/// keeps its row. A row that has no GitHub id yet is recognised by its name,
-/// and so is a repo that was deleted and created again.
+/// keeps its row, and one that was deleted and created again gets a new one. A
+/// row that has no GitHub id yet is recognised by its name.
 pub(crate) fn upsert(
     conn: &Connection,
     account_id: i64,
@@ -75,13 +75,23 @@ pub(crate) fn upsert(
         .query_row(
             "SELECT id FROM repos
               WHERE account_id = ?1
-                AND (github_id = ?2 OR (owner = ?3 AND name = ?4))
+                AND (github_id = ?2
+                     OR (github_id IS NULL AND owner = ?3 AND name = ?4))
               ORDER BY github_id = ?2 DESC
               LIMIT 1",
             params![account_id, repo.id, owner, repo.name],
             |row| row.get(0),
         )
         .optional()?;
+    // Another row can still have the name, if its repo was renamed or deleted.
+    // GitHub hasn't said which, so that one keeps all it has under a name that
+    // no repo can have, until GitHub returns it under its new one.
+    conn.execute(
+        "UPDATE repos
+            SET name = name || ' (old ' || id || ')'
+          WHERE account_id = ?1 AND owner = ?2 AND name = ?3 AND id IS NOT ?4",
+        params![account_id, owner, repo.name, known],
+    )?;
     let Some(id) = known else {
         return conn.query_row(
             "INSERT INTO repos (account_id, github_id, owner, name, visibility)
@@ -91,12 +101,6 @@ pub(crate) fn upsert(
             |row| row.get(0),
         );
     };
-    // A renamed repo can take over a name that another row still has.
-    conn.execute(
-        "DELETE FROM repos
-          WHERE account_id = ?1 AND owner = ?2 AND name = ?3 AND id <> ?4",
-        params![account_id, owner, repo.name, id],
-    )?;
     conn.execute(
         "UPDATE repos
             SET github_id = ?2, owner = ?3, name = ?4, visibility = ?5
@@ -200,13 +204,19 @@ mod tests {
             ],
         )
         .unwrap();
-        let renamed_id = before.iter().find(|r| r.name == "old").unwrap().id;
+        let id_of = |name: &str| before.iter().find(|r| r.name == name).unwrap().id;
+        let (renamed_id, other_id) = (id_of("old"), id_of("new"));
 
         let after =
             upsert_for_account(&mut conn, 1, &[repo_node(1, "ada", "new", "public")]).unwrap();
 
+        // The other one's new name isn't known yet, and it may be gone.
+        let placeholder = format!("new (old {other_id})");
         let rows: Vec<(i64, &str)> = after.iter().map(|r| (r.id, r.name.as_str())).collect();
-        assert_eq!(rows, vec![(renamed_id, "new")]);
+        assert_eq!(
+            rows,
+            vec![(renamed_id, "new"), (other_id, placeholder.as_str())]
+        );
     }
 
     #[test]

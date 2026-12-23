@@ -94,6 +94,29 @@ async fn removing_one_account_right_after_the_upgrade_leaves_the_other_one_alone
     assert_eq!(world.numbers(Archive, &bob), [42]);
 }
 
+/// The repository was deleted and created again since, and Bob has loaded the
+/// new one in Settings. The old pull request goes to it because of the name.
+#[tokio::test]
+async fn removing_one_account_right_after_the_upgrade_does_not_break_the_next_sync() {
+    let world = World::new().await;
+    let alice = world.sign_in(1, "alice");
+    let bob = world.sign_in(2, "bob");
+    store_like_before(&world);
+    world.execute(
+        "INSERT INTO repos (account_id, github_id, owner, name, visibility)
+            VALUES (2, 200, 'owner', 'repo', 'public')",
+    );
+    let mut recreated = pull(42, "alice").asks("bob");
+    recreated.repo.id = 200;
+    recreated.id = 2042;
+    world.github.open(recreated);
+
+    world.prism.accounts.remove(alice.id).unwrap();
+    assert_eq!(world.sync(&bob).await, CycleOutcome::Completed);
+
+    assert_eq!(world.only(Assigned, &bob).id, 2042);
+}
+
 #[tokio::test]
 async fn the_upgrade_does_not_notify_about_a_request_that_was_opened_already() {
     let world = World::new().await;
