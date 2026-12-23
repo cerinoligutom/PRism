@@ -44,13 +44,20 @@ const headerLine = computed<string>(() => {
 });
 
 const titleLine = computed<string>(() => summary.value?.title ?? "Pull request");
+
+// The first button would get the focus otherwise, and with it a tooltip that
+// takes the first Escape for itself.
+function focusDrawer(event: Event): void {
+  event.preventDefault();
+  if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+}
 </script>
 
 <template>
   <DialogRoot v-model:open="open">
     <DialogPortal>
       <DialogOverlay class="pr-drawer__overlay" />
-      <DialogContent class="pr-drawer">
+      <DialogContent class="pr-drawer" @open-auto-focus="focusDrawer">
         <VisuallyHidden>
           <DialogDescription>
             Conversation, reviews, and timeline for the selected pull request.
@@ -130,6 +137,7 @@ const titleLine = computed<string>(() => summary.value?.title ?? "Pull request")
   display: flex;
   flex-direction: column;
   min-height: 0;
+  outline: none;
   animation: pr-drawer-slide-in 0.2s ease-out;
 }
 
