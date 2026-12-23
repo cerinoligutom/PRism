@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-24
-- **Issues:** [#480](https://github.com/cerinoligutom/PRism/issues/480), [#481](https://github.com/cerinoligutom/PRism/issues/481), [#482](https://github.com/cerinoligutom/PRism/issues/482), [#483](https://github.com/cerinoligutom/PRism/issues/483), [#484](https://github.com/cerinoligutom/PRism/issues/484), [#485](https://github.com/cerinoligutom/PRism/issues/485), [#486](https://github.com/cerinoligutom/PRism/issues/486), [#487](https://github.com/cerinoligutom/PRism/issues/487), [#488](https://github.com/cerinoligutom/PRism/issues/488), [#490](https://github.com/cerinoligutom/PRism/issues/490), [#491](https://github.com/cerinoligutom/PRism/issues/491), [#492](https://github.com/cerinoligutom/PRism/issues/492), [#494](https://github.com/cerinoligutom/PRism/issues/494), [#495](https://github.com/cerinoligutom/PRism/issues/495)
+- **Issues:** [#480](https://github.com/cerinoligutom/PRism/issues/480), [#481](https://github.com/cerinoligutom/PRism/issues/481), [#482](https://github.com/cerinoligutom/PRism/issues/482), [#483](https://github.com/cerinoligutom/PRism/issues/483), [#484](https://github.com/cerinoligutom/PRism/issues/484), [#485](https://github.com/cerinoligutom/PRism/issues/485), [#486](https://github.com/cerinoligutom/PRism/issues/486), [#487](https://github.com/cerinoligutom/PRism/issues/487), [#488](https://github.com/cerinoligutom/PRism/issues/488), [#490](https://github.com/cerinoligutom/PRism/issues/490), [#491](https://github.com/cerinoligutom/PRism/issues/491), [#492](https://github.com/cerinoligutom/PRism/issues/492), [#494](https://github.com/cerinoligutom/PRism/issues/494), [#495](https://github.com/cerinoligutom/PRism/issues/495), [#496](https://github.com/cerinoligutom/PRism/issues/496), [#497](https://github.com/cerinoligutom/PRism/issues/497), [#498](https://github.com/cerinoligutom/PRism/issues/498)
 - **Deciders:** @cerinoligutom
 
 ## Context
@@ -54,6 +54,7 @@ The marker is written last, after the detail, the timeline and the notifications
 - One pull request that GitHub can't answer for fails its whole refresh, so a refresh that fails is asked for again in halves. What still fails is counted in the summary, and the next sync tries again.
 - After GitHub limits an account, PRism waits as long as GitHub says and at least a minute. If GitHub doesn't say, it waits for the next regular sync, which in Manual mode is when the user refreshes.
 - The dashboard and the badge update whenever the searches were stored, even if the sync ends early.
+- Removing an account stops the sync that's running for it. It used to carry on and fail, and the status bar kept showing that ([#498](https://github.com/cerinoligutom/PRism/issues/498)).
 
 ### Pull requests that the searches stop returning
 
@@ -74,7 +75,7 @@ After the 60 days the relation is deleted. A pull request that no account has a 
 - A repository is recognised by GitHub's id, now in `repos.github_id`. `repos.id` is a local id, and accounts that share a repository have a row each.
 - One that was deleted and created again under the same name is another repository, so it isn't tracked until the user says so. The older row keeps its pull requests and its Tracked setting, under a placeholder name until GitHub returns it under a new one. So does the row of a renamed repository whose name another one took over.
 - Removing an account hands the pull requests it shared to the account that's left, which gets a row for the repository if it has none yet.
-- Tracked goes by which accounts track the repository, whichever account's row its pull requests are in.
+- Tracked goes by which accounts track the repository, whichever account's row its pull requests are in. It compares GitHub's ids, because a new name reaches the accounts one sync at a time.
 - An open conversation shows a thread as unread if any of the accounts it concerns hasn't seen it, and marking it as seen counts for all of them. A notification opens the pull request as the account it was for.
 
 ### What needs attention, and what's deleted
@@ -100,12 +101,14 @@ The list of requested reviewers doesn't say since when somebody has been in it, 
 
 - Each comment and review stores the logins it mentions, written together with the text. There's no scan and no watermark, so there's no moment at which one can be missed.
 - An account matches its own login, so accounts that share a pull request each get their own mentions.
+- The logins come from the HTML that GitHub returns for each comment, which links every mention. In the Markdown, `@alice` can also be code, or the start of `@alice/tools` ([#496](https://github.com/cerinoligutom/PRism/issues/496)). In 2,527 public comments a search of the Markdown found 1,311 logins, of which GitHub linked 1,050, and GitHub linked none that it missed. ADR 0015 accepted the extra ones, because telling them apart took a Markdown parser.
 - Nobody else sees the comments of a review before it's submitted, so they count from then (`publishedAt`) and not from when they were written.
 
-### Reviews
+### Reviews and timelines
 
 - PRism stores the newest 100 reviews of a pull request. It used to store the oldest 30, but GitHub counts every reply in a thread as a review. Of 329 open public pull requests with more than five comments, 64 had more than 30.
 - A reviewer's state is their latest approval or request for changes until that's dismissed, as on GitHub. A comment only counts for a reviewer without one.
+- PRism reads the first page of a timeline and the newest four, with 100 events each. It used to read the oldest five, so past 500 events it never saw a new one ([#497](https://github.com/cerinoligutom/PRism/issues/497)). What's in between is missing from the Timeline tab.
 
 ## Consequences
 

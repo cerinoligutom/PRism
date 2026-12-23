@@ -97,6 +97,9 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - When another review requests changes after you've opened your PR, you're notified again (#492).
 - Replies, mentions, and requested changes that PRism hasn't synced yet no longer count as seen when you look at the PR (#494).
 - You're notified when someone asks for your review again shortly after you've reviewed, even if PRism didn't sync in between (#495).
+- Your login inside code, or in a package name such as `@you/tools`, no longer counts as a mention (#496).
+- The Timeline tab of a PR with more than 500 events includes the newest ones, and they count when the list is sorted (#497).
+- Removing an account while it syncs no longer leaves "Sync failed" in the status bar (#498).
 
 ### Security
 
