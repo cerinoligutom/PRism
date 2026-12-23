@@ -241,7 +241,6 @@ const versionTooltip = computed<string>(() => {
     <span
       v-if="archiveHint?.show"
       class="status-bar__item status-bar__item--hint"
-      :class="{ 'status-bar__item--hint-disabled': summary.phase === 'syncing' }"
     ><kbd>E</kbd> {{ archiveHint.label }}</span>
     <span
       class="status-bar__item status-bar__item--hint"
