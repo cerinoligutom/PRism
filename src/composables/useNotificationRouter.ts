@@ -3,7 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { onBeforeUnmount, onMounted } from "vue";
 import { useRouter } from "vue-router";
 
-import { useThreadDeepLink } from "@/composables/useThreadDeepLink";
+import { useConversationDeepLink } from "@/composables/useConversationDeepLink";
 import { useDashboardStore, type DashboardView } from "@/stores/dashboard";
 
 /**
@@ -22,11 +22,9 @@ interface NotificationOpenPrPayload {
   readonly account_id: number;
   readonly pull_request_id: number;
   // ADR 0031/0033: the toast threads the conversation unit or role obligation
-  // it points at. A `'thread'` unit's `unit_ref` (the review thread `node_id`)
-  // drives the deep-link scroll on the conversation surface; routing + open
-  // clears the unit's watermark via the conversation auto-mark-seen. The
-  // `'general'` / `'review'` units and the role kinds (`'review_request'` |
-  // `'changes_requested'`) carry no anchor and just open the PR.
+  // it points at. The conversation opens on a unit and marks it seen; for a
+  // `'thread'`, `unit_ref` is its `node_id`. Opening the PR is all it takes for
+  // the role kinds (`'review_request'` | `'changes_requested'`).
   readonly unit_kind?:
     | "thread"
     | "general"
@@ -49,7 +47,7 @@ interface PrRouteMetadata {
 export function useNotificationRouter(): void {
   const router = useRouter();
   const dashboard = useDashboardStore();
-  const threadDeepLink = useThreadDeepLink();
+  const deepLink = useConversationDeepLink();
   let unlisten: UnlistenFn | null = null;
 
   onMounted(async () => {
@@ -81,12 +79,11 @@ export function useNotificationRouter(): void {
     const meta = await resolveMetadata(payload);
     if (meta === null) return;
 
-    // Record the thread deep-link target (ADR 0031) before routing so the
-    // conversation surface scrolls to the exact thread once its threads load.
-    // Only a `'thread'` unit carries a scrollable anchor.
-    threadDeepLink.setPendingThread(
-      payload.unit_kind === "thread" ? payload.unit_ref ?? null : null,
-    );
+    deepLink.setPending({
+      pullRequestId: meta.pull_request_id,
+      unitKind: payload.unit_kind ?? null,
+      unitRef: payload.unit_ref ?? null,
+    });
 
     // Route through the shared dashboard store action so the active detail
     // surface (drawer vs route, per the appearance setting) decides the

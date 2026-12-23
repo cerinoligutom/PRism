@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, nextTick, ref, watch } from "vue"
 import { storeToRefs } from "pinia";
 
 import { useConversationStore } from "@/stores/conversation";
-import { threadAnchorId, useThreadDeepLink } from "@/composables/useThreadDeepLink";
+import { threadAnchorId, useConversationDeepLink } from "@/composables/useConversationDeepLink";
 
 import type { PullRequestThread } from "@/types/conversation";
 import type { ThreadsSummary } from "@/types/dashboard";
@@ -33,7 +33,7 @@ interface TabSpec {
 }
 
 const store = useConversationStore();
-const threadDeepLink = useThreadDeepLink();
+const deepLink = useConversationDeepLink();
 const { cache, loading: storeLoading, errors } = storeToRefs(store);
 
 const activeTab = ref<TabKey>("threads");
@@ -159,36 +159,54 @@ const threadLegendSections = [
 async function loadConversation(): Promise<void> {
   try {
     await store.load(props.pullRequestId);
-    await scrollToPendingThread();
+    await goToPendingUnit();
   } catch {
     // Error message lands in the store; UI surfaces it via the `error` computed.
   }
 }
 
 /**
- * Best-effort deep-link scroll (ADR 0031, issue #437). A notification open
- * path may have recorded a thread `node_id` to land on. After threads load,
- * switch to the Threads tab, wait a paint for the cards to mount, then
- * `scrollIntoView` the matching anchor and briefly highlight it. If the thread
- * isn't present (pruned / closed / legacy row without a node_id), the lookup
- * misses and the open degrades to just showing the PR - no error.
+ * Open on what the clicked notification is about. ADR 0033 deep-link-to-seen:
+ * following one is genuine attention, so whatever it's about is marked seen.
  */
-async function scrollToPendingThread(): Promise<void> {
-  const target = threadDeepLink.takePendingThread();
-  if (target === null) return;
-  const targetThread = (conversation.value?.threads ?? []).find(
-    (t) => t.node_id === target,
+async function goToPendingUnit(): Promise<void> {
+  const target = deepLink.takePending(props.pullRequestId);
+  if (target?.unitKind === "thread") {
+    await goToThread(target.unitRef);
+  } else if (target?.unitKind === "general") {
+    setTab("comments");
+    void onMarkGeneralStreamSeen();
+  } else if (target?.unitKind === "review") {
+    setTab("reviews");
+    void onMarkReviewsSeen();
+  }
+}
+
+// A click on a toast doesn't load the pull request again if it's open already.
+watch(deepLink.pending, () => {
+  if (conversation.value !== null) void goToPendingUnit();
+});
+
+/**
+ * Best-effort deep-link scroll (ADR 0031, issue #437). Switch to the Threads
+ * tab, wait a paint for the cards to mount, then `scrollIntoView` the matching
+ * anchor and briefly highlight it. If the thread isn't present (pruned /
+ * closed / legacy row without a node_id), the lookup misses and the open
+ * degrades to just showing the PR - no error.
+ */
+async function goToThread(nodeId: string | null): Promise<void> {
+  const targetThread = conversation.value?.threads.find(
+    (t) => t.node_id === nodeId,
   );
   if (targetThread === undefined) return;
   activeTab.value = "threads";
-  // ADR 0033 deep-link-to-seen: arriving at a thread via a notification deep
-  // link is genuine attention, so mark it seen (same handler as the manual
-  // button / expand-to-seen). No-op when already seen or with no relation owner.
+  // Same handler as the manual button / expand-to-seen. No-op when already
+  // seen or with no relation owner.
   if (canMarkSeen.value && targetThread.unread) {
     void onMarkThreadSeen(targetThread);
   }
   await nextTick();
-  const el = document.getElementById(threadAnchorId(target));
+  const el = document.getElementById(threadAnchorId(targetThread.node_id));
   if (el === null) return;
   el.scrollIntoView({ behavior: "smooth", block: "center" });
   el.classList.add("thread-card--deep-link");

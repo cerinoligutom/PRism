@@ -9,7 +9,7 @@ import type {
 } from "@/types/conversation";
 
 import { secondsSince } from "@/lib/format";
-import { threadAnchorId } from "@/composables/useThreadDeepLink";
+import { threadAnchorId } from "@/composables/useConversationDeepLink";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
 import PRismAvatarStack from "@/components/ui/PRismAvatarStack.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";

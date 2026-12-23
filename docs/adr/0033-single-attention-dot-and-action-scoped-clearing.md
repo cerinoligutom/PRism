@@ -6,6 +6,8 @@
 - **Deciders:** @cerinoligutom
 
 > **Update (2026-12-24, [ADR 0035](0035-sync-changed-pull-requests-individually.md)):** what's marked as seen goes up to the newest comment or review that PRism had, not up to the current time. Requested changes (D) are compared with `changes_requested_seen_at`, the newest that PRism had when the pull request was opened, instead of `read_at`. A review request (C) still goes by `read_at`.
+>
+> **Update (2026-12-24, issue [#517](https://github.com/cerinoligutom/PRism/issues/517)):** a notification about a comment or a review opens the pull request on that tab and marks the general stream or the reviews seen right away, the way one about a thread already did.
 
 ## Context
 
