@@ -39,16 +39,14 @@ mod dispatch;
 mod enrichment;
 mod triage_recompute;
 
-pub use cycle::{list_prs_for_repo, list_repos_for_account, run_one_cycle, PrRow, RepoRow};
+pub use cycle::run_one_cycle;
 pub use enrichment::write_pr_updates;
 
-/// Outcome of one sync cycle. Used by tests to assert request budgets.
+/// Outcome of one sync cycle.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyncCycleReport {
-    pub account_id: AccountId,
-    pub repos_visited: usize,
-    pub prs_visited: usize,
-    pub requests_made: u64,
+    /// How many pull requests are up to date now, fetched or not.
+    pub prs_visited: u32,
     pub outcome: CycleOutcome,
 }
 
@@ -57,14 +55,7 @@ pub enum CycleOutcome {
     Completed,
     Unauthorized,
     RateLimited { reset_in_seconds: Option<u64> },
-    Skipped { reason: SkipReason },
     Failed { message: String },
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SkipReason {
-    RateBudgetGuard { rate_remaining_pct: u8 },
-    NoReposConfigured,
 }
 
 /// Abstract sink for Tauri events. The worker writes through this so unit
@@ -524,7 +515,7 @@ pub(super) fn short_error_message(raw: &str) -> String {
     if raw.len() <= MAX {
         raw.to_string()
     } else {
-        format!("{}…", &raw[..MAX])
+        format!("{}…", &raw[..raw.floor_char_boundary(MAX)])
     }
 }
 
@@ -554,6 +545,13 @@ mod tests {
         let got = short_error_message(&long);
         assert!(got.len() <= 165, "got len {}", got.len());
         assert!(got.ends_with('…'));
+    }
+
+    #[test]
+    fn short_error_message_never_cuts_a_character_in_half() {
+        let long = format!("{}é{}", "x".repeat(159), "y".repeat(100));
+        let expected = format!("{}…", "x".repeat(159));
+        assert_eq!(short_error_message(&long), expected);
     }
 
     #[test]

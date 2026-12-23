@@ -197,8 +197,7 @@ function levelLabel(level: ActivityLevel): string {
 }
 
 function prUrlFor(event: ActivityEvent): string | null {
-  if (event.kind === "pr_fetched") return event.url;
-  if (event.kind === "pr_skipped_no_change") return event.url;
+  if (event.kind === "pr_fetched" || event.kind === "pr_failed") return event.url;
   return null;
 }
 

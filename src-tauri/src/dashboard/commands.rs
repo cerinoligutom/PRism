@@ -250,12 +250,12 @@ fn resolve_pr_by_coordinates(
     repo: &str,
     number: i64,
 ) -> rusqlite::Result<PrCoordinatesMatch> {
-    // ORDER BY the relation-present sort key (any non-null relation column
-    // beats the all-null case) so accounts holding a real relation win when
-    // multiple accounts see the same repo. `id DESC` is the stable tiebreak.
+    // A shared repo has a row per account but its PRs are stored under one of
+    // them, so the relations decide which account the PR concerns. Without any,
+    // it's the account it's stored under.
     let row = conn
         .query_row(
-            "SELECT a.id,
+            "SELECT COALESCE(rel.account_id, a.id),
                     pr.id,
                     pr.number,
                     rel.archived_at,
@@ -266,13 +266,12 @@ fn resolve_pr_by_coordinates(
                JOIN repos r ON r.account_id = a.id
                JOIN pull_requests pr ON pr.repo_id = r.id
                LEFT JOIN pull_request_viewer_relations rel
-                 ON rel.account_id = a.id
-                AND rel.pull_request_id = pr.id
+                 ON rel.pull_request_id = pr.id
               WHERE a.host = ?1
                 AND r.owner = ?2 COLLATE NOCASE
                 AND r.name  = ?3 COLLATE NOCASE
                 AND pr.number = ?4
-              ORDER BY (rel.account_id IS NOT NULL) DESC, a.id ASC
+              ORDER BY (rel.account_id IS NOT NULL) DESC, 1
               LIMIT 1",
             params![host, owner, repo, number],
             |row| {
@@ -573,6 +572,22 @@ mod tests {
         assert_eq!(m.account_id, 2);
         assert_eq!(m.pull_request_id, 200);
         assert_eq!(m.view, "assigned");
+    }
+
+    #[test]
+    fn pr_lookup_finds_the_account_a_shared_pull_request_concerns() {
+        let conn = fresh_db();
+        seed_account(&conn, 1, "github.com", "alice");
+        seed_account(&conn, 2, "github.com", "bob");
+        seed_repo(&conn, 10, 1, "owner", "web");
+        seed_repo(&conn, 20, 2, "owner", "web");
+        seed_pr_only(&conn, 100, 10, 42);
+        seed_relation_for(&conn, 2, 100, 0, 1, 0, None);
+
+        let m =
+            resolve_pr_by_coordinates(&conn, "github.com", "owner", "web", 42).expect("resolved");
+
+        assert_eq!((m.account_id, m.view), (2, "assigned"));
     }
 
     #[test]

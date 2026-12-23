@@ -382,9 +382,10 @@ fn role_kind_storage(kind: NotificationUnitKind) -> &'static str {
     }
 }
 
-/// The viewer's current role obligation on the PR, host-gated exactly as
-/// roll-up branches C (requested reviewer) and D (CHANGES_REQUESTED on the
-/// viewer's authored PR). Returns the role kind, or `None` when neither holds.
+/// The viewer's current role obligation on the PR if it's open, host-gated
+/// exactly as roll-up branches C (requested reviewer) and D (CHANGES_REQUESTED
+/// on the viewer's authored PR). Returns the role kind, or `None` when neither
+/// holds.
 /// `'changes_requested'` wins when both somehow apply (checked first).
 fn current_role_signature(
     tx: &rusqlite::Transaction<'_>,
@@ -399,6 +400,7 @@ fn current_role_signature(
         "SELECT EXISTS (
              SELECT 1 FROM pull_requests pr
               WHERE pr.id = ?1
+                AND pr.state = 'open'
                 AND pr.author_login = ?2
                 AND pr.review_decision = 'CHANGES_REQUESTED'
          )",
@@ -413,7 +415,9 @@ fn current_role_signature(
     let review_requested: bool = tx.query_row(
         "SELECT EXISTS (
              SELECT 1 FROM requested_reviewers rr
+               JOIN pull_requests pr ON pr.id = rr.pull_request_id
               WHERE rr.pull_request_id = ?1
+                AND pr.state = 'open'
                 AND rr.login = ?2
          )",
         params![pr_id, viewer_login],

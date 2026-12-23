@@ -5,9 +5,7 @@
 //! provides the production `SqliteEtagStore` impl backed by the `etags`
 //! table from migration `0001_init.sql`.
 //!
-//! Key naming convention (from docs/contracts/github-client.md):
-//!   * REST    -> `{account_id}:{method}:{path}`
-//!   * GraphQL -> `{account_id}:gql:{query_hash}`
+//! Keys are `{account_id}:{method}:{path}` (from docs/contracts/github-client.md).
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};

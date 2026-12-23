@@ -265,11 +265,7 @@ pub fn rate_headers(remaining: u64, limit: u64) -> ResponseTemplate {
         .insert_header("x-ratelimit-reset", "9999999999")
 }
 
-/// Same as [`rate_headers`] but tags the response with an explicit
-/// `x-ratelimit-resource` so the worker routes the accounting into the named
-/// sub-bucket. Used by the budget-guard tests, which now gate on whichever
-/// resource the next call will hit (search for discovery, graphql for PR
-/// detail, core for timeline) - see issue #235.
+/// Same as [`rate_headers`], for the budget that `resource` counts against.
 pub fn rate_headers_for(resource: &str, remaining: u64, limit: u64) -> ResponseTemplate {
     rate_headers(remaining, limit).insert_header("x-ratelimit-resource", resource)
 }
@@ -287,4 +283,30 @@ pub async fn mount_empty_discovery(server: &MockServer) {
         ))
         .mount(server)
         .await;
+}
+
+/// Answer the search with `qualifier` with pull request 999, number 42 in
+/// `owner/repo`, and the other searches with nothing.
+pub async fn mount_discovery_of_one(server: &MockServer, qualifier: &str) {
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("DiscoverPrs"))
+        .and(body_string_contains(qualifier))
+        .respond_with(rate_headers(5000, 5000).set_body_raw(
+            DISCOVERY_ONE_AUTHORED_FIXTURE.as_bytes().to_vec(),
+            "application/json",
+        ))
+        .mount(server)
+        .await;
+    mount_empty_discovery(server).await;
+}
+
+/// Make the next sync fetch every pull request again, as if they had changed.
+pub fn outdate(h: &Harness) {
+    let conn = h.db.lock().unwrap();
+    conn.execute(
+        "UPDATE pull_request_viewer_relations SET detail_updated_at = NULL",
+        [],
+    )
+    .unwrap();
 }

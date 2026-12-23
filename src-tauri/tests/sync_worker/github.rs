@@ -11,7 +11,7 @@ use time::OffsetDateTime;
 use wiremock::matchers::any;
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 
-use crate::harness::rate_headers;
+use crate::harness::rate_headers_for;
 
 /// When every pull request here was last updated, unless a test says otherwise:
 /// 2026-05-20T10:00:00Z.
@@ -35,6 +35,8 @@ struct State {
     pulls: Vec<Pull>,
     failures: HashMap<Call, u16>,
     calls: Vec<Call>,
+    /// How much of the GraphQL budget of 5,000 has been used.
+    used: u64,
 }
 
 #[derive(Clone)]
@@ -285,6 +287,11 @@ impl GitHub {
         self.state().failures.insert(call, status);
     }
 
+    /// Pretend that `used` of the 5,000 GraphQL requests per hour are gone.
+    pub fn use_up(&self, used: u64) {
+        self.state().used = used;
+    }
+
     pub fn recover(&self) {
         self.state().failures.clear();
     }
@@ -300,9 +307,13 @@ impl GitHub {
 }
 
 impl State {
+    fn graphql(&self, data: Value) -> ResponseTemplate {
+        rate_headers_for("graphql", 5000 - self.used, 5000).set_body_json(data)
+    }
+
     fn answer(&self, call: Call, request: &Asked) -> ResponseTemplate {
         if let Some(status) = self.failures.get(&call) {
-            return ResponseTemplate::new(*status);
+            return ResponseTemplate::new(*status).insert_header("retry-after", "1");
         }
         let found = |number| self.pulls.iter().find(|pull| pull.number == number);
         match call {
@@ -314,16 +325,15 @@ impl State {
                     .filter(|pull| pull.matches(query, &request.viewer))
                     .map(Pull::summary)
                     .collect();
-                ok(json!({ "data": { "search": {
+                self.graphql(json!({ "data": { "search": {
                     "pageInfo": { "hasNextPage": false, "endCursor": null },
                     "nodes": nodes,
                 } } }))
             }
             Call::Detail(number) => match found(number) {
-                Some(pull) => {
-                    ok(json!({ "data": { "repository": { "pullRequest": pull.detail() } } }))
-                }
-                None => ok(json!({
+                Some(pull) => self
+                    .graphql(json!({ "data": { "repository": { "pullRequest": pull.detail() } } })),
+                None => self.graphql(json!({
                     "data": { "repository": { "pullRequest": null } },
                     "errors": [{
                         "type": "NOT_FOUND",
@@ -333,7 +343,7 @@ impl State {
                 })),
             },
             Call::Timeline(number) if found(number).is_none() => ResponseTemplate::new(404),
-            Call::Timeline(_) => ok(json!([])),
+            Call::Timeline(_) => rate_headers_for("core", 5000, 5000).set_body_json(json!([])),
         }
     }
 }
@@ -376,10 +386,6 @@ fn timeline_number(path: &str) -> i64 {
         .and_then(|path| path.rsplit('/').next())
         .and_then(|number| number.parse().ok());
     number.unwrap_or_else(|| panic!("unexpected path: {path}"))
-}
-
-fn ok(body: Value) -> ResponseTemplate {
-    rate_headers(5000, 5000).set_body_json(body)
 }
 
 fn merge(into: &mut Value, more: Value) {

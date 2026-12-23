@@ -96,7 +96,7 @@ pub fn load_pr_conversation<R: Runtime>(
     db: State<'_, DbHandle>,
     app_handle: AppHandle<R>,
 ) -> Result<HydratedConversation, ConversationCommandError> {
-    let account_id = resolve_repo_owning_account(&db, pull_request_id)?;
+    let account_id = resolve_viewer_account(&db, pull_request_id)?;
     auto_mark_units_seen(&db, pull_request_id, account_id);
     let response = hydrated_response(&db, pull_request_id, account_id)?;
     // Single-seam reconcile (ADR 0033): opening can advance the read watermark
@@ -110,7 +110,7 @@ pub fn load_pr_conversation<R: Runtime>(
 
 /// Read the cached conversation for a PR with NO side effects (ADR 0033).
 ///
-/// A pure cache read: it resolves the owning account and hydrates the response
+/// A pure cache read: it resolves the viewer's account and hydrates the response
 /// without marking any watermark and without emitting
 /// [`DASHBOARD_REFRESH_EVENT`]. Background re-reads triggered by a
 /// `dashboard://refresh` event route here so the refresh can't re-enter the
@@ -120,7 +120,7 @@ pub fn read_pr_conversation(
     pull_request_id: i64,
     db: State<'_, DbHandle>,
 ) -> Result<HydratedConversation, ConversationCommandError> {
-    let account_id = resolve_repo_owning_account(&db, pull_request_id)?;
+    let account_id = resolve_viewer_account(&db, pull_request_id)?;
     hydrated_response(&db, pull_request_id, account_id)
 }
 
@@ -225,19 +225,25 @@ fn emit_dashboard_refresh<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Resolve the owning account of a PR's repo. The conversation surface uses
-/// this to seed `auto_mark_units_seen` and the involvement projection on
-/// `list_pr_threads`.
-fn resolve_repo_owning_account(
+/// The account a PR is read as. The conversation surface uses this to seed
+/// `auto_mark_units_seen` and the involvement projection on `list_pr_threads`.
+///
+/// Accounts can share a repository, and the PR is stored under one of them. So
+/// this is the account the PR concerns, and only when it concerns none of them
+/// the one it's stored under.
+fn resolve_viewer_account(
     db: &DbHandle,
     pull_request_id: i64,
 ) -> Result<i64, ConversationCommandError> {
     let conn = db.lock().map_err(|_| internal("db lock poisoned"))?;
     conn.query_row(
-        "SELECT r.account_id
+        "SELECT COALESCE(rel.account_id, r.account_id)
            FROM pull_requests pr
            JOIN repos r ON r.id = pr.repo_id
-          WHERE pr.id = ?1",
+           LEFT JOIN pull_request_viewer_relations rel ON rel.pull_request_id = pr.id
+          WHERE pr.id = ?1
+          ORDER BY rel.account_id = r.account_id DESC, rel.account_id
+          LIMIT 1",
         params![pull_request_id],
         |r| r.get::<_, i64>(0),
     )
@@ -282,9 +288,9 @@ fn mark_units_seen_in_tx(
         .transaction()
         .map_err(|e| internal(&format!("begin tx: {e}")))?;
 
-    // The repo's owning account always participates (the read-watermark advance
-    // is a no-op on a missing relation row, matching the Team-view PR
-    // semantic). Every other relation owner gets the same read mark too.
+    // The viewer's account always participates (the read-watermark advance is a
+    // no-op on a missing relation row, matching the Team-view PR semantic).
+    // Every other relation owner gets the same read mark too.
     let mut owners: std::collections::BTreeSet<i64> = std::collections::BTreeSet::new();
     owners.insert(account_id);
     {
@@ -437,6 +443,21 @@ mod tests {
         )
         .unwrap();
         Arc::new(Mutex::new(conn))
+    }
+
+    #[test]
+    fn a_shared_pull_request_is_read_as_the_account_it_concerns() {
+        let db = seed_two_unit_pr();
+        db.lock()
+            .unwrap()
+            .execute_batch(
+                "INSERT INTO accounts (id, label, host, login, created_at)
+                    VALUES (2, 'other', 'github.com', 'bob', 0);
+                 UPDATE pull_request_viewer_relations SET account_id = 2;",
+            )
+            .unwrap();
+
+        assert_eq!(resolve_viewer_account(&db, 100).unwrap(), 2);
     }
 
     fn read_thread_seen(db: &DbHandle, node_id: &str) -> Option<i64> {

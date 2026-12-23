@@ -46,11 +46,16 @@ export type ActivityKind =
       readonly url: string;
     }
   | {
-      readonly kind: "pr_skipped_no_change";
+      /**
+       * One PR couldn't be synced (issue #483). The rest of the cycle carries
+       * on, and the next cycle tries this PR again.
+       */
+      readonly kind: "pr_failed";
       readonly number: number;
       readonly owner: string;
       readonly name: string;
       readonly url: string;
+      readonly error_message: string;
     }
   | {
       /**
@@ -70,11 +75,6 @@ export type ActivityKind =
       readonly kind: "phase_completed";
       readonly phase: SyncPhaseLabel;
       readonly summary: string;
-      /**
-       * Number of GraphQL responses skipped via the body-hash cache during
-       * the phase (ADR 0004, issue #234). Omitted by the backend when zero.
-       */
-      readonly cache_skips?: number;
     }
   | {
       readonly kind: "cycle_completed";
@@ -140,13 +140,11 @@ export function phaseLabelFor(event: ActivityEvent, login: string | null): strin
       return null;
     case "pr_fetched":
       return `Fetching detail (#${event.number})`;
-    case "pr_skipped_no_change":
-      return `Skipped #${event.number} (no change)`;
+    case "pr_failed":
     case "pr_detail_empty":
-      // Diagnostic event - the cycle is still in flight, but the ticker
+      // Diagnostic events - the cycle is still in flight, but the ticker
       // doesn't need to chase per-PR misses. The activity panel surfaces
-      // the row with the body excerpt; the live ticker stays on the phase
-      // progress frame.
+      // the row; the live ticker stays on the phase progress frame.
       return null;
     case "phase_completed":
     case "cycle_completed":
@@ -169,7 +167,7 @@ export function isActiveCycleEvent(event: ActivityEvent): boolean {
     case "phase_started":
     case "phase_progress":
     case "pr_fetched":
-    case "pr_skipped_no_change":
+    case "pr_failed":
     case "pr_detail_empty":
     case "phase_completed":
       return true;

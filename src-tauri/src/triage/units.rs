@@ -136,15 +136,17 @@ pub fn advance_read_watermark(
 /// - `n.unit_kind = 'general'`: the same shape over `n.pull_request_id`'s
 ///   `issue_comments`, watermark `MAX(rel.general_stream_seen_at, my latest
 ///   issue_comment.created_at)`.
-/// - `n.unit_kind = 'review_request'`: the viewer is in `requested_reviewers`
-///   for `n.pull_request_id` AND the request is newer than the open watermark
-///   (`requested_at > read_at`, host-gated, roll-up branch C). ADR 0033: the
-///   obligation clears on PR open (read_at advances past it) or from GitHub
-///   state (submitting drops the viewer); a fresh request re-arms it.
-/// - `n.unit_kind = 'changes_requested'`: the PR has `review_decision =
-///   'CHANGES_REQUESTED'` and `author_login = viewer.login`, and the blocking
-///   review's `submitted_at` is newer than the open watermark (host-gated,
-///   roll-up branch D). ADR 0033: clears on open, or when the decision flips.
+/// - `n.unit_kind = 'review_request'`: the PR is open on GitHub, the viewer is
+///   in `requested_reviewers` for `n.pull_request_id` AND the request is newer
+///   than the open watermark (`requested_at > read_at`, host-gated, roll-up
+///   branch C). ADR 0033: the obligation clears on PR open (read_at advances
+///   past it) or from GitHub state (submitting drops the viewer); a fresh
+///   request re-arms it.
+/// - `n.unit_kind = 'changes_requested'`: the PR is open on GitHub, has
+///   `review_decision = 'CHANGES_REQUESTED'` and `author_login = viewer.login`,
+///   and the blocking review's `submitted_at` is newer than the open watermark
+///   (host-gated, roll-up branch D). ADR 0033: clears on open, or when the
+///   decision flips.
 /// - `n.unit_kind = 'review'`: a formal review by someone else whose body
 ///   `@`-mentions the viewer, newer than `rel.reviews_seen_at` (host-gated,
 ///   roll-up branch E). Clears when the reviews stream is marked seen.
@@ -255,6 +257,7 @@ pub(crate) fn row_unit_needs_me_predicate() -> &'static str {
               JOIN pull_request_viewer_relations rel
                 ON rel.account_id = n.account_id AND rel.pull_request_id = pr.id
              WHERE rr.pull_request_id = n.pull_request_id
+               AND pr.state = 'open'
                AND rr.login = viewer.login
                AND pr_host_acc.host = viewer.host
                AND COALESCE(rr.requested_at, 0) > COALESCE(rel.read_at, 0)
@@ -268,6 +271,7 @@ pub(crate) fn row_unit_needs_me_predicate() -> &'static str {
               JOIN pull_request_viewer_relations rel
                 ON rel.account_id = n.account_id AND rel.pull_request_id = pr.id
              WHERE pr.id = n.pull_request_id
+               AND pr.state = 'open'
                AND pr.author_login = viewer.login
                AND pr_host_acc.host = viewer.host
                AND pr.review_decision = 'CHANGES_REQUESTED'

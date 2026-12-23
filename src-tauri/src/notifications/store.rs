@@ -799,28 +799,22 @@ mod tests {
     }
 
     #[test]
-    fn deleted_pr_orphan_counts_one_then_clears() {
-        // PR deleted (pull_request_id NULL via ON DELETE SET NULL), read_at
-        // NULL -> counts 1 unread; mark_read clears it.
+    fn deleting_a_pull_request_takes_its_notifications_off_the_count() {
         let conn = fresh();
         seed_live_fixture(&conn);
-        seed_lit_thread(&conn, 200, "RT_x", 20);
-        let id = insert_thread_row(&conn, "RT_x");
-        assert!(find(&conn, id).unwrap().unwrap().unread);
-
-        // Delete the PR; ON DELETE SET NULL orphans the inbox row.
-        conn.execute("DELETE FROM pull_requests WHERE id = 100", [])
-            .unwrap();
-        let row = find(&conn, id).unwrap().unwrap();
-        assert_eq!(row.pull_request_id, None, "PR delete orphans the row");
-        assert!(row.unread, "orphan with null read_at counts as unread");
+        seed_lit_thread(&conn, 200, "RT_seen", 20);
+        seed_lit_thread(&conn, 300, "RT_unseen", 20);
+        crate::triage::units::advance_thread_seen(&conn, 1, "RT_seen", 25).unwrap();
+        insert_thread_row(&conn, "RT_seen");
+        insert_thread_row(&conn, "RT_unseen");
         assert_eq!(count_unread(&conn).unwrap(), 1);
 
-        assert_eq!(
-            mark_read(&conn, id).unwrap(),
-            1,
-            "orphan clears via mark_read"
-        );
+        conn.execute("DELETE FROM pull_requests WHERE id = 100", [])
+            .unwrap();
+
+        let rows = list(&conn, None, None).unwrap();
+        assert_eq!(rows.len(), 2, "the rows stay in the inbox");
+        assert!(rows.iter().all(|row| row.pull_request_id.is_none()));
         assert_eq!(count_unread(&conn).unwrap(), 0);
     }
 

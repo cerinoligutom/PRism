@@ -154,34 +154,26 @@ pub fn auto_archive_sweep(conn: &Connection, days: i64) -> Result<usize, rusqlit
     )
 }
 
-/// Hard-delete PRs whose every viewer relation has been archived for more
-/// than 60 days, plus everything that cascades from them (review_threads,
+/// Hard-delete closed and merged PRs that every viewer has had archived for
+/// more than 60 days, plus everything that cascades from them (review_threads,
 /// review_comments, issue_comments, timeline_events, reviews,
-/// requested_reviewers, pull_request_viewer_relations). Bounds local DB
-/// growth so long-running PRism installs don't accumulate years of merged
-/// PRs.
+/// requested_reviewers, pull_request_viewer_relations). Bounds local DB growth
+/// so long-running PRism installs don't accumulate years of merged PRs.
 ///
-/// Eligibility predicate (per the post-M6 smoke feedback):
-///
-/// 1. The PR has at least one viewer relation row (Tracked-view PRs with no
-///    relations are someone-else's territory; the retention sweep stays
-///    out of that lane).
-/// 2. Every relation row has `archived_at IS NOT NULL`.
-/// 3. Every relation row's `archived_at` is older than 60 days.
+/// An open PR can be archived too, by hand. It stays however long ago that was
+/// (issue #488), and for 60 days after it ends.
 ///
 /// Returns the number of `pull_requests` rows deleted. Cascade-deleted
 /// rows in related tables are not counted (SQLite's cascade is silent).
-///
-/// Runs in its own transaction one cycle after the auto-archive sweep
-/// inside [`crate::sync::worker`]. A failure aborts the transaction but
-/// doesn't propagate up - the cleanup is a best-effort housekeeping pass.
 pub fn archive_retention_sweep(conn: &Connection) -> Result<usize, rusqlite::Error> {
     conn.execute(
         "DELETE FROM pull_requests
           WHERE id IN (
               SELECT pr.id
                 FROM pull_requests pr
-               WHERE EXISTS (
+               WHERE pr.state IN ('closed', 'merged')
+                 AND pr.updated_at < strftime('%s','now','-60 days')
+                 AND EXISTS (
                        SELECT 1 FROM pull_request_viewer_relations rel
                         WHERE rel.pull_request_id = pr.id
                      )
@@ -196,6 +188,20 @@ pub fn archive_retention_sweep(conn: &Connection) -> Result<usize, rusqlite::Err
     )
 }
 
+/// Delete the PRs that no account has a relation to any more, because the sync
+/// found that they stopped concerning the last one (ADR 0035). Returns how many
+/// there were.
+pub fn delete_unrelated(conn: &Connection) -> Result<usize, rusqlite::Error> {
+    conn.execute(
+        "DELETE FROM pull_requests
+          WHERE NOT EXISTS (
+              SELECT 1 FROM pull_request_viewer_relations rel
+               WHERE rel.pull_request_id = pull_requests.id
+          )",
+        [],
+    )
+}
+
 /// The `needs_attention` roll-up as a `CASE WHEN ... THEN 1 ELSE 0 END` SQL
 /// expression, host-aware and correlated to the surrounding
 /// `pull_request_viewer_relations rel` row. Every caller (the bulk command
@@ -203,7 +209,7 @@ pub fn archive_retention_sweep(conn: &Connection) -> Result<usize, rusqlite::Err
 /// recompute) embeds this verbatim so the model never drifts apart again
 /// (ADR 0031, the consolidation; supersedes the ADR 0015 four-signal formula).
 ///
-/// `needs_attention = 1` for `(account, pr)` iff ANY of:
+/// `needs_attention = 1` for `(account, pr)` iff the PR is open and ANY of:
 ///
 /// - (A) **a review thread needs me.** For a thread `t` on the PR I am
 ///   _involved_ in (I authored the PR, OR I have a comment in `t`, OR a comment
@@ -242,7 +248,10 @@ pub fn archive_retention_sweep(conn: &Connection) -> Result<usize, rusqlite::Err
 /// at v1 per-PR sizes the planner collapses them and the duplication keeps each
 /// branch independently legible.
 pub(crate) fn needs_attention_case_expr() -> &'static str {
-    "CASE WHEN (
+    "CASE WHEN EXISTS (
+        SELECT 1 FROM pull_requests pr
+         WHERE pr.id = rel.pull_request_id AND pr.state = 'open'
+    ) AND (
         EXISTS (
             SELECT 1
               FROM review_threads t
@@ -579,7 +588,8 @@ fn count_chip(
     } else {
         "COUNT(DISTINCT pr.id)"
     };
-    let sql = format!("SELECT {projection} {from_and_where} AND {predicate}");
+    // The views only list open PRs, so a closed one can't add to a count.
+    let sql = format!("SELECT {projection} {from_and_where} AND pr.state = 'open' AND {predicate}");
     let params: Vec<i64> = account_id.map_or_else(Vec::new, |id| vec![id]);
     conn.query_row(&sql, params_from_iter(params.iter()), |row| row.get(0))
 }
@@ -638,7 +648,8 @@ pub fn list_filter_chip_counts(
 /// ADR 0018, decision 5: archived rows do not contribute to attention totals.
 /// `rel.archived_at IS NULL` gates the per-account scan so an archived PR
 /// keeps `needs_attention = 1` on disk (the recompute path stays archive-
-/// agnostic) but stops boosting the sidebar count chip.
+/// agnostic) but stops boosting the sidebar count chip. Closed PRs don't
+/// contribute either, because none of the four views lists them.
 pub fn count_sidebar_attention(
     conn: &Connection,
     account_id: i64,
@@ -648,18 +659,15 @@ pub fn count_sidebar_attention(
             SUM(CASE WHEN rel.is_authored = 1         THEN 1 ELSE 0 END) AS authored,
             SUM(CASE WHEN rel.is_review_requested = 1 THEN 1 ELSE 0 END) AS assigned,
             SUM(CASE WHEN rel.is_involved = 1         THEN 1 ELSE 0 END) AS watching,
-            SUM(CASE
-                    WHEN EXISTS (
-                        SELECT 1 FROM pull_requests pr
-                          JOIN repos r ON r.id = pr.repo_id
-                         WHERE pr.id = rel.pull_request_id
-                           AND r.is_tracked = 1
-                           AND r.account_id = ?1
-                    ) THEN 1 ELSE 0 END) AS tracked
+            SUM(CASE WHEN r.is_tracked = 1 AND r.account_id = ?1
+                                                      THEN 1 ELSE 0 END) AS tracked
            FROM pull_request_viewer_relations rel
+           JOIN pull_requests pr ON pr.id = rel.pull_request_id
+           JOIN repos r ON r.id = pr.repo_id
           WHERE rel.account_id = ?1
             AND rel.needs_attention = 1
-            AND rel.archived_at IS NULL",
+            AND rel.archived_at IS NULL
+            AND pr.state = 'open'",
     )?;
     let counts = stmt.query_row(params![account_id], |row| {
         Ok(SidebarAttentionCounts {

@@ -1,10 +1,9 @@
 //! ETag store for conditional GitHub requests.
 //!
 //! REST endpoints get a literal `ETag` header that we replay on the next
-//! request as `If-None-Match`; a 304 response saves a rate-limit unit. The
-//! GraphQL endpoint does not honour `If-None-Match`, but we cache the response
-//! body keyed by `{account}:gql:{query_hash}` so the sync worker can short-circuit
-//! identical queries inside a short window. See ADR 0006.
+//! request as `If-None-Match`; a 304 response saves a rate-limit unit. See
+//! ADR 0006. The sync worker doesn't use it: it asks only for pull requests that
+//! changed (ADR 0035).
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -15,8 +14,8 @@ use std::time::SystemTime;
 pub struct EtagEntry {
     pub etag: String,
     pub last_seen_at: SystemTime,
-    /// SHA-256 of the last-observed body. Used by GraphQL caching where the
-    /// server does not echo an ETag.
+    /// SHA-256 of the last-observed body. Nothing reads it since the sync stopped
+    /// comparing GraphQL responses (ADR 0035).
     pub body_sha256: Option<[u8; 32]>,
 }
 
@@ -87,14 +86,6 @@ pub fn rest_key(account_id: u64, method: &str, path: &str) -> String {
     format!("{account_id}:{method}:{path}")
 }
 
-/// Build the cache key for a GraphQL query.
-///
-/// `query_hash` is typically the hex SHA-256 of the canonicalised query body
-/// plus its variables.
-pub fn graphql_key(account_id: u64, query_hash: &str) -> String {
-    format!("{account_id}:gql:{query_hash}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,6 +113,5 @@ mod tests {
     #[test]
     fn key_formatters_use_documented_layout() {
         assert_eq!(rest_key(7, "GET", "/repos/o/r"), "7:GET:/repos/o/r");
-        assert_eq!(graphql_key(7, "deadbeef"), "7:gql:deadbeef");
     }
 }
