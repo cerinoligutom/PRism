@@ -190,11 +190,8 @@ async fn it_is_fetched_once_more_and_then_left_alone() {
 async fn a_review_that_is_requested_again_notifies_again() {
     let (world, bob) = requested_review().await;
     assert_eq!(world.prism.notify_sink.count(), 1);
-    // He opened it, which settles the first request.
-    world.execute(
-        "UPDATE requested_reviewers SET requested_at = requested_at - 7200;
-         UPDATE pull_request_viewer_relations SET read_at = unixepoch() - 3600;",
-    );
+    world.open(&bob, 1042);
+    world.an_hour_passes();
 
     withdraw_request(&world);
     world.sync(&bob).await;

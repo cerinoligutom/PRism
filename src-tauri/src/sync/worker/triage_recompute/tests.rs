@@ -528,7 +528,7 @@ fn marking_a_unit_seen_re_arms_for_a_later_reply() {
     // Mark the thread seen past the last reply.
     {
         let conn = db.lock().unwrap();
-        crate::triage::units::advance_thread_seen(&conn, 1, "RT_r", 25).unwrap();
+        crate::triage::units::advance_thread_seen(&conn, 1, "RT_r").unwrap();
     }
     // Cycle with no new activity: the PR no longer needs me (seen past the
     // reply), so no dispatch.
@@ -639,7 +639,7 @@ fn general_stream_three_comments_one_cycle_emit_at_most_one() {
     // roll-up drops to 0.
     {
         let conn = db.lock().unwrap();
-        crate::triage::units::advance_general_stream_seen(&conn, 1, pr_id, 40).unwrap();
+        crate::triage::units::advance_general_stream_seen(&conn, 1, pr_id).unwrap();
     }
     let after = write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
     assert!(after.is_empty(), "seen general stream stays quiet");
@@ -682,7 +682,7 @@ fn mentioning_review_emits_review_unit_then_seen_clears_it() {
     // new activity, no fire, roll-up drops to 0.
     {
         let conn = db.lock().unwrap();
-        crate::triage::units::advance_reviews_seen(&conn, 1, pr_id, 40).unwrap();
+        crate::triage::units::advance_reviews_seen(&conn, 1, pr_id).unwrap();
     }
     let after = write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
     assert!(after.is_empty(), "seen reviews stream stays quiet");
@@ -700,7 +700,7 @@ fn node_id_keying_survives_thread_delete_and_readd() {
     write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
     {
         let conn = db.lock().unwrap();
-        crate::triage::units::advance_thread_seen(&conn, 1, "RT_keep", 25).unwrap();
+        crate::triage::units::advance_thread_seen(&conn, 1, "RT_keep").unwrap();
     }
 
     // Delete + re-add the thread node under a new row id, replaying the same
@@ -719,8 +719,8 @@ fn node_id_keying_survives_thread_delete_and_readd() {
         )
         .unwrap();
 
-    // The seen watermark (25) still applies via node_id, so the replayed
-    // reply (20) is below it -> quiet.
+    // The seen watermark still applies via node_id, so the replayed reply isn't
+    // news -> quiet.
     let after = write_pr_updates(&db, 1, repo_id, pr_id, None, None).unwrap();
     assert!(
         after.is_empty(),

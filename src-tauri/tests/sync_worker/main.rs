@@ -33,6 +33,7 @@ mod harness;
 mod lifecycle;
 mod missed;
 mod repositories;
+mod seen;
 mod world;
 
 use harness::*;

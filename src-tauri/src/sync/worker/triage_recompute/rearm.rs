@@ -398,11 +398,12 @@ fn current_role_signature(
     pr_id: i64,
     viewer_login: &str,
 ) -> Result<Option<NotificationUnitKind>, rusqlite::Error> {
-    let read_at: i64 = tx.query_row(
-        "SELECT COALESCE(MAX(read_at), 0) FROM pull_request_viewer_relations
+    let (read_at, changes_requested_seen_at): (i64, i64) = tx.query_row(
+        "SELECT COALESCE(MAX(read_at), 0), COALESCE(MAX(changes_requested_seen_at), 0)
+           FROM pull_request_viewer_relations
           WHERE account_id = ?1 AND pull_request_id = ?2",
         params![account_id, pr_id],
-        |r| r.get(0),
+        |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
 
     // (D) CHANGES_REQUESTED on the viewer's authored PR, host-gated. The caller
@@ -422,7 +423,7 @@ fn current_role_signature(
                        AND rv.state = 'CHANGES_REQUESTED'
                 ), 0) > ?3
          )",
-        params![pr_id, viewer_login, read_at],
+        params![pr_id, viewer_login, changes_requested_seen_at],
         |r| r.get::<_, i64>(0),
     )? == 1;
     if changes_requested {

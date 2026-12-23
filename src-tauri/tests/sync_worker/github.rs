@@ -55,6 +55,8 @@ pub struct Pull {
     pub state: &'static str,
     pub updated_at: i64,
     pub review_requests: Vec<String>,
+    /// Everyone who was ever asked for a review, and when. Oldest first.
+    pub asked: Vec<(String, i64)>,
     /// Who `involves:` matches besides the author.
     pub involved: Vec<String>,
     pub comments: Vec<Comment>,
@@ -97,6 +99,7 @@ pub struct Thread {
 pub struct Review {
     pub author: String,
     pub state: &'static str,
+    pub body: String,
     pub submitted_at: i64,
 }
 
@@ -114,6 +117,7 @@ pub fn pull(number: i64, author: &str) -> Pull {
         state: "OPEN",
         updated_at: LAST_UPDATED,
         review_requests: Vec::new(),
+        asked: Vec::new(),
         involved: Vec::new(),
         comments: Vec::new(),
         threads: Vec::new(),
@@ -127,6 +131,7 @@ pub fn pull(number: i64, author: &str) -> Pull {
 impl Pull {
     pub fn asks(mut self, reviewer: &str) -> Self {
         self.review_requests.push(reviewer.into());
+        self.asked.push((reviewer.into(), self.updated_at));
         self
     }
 
@@ -162,14 +167,26 @@ impl Pull {
         self.threads[0].comments.push(reply);
     }
 
-    /// Submit a review. GitHub moves `updatedAt` along with it.
+    /// Submit a review, which settles the request for it. GitHub moves
+    /// `updatedAt` along with it.
     pub fn review(&mut self, author: &str, state: &'static str) {
         self.updated_at += 60;
+        self.review_requests.retain(|login| login != author);
         self.reviews.push(Review {
             author: author.into(),
             state,
+            body: String::new(),
             submitted_at: self.updated_at,
         });
+    }
+
+    /// Ask for a review, which can be another one. GitHub moves `updatedAt` along
+    /// with it.
+    pub fn ask(&mut self, reviewer: &str) {
+        self.updated_at += 60;
+        self.review_requests.retain(|login| login != reviewer);
+        self.review_requests.push(reviewer.into());
+        self.asked.push((reviewer.into(), self.updated_at));
     }
 
     fn new_comment(&self, kind: &str, index: usize, author: &str, body: &str) -> Comment {
@@ -264,6 +281,7 @@ impl Pull {
                 "id": format!("PRR_{}_{}", self.id, review.submitted_at),
                 "author": { "login": review.author },
                 "state": review.state,
+                "body": review.body,
                 "submittedAt": rfc3339(review.submitted_at),
             })
         });
@@ -294,6 +312,20 @@ impl Pull {
         });
         merge(&mut detail, more);
         detail
+    }
+
+    fn timeline(&self) -> Vec<Value> {
+        self.asked
+            .iter()
+            .map(|(reviewer, asked_at)| {
+                json!({
+                    "event": "review_requested",
+                    "created_at": rfc3339(*asked_at),
+                    "actor": { "login": self.author },
+                    "requested_reviewer": { "login": reviewer },
+                })
+            })
+            .collect()
     }
 
     fn comment_nodes(&self, comments: &[Comment]) -> Vec<Value> {
@@ -457,8 +489,10 @@ impl State {
                     .collect();
                 self.graphql(json!({ "data": { "nodes": nodes } }))
             }
-            Call::Timeline(number) if found(number).is_none() => ResponseTemplate::new(404),
-            Call::Timeline(_) => rate_headers_for("core", 5000, 5000).set_body_json(json!([])),
+            Call::Timeline(number) => match found(number) {
+                Some(pull) => rate_headers_for("core", 5000, 5000).set_body_json(pull.timeline()),
+                None => ResponseTemplate::new(404),
+            },
         }
     }
 }

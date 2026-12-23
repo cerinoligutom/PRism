@@ -48,7 +48,19 @@ pub(crate) fn upsert_review_comment(
         .as_ref()
         .map(|a| a.login.as_str())
         .unwrap_or("");
-    let created_at = rfc3339_to_unix(comment.visible_since()).unwrap_or(0);
+    // Other people's comments count from when the user could see them. Their own
+    // say how far they had read, which is up to when they wrote them.
+    let is_own: bool = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM accounts WHERE login = ?1)",
+        params![author],
+        |row| row.get(0),
+    )?;
+    let created_at = if is_own {
+        &comment.created_at
+    } else {
+        comment.visible_since()
+    };
+    let created_at = rfc3339_to_unix(created_at).unwrap_or(0);
     if let Some(actor) = comment.author.as_ref() {
         upsert_user_avatar(tx, &actor.login, actor.avatar_url.as_deref(), created_at)?;
     }

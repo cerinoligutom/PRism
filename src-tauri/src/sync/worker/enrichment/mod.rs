@@ -110,6 +110,7 @@ pub fn write_pr_updates(
         )?;
 
         if let Some(rr) = d.review_requests.as_ref() {
+            forget_repeated_requests(&tx, pr_id, events.unwrap_or_default())?;
             merge_requested_reviewers(&tx, pr_id, &rr.nodes)?;
         }
 
@@ -228,13 +229,42 @@ pub(super) fn compute_ci_rollup(
     }
 }
 
+/// Drop the requests of users who were asked for another review since the last
+/// sync, so that they count as newly requested. If they reviewed the PR in
+/// between, their login never left the list (issue #495).
+///
+/// `events` has to be compared with the last sync's before it replaces them.
+/// The ones from before this was added don't say who was asked, so they can't
+/// tell whether a request is a new one.
+fn forget_repeated_requests(
+    tx: &rusqlite::Transaction<'_>,
+    pr_id: i64,
+    events: &[crate::sync::status_timeline::TimelineEvent],
+) -> Result<(), rusqlite::Error> {
+    for event in events.iter().filter(|e| e.event == "review_requested") {
+        tx.execute(
+            "DELETE FROM requested_reviewers
+              WHERE pull_request_id = ?1
+                AND reviewer_type = 'user'
+                AND login = ?2
+                AND ?3 > (SELECT MAX(created_at) FROM timeline_events
+                           WHERE pull_request_id = ?1
+                             AND event_type = 'review_requested'
+                             AND json_extract(payload, '$.subject') = ?2)",
+            params![pr_id, event.subject, event.created_at.unix_timestamp()],
+        )?;
+    }
+    Ok(())
+}
+
 /// Rewrite the PR's `requested_reviewers` set to match the upstream nodes,
 /// preserving `requested_at` across the per-cycle wipe-rewrite (ADR 0033 /
 /// migration 0028). A login still requested keeps its original onset; a
-/// newly-added reviewer gets the current cycle clock. The roll-up's branch C
-/// gates on `requested_at > read_at`, so preserving the onset is what stops the
-/// review-owed dot re-lighting every cycle after the viewer opens the PR, while
-/// a genuinely-fresh request still re-arms it.
+/// newly-added reviewer gets the current cycle clock, and is notified even if an
+/// earlier request was as well. The roll-up's branch C gates on `requested_at >
+/// read_at`, so preserving the onset is what stops the review-owed dot
+/// re-lighting every cycle after the viewer opens the PR, while a
+/// genuinely-fresh request still re-arms it.
 ///
 /// `requested_at` is read into a `(reviewer_type, login) -> requested_at` map
 /// before the delete because the wipe drops the prior rows; the UNIQUE key on
@@ -276,15 +306,23 @@ fn merge_requested_reviewers(
         let Some((reviewer_type, login)) = reviewer_type_and_login(entry) else {
             continue;
         };
+        let known = prior.get(&(reviewer_type.to_string(), login.to_string()));
+        if known.is_none() {
+            // Accounts can share a PR, and the sync that saw the last request
+            // end may have been another account's.
+            tx.execute(
+                "UPDATE pull_request_viewer_relations
+                    SET last_emitted_role = NULL
+                  WHERE pull_request_id = ?1
+                    AND account_id IN (SELECT id FROM accounts WHERE login = ?2)",
+                params![pr_id, login],
+            )?;
+        }
         // A login still requested keeps its onset; a new one starts at the
         // cycle clock. A prior row whose `requested_at` was somehow NULL
         // (pre-0028 row the backfill missed) also adopts the cycle clock so
         // branch C can light for it.
-        let requested_at = prior
-            .get(&(reviewer_type.to_string(), login.to_string()))
-            .copied()
-            .flatten()
-            .unwrap_or(cycle_now);
+        let requested_at = known.copied().flatten().unwrap_or(cycle_now);
         tx.execute(
             "INSERT OR IGNORE INTO requested_reviewers
                 (pull_request_id, login, reviewer_type, requested_at)

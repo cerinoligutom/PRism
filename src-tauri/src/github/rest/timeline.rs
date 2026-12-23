@@ -115,11 +115,11 @@ struct RawReviewedUser {
     avatar_url: Option<String>,
 }
 
-/// Assignee subject on `assigned` / `unassigned` events. GitHub nests the
-/// user under `assignee`; we only need the login to surface as the timeline
-/// row's subject (ADR 0027).
+/// The user that an event is about: the assignee on `assigned` / `unassigned`,
+/// or the reviewer on `review_requested`. We only need the login, as the event's
+/// subject (ADR 0027).
 #[derive(Debug, Deserialize)]
-struct RawAssignee {
+struct RawSubjectUser {
     login: String,
 }
 
@@ -167,11 +167,15 @@ enum RawTimelineEvent {
         #[serde(default)]
         actor: Option<RawActor>,
     },
+    /// Asks either a user or a team. Only the user is kept, because a team never
+    /// counts as the viewer.
     ReviewRequested {
         #[serde(with = "time::serde::rfc3339")]
         created_at: OffsetDateTime,
         #[serde(default)]
         actor: Option<RawActor>,
+        #[serde(default)]
+        requested_reviewer: Option<RawSubjectUser>,
     },
     /// `reviewed` puts its timestamp under `submitted_at`, not `created_at`,
     /// and the reviewer under `user` rather than `actor`. The `state` field
@@ -217,7 +221,7 @@ enum RawTimelineEvent {
         #[serde(default)]
         actor: Option<RawActor>,
         #[serde(default)]
-        assignee: Option<RawAssignee>,
+        assignee: Option<RawSubjectUser>,
     },
     Unassigned {
         #[serde(with = "time::serde::rfc3339")]
@@ -225,7 +229,7 @@ enum RawTimelineEvent {
         #[serde(default)]
         actor: Option<RawActor>,
         #[serde(default)]
-        assignee: Option<RawAssignee>,
+        assignee: Option<RawSubjectUser>,
     },
     Labeled {
         #[serde(with = "time::serde::rfc3339")]
@@ -307,11 +311,15 @@ impl RawTimelineEvent {
                 actor,
                 None,
             )),
-            Self::ReviewRequested { created_at, actor } => Some(event_from_actor(
+            Self::ReviewRequested {
+                created_at,
+                actor,
+                requested_reviewer,
+            } => Some(event_with_subject(
                 "review_requested",
                 created_at,
                 actor,
-                None,
+                requested_reviewer.map(|r| r.login),
             )),
             Self::Reviewed {
                 submitted_at,
@@ -688,6 +696,35 @@ mod tests {
         // Events with no payload-side subject leave the field None.
         assert!(events[6].subject.is_none());
         assert!(events[8].subject.is_none());
+    }
+
+    #[test]
+    fn review_requested_says_which_user_was_asked() {
+        // A request asks either a user or a team, and the user is missing if
+        // they deleted their account.
+        let json = br#"[
+            {
+                "event": "review_requested",
+                "created_at": "2026-05-25T09:00:00Z",
+                "actor": { "login": "alice" },
+                "requested_reviewer": { "login": "bob" }
+            },
+            {
+                "event": "review_requested",
+                "created_at": "2026-05-25T09:01:00Z",
+                "actor": { "login": "alice" },
+                "requested_team": { "slug": "core" }
+            },
+            {
+                "event": "review_requested",
+                "created_at": "2026-05-25T09:02:00Z",
+                "actor": { "login": "alice" },
+                "requested_reviewer": null
+            }
+        ]"#;
+        let events = parse_timeline_page(&Bytes::from_static(json)).unwrap();
+        let asked: Vec<Option<&str>> = events.iter().map(|e| e.subject.as_deref()).collect();
+        assert_eq!(asked, [Some("bob"), None, None]);
     }
 
     #[test]

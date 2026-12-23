@@ -1,10 +1,15 @@
 //! PRism with its own database, syncing against the stand-in for GitHub.
 
 use prism_lib::auth::store::Account;
+use prism_lib::conversation::query::list_pr_threads;
 use prism_lib::dashboard::query::list_pull_requests;
 use prism_lib::dashboard::{DashboardPullRequest, DashboardSort, DashboardView};
 use prism_lib::sync::worker::run_one_cycle;
 use prism_lib::sync::{ClientFactory, CycleOutcome};
+use prism_lib::triage::query::recompute_needs_attention;
+use prism_lib::triage::units::{
+    advance_general_stream_seen, advance_read_watermark, advance_reviews_seen, advance_thread_seen,
+};
 use rusqlite::types::FromSql;
 use serde_json::Value;
 use wiremock::MockServer;
@@ -37,6 +42,34 @@ impl World {
         run_one_cycle(&self.prism.ctx(), &client, account)
             .await
             .outcome
+    }
+
+    /// What opening the pull request in PRism does.
+    pub fn open(&self, account: &Account, pr_id: i64) {
+        let conn = self.prism.db.lock().unwrap();
+        let account_id = account.id as i64;
+        advance_read_watermark(&conn, account_id, pr_id, now()).unwrap();
+        recompute_needs_attention(&conn, account_id, pr_id).unwrap();
+    }
+
+    /// What "Mark seen" does, for everything there is to mark.
+    pub fn mark_seen(&self, account: &Account, pr_id: i64) {
+        let conn = self.prism.db.lock().unwrap();
+        let account_id = account.id as i64;
+        for thread in list_pr_threads(&conn, pr_id, None).unwrap() {
+            advance_thread_seen(&conn, account_id, &thread.node_id).unwrap();
+        }
+        advance_general_stream_seen(&conn, account_id, pr_id).unwrap();
+        advance_reviews_seen(&conn, account_id, pr_id).unwrap();
+        recompute_needs_attention(&conn, account_id, pr_id).unwrap();
+    }
+
+    /// Move the times that PRism has recorded an hour back.
+    pub fn an_hour_passes(&self) {
+        self.execute(
+            "UPDATE requested_reviewers SET requested_at = requested_at - 3600;
+             UPDATE pull_request_viewer_relations SET read_at = read_at - 3600;",
+        );
     }
 
     /// What the account's dashboard lists under `view`.
@@ -78,4 +111,8 @@ impl World {
         let conn = self.prism.db.lock().unwrap();
         conn.query_row(sql, [], |row| row.get(0)).unwrap()
     }
+}
+
+fn now() -> i64 {
+    time::OffsetDateTime::now_utc().unix_timestamp()
 }

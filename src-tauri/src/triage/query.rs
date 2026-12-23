@@ -255,10 +255,12 @@ pub fn delete_unrelated(conn: &Connection) -> Result<usize, rusqlite::Error> {
 ///   `MAX(rel.general_stream_seen_at, my own latest issue_comment.created_at)`;
 ///   involvement = I authored the PR, OR I posted any issue_comment, OR a
 ///   comment mentions me.
-/// - (C) **requested reviewer** (host-gated): I am in `requested_reviewers`.
+/// - (C) **requested reviewer** (host-gated): I am in `requested_reviewers`,
+///   and haven't opened the PR since.
 /// - (D) **CHANGES_REQUESTED on my authored PR** (host-gated):
 ///   `pr.author_login = viewer.login AND pr.review_decision =
-///   'CHANGES_REQUESTED'`.
+///   'CHANGES_REQUESTED'`, and PRism didn't have the newest such review yet when
+///   I last opened the PR.
 ///
 /// Mentions fold into involvement via the `mentions` column of each comment,
 /// which has the logins that [`mentioned_logins`] found in it. Resolved threads
@@ -391,7 +393,7 @@ pub(crate) fn needs_attention_case_expr() -> &'static str {
                    SELECT MAX(rv.submitted_at) FROM reviews rv
                     WHERE rv.pull_request_id = pr.id
                       AND rv.state = 'CHANGES_REQUESTED'
-               ), 0) > COALESCE(rel.read_at, 0)
+               ), 0) > COALESCE(rel.changes_requested_seen_at, 0)
         )
         OR EXISTS (
             SELECT 1
@@ -640,6 +642,7 @@ pub fn count_sidebar_attention(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::triage::units::advance_read_watermark;
     use rusqlite::Connection;
 
     fn fresh_db() -> Connection {
@@ -1020,19 +1023,6 @@ mod tests {
 
     // ===== role obligations clear on open + reviews unit (ADR 0033) =====
 
-    /// Set the relation row's open watermark directly. ADR 0033 gates the
-    /// role-obligation branches (C/D) on `read_at`; advancing it past the
-    /// obligation onset is what clears the dot when the viewer opens the PR.
-    fn set_read_at(conn: &Connection, read_at: i64) {
-        conn.execute(
-            "UPDATE pull_request_viewer_relations
-                SET read_at = ?1
-              WHERE account_id = 1 AND pull_request_id = 100",
-            params![read_at],
-        )
-        .unwrap();
-    }
-
     /// Insert one formal review on PR 100.
     fn seed_review(
         conn: &Connection,
@@ -1071,7 +1061,7 @@ mod tests {
         );
 
         // Open the PR: read_at advances past the request onset -> clears.
-        set_read_at(&conn, 2000);
+        advance_read_watermark(&conn, 1, 100, 2000).unwrap();
         recompute_needs_attention(&conn, 1, 100).unwrap();
         assert_eq!(
             read_needs_attention(&conn),
@@ -1096,9 +1086,9 @@ mod tests {
     }
 
     #[test]
-    fn changes_requested_clears_once_read_past_blocking_review() {
-        // Branch D: a blocking review submitted at t=1000 with read_at NULL
-        // (-> 0) lights it for the PR author.
+    fn changes_requested_clears_on_open_until_another_review_requests_some() {
+        // Branch D: a blocking review lights it for a PR author who hasn't
+        // opened the PR.
         let conn = fresh_db();
         seed_pr_with_decision(&conn, "alice", "alice", Some("CHANGES_REQUESTED"));
         seed_review(&conn, 9001, "bob", "CHANGES_REQUESTED", 1000, "");
@@ -1109,14 +1099,19 @@ mod tests {
             "blocking review lights branch D"
         );
 
-        // Open the PR past the blocking review's submitted_at -> clears, even
-        // though review_decision still reads CHANGES_REQUESTED.
-        set_read_at(&conn, 2000);
+        // Open the PR -> clears, even though review_decision still reads
+        // CHANGES_REQUESTED.
+        advance_read_watermark(&conn, 1, 100, 2000).unwrap();
+        recompute_needs_attention(&conn, 1, 100).unwrap();
+        assert_eq!(read_needs_attention(&conn), 0, "opening clears branch D");
+
+        // Submitted before the viewer opened the PR, but stored after it.
+        seed_review(&conn, 9002, "carol", "CHANGES_REQUESTED", 1500, "");
         recompute_needs_attention(&conn, 1, 100).unwrap();
         assert_eq!(
             read_needs_attention(&conn),
-            0,
-            "read_at past the blocking review's submitted_at clears branch D"
+            1,
+            "a blocking review the viewer can't have seen lights branch D"
         );
     }
 

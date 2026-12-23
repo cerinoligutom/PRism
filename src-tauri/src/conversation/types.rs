@@ -252,7 +252,7 @@ pub struct HydratedConversation {
 /// `demilestoned`, `head_ref_force_pushed`, `base_ref_changed`, `locked`,
 /// `unlocked`). `review_state` is extracted from the row's `payload` JSON on
 /// `reviewed` events only. `subject` is extracted from the row's `payload`
-/// JSON on the renderable-only events that carry one.
+/// JSON on the events that carry one.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TimelineEventRecord {
     pub event_type: String,
@@ -267,7 +267,7 @@ pub struct TimelineEventRecord {
     /// Secondary string for ADR 0027 renderable-only events: the label name on
     /// `labeled` / `unlabeled`, the assignee login on `assigned` /
     /// `unassigned`, the milestone title on `milestoned` / `demilestoned`.
-    /// `None` for status-change events and for renderable events with no
-    /// secondary subject (e.g. `head_ref_force_pushed`, `locked`).
+    /// `review_requested` has the login of the user who was asked, which the
+    /// timeline tab doesn't show. `None` for the other events.
     pub subject: Option<String>,
 }

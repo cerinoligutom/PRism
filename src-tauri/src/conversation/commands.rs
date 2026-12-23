@@ -140,7 +140,7 @@ pub fn mark_thread_seen<R: Runtime>(
         let tx = conn
             .transaction()
             .map_err(|e| internal(&format!("begin tx: {e}")))?;
-        crate::triage::units::advance_thread_seen(&tx, account_id, &thread_node_id, unix_now())
+        crate::triage::units::advance_thread_seen(&tx, account_id, &thread_node_id)
             .map_err(|e| internal(&format!("advance_thread_seen: {e}")))?;
         crate::triage::query::recompute_needs_attention(&tx, account_id, pull_request_id)
             .map_err(|e| internal(&format!("recompute needs_attention: {e}")))?;
@@ -167,13 +167,8 @@ pub fn mark_general_stream_seen<R: Runtime>(
         let tx = conn
             .transaction()
             .map_err(|e| internal(&format!("begin tx: {e}")))?;
-        crate::triage::units::advance_general_stream_seen(
-            &tx,
-            account_id,
-            pull_request_id,
-            unix_now(),
-        )
-        .map_err(|e| internal(&format!("advance_general_stream_seen: {e}")))?;
+        crate::triage::units::advance_general_stream_seen(&tx, account_id, pull_request_id)
+            .map_err(|e| internal(&format!("advance_general_stream_seen: {e}")))?;
         crate::triage::query::recompute_needs_attention(&tx, account_id, pull_request_id)
             .map_err(|e| internal(&format!("recompute needs_attention: {e}")))?;
         tx.commit()
@@ -201,7 +196,7 @@ pub fn mark_reviews_seen<R: Runtime>(
         let tx = conn
             .transaction()
             .map_err(|e| internal(&format!("begin tx: {e}")))?;
-        crate::triage::units::advance_reviews_seen(&tx, account_id, pull_request_id, unix_now())
+        crate::triage::units::advance_reviews_seen(&tx, account_id, pull_request_id)
             .map_err(|e| internal(&format!("advance_reviews_seen: {e}")))?;
         crate::triage::query::recompute_needs_attention(&tx, account_id, pull_request_id)
             .map_err(|e| internal(&format!("recompute needs_attention: {e}")))?;
@@ -293,7 +288,7 @@ fn mark_units_seen_in_tx(
     Ok(())
 }
 
-/// Current Unix epoch seconds. Used for the per-unit seen watermark on open.
+/// Current Unix epoch seconds. Used for the PR read watermark on open.
 fn unix_now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -458,13 +453,8 @@ mod tests {
     fn a_thread_is_unread_until_every_account_has_seen_it() {
         let db = seed_shared_pr();
         for (account_id, is_unread) in [(1, true), (2, false)] {
-            crate::triage::units::advance_thread_seen(
-                &db.lock().unwrap(),
-                account_id,
-                "RT_one",
-                30,
-            )
-            .unwrap();
+            crate::triage::units::advance_thread_seen(&db.lock().unwrap(), account_id, "RT_one")
+                .unwrap();
 
             let threads = hydrated_response(&db, 100).unwrap().threads;
             let unread = threads
@@ -655,12 +645,11 @@ mod tests {
     }
 
     #[test]
-    fn mark_reviews_seen_advances_watermark_max_only_and_recomputes() {
+    fn mark_reviews_seen_advances_watermark_and_recomputes() {
         // ADR 0033: marking the reviews stream seen advances the per-PR
-        // `reviews_seen_at` watermark (MAX-only) and recomputes the roll-up. A
-        // mentioning review past the watermark lights branch E; marking the
-        // reviews stream seen past it drops branch E (the only lit unit here)
-        // back to 0.
+        // `reviews_seen_at` watermark and recomputes the roll-up. A mentioning
+        // review past the watermark lights branch E; marking the reviews stream
+        // seen drops branch E (the only lit unit here) back to 0.
         let db = seed_reviews_only_pr();
         {
             let conn = db.lock().unwrap();
@@ -676,25 +665,14 @@ mod tests {
         // the `mark_reviews_seen` command's tx body.
         {
             let conn = db.lock().unwrap();
-            crate::triage::units::advance_reviews_seen(&conn, 1, 100, 30).unwrap();
+            crate::triage::units::advance_reviews_seen(&conn, 1, 100).unwrap();
             crate::triage::query::recompute_needs_attention(&conn, 1, 100).unwrap();
         }
-        assert_eq!(read_reviews_seen(&db), Some(30));
+        assert_eq!(read_reviews_seen(&db), Some(20));
         assert_eq!(
             read_needs_attention(&db),
             0,
-            "marking the reviews stream seen past the review clears branch E"
-        );
-
-        // A stale re-mark must not regress the watermark (MAX-only).
-        {
-            let conn = db.lock().unwrap();
-            crate::triage::units::advance_reviews_seen(&conn, 1, 100, 10).unwrap();
-        }
-        assert_eq!(
-            read_reviews_seen(&db),
-            Some(30),
-            "MAX-only: a stale reviews-seen mark must not regress the watermark"
+            "marking the reviews stream seen up to the review clears branch E"
         );
     }
 
