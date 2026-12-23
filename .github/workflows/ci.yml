@@ -137,6 +137,9 @@ jobs:
         # Only the bits that aren't on the ubuntu-latest runner image already.
         # libssl-dev / pkg-config / build-essential are preinstalled.
         # libsoup-3.0 and libgtk-3 come in transitively via libwebkit2gtk-4.1-dev.
+        # Normally takes under a minute. When the package mirror is slow, fail
+        # early: a re-run gets a new runner, which beats waiting it out.
+        timeout-minutes: 5
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -180,7 +183,10 @@ jobs:
         # libsoup-3.0 and libgtk-3 come in transitively via libwebkit2gtk-4.1-dev.
         # macOS and Windows runners ship the equivalent system frameworks, so
         # skip the apt step there.
+        # Normally takes under a minute. When the package mirror is slow, fail
+        # early: a re-run gets a new runner, which beats waiting it out.
         if: runner.os == 'Linux'
+        timeout-minutes: 5
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
