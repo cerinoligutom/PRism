@@ -97,11 +97,20 @@ export const useNotificationsStore = defineStore("notifications", () => {
 
   const listener = useTauriListener();
 
+  // Until the inbox has been opened, its count for the sidebar is enough.
+  let inboxOpened = false;
+
   const count = computed<number>(() => list.value.length);
   const isEmpty = computed<boolean>(() => list.value.length === 0);
 
   async function load(): Promise<void> {
+    inboxOpened = true;
     loading.value = true;
+    await reload();
+    loading.value = false;
+  }
+
+  async function reload(): Promise<void> {
     lastError.value = null;
     try {
       const rows = await invoke<Notification[]>("list_notifications", {
@@ -115,8 +124,6 @@ export const useNotificationsStore = defineStore("notifications", () => {
       unreadCount.value = rows.reduce((acc, n) => (n.unread ? acc + 1 : acc), 0);
     } catch (err) {
       lastError.value = formatError(err);
-    } finally {
-      loading.value = false;
     }
   }
 
@@ -202,15 +209,15 @@ export const useNotificationsStore = defineStore("notifications", () => {
    * Subscribe to `dashboard://refresh` so a mounted inbox + the sidebar chip
    * live-update mid-session. The sync worker emits this at the end of each
    * cycle (after writing new inbox rows and recomputing watermarks); triage
-   * commands emit it on commit. Reloads the full list when the inbox view is
-   * mounted (rows present), otherwise refreshes only the chip count.
+   * commands emit it on commit. Reloads the full list once the inbox has been
+   * opened, otherwise refreshes only the chip count.
    */
   async function bind(): Promise<void> {
     await listener.bind(() =>
       Promise.all([
         listen(DASHBOARD_REFRESH_EVENT, () => {
-          if (list.value.length > 0) {
-            void load();
+          if (inboxOpened) {
+            void reload();
           } else {
             void loadUnreadCount();
           }

@@ -116,6 +116,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - The highlight in the sidebar goes away as soon as nothing in that view needs you any more, for example after you archive or open a pull request. It used to wait for the next sync (#511).
 - A second click on the sync status closes its panel (#512).
 - Filters and the search no longer stay on when you go to another view by way of Settings or the inbox. An empty Archive said "No PRs match these filters", and had no way to turn them off (#513).
+- An empty inbox shows a notification that arrives while you have it open (#515).
 
 ### Security
 
