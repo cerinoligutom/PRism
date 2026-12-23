@@ -20,7 +20,7 @@ Exclusively in the OS keychain — macOS Keychain, Windows Credential Manager, o
 
 ## Does PRism work with GitHub Enterprise?
 
-Yes, via per-account host configuration. See PRD §5.1 and §8.5.
+Each account has its own host setting, but v1 is only validated against github.com, so treat Enterprise hosts as untested. See ADR [0016](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0016-unified-multi-account-dashboard.md), PRD §5.1 and §8.5.
 
 ## How fresh is the data I see?
 

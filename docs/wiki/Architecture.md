@@ -39,8 +39,8 @@ This page is the durable source of truth for PRism's system design. Each load-be
 
 ## Data flow
 
-1. **Auth.** User adds a labelled PAT per account (PRD §5.1). The token goes to the OS keychain; non-secret metadata (label, host, login, scopes) goes to a small encrypted local config. Validation hits `GET /user` before storing. Per-account `host` and `user_endpoint` route requests at github.com or a configured GHE host; for v1, github.com is the only validated host, GHE code paths are capable but unvalidated (ADR [0016](../../docs/adr/0016-unified-multi-account-dashboard.md)). See ADR 0005.
-2. **Sync.** A Rust worker polls per account on the configured interval (default 5min, range 30s–10min). Each poll uses ETag / `If-Modified-Since` conditional requests; per-resource ETags live in SQLite. Failures and rate-limit hits are isolated per account. See ADR [0004](../../docs/adr/0004-sync-polling-with-etag.md).
+1. **Auth.** User adds a labelled PAT per account (PRD §5.1). The token goes to the OS keychain; non-secret metadata (label, host, login, scopes) goes to the `accounts` table in SQLite. Validation hits `GET /user` before storing. Per-account `host` and `user_endpoint` route requests at github.com or a configured GHE host; for v1, github.com is the only validated host, GHE code paths are capable but unvalidated (ADR [0016](../../docs/adr/0016-unified-multi-account-dashboard.md)). See ADR 0005.
+2. **Sync.** A Rust worker polls per account on the configured interval (default 5 minutes, from 30 seconds up to 1 hour, or Manual to sync only on request). Each poll uses ETag / `If-Modified-Since` conditional requests; per-resource ETags live in SQLite. Failures and rate-limit hits are isolated per account. See ADR [0004](../../docs/adr/0004-sync-polling-with-etag.md).
 3. **Storage.** PRs, reviews, review threads, review comments, issue comments, timeline events, check runs, repos, and accounts live in SQLite. The cache is single-writer (sync worker) / multi-reader (UI). See ADR 0003.
 4. **Status reconstruction.** "Latest status change" is not a native GitHub field. It's derived from the REST timeline events API, picking the most recent of `ready_for_review`, `convert_to_draft`, `review_requested`, `reviewed`, `merged`, `closed`, `reopened`. See ADR [0007](../../docs/adr/0007-status-timeline-from-timeline-events-api.md).
 5. **Conversation depth.** Resolved-thread state requires GraphQL (`pullRequestReviewThreads.isResolved`). Conversation stats (oldest unresolved thread age, average time-to-response, resolution rate) are computed incrementally per-thread and cached, not recomputed every sync.
@@ -48,32 +48,36 @@ This page is the durable source of truth for PRism's system design. Each load-be
 
 ## Views
 
-Four built-in views, switchable from the sidebar (PRD §5.2):
+Five built-in views, switchable from the sidebar (PRD §5.2):
 
 - **Authored by me**
-- **Assigned to me as reviewer** — split into "needs first review" and "needs re-review"
-- **Watching / participated** — auto-tracked involvement
+- **Review requested** - open PRs waiting on your review
+- **Watching** - auto-tracked involvement
 - **Tracked** — per-repo opt-in for rate-limit safety. (A dedicated GitHub-Teams-driven view was scoped but deferred; see [Roadmap](Roadmap) for the closure rationale.)
+- **Archive** - PRs archived by hand or by the inactivity window below
 
-Each view supports grouping (org, repo, org→repo nested, or flat), sorting (newest / oldest / staleness / comment count / composite "needs my attention"), and quick-filter chips (PRD §5.4).
+Each view supports search, grouping (repo, org, or none), and sorting (updated, stale, or needs me, in either direction). Quick-filter chips are available everywhere except Archive (PRD §5.4).
 
 ## Auto-tracking
 
-Any PR the user touches (author, assignee, reviewer, commenter, mentionee, reactor, subscriber) is automatically tracked and appears in the "Watching / participated" view (PRD §5.5).
+Any open PR that involves the user (author, assignee, commenter, or mentioned) is automatically tracked and appears in the **Watching** view (PRD §5.5).
 
-- 30-day inactivity TTL: closed/merged PRs auto-archive after 30 days inactive (`pull_requests.updated_at` as the clock).
-- Open PRs go stale visually after 30 days but stay visible behind a "Stale" filter chip.
+- Closed and merged PRs auto-archive after 30 days without activity (`pull_requests.updated_at` as the clock). Settings -> Sync changes the window, and 0 turns it off.
+- Open PRs count as stale after 7 days without activity but stay visible. The "Stale" filter chip picks them out.
 - Archive is reversible (Unarchive from the Archive view); manual archive is also available from the PR row overflow menu. See ADR 0018.
 
 ## Notifications
 
-PRism's in-app attention dots, the macOS dock badge, and the notifications inbox chip all read one per-PR "needs me" roll-up derived from per-conversation-unit watermarks, so the three counts agree by construction (the inbox resolves each row against its own unit). A conversation unit (a review thread, or the PR's general comment stream) needs you when someone other than you posts activity involving you, after you last engaged it: you commented in it, you were mentioned, or you authored the PR. Reading or replying clears it; new activity re-arms it. Resolved threads still nag on a post-resolution reply. Role obligations (you are a requested reviewer, or your PR has changes requested) are PR-level and clear from GitHub state, not from marking seen.
+PRism's in-app attention dots, the dock / taskbar badge, and the notifications inbox chip all derive from the same per-PR "needs me" signals, so they light and clear together. Two kinds of source feed them:
 
-Native OS toasts are edge-with-re-arm (per-PR dedup) and opt-in via a single "Notify when a PR needs me" toggle under a master switch. The OS permission prompt is deferred until the first toast would fire, so users see the ask in context rather than at launch. An in-app "How signals work" page explains each signal and what triggers it.
+- **Conversations.** A review thread, the PR's general comment stream, or a formal review that @-mentions you needs you when someone else posts activity involving you after you last engaged with it. It clears when you reply, when the thread is resolved, or when you mark it seen. Expanding a thread, staying on the Comments or Reviews tab for about a second, and arriving from a notification all mark it seen; opening the PR doesn't. New activity re-arms it, including a reply on a resolved thread.
+- **Review obligations.** You've been asked to review, or your PR has changes requested. These clear when you open the PR and re-arm on a newer request or review. The my-review-state glyph and the mergeable badge keep showing the obligation until it changes on GitHub.
 
-OS dock / taskbar badge support: macOS only in v1 (numeric badge from the same roll-up across in-scope accounts). Windows and Linux: documented gap, post-v1.
+Native OS toasts are edge-with-re-arm (per-PR dedup). A single "Notify when a PR needs me" toggle under a master switch controls them, and both are on by default. Each toast also adds a row to the notifications inbox. The OS permission prompt is deferred until the first toast would fire, so users see the ask in context rather than at launch. An in-app "How signals work" page explains each signal and what triggers it.
 
-See PRD §5.6, ADR 0017, and ADR 0031.
+The badge counts PRs that need you across every account. macOS shows it on the dock icon, Windows as a taskbar overlay, and Linux on desktops that listen for the Unity launcher signal.
+
+See PRD §5.6, ADR 0017, ADR 0031, and ADR 0033.
 
 ## Deep links
 
@@ -106,14 +110,4 @@ Write actions, inline diff viewing, non-GitHub platforms, AI features, mobile/we
 
 ## Decision records
 
-See the [ADR index](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/README.md) for the full list. Active ADRs:
-
-| # | Title |
-|---|---|
-| 0001 | Record architecture decisions |
-| 0002 | App stack: Tauri 2 + Vue 3 + TypeScript |
-| 0003 | Local storage: embedded SQLite |
-| 0004 | Sync strategy: polling with ETag / conditional requests |
-| 0005 | Authentication: PAT-only stored in OS keychain |
-| 0006 | GitHub API: GraphQL-first with REST fallback |
-| 0007 | Status timeline derived from the timeline events API |
+See the [ADR index](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/README.md) for the full list.

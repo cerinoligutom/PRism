@@ -18,31 +18,32 @@ Tested on the latest two major macOS versions. Apple silicon and Intel both coun
 ### Fresh install
 
 - [ ] Bundled `.dmg` mounts and the app drags into `/Applications` without Gatekeeper blocking it (signed build only - unsigned local builds will warn, that's expected).
-- [ ] First launch: the onboarding screen appears, not the dashboard.
+- [ ] First launch: the dashboard shows "Connect a GitHub account to get started", and **Connect GitHub** opens onboarding.
 - [ ] Adding the first account triggers the macOS Keychain prompt to allow access; granting access stores the PAT.
-- [ ] First sync completes within ~30 seconds for an account with under 100 PRs. The activity feed shows the phase progression (account -> repos -> PRs -> reviews -> threads).
+- [ ] First sync completes within ~30 seconds for an account with under 100 PRs. The activity feed shows the phases in order (discovering, fetching detail, pruning).
 
 ### Reauth flow
 
 - [ ] Open Keychain Access and delete (or rename) the PRism entry for the account.
-- [ ] Reopen PRism: the reauth dialog appears on first sync attempt.
+- [ ] Reopen PRism: after the first sync attempt, the status bar shows "Sign in again".
+- [ ] Settings -> Accounts -> **Re-auth** opens the reauth dialog.
 - [ ] Pasting a fresh PAT into the dialog re-validates the account and resumes sync.
 
 ### Notifications
 
-- [ ] Master switch under Settings -> Notifications is OFF on first launch.
-- [ ] Flipping the master switch ON triggers the macOS notification permission prompt the first time a toast would fire (not at the toggle moment - defer until a real event).
-- [ ] With both per-trigger toggles ON, a newly attention-needing PR fires a toast and increments the dock badge.
-- [ ] Disabling the "PR newly needs your attention" toggle silences that trigger; "you were mentioned" still fires independently.
+- [ ] "Enable desktop notifications" and "Notify when a PR needs me" under Settings -> Notifications are both ON on first launch.
+- [ ] Nothing asks for notification permission at launch or when a toggle changes. The macOS prompt appears when the first toast fires.
+- [ ] With both toggles ON, a PR that newly needs you fires a toast, adds a row to the Notifications inbox, and increments the dock badge.
+- [ ] Turning either toggle OFF stops toasts and new inbox rows. The attention dots and the dock badge keep updating.
 - [ ] Dock badge updates within a sync cycle when the underlying count changes. Badge clears when the count drops to zero.
 - [ ] Clicking a notification focuses the window and deep-links to the relevant PR.
 
 ### Sync behaviour
 
-- [ ] Status bar shows "Last synced N ago" at all times.
-- [ ] Manual refresh (sidebar control) bumps the timestamp and runs a full pass.
+- [ ] After the first sync, the status bar always shows "Synced N ago".
+- [ ] Manual refresh (`Cmd+R`, or the refresh button in the dashboard header) bumps the timestamp and runs a full pass.
 - [ ] The rate-limit guard pauses sync when GitHub returns under 20% remaining; the status bar surfaces the throttle state.
-- [ ] Activity feed shows each phase (account validation, repos, PRs, reviews, threads) with timing.
+- [ ] Activity feed shows each phase (discovering, fetching detail, pruning) with how long ago it ran.
 
 ### Window chrome
 
@@ -65,29 +66,30 @@ Tested on Windows 11 (and Windows 10 if the build still targets it). Requires We
 ### Fresh install
 
 - [ ] The `.msi` (or `.exe`) installer runs without SmartScreen blocking (signed build only; unsigned will warn).
-- [ ] First launch: WebView2 loads cleanly; the onboarding screen appears.
+- [ ] First launch: WebView2 loads cleanly; the dashboard shows "Connect a GitHub account to get started", and **Connect GitHub** opens onboarding.
 - [ ] Adding the first account stores the PAT in Windows Credential Manager - verify via `control /name Microsoft.CredentialManager` that an entry exists under PRism.
 - [ ] First sync completes within ~30 seconds for a small account.
 
 ### Reauth flow
 
 - [ ] Open Credential Manager and remove the PRism credential.
-- [ ] Reopen PRism: the reauth dialog appears on first sync attempt.
+- [ ] Reopen PRism: after the first sync attempt, the status bar shows "Sign in again".
+- [ ] Settings -> Accounts -> **Re-auth** opens the reauth dialog.
 - [ ] Pasting a fresh PAT re-validates and resumes sync.
 
 ### Notifications
 
-- [ ] Master switch is OFF on first launch.
-- [ ] Flipping the master switch ON, then triggering the first toast, surfaces the Windows notification permission prompt.
+- [ ] "Enable desktop notifications" and "Notify when a PR needs me" under Settings -> Notifications are both ON on first launch.
+- [ ] The first toast fires without a permission prompt.
 - [ ] Toast appears in the Action Center and respects Focus Assist (silent if Focus Assist is on; queued for review).
-- [ ] Per-trigger toggles silence their own category without affecting the other.
-- [ ] No dock badge equivalent on Windows in v1 - confirm the taskbar icon does not attempt to overlay a number (Architecture page documents this gap).
+- [ ] Turning either toggle OFF stops toasts and new inbox rows. The attention dots and the taskbar badge keep updating.
+- [ ] The taskbar icon overlays the number of PRs that need you, and clears at zero. Counts of 100 or more show as "9+".
 - [ ] Clicking a toast focuses the window and deep-links to the relevant PR.
 
 ### Sync behaviour
 
-- [ ] Status bar shows "Last synced N ago" at all times.
-- [ ] Manual refresh works from the sidebar control.
+- [ ] After the first sync, the status bar always shows "Synced N ago".
+- [ ] Manual refresh works from `Ctrl+R` and from the refresh button in the dashboard header.
 - [ ] Rate-limit guard pauses sync at 20% remaining; throttle state visible in the status bar.
 - [ ] Activity feed shows phase progression.
 
@@ -112,29 +114,30 @@ Tested on the latest Ubuntu LTS and one rolling distro (Arch / Fedora) if availa
 ### Fresh install
 
 - [ ] The `.AppImage` (or `.deb`) runs without complaint after `chmod +x` on AppImage, or `dpkg -i` for `.deb`.
-- [ ] First launch: the onboarding screen appears.
+- [ ] First launch: the dashboard shows "Connect a GitHub account to get started", and **Connect GitHub** opens onboarding.
 - [ ] Adding the first account prompts for libsecret access (GNOME Keyring or KWallet, depending on desktop); granting access stores the PAT.
 - [ ] First sync completes within ~30 seconds for a small account.
 
 ### Reauth flow
 
 - [ ] Remove the PRism entry from the keyring (`seahorse` on GNOME, KWalletManager on KDE).
-- [ ] Reopen PRism: the reauth dialog appears on first sync attempt.
+- [ ] Reopen PRism: after the first sync attempt, the status bar shows "Sign in again".
+- [ ] Settings -> Accounts -> **Re-auth** opens the reauth dialog.
 - [ ] Pasting a fresh PAT re-validates and resumes sync.
 
 ### Notifications
 
-- [ ] Master switch is OFF on first launch.
-- [ ] Flipping the master switch ON, then triggering the first toast, surfaces the desktop's notification mechanism (org.freedesktop.Notifications via D-Bus).
+- [ ] "Enable desktop notifications" and "Notify when a PR needs me" under Settings -> Notifications are both ON on first launch.
+- [ ] The first toast arrives through the desktop's notification service (org.freedesktop.Notifications via D-Bus), without a permission prompt.
 - [ ] Toast appears in the notification tray and respects the desktop's do-not-disturb mode.
-- [ ] Per-trigger toggles silence their own category without affecting the other.
-- [ ] No dock badge equivalent on Linux in v1 - documented gap.
+- [ ] Turning either toggle OFF stops toasts and new inbox rows. The attention dots and the launcher badge keep updating.
+- [ ] On a desktop that listens for the Unity launcher signal (KDE Plasma's task manager, some GNOME Shell extensions), the app icon shows the number of PRs that need you, and clears at zero. Other desktops show no badge.
 - [ ] Clicking a toast focuses the window and deep-links to the relevant PR (verify on both X11 and Wayland - Wayland focus behaviour can differ).
 
 ### Sync behaviour
 
-- [ ] Status bar shows "Last synced N ago" at all times.
-- [ ] Manual refresh works from the sidebar control.
+- [ ] After the first sync, the status bar always shows "Synced N ago".
+- [ ] Manual refresh works from `Ctrl+R` and from the refresh button in the dashboard header.
 - [ ] Rate-limit guard pauses sync at 20% remaining; throttle state visible in the status bar.
 - [ ] Activity feed shows phase progression.
 
