@@ -947,13 +947,16 @@ function onSelectKey(event: KeyboardEvent): void {
   display: none;
 }
 
+/* Gives up its room before the author does, down to its icon: its tooltip has
+ * the whole name, and the author has no tooltip. The factor is this high
+ * because a fraction of a pixel is enough to cut a letter off the author. */
 .pr-row__branch {
   color: var(--text-mute);
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  min-width: 0;
-  flex: 0 1 auto;
+  min-width: var(--s-3);
+  flex: 0 99999 auto;
 }
 
 .pr-row__branch > svg {

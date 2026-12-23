@@ -491,6 +491,7 @@ watch(
 
 <style scoped>
 .pr-conversation {
+  container: pr-conversation / inline-size;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -584,10 +585,9 @@ watch(
 .pr-conversation__body {
   flex: 1;
   min-height: 0;
-  /* Wide-viewport layout: each column owns its own scroll so the stats
-   * sidebar stays visible while the active tab scrolls under it. Narrow
-   * viewport (<= 900px) flips this back to a single body scroll, see the
-   * media query below. */
+  /* Each column owns its own scroll so the stats sidebar stays visible while
+   * the active tab scrolls under it. The container query below flips this back
+   * to a single body scroll where the columns don't fit side by side. */
   overflow: hidden;
 }
 
@@ -659,9 +659,9 @@ watch(
   margin-bottom: var(--s-4);
 }
 
-@media (max-width: 900px) {
+@container pr-conversation (max-width: 760px) {
   /* Stacked layout reverts to a single body scroll: an inner per-column scroll
-   * would trap the sidebar behind a long active tab on narrow viewports. */
+   * would trap the sidebar behind a long active tab. */
   .pr-conversation__body {
     overflow-y: auto;
   }
