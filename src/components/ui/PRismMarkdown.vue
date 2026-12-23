@@ -24,8 +24,8 @@ import {
  *      content." line).
  *
  * Anchor clicks are intercepted via event delegation and routed through
- * Tauri's `openUrl`; relative URLs resolve against `https://github.com` so
- * mentions / refs land on the right page. See ADR 0014 and issue #138.
+ * Tauri's `openUrl`; relative URLs resolve against the comment's own page, as
+ * they do on GitHub. See ADR 0014 and issue #138.
  */
 
 interface Props {
@@ -34,11 +34,14 @@ interface Props {
   /** Plain-text body, rendered with `white-space: pre-wrap` when `html`
    *  is null / empty. Lets legacy rows degrade gracefully. */
   fallback?: string | null;
+  /** The comment's address on GitHub, which its relative links start from. */
+  url?: string | null;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   html: null,
   fallback: null,
+  url: null,
 });
 
 const HTML_EMPTY = (value: string | null | undefined): boolean =>
@@ -87,8 +90,7 @@ const SANITISE_CONFIG: DOMPurifyConfig = {
  * (before `v-html` writes the DOM) ensures Vue doesn't re-inject the empty
  * paragraphs on a re-render. Image / media-only paragraphs are preserved.
  */
-function stripEmptyParagraphs(html: string): string {
-  const doc = new DOMParser().parseFromString(html, "text/html");
+function stripEmptyParagraphs(doc: Document): void {
   const paras = doc.querySelectorAll("p");
   for (const p of Array.from(paras)) {
     const text = p.textContent?.trim() ?? "";
@@ -101,7 +103,23 @@ function stripEmptyParagraphs(html: string): string {
     }
     p.remove();
   }
-  return doc.body.innerHTML;
+}
+
+/**
+ * Give every link its full address. The webview would look for a relative one
+ * in PRism, for example when it's opened or copied from the context menu.
+ */
+function completeLinks(doc: Document): void {
+  const base = props.url ?? "https://github.com";
+  for (const anchor of Array.from(doc.querySelectorAll("a[href]"))) {
+    const href = anchor.getAttribute("href") ?? "";
+    if (href.startsWith("#")) continue; // intra-document anchors
+    try {
+      anchor.setAttribute("href", new URL(href, base).href);
+    } catch {
+      continue; // not a valid address, so there's nothing to complete
+    }
+  }
 }
 
 const sanitised = computed<string>(() => {
@@ -112,7 +130,10 @@ const sanitised = computed<string>(() => {
   // each call site.
   const out = DOMPurify.sanitize(props.html ?? "", SANITISE_CONFIG);
   const purified = typeof out === "string" ? out : String(out);
-  return stripEmptyParagraphs(purified);
+  const doc = new DOMParser().parseFromString(purified, "text/html");
+  stripEmptyParagraphs(doc);
+  completeLinks(doc);
+  return doc.body.innerHTML;
 });
 
 // Container element ref used for: (1) anchor click delegation, (2) walking
@@ -235,7 +256,8 @@ watch(
   { immediate: true, flush: "post" },
 );
 
-// Anchor delegation. Tauri webviews don't follow same-origin links via the
+// Anchor delegation, for the primary button (`click`) and the middle one
+// (`auxclick`). Tauri webviews don't follow same-origin links via the
 // browser, and even when they do, opening on the host's default browser is
 // the desired behaviour for github.com / mention / ref links.
 async function onClick(event: MouseEvent): Promise<void> {
@@ -246,32 +268,13 @@ async function onClick(event: MouseEvent): Promise<void> {
   const href = anchor.getAttribute("href");
   if (href === null || href === "") return;
   event.preventDefault();
-  const resolved = resolveHref(href);
-  if (resolved === null) return;
+  if (!/^(https?|mailto):/.test(href)) return;
   try {
-    await openUrl(resolved);
+    await openUrl(href);
   } catch (err) {
     // eslint-disable-next-line no-console
     console.warn("failed to open markdown link", err);
   }
-}
-
-function resolveHref(href: string): string | null {
-  if (href.startsWith("#")) return null; // intra-document anchors
-  if (
-    href.startsWith("http://") ||
-    href.startsWith("https://") ||
-    href.startsWith("mailto:")
-  ) {
-    return href;
-  }
-  if (href.startsWith("/")) {
-    return `https://github.com${href}`;
-  }
-  // Relative paths in GitHub comment HTML are typically `./...` or `../...`
-  // referencing repo paths. Treat them as repo-relative against github.com;
-  // not perfect for fork-cross-references but matches the v1 contract.
-  return null;
 }
 
 onBeforeUnmount(() => {
@@ -287,6 +290,7 @@ onBeforeUnmount(() => {
     ref="rootEl"
     class="prism-markdown"
     @click="onClick"
+    @auxclick.middle="onClick"
     v-html="sanitised"
   />
   <div

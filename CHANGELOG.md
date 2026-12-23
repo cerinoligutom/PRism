@@ -79,6 +79,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - The rejected account's card in Settings -> Accounts is readable in the light theme (#470).
 - The Windows taskbar badge shows "99+" from 100 PRs up instead of "9+" (#470).
 - Settings -> Notifications no longer says the app icon badge is macOS-only (#470).
+- A middle-click on a link in a comment, and "Open Link" in its right-click menu, open your browser. They used to load the page in PRism's own window. Links such as `../blob/main/README.md` open as well; they did nothing before (#522).
 - Screen readers announce the dashboard's refresh button by name (#470).
 
 ### Security

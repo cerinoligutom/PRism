@@ -1042,14 +1042,14 @@ Read-side DTOs that surface a markdown body grow a `body_html: Option<String>` s
 
 Frontend primitive at `src/components/ui/PRismMarkdown.vue` renders three branches:
 
-1. `html` populated -> sanitise + `v-html`, then walk `<pre><code class="language-*">` blocks and highlight via Shiki's `getSingletonHighlighter`. Anchor clicks delegate through `openUrl` from `@tauri-apps/plugin-opener`; relative URLs resolve against `https://github.com`.
+1. `html` populated -> sanitise + `v-html`, then walk `<pre><code class="language-*">` blocks and highlight via Shiki's `getSingletonHighlighter`. Clicks and middle-clicks on links go to the browser through `openUrl` from `@tauri-apps/plugin-opener`. Relative links start from `url`, the comment's own page, as they do on GitHub.
 2. `html` empty + `fallback` populated -> render the fallback as `white-space: pre-wrap` plain text (matches the previous `.thread-comment__text` / `.review-card__text` behaviour).
 3. Both empty -> the `empty` slot renders (default: italic muted "No content.").
 
 Call sites swapped to the primitive:
 
-- `src/components/conversation/ThreadsList.vue` - expanded thread comment body (`<PRismMarkdown :html="comment.body_html" :fallback="comment.body" />`).
-- `src/components/conversation/ReviewsTab.vue` - review summary body (`<PRismMarkdown :html="entry.review.body_html" :fallback="entry.bodyTrimmed" />`).
+- `src/components/conversation/ThreadsList.vue` - expanded thread comment body (`<PRismMarkdown :html="comment.body_html" :fallback="comment.body" :url="comment.url" />`).
+- `src/components/conversation/ReviewsTab.vue` - review summary body (`<PRismMarkdown :html="entry.review.body_html" :fallback="entry.bodyTrimmed" :url="entry.review.url" />`).
 
 The Tauri CSP `img-src` directive expands to allow `*.githubusercontent.com` and `github.com` so user-content images and emoji shortcode assets render. See ADR 0014 for the full options trade-off.
 

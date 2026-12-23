@@ -441,6 +441,7 @@ async function openCommentOnGitHub(
                 <PRismMarkdown
                   :html="comment.body_html"
                   :fallback="comment.body"
+                  :url="comment.url"
                   class="thread-comment__text"
                 />
               </div>

@@ -106,6 +106,7 @@ async function openCommentOnGitHub(url: string | null): Promise<void> {
         <PRismMarkdown
           :html="entry.comment.body_html"
           :fallback="entry.bodyTrimmed"
+          :url="entry.comment.url"
           class="issue-comment-card__text"
         >
           <template #empty>

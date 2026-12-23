@@ -130,6 +130,7 @@ const orderedReviews = computed<readonly ReviewView[]>(() => {
         <PRismMarkdown
           :html="entry.review.body_html"
           :fallback="entry.bodyTrimmed"
+          :url="entry.review.url"
           class="review-card__text"
         >
           <template #empty>

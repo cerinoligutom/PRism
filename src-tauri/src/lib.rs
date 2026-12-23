@@ -14,6 +14,7 @@
 //! - `notifications`: persistent inbox mirroring dispatched toasts (issue #378)
 //! - `startup`: graceful failure surface for setup-hook + `run()` errors (M7, issue #239)
 //! - `update`: auto-update subsystem (ADR-0024, issue #308)
+//! - `navigation`: keeps the window on PRism, so links open in the browser (issue #522)
 //!
 //! The `prism://` custom URL scheme (issue #339) is wired through the
 //! `tauri-plugin-deep-link` plugin registered below; the bundle config in
@@ -27,6 +28,7 @@ pub mod conversation;
 pub mod dashboard;
 pub mod db;
 pub mod github;
+pub mod navigation;
 pub mod notifications;
 pub mod notify;
 pub mod repos;
@@ -69,6 +71,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(navigation::plugin())
         .on_window_event(on_window_event)
         .setup(|app| {
             // Run the real setup inside a helper so we can intercept any `?`
