@@ -107,6 +107,13 @@ const countLabel = computed(() => {
   return total === 1 ? "1 open" : `${total} open`;
 });
 
+// A row takes about 2 ms to render, so a longer list than this only renders
+// the rows near its visible part.
+const MAX_FULL_ROWS = 100;
+const isLongList = computed<boolean>(
+  () => dashboard.filteredPullRequests.length > MAX_FULL_ROWS,
+);
+
 const activeChipsList = computed<readonly ChipKey[]>(() =>
   Array.from(dashboard.activeChips as Set<ChipKey>),
 );
@@ -131,7 +138,7 @@ const isArchive = computed<boolean>(() => dashboard.view === "archive");
 const isTracked = computed<boolean>(() => dashboard.view === "tracked");
 
 /**
- * Distinguishes "user has opted into >=1 repo but no involved PRs landed yet"
+ * Distinguishes "user has opted into >=1 repo but no PRs landed yet"
  * from "user hasn't opted into anything". Drives the Tracked empty state
  * copy. Reads the in-memory repos store, which the dashboard hydrates from
  * `onMounted` so the count is meaningful by the time the empty state shows.
@@ -697,16 +704,15 @@ watch(
       <div v-if="isArchive" class="dashboard-empty">
         <h2 class="dashboard-empty__title">No archived pull requests</h2>
         <p class="dashboard-empty__copy">
-          PRs land here when they close or merge, or when you archive them
-          from the row overflow menu.
+          PRs land here when you archive them from the row overflow menu, and
+          a while after they close or merge.
         </p>
       </div>
       <div v-else-if="isTracked && !hasTrackedRepos" class="dashboard-empty">
         <h2 class="dashboard-empty__title">No tracked repositories yet</h2>
         <p class="dashboard-empty__copy">
-          The Tracked view shows PRs from repositories you've opted in.
-          You pick the repos yourself so API budget stays under control.
-          A separate Teams-driven view lands in M8.
+          The Tracked view shows every open pull request in the repositories
+          you pick, including the ones that don't involve you.
         </p>
         <PRismButton to="/settings/repositories" variant="primary">
           Open Repositories settings
@@ -720,11 +726,11 @@ watch(
         </p>
       </div>
       <div v-else-if="isTracked" class="dashboard-empty">
-        <h2 class="dashboard-empty__title">No pull requests in your tracked repositories yet</h2>
+        <h2 class="dashboard-empty__title">No open pull requests in your tracked repositories</h2>
         <p class="dashboard-empty__copy">
-          None of your tracked repos currently have PRs you're involved with.
-          If you expected to see PRs here, double-check you're an author,
-          reviewer, or mentioned on the PR.
+          Every open pull request in them shows up here, unless you've archived
+          it. If you expected to see one, the sync activity in the status bar
+          says which repositories couldn't be read.
         </p>
         <PRismButton to="/settings/repositories" variant="primary">
           Manage tracked repositories
@@ -809,6 +815,7 @@ watch(
             :focused="pr.id === dashboard.focusedPullRequestId"
             :selected="selectedRowIdsSet.has(pr.id)"
             :selection-active="hasSelection"
+            :lazy="isLongList"
             @open="openPullRequest"
             @archive="onArchive"
             @unarchive="onUnarchive"

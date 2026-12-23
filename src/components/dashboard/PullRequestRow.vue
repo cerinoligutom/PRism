@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, useTemplateRef } from "vue";
+import { useElementVisibility } from "@vueuse/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   DropdownMenuContent,
@@ -70,6 +71,12 @@ interface Props {
    * extend the selection without hunting hover targets.
    */
   selectionActive?: boolean;
+  /**
+   * True in a list too long to render in full. A row is about 250 components,
+   * mostly tooltips, so it then stays empty until it's near the visible part
+   * of the list.
+   */
+  lazy?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -81,6 +88,7 @@ const props = withDefaults(defineProps<Props>(), {
   focused: false,
   selected: false,
   selectionActive: false,
+  lazy: false,
 });
 
 const emit = defineEmits<{
@@ -98,6 +106,16 @@ const emit = defineEmits<{
 }>();
 
 const toastStore = useToastStore();
+
+const row = useTemplateRef<HTMLElement>("row");
+
+const isNearby = useElementVisibility(row, {
+  scrollTarget: () => row.value?.closest<HTMLElement>(".scroll"),
+  // Gives a row time to render before it scrolls into view.
+  rootMargin: "400px 0px",
+});
+
+const showContents = computed<boolean>(() => !props.lazy || isNearby.value);
 
 const STALE_THRESHOLD_SECONDS = 7 * 24 * 60 * 60;
 
@@ -314,17 +332,6 @@ async function onCopyLink(): Promise<void> {
   }
 }
 
-/**
- * Whether the overflow menu can offer an archive action for this row. A
- * Tracked-view row in unified scope can surface without any relation rows
- * (`account_ids === []`) - there's no `(account, PR)` pair to write to, so
- * the archive entry is suppressed. Both Archive and Unarchive paths share
- * this guard; the `isArchiveView` prop picks the wording / command.
- */
-const canArchive = computed<boolean>(
-  () => props.pullRequest.account_ids.length > 0,
-);
-
 function onArchive(): void {
   emit("archive", props.pullRequest);
 }
@@ -361,6 +368,7 @@ function onSelectKey(event: KeyboardEvent): void {
 
 <template>
   <article
+    ref="row"
     :class="[
       'pr-row',
       `pr-row--${density}`,
@@ -370,257 +378,235 @@ function onSelectKey(event: KeyboardEvent): void {
     ]"
     :data-row-pr-id="pullRequest.id"
     :data-needs-attention="needsAttention ? 'true' : undefined"
+    :aria-label="showContents ? undefined : `#${pullRequest.number} ${pullRequest.title}`"
     role="button"
     tabindex="0"
     @click="onClick"
     @keydown="onKey"
   >
-    <span
-      class="pr-row__select"
-      @click="onToggleSelect"
-      @keydown="onSelectKey"
-    >
-      <PRismCheckbox
-        v-if="!isArchiveView"
-        :model-value="selected"
-        aria-label="Select pull request for bulk archive"
-        @update:model-value="() => {}"
-      />
-    </span>
-
-    <PRismTooltip
-      :disabled="!needsAttention"
-      side="right"
-      as-child
-    >
+    <template v-if="showContents">
       <span
-        class="pr-row__dot"
-        :aria-label="needsAttention ? SIGNAL_COPY.attention.label : undefined"
-        :aria-hidden="needsAttention ? undefined : 'true'"
-      ></span>
-      <template #content>
-        <div class="pr-row__signal-tip">
-          <span class="pr-row__signal-tip-label">{{ SIGNAL_COPY.attention.label }}</span>
-          <span class="pr-row__signal-tip-desc">{{ attentionDescription }}</span>
-        </div>
-      </template>
-    </PRismTooltip>
-
-    <PRismTooltip
-      :disabled="pullRequest.my_review_state === 'none'"
-      side="right"
-      as-child
-    >
-      <span
-        :class="['pr-row__state', `my-review--${pullRequest.my_review_state}`]"
-        :aria-label="pullRequest.my_review_state === 'none' ? undefined : myReviewCopy.label"
-        :aria-hidden="pullRequest.my_review_state === 'none' ? 'true' : undefined"
+        class="pr-row__select"
+        @click="onToggleSelect"
+        @keydown="onSelectKey"
       >
-        <MyReviewStateIcon :state="pullRequest.my_review_state" />
-      </span>
-      <template #content>
-        <div class="pr-row__signal-tip">
-          <span class="pr-row__signal-tip-label">{{ myReviewCopy.label }}</span>
-          <span class="pr-row__signal-tip-desc">{{ myReviewCopy.description }}</span>
-        </div>
-      </template>
-    </PRismTooltip>
-
-    <div class="pr-row__num">#{{ pullRequest.number }}</div>
-
-    <div class="pr-row__title-col">
-      <div class="pr-row__title-row">
-        <PRismTooltip :text="pullRequest.title" :as-child="true">
-          <span class="pr-row__title">{{ pullRequest.title }}</span>
-        </PRismTooltip>
-        <MergeableBadge
-          :state="pullRequest.mergeable"
-          :review-decision="pullRequest.review_decision"
-          :is-draft="pullRequest.is_draft"
+        <PRismCheckbox
+          v-if="!isArchiveView"
+          :model-value="selected"
+          aria-label="Select pull request for bulk archive"
+          @update:model-value="() => {}"
         />
-      </div>
-      <div class="pr-row__meta-row">
-        <PRismTooltip
-          :text="`${pullRequest.base_ref} ← ${pullRequest.head_ref}`"
-          :as-child="true"
-        >
-          <span class="pr-row__branch">
-          <svg
-            width="9"
-            height="9"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            aria-hidden="true"
-          >
-            <circle cx="4" cy="3" r="1.5" />
-            <circle cx="4" cy="13" r="1.5" />
-            <circle cx="12" cy="6" r="1.5" />
-            <path
-              d="M4 4.5v7M4 8a4 4 0 004 4h0a4 4 0 004-4V7.5"
-              stroke-linecap="round"
-            />
-          </svg>
-          <span class="pr-row__branch-name">{{ branchLabel }}</span>
-          </span>
-        </PRismTooltip>
-        <span class="pr-row__sep" aria-hidden="true">·</span>
-        <span class="pr-row__author">
-          <PRismAvatar
-            :login="pullRequest.author_login"
-            :avatar-url="pullRequest.author_avatar_url"
-            size="sm"
-            class="pr-row__author-avatar"
-          />
-          <span class="pr-row__author-login">{{ pullRequest.author_login }}</span>
-        </span>
-        <template v-if="linesAdditions !== null && linesDeletions !== null">
-          <span class="pr-row__sep" aria-hidden="true">·</span>
-          <PRismTooltip :as-child="true">
-            <span class="pr-row__lines">
-              <span class="pr-row__lines-add">+{{ linesAdditions }}</span>
-              <span class="pr-row__lines-del">&minus;{{ linesDeletions }}</span>
-              <span v-if="changedFiles !== null" class="pr-row__lines-files">
-                · {{ changedFiles }} {{ changedFiles === 1 ? "file" : "files" }}
-              </span>
-            </span>
-            <template #content>
-              <div class="pr-row__lines-tooltip">
-                <span class="pr-row__lines-tooltip-count pr-row__lines-tooltip-count--add">+{{ linesAdditions }}</span>
-                <span class="pr-row__lines-tooltip-label">additions</span>
-                <span class="pr-row__lines-tooltip-count pr-row__lines-tooltip-count--del">&minus;{{ linesDeletions }}</span>
-                <span class="pr-row__lines-tooltip-label">deletions</span>
-                <template v-if="changedFiles !== null">
-                  <span class="pr-row__lines-tooltip-count">{{ changedFiles }}</span>
-                  <span class="pr-row__lines-tooltip-label">{{ changedFiles === 1 ? "file" : "files" }} changed</span>
-                </template>
-              </div>
-            </template>
-          </PRismTooltip>
-        </template>
-      </div>
-    </div>
+      </span>
 
-    <div class="pr-row__accounts-col">
-      <PRismTooltip v-if="showAccountMarker" :as-child="true">
+      <PRismTooltip
+        :disabled="!needsAttention"
+        side="right"
+        as-child
+      >
         <span
-          :class="[
-            'pr-row__accounts',
-            isSingleRelation && 'pr-row__accounts--single',
-          ]"
-          :aria-label="accountTooltipText"
-        >
-          <PRismAvatarStack
-            :users="accountStackUsers"
-            :max="3"
-            size="sm"
-            layout="overlap"
-            :overflow-tooltip="false"
-          />
-        </span>
+          class="pr-row__dot"
+          :aria-label="needsAttention ? SIGNAL_COPY.attention.label : undefined"
+          :aria-hidden="needsAttention ? undefined : 'true'"
+        ></span>
         <template #content>
-          <div class="pr-row__accounts-tooltip">
-            <div class="pr-row__accounts-tooltip-header">
-              Visible from
-            </div>
-            <ul class="pr-row__accounts-tooltip-list">
-              <li
-                v-for="account in accountMarkers"
-                :key="account.id"
-                class="pr-row__accounts-tooltip-row"
-              >
-                <PRismAvatar
-                  :login="account.login"
-                  :avatar-url="account.avatar_url"
-                  size="sm"
-                  :tooltip="null"
-                />
-                <span class="pr-row__accounts-tooltip-label">
-                  {{ account.label || account.login }}
-                </span>
-              </li>
-            </ul>
+          <div class="pr-row__signal-tip">
+            <span class="pr-row__signal-tip-label">{{ SIGNAL_COPY.attention.label }}</span>
+            <span class="pr-row__signal-tip-desc">{{ attentionDescription }}</span>
           </div>
         </template>
       </PRismTooltip>
-    </div>
 
-    <div class="pr-row__threads">
-      <ThreadsBar :threads="pullRequest.threads" />
-    </div>
-
-    <div class="pr-row__reviewers">
-      <ReviewerStack :reviewers="pullRequest.reviewers" />
-    </div>
-
-    <div class="pr-row__ci">
-      <CiBadge :ci="pullRequest.ci" />
-    </div>
-
-    <PRismTooltip :text="timeCellTooltip" :as-child="true">
-      <div :class="['pr-row__time', isStale && 'pr-row__time--stale']">
-        <PRismRelativeTime
-          :value="pullRequest.updated_at"
-          class="pr-row__time-value"
-          :disable-tooltip="true"
-        />
-        <span :class="['pr-row__time-since', sinceTone]">{{ sinceLabel }}</span>
-      </div>
-    </PRismTooltip>
-
-    <PRismTooltip text="Open on Unravel" :as-child="true">
-      <button
-        type="button"
-        class="pr-row__unravel"
-        aria-label="Open on Unravel"
-        @click="openOnUnravel"
-        @keydown.stop
+      <PRismTooltip
+        :disabled="pullRequest.my_review_state === 'none'"
+        side="right"
+        as-child
       >
-        <svg
-          width="14"
-          height="14"
-          viewBox="287 261 441 447"
-          fill="currentColor"
-          aria-hidden="true"
+        <span
+          :class="['pr-row__state', `my-review--${pullRequest.my_review_state}`]"
+          :aria-label="pullRequest.my_review_state === 'none' ? undefined : myReviewCopy.label"
+          :aria-hidden="pullRequest.my_review_state === 'none' ? 'true' : undefined"
         >
-          <g transform="translate(0 1024) scale(0.1 -0.1)" fill="currentColor" stroke="none">
-            <path d="M4755 7599 c-251 -37 -444 -98 -680 -214 -105 -51 -215 -115 -288 -165 -128 -90 -305 -253 -415 -383 -249 -293 -436 -707 -483 -1067 -17 -130 -17 -551 -1 -665 52 -349 215 -725 439 -1009 78 -98 231 -254 336 -342 518 -434 1260 -593 1959 -418 693 173 1263 680 1511 1344 44 118 102 344 122 479 20 131 20 424 0 574 -50 380 -215 752 -481 1087 -331 415 -869 713 -1419 785 -163 21 -435 18 -600 -6z m465 -350 c55 -6 113 -15 128 -19 l27 -8 -27 -1 c-57 -2 -236 -42 -343 -77 -239 -77 -437 -196 -606 -364 -239 -236 -372 -481 -440 -810 -29 -140 -31 -425 -5 -575 43 -239 152 -466 320 -664 216 -255 493 -416 846 -492 141 -31 424 -33 574 -5 525 97 943 433 1162 936 20 47 38 86 39 88 8 9 -9 -134 -26 -220 -46 -232 -175 -504 -334 -703 -293 -368 -677 -600 -1135 -688 -98 -19 -149 -22 -345 -22 -198 0 -247 3 -350 23 -312 60 -642 220 -877 427 -245 214 -429 491 -528 795 -49 147 -67 246 -79 434 -23 333 35 639 173 922 186 381 482 675 861 855 295 140 650 202 965 168z m764 -434 c268 -48 487 -284 515 -557 33 -333 -163 -622 -479 -705 -87 -23 -253 -22 -340 1 -168 45 -330 178 -407 332 -126 253 -79 552 116 744 162 160 371 225 595 185z" />
-          </g>
-        </svg>
-      </button>
-    </PRismTooltip>
+          <MyReviewStateIcon :state="pullRequest.my_review_state" />
+        </span>
+        <template #content>
+          <div class="pr-row__signal-tip">
+            <span class="pr-row__signal-tip-label">{{ myReviewCopy.label }}</span>
+            <span class="pr-row__signal-tip-desc">{{ myReviewCopy.description }}</span>
+          </div>
+        </template>
+      </PRismTooltip>
 
-    <PRismTooltip text="Open on GitHub" :as-child="true">
-      <button
-        type="button"
-        class="pr-row__github"
-        aria-label="Open on GitHub"
-        @click="openOnGitHub"
-        @keydown.stop
-      >
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 16 16"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <path
-            fill-rule="evenodd"
-            d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
+      <div class="pr-row__num">#{{ pullRequest.number }}</div>
+
+      <div class="pr-row__title-col">
+        <div class="pr-row__title-row">
+          <PRismTooltip :text="pullRequest.title" :as-child="true">
+            <span class="pr-row__title">{{ pullRequest.title }}</span>
+          </PRismTooltip>
+          <MergeableBadge
+            :state="pullRequest.mergeable"
+            :review-decision="pullRequest.review_decision"
+            :is-draft="pullRequest.is_draft"
           />
-        </svg>
-      </button>
-    </PRismTooltip>
+        </div>
+        <div class="pr-row__meta-row">
+          <PRismTooltip
+            :text="`${pullRequest.base_ref} ← ${pullRequest.head_ref}`"
+            :as-child="true"
+          >
+            <span class="pr-row__branch">
+            <svg
+              width="9"
+              height="9"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              aria-hidden="true"
+            >
+              <circle cx="4" cy="3" r="1.5" />
+              <circle cx="4" cy="13" r="1.5" />
+              <circle cx="12" cy="6" r="1.5" />
+              <path
+                d="M4 4.5v7M4 8a4 4 0 004 4h0a4 4 0 004-4V7.5"
+                stroke-linecap="round"
+              />
+            </svg>
+            <span class="pr-row__branch-name">{{ branchLabel }}</span>
+            </span>
+          </PRismTooltip>
+          <span class="pr-row__sep" aria-hidden="true">·</span>
+          <span class="pr-row__author">
+            <PRismAvatar
+              :login="pullRequest.author_login"
+              :avatar-url="pullRequest.author_avatar_url"
+              size="sm"
+              class="pr-row__author-avatar"
+            />
+            <span class="pr-row__author-login">{{ pullRequest.author_login }}</span>
+          </span>
+          <template v-if="linesAdditions !== null && linesDeletions !== null">
+            <span class="pr-row__sep" aria-hidden="true">·</span>
+            <PRismTooltip :as-child="true">
+              <span class="pr-row__lines">
+                <span class="pr-row__lines-add">+{{ linesAdditions }}</span>
+                <span class="pr-row__lines-del">&minus;{{ linesDeletions }}</span>
+                <span v-if="changedFiles !== null" class="pr-row__lines-files">
+                  · {{ changedFiles }} {{ changedFiles === 1 ? "file" : "files" }}
+                </span>
+              </span>
+              <template #content>
+                <div class="pr-row__lines-tooltip">
+                  <span class="pr-row__lines-tooltip-count pr-row__lines-tooltip-count--add">+{{ linesAdditions }}</span>
+                  <span class="pr-row__lines-tooltip-label">additions</span>
+                  <span class="pr-row__lines-tooltip-count pr-row__lines-tooltip-count--del">&minus;{{ linesDeletions }}</span>
+                  <span class="pr-row__lines-tooltip-label">deletions</span>
+                  <template v-if="changedFiles !== null">
+                    <span class="pr-row__lines-tooltip-count">{{ changedFiles }}</span>
+                    <span class="pr-row__lines-tooltip-label">{{ changedFiles === 1 ? "file" : "files" }} changed</span>
+                  </template>
+                </div>
+              </template>
+            </PRismTooltip>
+          </template>
+        </div>
+      </div>
 
-    <DropdownMenuRoot>
-      <DropdownMenuTrigger as-child>
+      <div class="pr-row__accounts-col">
+        <PRismTooltip v-if="showAccountMarker" :as-child="true">
+          <span
+            :class="[
+              'pr-row__accounts',
+              isSingleRelation && 'pr-row__accounts--single',
+            ]"
+            :aria-label="accountTooltipText"
+          >
+            <PRismAvatarStack
+              :users="accountStackUsers"
+              :max="3"
+              size="sm"
+              layout="overlap"
+              :overflow-tooltip="false"
+            />
+          </span>
+          <template #content>
+            <div class="pr-row__accounts-tooltip">
+              <div class="pr-row__accounts-tooltip-header">
+                Visible from
+              </div>
+              <ul class="pr-row__accounts-tooltip-list">
+                <li
+                  v-for="account in accountMarkers"
+                  :key="account.id"
+                  class="pr-row__accounts-tooltip-row"
+                >
+                  <PRismAvatar
+                    :login="account.login"
+                    :avatar-url="account.avatar_url"
+                    size="sm"
+                    :tooltip="null"
+                  />
+                  <span class="pr-row__accounts-tooltip-label">
+                    {{ account.label || account.login }}
+                  </span>
+                </li>
+              </ul>
+            </div>
+          </template>
+        </PRismTooltip>
+      </div>
+
+      <div class="pr-row__threads">
+        <ThreadsBar :threads="pullRequest.threads" />
+      </div>
+
+      <div class="pr-row__reviewers">
+        <ReviewerStack :reviewers="pullRequest.reviewers" />
+      </div>
+
+      <div class="pr-row__ci">
+        <CiBadge :ci="pullRequest.ci" />
+      </div>
+
+      <PRismTooltip :text="timeCellTooltip" :as-child="true">
+        <div :class="['pr-row__time', isStale && 'pr-row__time--stale']">
+          <PRismRelativeTime
+            :value="pullRequest.updated_at"
+            class="pr-row__time-value"
+            :disable-tooltip="true"
+          />
+          <span :class="['pr-row__time-since', sinceTone]">{{ sinceLabel }}</span>
+        </div>
+      </PRismTooltip>
+
+      <PRismTooltip text="Open on Unravel" :as-child="true">
         <button
           type="button"
-          class="pr-row__kebab"
-          aria-label="Pull request actions"
-          @click.stop
+          class="pr-row__unravel"
+          aria-label="Open on Unravel"
+          @click="openOnUnravel"
+          @keydown.stop
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="287 261 441 447"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <g transform="translate(0 1024) scale(0.1 -0.1)" fill="currentColor" stroke="none">
+              <path d="M4755 7599 c-251 -37 -444 -98 -680 -214 -105 -51 -215 -115 -288 -165 -128 -90 -305 -253 -415 -383 -249 -293 -436 -707 -483 -1067 -17 -130 -17 -551 -1 -665 52 -349 215 -725 439 -1009 78 -98 231 -254 336 -342 518 -434 1260 -593 1959 -418 693 173 1263 680 1511 1344 44 118 102 344 122 479 20 131 20 424 0 574 -50 380 -215 752 -481 1087 -331 415 -869 713 -1419 785 -163 21 -435 18 -600 -6z m465 -350 c55 -6 113 -15 128 -19 l27 -8 -27 -1 c-57 -2 -236 -42 -343 -77 -239 -77 -437 -196 -606 -364 -239 -236 -372 -481 -440 -810 -29 -140 -31 -425 -5 -575 43 -239 152 -466 320 -664 216 -255 493 -416 846 -492 141 -31 424 -33 574 -5 525 97 943 433 1162 936 20 47 38 86 39 88 8 9 -9 -134 -26 -220 -46 -232 -175 -504 -334 -703 -293 -368 -677 -600 -1135 -688 -98 -19 -149 -22 -345 -22 -198 0 -247 3 -350 23 -312 60 -642 220 -877 427 -245 214 -429 491 -528 795 -49 147 -67 246 -79 434 -23 333 35 639 173 922 186 381 482 675 861 855 295 140 650 202 965 168z m764 -434 c268 -48 487 -284 515 -557 33 -333 -163 -622 -479 -705 -87 -23 -253 -22 -340 1 -168 45 -330 178 -407 332 -126 253 -79 552 116 744 162 160 371 225 595 185z" />
+            </g>
+          </svg>
+        </button>
+      </PRismTooltip>
+
+      <PRismTooltip text="Open on GitHub" :as-child="true">
+        <button
+          type="button"
+          class="pr-row__github"
+          aria-label="Open on GitHub"
+          @click="openOnGitHub"
           @keydown.stop
         >
           <svg
@@ -630,95 +616,120 @@ function onSelectKey(event: KeyboardEvent): void {
             fill="currentColor"
             aria-hidden="true"
           >
-            <circle cx="3" cy="8" r="1.4" />
-            <circle cx="8" cy="8" r="1.4" />
-            <circle cx="13" cy="8" r="1.4" />
+            <path
+              fill-rule="evenodd"
+              d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"
+            />
           </svg>
         </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuPortal>
-        <DropdownMenuContent
-          class="pr-row__menu"
-          align="end"
-          :side-offset="4"
-          @click.stop
-        >
-          <DropdownMenuItem
-            class="pr-row__menu-item"
-            @select="onCopyLink"
+      </PRismTooltip>
+
+      <DropdownMenuRoot>
+        <DropdownMenuTrigger as-child>
+          <button
+            type="button"
+            class="pr-row__kebab"
+            aria-label="Pull request actions"
+            @click.stop
+            @keydown.stop
           >
             <svg
-              class="pr-row__menu-item-icon"
               width="14"
               height="14"
               viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
+              fill="currentColor"
               aria-hidden="true"
             >
-              <path d="M6.75 9.25a2.5 2.5 0 003.54 0l2.25-2.25a2.5 2.5 0 10-3.54-3.54l-.75.75" />
-              <path d="M9.25 6.75a2.5 2.5 0 00-3.54 0L3.46 9a2.5 2.5 0 103.54 3.54l.75-.75" />
+              <circle cx="3" cy="8" r="1.4" />
+              <circle cx="8" cy="8" r="1.4" />
+              <circle cx="13" cy="8" r="1.4" />
             </svg>
-            <span class="pr-row__menu-item-label">Copy link</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            v-if="canArchive && !isArchiveView"
-            class="pr-row__menu-item pr-row__menu-item--stacked"
-            @select="onArchive"
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuPortal>
+          <DropdownMenuContent
+            class="pr-row__menu"
+            align="end"
+            :side-offset="4"
+            @click.stop
           >
-            <svg
-              class="pr-row__menu-item-icon"
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
+            <DropdownMenuItem
+              class="pr-row__menu-item"
+              @select="onCopyLink"
             >
-              <rect x="2" y="3" width="12" height="3" rx="0.75" />
-              <path d="M3 6v6.5a1 1 0 001 1h8a1 1 0 001-1V6" />
-              <path d="M6.5 9h3" />
-            </svg>
-            <span class="pr-row__menu-item-label">Archive</span>
-            <span class="pr-row__menu-item-hint">
-              Hides from PRism only - the PR on GitHub is unchanged.
-            </span>
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            v-if="canArchive && isArchiveView"
-            class="pr-row__menu-item pr-row__menu-item--stacked"
-            @select="onUnarchive"
-          >
-            <svg
-              class="pr-row__menu-item-icon"
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
+              <svg
+                class="pr-row__menu-item-icon"
+                width="14"
+                height="14"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M6.75 9.25a2.5 2.5 0 003.54 0l2.25-2.25a2.5 2.5 0 10-3.54-3.54l-.75.75" />
+                <path d="M9.25 6.75a2.5 2.5 0 00-3.54 0L3.46 9a2.5 2.5 0 103.54 3.54l.75-.75" />
+              </svg>
+              <span class="pr-row__menu-item-label">Copy link</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              v-if="!isArchiveView"
+              class="pr-row__menu-item pr-row__menu-item--stacked"
+              @select="onArchive"
             >
-              <rect x="2" y="3" width="12" height="3" rx="0.75" />
-              <path d="M3 6v6.5a1 1 0 001 1h8a1 1 0 001-1V6" />
-              <path d="M8 12V7.75M6 9.5L8 7.5l2 2" />
-            </svg>
-            <span class="pr-row__menu-item-label">Unarchive</span>
-            <span class="pr-row__menu-item-hint">
-              Restores to PRism's default views. No GitHub action.
-            </span>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenuPortal>
-    </DropdownMenuRoot>
+              <svg
+                class="pr-row__menu-item-icon"
+                width="14"
+                height="14"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="2" y="3" width="12" height="3" rx="0.75" />
+                <path d="M3 6v6.5a1 1 0 001 1h8a1 1 0 001-1V6" />
+                <path d="M6.5 9h3" />
+              </svg>
+              <span class="pr-row__menu-item-label">Archive</span>
+              <span class="pr-row__menu-item-hint">
+                Hides from PRism only - the PR on GitHub is unchanged.
+              </span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              v-else
+              class="pr-row__menu-item pr-row__menu-item--stacked"
+              @select="onUnarchive"
+            >
+              <svg
+                class="pr-row__menu-item-icon"
+                width="14"
+                height="14"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="2" y="3" width="12" height="3" rx="0.75" />
+                <path d="M3 6v6.5a1 1 0 001 1h8a1 1 0 001-1V6" />
+                <path d="M8 12V7.75M6 9.5L8 7.5l2 2" />
+              </svg>
+              <span class="pr-row__menu-item-label">Unarchive</span>
+              <span class="pr-row__menu-item-hint">
+                Restores to PRism's default views. No GitHub action.
+              </span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenuPortal>
+      </DropdownMenuRoot>
+    </template>
   </article>
 </template>
 
