@@ -26,7 +26,7 @@ Tested on the latest two major macOS versions. Apple silicon and Intel both coun
 
 - [ ] Open Keychain Access and delete (or rename) the PRism entry for the account.
 - [ ] Reopen PRism: after the first sync attempt, the status bar shows "Sign in again".
-- [ ] Settings -> Accounts -> **Re-auth** opens the reauth dialog.
+- [ ] Settings -> Accounts shows the re-auth banner and marks the account "Token needs re-auth". **Re-authenticate** opens the reauth dialog.
 - [ ] Pasting a fresh PAT into the dialog re-validates the account and resumes sync.
 
 ### Notifications
@@ -74,7 +74,7 @@ Tested on Windows 11 (and Windows 10 if the build still targets it). Requires We
 
 - [ ] Open Credential Manager and remove the PRism credential.
 - [ ] Reopen PRism: after the first sync attempt, the status bar shows "Sign in again".
-- [ ] Settings -> Accounts -> **Re-auth** opens the reauth dialog.
+- [ ] Settings -> Accounts shows the re-auth banner and marks the account "Token needs re-auth". **Re-authenticate** opens the reauth dialog.
 - [ ] Pasting a fresh PAT re-validates and resumes sync.
 
 ### Notifications
@@ -83,7 +83,7 @@ Tested on Windows 11 (and Windows 10 if the build still targets it). Requires We
 - [ ] The first toast fires without a permission prompt.
 - [ ] Toast appears in the Action Center and respects Focus Assist (silent if Focus Assist is on; queued for review).
 - [ ] Turning either toggle OFF stops toasts and new inbox rows. The attention dots and the taskbar badge keep updating.
-- [ ] The taskbar icon overlays the number of PRs that need you, and clears at zero. Counts of 100 or more show as "9+".
+- [ ] The taskbar icon overlays the number of PRs that need you, and clears at zero. Counts of 100 or more show as "99+".
 - [ ] Clicking a toast focuses the window and deep-links to the relevant PR.
 
 ### Sync behaviour
@@ -122,7 +122,7 @@ Tested on the latest Ubuntu LTS and one rolling distro (Arch / Fedora) if availa
 
 - [ ] Remove the PRism entry from the keyring (`seahorse` on GNOME, KWalletManager on KDE).
 - [ ] Reopen PRism: after the first sync attempt, the status bar shows "Sign in again".
-- [ ] Settings -> Accounts -> **Re-auth** opens the reauth dialog.
+- [ ] Settings -> Accounts shows the re-auth banner and marks the account "Token needs re-auth". **Re-authenticate** opens the reauth dialog.
 - [ ] Pasting a fresh PAT re-validates and resumes sync.
 
 ### Notifications

@@ -47,8 +47,8 @@ use crate::db::DbHandle;
 /// Hard cap for the on-badge number. macOS renders inside a small circle;
 /// anything past three digits is illegible. Counts beyond the cap clamp to
 /// 999 so the badge keeps a fixed-width number rather than growing arbitrarily.
-/// The Windows tile renderer applies a tighter "99+" ceiling because the
-/// 16x16 taskbar overlay only fits two glyphs.
+/// The Windows tile renderer applies a tighter "99+" ceiling to match the
+/// in-app sidebar count.
 pub(crate) const BADGE_MAX: i64 = 999;
 
 /// Push `count` onto the OS badge surface for the current platform. `count == 0`
@@ -203,7 +203,7 @@ mod windows {
     //!
     //! 1. A filled accent-coloured circle inscribed in the 16x16 square,
     //!    matching the macOS dock badge's visual weight.
-    //! 2. A label - one or two digits, or "9+" for counts >= 100 - centred
+    //! 2. A label - one or two digits, or "99+" for counts >= 100 - centred
     //!    inside the circle. Glyphs are 3x5 bitmaps from `GLYPH_3X5`,
     //!    blitted as 1:1 pixels in white.
     //! 3. Edge antialias is skipped intentionally - at 16x16 a hand-drawn
@@ -244,8 +244,8 @@ mod windows {
     /// Render the overlay tile for `count`. `count` is the clamped value from
     /// [`super::update_badge`]; callers never reach this with `count == 0`.
     pub(super) fn render_overlay_tile(count: i64) -> Image<'static> {
-        // The 16x16 overlay only fits two glyphs; counts past 99 fold to "9+".
-        // Mirrors the Slack / Discord taskbar convention at this tile size.
+        // Counts past 99 fold to "99+", like the in-app sidebar count. Three
+        // glyphs are the most that fit inside the circle.
         let label = format_label(count);
         let mut rgba = vec![0u8; (TILE * TILE * 4) as usize];
         draw_circle(&mut rgba, ACCENT);
@@ -255,7 +255,7 @@ mod windows {
 
     fn format_label(count: i64) -> String {
         if count >= 100 {
-            "9+".to_string()
+            "99+".to_string()
         } else {
             count.to_string()
         }
@@ -331,10 +331,24 @@ mod windows {
         }
 
         #[test]
-        fn format_label_clamps_at_hundred_to_nine_plus() {
-            assert_eq!(format_label(100), "9+");
-            assert_eq!(format_label(500), "9+");
-            assert_eq!(format_label(BADGE_MAX), "9+");
+        fn format_label_folds_counts_past_ninety_nine() {
+            assert_eq!(format_label(100), "99+");
+            assert_eq!(format_label(500), "99+");
+            assert_eq!(format_label(BADGE_MAX), "99+");
+        }
+
+        #[test]
+        fn widest_label_stays_inside_the_circle() {
+            let blank = || vec![0u8; (TILE * TILE * 4) as usize];
+            let (mut circle, mut label) = (blank(), blank());
+            draw_circle(&mut circle, ACCENT);
+            draw_label(&mut label, &format_label(BADGE_MAX), WHITE);
+            let outside = label
+                .chunks_exact(4)
+                .zip(circle.chunks_exact(4))
+                .filter(|(glyph, disc)| glyph[3] != 0 && disc[3] == 0)
+                .count();
+            assert_eq!(outside, 0);
         }
 
         #[test]

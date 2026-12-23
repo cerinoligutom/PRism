@@ -506,6 +506,7 @@ watch(
           <button
             type="button"
             class="btn btn-icon"
+            aria-label="Refresh"
             :disabled="isFetching"
             @click="refresh"
           >

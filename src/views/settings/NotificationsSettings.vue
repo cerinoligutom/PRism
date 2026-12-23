@@ -43,9 +43,9 @@ const permissionDenied = computed(
   () => settingsStore.permissionState === "denied",
 );
 
-const isMacPlatform = computed(() =>
+const isLinuxPlatform = computed(() =>
   typeof navigator !== "undefined"
-    ? /Mac|iPhone|iPad/.test(navigator.platform)
+    ? /Linux/.test(navigator.platform)
     : false,
 );
 
@@ -278,8 +278,9 @@ onMounted(async () => {
         </div>
       </div>
 
-      <p v-if="!isMacPlatform" class="notifications-panel__platform-note">
-        The unread count badge on the app icon is macOS-only for now.
+      <p v-if="isLinuxPlatform" class="notifications-panel__platform-note">
+        The count badge on the app icon only shows on desktops that support it,
+        such as KDE Plasma.
       </p>
 
       <p v-if="settingsStore.lastError" class="notifications-panel__error">

@@ -70,6 +70,11 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - Using the same login on github.com and an Enterprise host no longer flags one host's PRs as needing you on the other (#430).
 - The attention toggle in Settings -> Notifications now takes effect; it was ignored before (#430).
 - The attention dot, app icon badge, inbox, and sidebar count update as soon as you open a PR or mark something seen, instead of on the next sync (#437, #449, #456).
+- Settings -> Accounts warns about a token GitHub rejected while the panel was closed, keeps the account marked after you dismiss the banner, and clears the warning once the account syncs again (#470).
+- The rejected account's card in Settings -> Accounts is readable in the light theme (#470).
+- The Windows taskbar badge shows "99+" from 100 PRs up instead of "9+" (#470).
+- Settings -> Notifications no longer says the app icon badge is macOS-only (#470).
+- Screen readers announce the dashboard's refresh button by name (#470).
 
 ### Security
 
