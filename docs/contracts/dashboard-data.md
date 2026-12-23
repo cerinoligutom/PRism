@@ -568,7 +568,7 @@ ADR 0016 reshapes the union path (`account_id = None`). One row per PR, with per
 | `reviewers` | Union by login (existing dedupe logic). `is_you` flips when the reviewer matches any in-scope account's `(login, host)` and the matched account shares the PR's owning host. | `is_you` flips when the reviewer matches the active account's `(login, host)`. |
 | `account_ids` | `GROUP_CONCAT(DISTINCT rel.account_id ORDER BY rel.account_id)` parsed to `Vec<i64>`. | `CAST(a.id AS TEXT)` parsed to a 1-element vector. |
 
-The SQL composition: `GROUP BY pr.id` after a `LEFT JOIN pull_request_viewer_relations rel ON rel.pull_request_id = pr.id` (no account predicate). For Authored / Assigned / Watching the view filter becomes an `EXISTS (SELECT 1 FROM pull_request_viewer_relations rel_filter WHERE ... AND rel_filter.{flag} = 1)` so the PR surfaces if any in-scope account has the view-typed relation. For Tracked it asks whether the relation's account tracks a repository with that owner and name. Except in Archive, both the join and the `EXISTS` leave out relations that are archived or gone.
+The SQL composition: `GROUP BY pr.id` after a `LEFT JOIN pull_request_viewer_relations rel ON rel.pull_request_id = pr.id` (no account predicate). For Authored / Assigned / Watching the view filter becomes an `EXISTS (SELECT 1 FROM pull_request_viewer_relations rel_filter WHERE ... AND rel_filter.{flag} = 1)` so the PR surfaces if any in-scope account has the view-typed relation. For Tracked it asks whether the relation's account tracks the repository, going by GitHub's id. Except in Archive, both the join and the `EXISTS` leave out relations that are archived or gone.
 
 ### Failure isolation
 

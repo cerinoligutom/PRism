@@ -158,10 +158,10 @@ async fn a_shared_pull_request_stays_in_tracked_after_a_rename() {
             .github
             .change(number, |pull| pull.repo.name = "renamed".into());
     }
-    world.sync(&bob).await;
-    world.sync(&alice).await;
-
-    assert_eq!(world.numbers(Tracked, &alice), [42]);
+    for account in [&bob, &alice] {
+        world.sync(account).await;
+        assert_eq!(world.numbers(Tracked, &alice), [42]);
+    }
 }
 
 #[tokio::test]

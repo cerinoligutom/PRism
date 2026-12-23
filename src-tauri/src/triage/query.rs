@@ -26,13 +26,23 @@ pub(crate) const IN_OPEN_VIEWS: &str = "(rel.archived_at IS NULL AND rel.gone_at
 
 /// Whether the account of the relation `rel` tracks the repository `r`. Accounts
 /// can share a repository, and its PRs are stored under one of them, so this
-/// goes by name.
-pub(crate) const TRACKED_BY_ACCOUNT: &str = "EXISTS (
-    SELECT 1 FROM repos tracked
-     WHERE tracked.account_id = rel.account_id
-       AND tracked.owner = r.owner
-       AND tracked.name = r.name
-       AND tracked.is_tracked = 1)";
+/// goes by GitHub's id. The name only counts while the account's own row has no
+/// id, because a rename reaches the accounts one sync at a time.
+///
+/// These are two conditions because SQLite reads all of the account's
+/// repositories for each PR if they are one with an `OR` inside.
+pub(crate) const TRACKED_BY_ACCOUNT: &str = "(EXISTS (
+        SELECT 1 FROM repos tracked
+         WHERE tracked.account_id = rel.account_id
+           AND tracked.github_id = r.github_id
+           AND tracked.is_tracked = 1)
+     OR EXISTS (
+        SELECT 1 FROM repos tracked
+         WHERE tracked.account_id = rel.account_id
+           AND tracked.github_id IS NULL
+           AND tracked.owner = r.owner
+           AND tracked.name = r.name
+           AND tracked.is_tracked = 1))";
 
 /// Set `archived_at = now` for one `(account_id, pull_request_id)` pair.
 /// UPSERTs the relation row so an account whose viewer has never opened the
