@@ -285,7 +285,6 @@ async fn get_conditional_stores_new_etag_on_200() {
 
     let stored = etags.get("1:GET:/repos/owner/repo/pulls/42").unwrap();
     assert_eq!(stored.etag, "W/\"freshfresh\"");
-    assert!(stored.body_sha256.is_some());
 }
 
 #[tokio::test]

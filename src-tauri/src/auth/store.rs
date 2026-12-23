@@ -414,8 +414,8 @@ mod tests {
             let conn = store.conn.lock().unwrap();
             for key in ["1:gql:abc", "1:GET:/repos/o/r", "2:gql:def", "11:gql:xyz"] {
                 conn.execute(
-                    "INSERT INTO etags (key, etag, last_seen_at, body_sha256)
-                         VALUES (?1, 'etag', 0, NULL)",
+                    "INSERT INTO etags (key, etag, last_seen_at)
+                         VALUES (?1, 'etag', 0)",
                     params![key],
                 )
                 .unwrap();
@@ -449,8 +449,8 @@ mod tests {
         {
             let conn = store.conn.lock().unwrap();
             conn.execute(
-                "INSERT INTO etags (key, etag, last_seen_at, body_sha256)
-                     VALUES ('1:gql:abc', 'etag', 0, NULL)",
+                "INSERT INTO etags (key, etag, last_seen_at)
+                     VALUES ('1:gql:abc', 'etag', 0)",
                 [],
             )
             .unwrap();

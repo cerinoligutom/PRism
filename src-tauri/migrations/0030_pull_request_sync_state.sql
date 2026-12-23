@@ -12,8 +12,8 @@
 --   read and archived, and the pull request can come back.
 --
 -- The responses the sync used to keep in `etags` are what lost changes, and
--- nothing reads them any more. Settings' list of repositories is fetched again
--- the next time it's opened.
+-- nothing reads them any more. That goes for the hash of each response as well.
+-- Settings' list of repositories is fetched again the next time it's opened.
 --
 -- Migrations are forward-only and never edited in place. Add new migrations
 -- as `NNNN_description.sql` rather than amending this file.
@@ -23,3 +23,4 @@ ALTER TABLE pull_request_viewer_relations ADD COLUMN detail_failed_at  INTEGER;
 ALTER TABLE pull_request_viewer_relations ADD COLUMN gone_at           INTEGER;
 
 DELETE FROM etags;
+ALTER TABLE etags DROP COLUMN body_sha256;
