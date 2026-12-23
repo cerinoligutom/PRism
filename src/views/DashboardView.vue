@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -25,6 +25,7 @@ import ThreadStateIcon from "@/components/conversation/icons/ThreadStateIcon.vue
 import MyReviewStateIcon from "@/components/dashboard/icons/MyReviewStateIcon.vue";
 import { SIGNAL_COPY } from "@/components/signals/signalCopy";
 import PullRequestDrawer from "@/components/conversation/PullRequestDrawer.vue";
+import { focusRow } from "@/composables/useKeyboardShortcuts";
 import { useAccountsStore } from "@/stores/accounts";
 import { useAppearanceStore } from "@/stores/appearance";
 import { useReposStore } from "@/stores/repos";
@@ -456,6 +457,8 @@ async function ensureReposHydrated(): Promise<void> {
 }
 
 onMounted(async () => {
+  // Back from Settings or a PR's own page, so carry on from the same row.
+  if (routeView() === dashboard.view) focusRow(dashboard.focusedPullRequestId);
   await accounts.refresh();
   const next = routeView();
   if (next !== null) {
@@ -475,25 +478,12 @@ watch(() => route.meta?.dashboardView, () => {
   void syncFromRoute();
 });
 
-/**
- * Scroll the keyboard-focused row into view when the focus id changes via
- * arrow keys. `block: 'nearest'` keeps in-viewport rows put; only off-screen
- * targets trigger a scroll. `behavior: 'instant'` avoids queuing animations
- * when the user holds ArrowDown - rapid presses snap instead of chase.
- * The `nextTick` defers until the row's `pr-row--focused` paint lands so
- * the selector resolves against the just-flipped DOM.
- */
-watch(
-  () => dashboard.focusedPullRequestId,
-  async (id) => {
-    if (id === null) return;
-    await nextTick();
-    const row = document.querySelector(`[data-row-pr-id="${id}"]`);
-    if (row !== null) {
-      row.scrollIntoView({ block: "nearest", behavior: "instant" });
-    }
-  },
-);
+/** The row with the focus is the one `E` acts on, however the focus got there. */
+function onFocusIn(event: FocusEvent): void {
+  if (!(event.target instanceof Element)) return;
+  const row = event.target.closest<HTMLElement>("[data-row-pr-id]");
+  if (row !== null) dashboard.setFocusedPullRequest(Number(row.dataset.rowPrId));
+}
 </script>
 
 <template>
@@ -761,7 +751,7 @@ watch(
       </div>
     </div>
 
-    <div v-else class="dashboard__list scroll">
+    <div v-else class="dashboard__list scroll" @focusin="onFocusIn">
       <div
         v-if="hasSelection && !isArchive"
         class="dashboard__bulk-toolbar"
@@ -1012,6 +1002,9 @@ watch(
   flex: 1;
   overflow-y: auto;
   padding: 0 0 var(--s-6);
+  /* The height of a group header, which would otherwise cover a row that
+   * scrolls into view from above. */
+  scroll-padding-top: 46px;
 }
 
 /* Sticky bulk-archive toolbar. Sits at the top of the scrolling list so it

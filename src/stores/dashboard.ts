@@ -430,22 +430,26 @@ export const useDashboardStore = defineStore("dashboard", () => {
 
   const counts = computed(() => ({ ...viewCounts.value }));
 
+  /** Rows in the order they show up across `groups`, without collapsed groups. */
+  const visibleRows = computed<readonly DashboardPullRequest[]>(() =>
+    groups.value
+      .filter((bucket) => !collapsedGroups.value.has(bucket.key))
+      .flatMap((bucket) => bucket.items),
+  );
+
+  /** Ids of `visibleRows`, for the arrow keys and for Shift+click. */
+  const visibleRowIds = computed<readonly number[]>(() =>
+    visibleRows.value.map((pr) => pr.id),
+  );
+
   /**
-   * Flat list of PR ids in the order they render across `groups`. Drives
-   * arrow-key focus traversal so the highlight follows the same buckets the
-   * user reads, including collapsed groups (whose ids stay in order but
-   * aren't visually present - moving onto them feels right because the
-   * collapse is a session-level affordance, not a content filter).
+   * The PR that `E` acts on. `null` while its row isn't on screen, e.g. after a
+   * search or in a collapsed group.
    */
-  const visibleRowIds = computed<readonly number[]>(() => {
-    const ids: number[] = [];
-    for (const bucket of groups.value) {
-      for (const item of bucket.items) {
-        ids.push(item.id);
-      }
-    }
-    return ids;
-  });
+  const focusedPullRequest = computed<DashboardPullRequest | null>(
+    () =>
+      visibleRows.value.find((pr) => pr.id === focusedPullRequestId.value) ?? null,
+  );
 
   /**
    * Pull the list for the active view _without_ chip filtering. The sidebar
@@ -1033,6 +1037,7 @@ export const useDashboardStore = defineStore("dashboard", () => {
     lastError,
     expandedPullRequestId,
     focusedPullRequestId,
+    focusedPullRequest,
     collapsedGroups,
     setGroupCollapsed,
     setFocusedPullRequest,

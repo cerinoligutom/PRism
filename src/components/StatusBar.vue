@@ -183,7 +183,7 @@ const archiveHint = computed<{ show: boolean; label: string } | null>(() => {
   const view = typeof route.meta?.dashboardView === "string" ? route.meta.dashboardView : null;
   if (view === null) return null;
   const label = view === "archive" ? "Unarchive" : "Archive";
-  return { show: dashboard.focusedPullRequestId !== null, label };
+  return { show: dashboard.focusedPullRequest !== null, label };
 });
 
 const { metadata } = useAppMetadata();
