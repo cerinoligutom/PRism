@@ -147,7 +147,6 @@ pub trait EtagStore {
 pub struct EtagEntry {
     pub etag: String,
     pub last_seen_at: SystemTime,
-    pub body_sha256: Option<[u8; 32]>,
 }
 ```
 

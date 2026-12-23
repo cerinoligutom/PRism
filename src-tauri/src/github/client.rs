@@ -14,7 +14,6 @@ use reqwest::header::{HeaderName, HeaderValue, ACCEPT, AUTHORIZATION, USER_AGENT
 use reqwest::{Method, RequestBuilder, Response, StatusCode};
 use secrecy::{ExposeSecret, SecretString};
 use serde::de::DeserializeOwned;
-use sha2::{Digest, Sha256};
 use url::Url;
 
 use crate::github::auth::{AccountHandle, TokenSource};
@@ -144,8 +143,7 @@ impl GitHubClient {
                 let headers = response.headers().clone();
                 let body = response.bytes().await?;
                 if let Some(etag) = etag.clone() {
-                    let entry = EtagEntry::new(etag).with_body_sha256(sha256(&body));
-                    self.etags.put(&key, entry);
+                    self.etags.put(&key, EtagEntry::new(etag));
                 }
                 Ok(Conditional::Modified {
                     body,
@@ -388,12 +386,6 @@ fn extract_etag(headers: &HeaderMap) -> Option<String> {
         .get(http::header::ETAG)
         .and_then(|v| v.to_str().ok())
         .map(|s| s.to_string())
-}
-
-pub(crate) fn sha256(bytes: &[u8]) -> [u8; 32] {
-    let mut hasher = Sha256::new();
-    hasher.update(bytes);
-    hasher.finalize().into()
 }
 
 /// Fluent builder for [`GitHubClient`].

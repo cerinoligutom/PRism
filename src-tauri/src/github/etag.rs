@@ -14,9 +14,6 @@ use std::time::SystemTime;
 pub struct EtagEntry {
     pub etag: String,
     pub last_seen_at: SystemTime,
-    /// SHA-256 of the last-observed body. Nothing reads it since the sync stopped
-    /// comparing GraphQL responses (ADR 0035).
-    pub body_sha256: Option<[u8; 32]>,
 }
 
 impl EtagEntry {
@@ -24,13 +21,7 @@ impl EtagEntry {
         Self {
             etag: etag.into(),
             last_seen_at: SystemTime::now(),
-            body_sha256: None,
         }
-    }
-
-    pub fn with_body_sha256(mut self, sha256: [u8; 32]) -> Self {
-        self.body_sha256 = Some(sha256);
-        self
     }
 }
 
@@ -95,12 +86,11 @@ mod tests {
         let store = InMemoryEtagStore::new();
         assert!(store.is_empty());
 
-        let entry = EtagEntry::new(r#"W/"abc123""#).with_body_sha256([7u8; 32]);
+        let entry = EtagEntry::new(r#"W/"abc123""#);
         store.put("0:GET:/repos/o/r/pulls/1", entry.clone());
 
         let got = store.get("0:GET:/repos/o/r/pulls/1").unwrap();
-        assert_eq!(got.etag, entry.etag);
-        assert_eq!(got.body_sha256, Some([7u8; 32]));
+        assert_eq!(got, entry);
         assert_eq!(store.len(), 1);
     }
 
