@@ -3,8 +3,10 @@
 //! 1. Discovery searches for the open pull requests that concern the account.
 //! 2. [`queue`] picks the ones that changed, or that the searches stopped
 //!    returning, and [`pull_request`] fetches them one at a time.
-//! 3. [`sweeps`] archive and delete what's over.
+//! 3. [`refresh`] asks for the little that can change on the others.
+//! 4. [`sweeps`] archive and delete what's over.
 
+use std::collections::HashSet;
 use std::time::{Duration, SystemTime};
 
 use crate::auth::store::Account;
@@ -23,6 +25,7 @@ mod activity;
 mod budget;
 mod pull_request;
 mod queue;
+mod refresh;
 mod sweeps;
 #[cfg(test)]
 mod tests;
@@ -34,6 +37,7 @@ use activity::{
     emit_activity_phase_progress, emit_activity_phase_started, emit_activity_pr_failed,
     emit_activity_rate_pause,
 };
+use queue::QueuedPr;
 
 /// Once this many pull requests in a row have failed, the next one will too.
 const MAX_FAILURES_IN_A_ROW: u32 = 5;
@@ -162,8 +166,6 @@ async fn discover(
     Ok(found)
 }
 
-/// Fetch what's out of date. A pull request that fails is reported and tried
-/// again in the next sync, and the others go on (issue #483).
 async fn enrich(
     ctx: &WorkerContext,
     client: &GitHubClient,
@@ -172,11 +174,43 @@ async fn enrich(
 ) -> Result<Synced, CycleError> {
     emit_activity_phase_started(ctx, account, SyncPhaseLabel::Enrichment);
     let queue = queue::outdated(&ctx.db, account.id, found)?;
+    let (fetched, not_fetched) = fetch_all(ctx, client, account, &queue).await?;
+
+    let queued: HashSet<i64> = queue.iter().map(|pr| pr.id).collect();
+    let unchanged: Vec<&DiscoveredPr> = found
+        .iter()
+        .filter(|pr| !queued.contains(&pr.pull_request_id))
+        .collect();
+    let not_refreshed = refresh::run(ctx, client, account, &unchanged).await?;
+
+    let failed = not_fetched + not_refreshed;
+    let summary = format!("fetched detail for {fetched} pull request(s)");
+    emit_activity_phase_completed(
+        ctx,
+        account,
+        SyncPhaseLabel::Enrichment,
+        with_failures(summary, failed),
+    );
+    Ok(Synced {
+        up_to_date: fetched + unchanged.len() as u32 - not_refreshed,
+        failed,
+    })
+}
+
+/// Fetch the pull requests in `queue`. One that fails is reported and tried
+/// again in the next sync, and the others go on (issue #483). Returns how many
+/// were stored and how many failed.
+async fn fetch_all(
+    ctx: &WorkerContext,
+    client: &GitHubClient,
+    account: &Account,
+    queue: &[QueuedPr],
+) -> Result<(u32, u32), CycleError> {
     let total = queue.len() as u32;
     let mut fetched = 0;
     let mut failed = 0;
     let mut failed_in_a_row = 0;
-    for (current, pr) in (1..).zip(&queue) {
+    for (current, pr) in (1..).zip(queue) {
         match pull_request::sync(ctx, client, account, pr).await {
             Ok(stored) => {
                 fetched += u32::from(stored);
@@ -196,20 +230,7 @@ async fn enrich(
         }
         emit_activity_phase_progress(ctx, account, SyncPhaseLabel::Enrichment, current, total);
     }
-
-    let summary = format!("fetched detail for {fetched} pull request(s)");
-    emit_activity_phase_completed(
-        ctx,
-        account,
-        SyncPhaseLabel::Enrichment,
-        with_failures(summary, failed),
-    );
-
-    let unchanged = found.len() - queue.iter().filter(|pr| pr.found).count();
-    Ok(Synced {
-        up_to_date: unchanged as u32 + fetched,
-        failed,
-    })
+    Ok((fetched, failed))
 }
 
 fn with_failures(summary: String, failed: u32) -> String {

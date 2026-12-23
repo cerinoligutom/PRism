@@ -11,8 +11,8 @@ use serde_json::json;
 use crate::github::client::GitHubClient;
 use crate::github::error::GitHubError;
 use crate::github::graphql::queries::{
-    PrDetailData, PrTimelineData, PullRequestDetail, TimelineEvent, PR_DETAIL_QUERY,
-    PR_TIMELINE_QUERY,
+    PrDetailData, PrRefreshData, PrTimelineData, PullRequestDetail, PullRequestRefresh,
+    TimelineEvent, PR_DETAIL_QUERY, PR_REFRESH_QUERY, PR_TIMELINE_QUERY,
 };
 
 /// Repository + PR-number coordinates for a query.
@@ -151,6 +151,19 @@ impl GitHubClient {
             iterations += 1;
         }
         Ok(())
+    }
+
+    /// Fetch what changes on a PR without moving its `updatedAt` (ADR 0035).
+    /// The answers are in the order of `node_ids`, with `None` for a PR that the
+    /// account can't read.
+    pub async fn pr_refresh(
+        &self,
+        node_ids: &[&str],
+    ) -> Result<Vec<Option<PullRequestRefresh>>, GitHubError> {
+        let data: PrRefreshData = self
+            .post_graphql(PR_REFRESH_QUERY, json!({ "ids": node_ids }))
+            .await?;
+        Ok(data.nodes)
     }
 
     /// Fetch a single page of timeline events.

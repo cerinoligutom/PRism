@@ -827,3 +827,29 @@ async fn graphql_data_survives_only_errors_about_unreadable_fields() {
         }
     }
 }
+
+#[tokio::test]
+async fn a_refresh_leaves_out_only_the_pull_request_the_account_cannot_read() {
+    let readable = json!({
+        "mergeable": "CONFLICTING",
+        "commits": { "nodes": [{ "commit": { "statusCheckRollup": null } }] },
+        "reviewThreads": { "nodes": [{ "id": "PRRT_1", "isResolved": true }] },
+    });
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "data": { "nodes": [null, readable] },
+            "errors": [{ "type": "NOT_FOUND", "path": ["nodes", 0], "message": "Not Found" }],
+        })))
+        .mount(&server)
+        .await;
+
+    let client = client_against(&server).await;
+    let answers = client.pr_refresh(&["PR_1", "PR_2"]).await.unwrap();
+
+    assert_eq!(answers.len(), 2);
+    assert!(answers[0].is_none());
+    let second = answers[1].as_ref().unwrap();
+    assert_eq!(second.mergeable, "CONFLICTING");
+    assert!(second.review_threads.nodes[0].is_resolved);
+}

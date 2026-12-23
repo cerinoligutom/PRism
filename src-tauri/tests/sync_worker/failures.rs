@@ -55,6 +55,25 @@ async fn a_sync_gives_up_after_five_failures_in_a_row() {
 }
 
 #[tokio::test]
+async fn a_sync_completes_without_the_check_results_that_fail_to_load() {
+    let world = World::new().await;
+    let alice = world.sign_in(1, "alice");
+    world.github.open(pull(41, "alice"));
+    world.github.open(pull(42, "alice"));
+    world.sync(&alice).await;
+
+    world.github.change(42, |pull| pull.comment("bob", "Why?"));
+    world.github.fail(Call::Refresh, 502);
+
+    assert_eq!(world.sync(&alice).await, CycleOutcome::Completed);
+    let completed = world.activity("cycle_completed");
+    assert_eq!(
+        completed[1]["summary"],
+        "synced 1 pull request(s), 1 failed"
+    );
+}
+
+#[tokio::test]
 async fn a_rejected_sign_in_stops_the_sync_at_once() {
     let world = World::new().await;
     let alice = world.sign_in(1, "alice");

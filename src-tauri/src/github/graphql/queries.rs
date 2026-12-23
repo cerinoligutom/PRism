@@ -1,6 +1,6 @@
 //! GraphQL query strings and response types.
 //!
-//! Three queries ship in v1:
+//! Four queries ship in v1:
 //!
 //! 1. `PR_DETAIL_QUERY` - full PR shape with review-thread resolution state,
 //!    comment bodies (text + HTML + diff hunk), and issue-comment bodies. Sync
@@ -11,6 +11,8 @@
 //! 3. `DISCOVERY_QUERY` - the search-API call the discovery phase fans out three
 //!    times per account per cycle to enumerate Authored / Assigned / Watching
 //!    PRs (ADR 0009).
+//! 4. `PR_REFRESH_QUERY` - what changes on a PR without moving its `updatedAt`,
+//!    for many PRs at once (ADR 0035).
 //!
 //! The query strings are deliberately verbose rather than fragment-heavy to keep
 //! the request body diffable in tests and easy to inspect in fixture files.
@@ -197,6 +199,35 @@ query DiscoverPrs($q: String!, $after: String) {
           isPrivate
         }
       }
+    }
+  }
+}
+"#;
+
+/// Check results, merge status and resolved threads of up to 100 pull requests.
+pub const PR_REFRESH_QUERY: &str = r#"
+query RefreshPrs($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on PullRequest {
+      mergeable
+      commits(last: 1) {
+        nodes {
+          commit {
+            statusCheckRollup {
+              state
+              contexts(first: 100) {
+                totalCount
+                nodes {
+                  __typename
+                  ... on CheckRun { conclusion status }
+                  ... on StatusContext { state }
+                }
+              }
+            }
+          }
+        }
+      }
+      reviewThreads(first: 100) { nodes { id isResolved } }
     }
   }
 }
@@ -426,6 +457,34 @@ pub struct PageInfo {
     pub has_next_page: bool,
     #[serde(default)]
     pub end_cursor: Option<String>,
+}
+
+// ===== PR refresh =====
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct PrRefreshData {
+    pub nodes: Vec<Option<PullRequestRefresh>>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PullRequestRefresh {
+    pub mergeable: String,
+    #[serde(default)]
+    pub commits: Option<PrCommitConnection>,
+    pub review_threads: ThreadStateConnection,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct ThreadStateConnection {
+    pub nodes: Vec<ThreadState>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadState {
+    pub id: String,
+    pub is_resolved: bool,
 }
 
 // ===== Review and issue comment payloads =====

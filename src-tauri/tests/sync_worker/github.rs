@@ -23,6 +23,8 @@ pub enum Call {
     Search,
     Detail(i64),
     Timeline(i64),
+    /// The checks, merge status and threads of several pull requests.
+    Refresh,
 }
 
 #[derive(Clone)]
@@ -342,6 +344,15 @@ impl State {
                     }],
                 })),
             },
+            Call::Refresh => {
+                let ids = request.variables["ids"].as_array().expect("a list of ids");
+                let nodes: Vec<Value> = ids
+                    .iter()
+                    .map(|id| self.pulls.iter().find(|pull| *id == pull.node_id()))
+                    .map(|pull| pull.map_or(Value::Null, Pull::detail))
+                    .collect();
+                self.graphql(json!({ "data": { "nodes": nodes } }))
+            }
             Call::Timeline(number) if found(number).is_none() => ResponseTemplate::new(404),
             Call::Timeline(_) => rate_headers_for("core", 5000, 5000).set_body_json(json!([])),
         }
@@ -369,6 +380,7 @@ impl Respond for GitHub {
             Some(query) if query.contains("PrDetail") => {
                 Call::Detail(asked.variables["number"].as_i64().expect("a number"))
             }
+            Some(query) if query.contains("RefreshPrs") => Call::Refresh,
             Some(query) => panic!("unexpected query: {query}"),
             None => Call::Timeline(timeline_number(request.url.path())),
         };

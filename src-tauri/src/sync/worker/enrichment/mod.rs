@@ -61,7 +61,7 @@ pub fn write_pr_updates(
             d.state.to_lowercase()
         };
         let author = d.author.as_ref().map(|a| a.login.as_str()).unwrap_or("");
-        let ci = compute_ci_rollup(d);
+        let ci = compute_ci_rollup(d.commits.as_ref());
         tx.execute(
             "INSERT INTO pull_requests
                 (id, repo_id, number, title, state, is_draft, author_login,
@@ -179,23 +179,20 @@ pub fn write_pr_updates(
 
 /// Pre-aggregated CI rollup persisted to the `ci_*` columns.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct CiRollup {
-    state: Option<String>,
-    total: Option<i64>,
-    passing: Option<i64>,
+pub(super) struct CiRollup {
+    pub state: Option<String>,
+    pub total: Option<i64>,
+    pub passing: Option<i64>,
 }
 
 /// Walk `commits.nodes[0].commit.statusCheckRollup` and return the dashboard
 /// CI summary. `passing` counts `CheckRun.conclusion == "SUCCESS"` and
 /// `StatusContext.state == "SUCCESS"`; a `null` `CheckRun.conclusion` means
 /// the run is still in progress (counted in `total` only, never in `passing`).
-fn compute_ci_rollup(detail: &crate::github::graphql::PullRequestDetail) -> CiRollup {
-    let Some(commit) = detail
-        .commits
-        .as_ref()
-        .and_then(|c| c.nodes.first())
-        .map(|n| &n.commit)
-    else {
+pub(super) fn compute_ci_rollup(
+    commits: Option<&crate::github::graphql::PrCommitConnection>,
+) -> CiRollup {
+    let Some(commit) = commits.and_then(|c| c.nodes.first()).map(|n| &n.commit) else {
         return CiRollup {
             state: None,
             total: None,
