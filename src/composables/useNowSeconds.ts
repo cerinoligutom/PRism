@@ -1,5 +1,5 @@
 import { computed, type ComputedRef } from "vue";
-import { useTimestamp } from "@vueuse/core";
+import { useIntervalFn, useTimestamp } from "@vueuse/core";
 
 /**
  * Shared reactive "now in unix seconds" ref, ticking every 60s. Lets dashboard
@@ -8,7 +8,7 @@ import { useTimestamp } from "@vueuse/core";
  * tracked and won't invalidate without an unrelated re-render).
  *
  * Module-level singleton so a list of N rows shares one interval rather than
- * spinning up one per row. `useTimestamp` from VueUse handles the underlying
+ * spinning up one per row. `useIntervalFn` from VueUse handles the underlying
  * `setInterval` lifecycle (and scope cleanup), and `ShallowRef<number>` is
  * already a reactive source.
  *
@@ -17,7 +17,9 @@ import { useTimestamp } from "@vueuse/core";
  */
 const TICK_INTERVAL_MS = 60_000;
 
-const nowMs = useTimestamp({ interval: TICK_INTERVAL_MS });
+const nowMs = useTimestamp({
+  scheduler: (tick) => useIntervalFn(tick, TICK_INTERVAL_MS),
+});
 
 const nowSecondsRef: ComputedRef<number> = computed(() =>
   Math.floor(nowMs.value / 1000),
