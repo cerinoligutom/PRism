@@ -108,6 +108,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - Code in diffs and comments is highlighted in packaged builds, not only in development (#503).
 - Pull request titles are readable at every window size. At the default size they had room for two or three words, and in a narrow window there was no title at all. The other columns now get narrower with the list. The density switch is no longer cut off, and the example row on "How signals work" shows its title (#504).
 - Enter opens the pull request that the arrow keys highlighted. It used to open the one you had clicked last, or nothing. The arrow keys skip the rows of collapsed groups, so `E` no longer archives a pull request that is not on screen. Pressing `E` in a row's menu does nothing to the list behind it (#505).
+- An open pull request keeps its title, its links and its timeline when it leaves the list behind it, for example because it was merged (#506).
 
 ### Security
 

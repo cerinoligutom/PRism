@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, onMounted, nextTick, ref, watch } from "vue"
 import { storeToRefs } from "pinia";
 
 import { useConversationStore } from "@/stores/conversation";
-import { useDashboardStore } from "@/stores/dashboard";
 import { threadAnchorId, useThreadDeepLink } from "@/composables/useThreadDeepLink";
 
 import type { PullRequestThread } from "@/types/conversation";
@@ -34,24 +33,12 @@ interface TabSpec {
 }
 
 const store = useConversationStore();
-const dashboard = useDashboardStore();
 const threadDeepLink = useThreadDeepLink();
 const { cache, loading: storeLoading, errors } = storeToRefs(store);
-const { pullRequests } = storeToRefs(dashboard);
 
 const activeTab = ref<TabKey>("threads");
 
 const conversation = computed(() => cache.value.get(props.pullRequestId) ?? null);
-
-/**
- * The status-timeline tab needs the dashboard DTO for its `pullRequest` prop.
- * Resolving from the dashboard store keeps `PullRequestConversation`'s public
- * surface to a single `pullRequestId` prop while still satisfying the
- * `StatusTimelineTab` contract.
- */
-const dashboardRow = computed(
-  () => pullRequests.value.find((p) => p.id === props.pullRequestId) ?? null,
-);
 
 /**
  * The accounts this PR concerns, or the ones that only track its repository if
@@ -468,10 +455,7 @@ watch(
           </template>
 
           <template v-else>
-            <StatusTimelineTab v-if="dashboardRow !== null" :pull-request="dashboardRow" />
-            <div v-else class="pr-conversation__placeholder">
-              Timeline unavailable until the dashboard list has loaded.
-            </div>
+            <StatusTimelineTab :pull-request="conversation.pull_request" />
           </template>
         </div>
 

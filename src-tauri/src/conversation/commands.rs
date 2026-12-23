@@ -5,7 +5,7 @@
 //! cache readers: synchronous DB queries that return whatever the most recent
 //! sync cycle wrote. See `docs/contracts/conversation-depth.md` for the shape.
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Runtime, State};
 use thiserror::Error;
@@ -313,17 +313,15 @@ fn build_hydrated(
     conn: &Connection,
     pull_request_id: i64,
 ) -> Result<Option<HydratedConversation>, rusqlite::Error> {
-    // Only fetching a PR fills in how many files it changes.
-    let is_fetched = conn
-        .query_row(
-            "SELECT changed_files IS NOT NULL FROM pull_requests WHERE id = ?1",
-            params![pull_request_id],
-            |row| row.get(0),
-        )
-        .optional()?;
-    let Some(is_fetched) = is_fetched else {
+    let Some(pull_request) = query::get_summary(conn, pull_request_id)? else {
         return Ok(None);
     };
+    // Only fetching a PR fills in how many files it changes.
+    let is_fetched = conn.query_row(
+        "SELECT changed_files IS NOT NULL FROM pull_requests WHERE id = ?1",
+        params![pull_request_id],
+        |row| row.get(0),
+    )?;
     let account_ids = accounts_concerned(conn, pull_request_id)?;
     let threads = threads_as_seen_by(conn, pull_request_id, &account_ids)?;
     let thread_comments = query::list_thread_comments(conn, pull_request_id)?;
@@ -332,6 +330,7 @@ fn build_hydrated(
     let stats = query::get_conversation_stats(conn, pull_request_id)?;
     Ok(Some(HydratedConversation {
         pull_request_id,
+        pull_request,
         account_ids,
         is_fetched,
         threads,
@@ -392,6 +391,7 @@ fn threads_as_seen_by(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rusqlite::OptionalExtension;
     use std::sync::{Arc, Mutex};
 
     fn seed_two_unit_pr() -> DbHandle {
@@ -459,6 +459,33 @@ mod tests {
             )
             .unwrap();
         assert_eq!(hydrated_response(&db, 100).unwrap().account_ids, [2]);
+    }
+
+    #[test]
+    fn a_conversation_describes_its_pull_request_even_after_the_merge() {
+        let db = seed_two_unit_pr();
+        db.lock()
+            .unwrap()
+            .execute_batch(
+                "INSERT INTO users (login, avatar_url)
+                    VALUES ('me', 'https://example.test/me.png');
+                 UPDATE pull_requests
+                    SET state = 'merged', number = 7, title = 'Add a retry budget',
+                        ci_state = 'SUCCESS', ci_total = 3, ci_passing = 2",
+            )
+            .unwrap();
+
+        let summary = hydrated_response(&db, 100).unwrap().pull_request;
+
+        let ci = summary.ci.unwrap();
+        assert_eq!(summary.title, "Add a retry budget");
+        assert_eq!(summary.url, "https://github.com/owner/repo/pull/7");
+        assert_eq!(summary.state, "merged");
+        assert_eq!(
+            summary.author_avatar_url.as_deref(),
+            Some("https://example.test/me.png")
+        );
+        assert_eq!((ci.passing, ci.total), (2, 3));
     }
 
     #[test]

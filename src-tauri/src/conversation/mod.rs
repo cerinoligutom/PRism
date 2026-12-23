@@ -14,6 +14,6 @@ pub(crate) mod writer;
 
 pub use types::{
     CommentBreakdown, ConversationStats, HydratedConversation, IssueComment, PullRequestReview,
-    PullRequestThread, ReviewsSummary, ThreadComment, ThreadHeadComment, ThreadState,
-    TimelineEventRecord,
+    PullRequestSummary, PullRequestThread, ReviewsSummary, ThreadComment, ThreadHeadComment,
+    ThreadState, TimelineEventRecord,
 };
