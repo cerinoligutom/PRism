@@ -99,13 +99,7 @@ pub async fn run_one_cycle(
     match run_phases(ctx, client, account).await {
         Ok(synced) => {
             finish_completed(ctx, client, account);
-            let summary = format!("synced {} pull request(s)", synced.up_to_date);
-            emit_activity_cycle_completed(
-                ctx,
-                account,
-                synced.up_to_date,
-                with_failures(summary, synced.failed),
-            );
+            emit_activity_cycle_completed(ctx, account, synced.up_to_date, synced.summary());
             SyncCycleReport {
                 prs_visited: synced.up_to_date,
                 outcome: CycleOutcome::Completed,
@@ -123,6 +117,8 @@ pub async fn run_one_cycle(
 struct Synced {
     up_to_date: u32,
     failed: u32,
+    /// How many tracked repositories couldn't be listed.
+    unlisted_repos: u32,
     /// Why the last ones weren't tried. They count as failed.
     gave_up: Option<PhaseError>,
 }
@@ -135,7 +131,17 @@ impl Synced {
         Self {
             up_to_date: self.up_to_date + other.up_to_date,
             failed: self.failed + other.failed,
+            unlisted_repos: self.unlisted_repos + other.unlisted_repos,
             gave_up: self.gave_up.or(other.gave_up),
+        }
+    }
+
+    fn summary(&self) -> String {
+        let synced = format!("synced {} pull request(s)", self.up_to_date);
+        let summary = with_failures(synced, self.failed);
+        match self.unlisted_repos {
+            0 => summary,
+            repos => format!("{summary}, couldn't list {repos} repo(s)"),
         }
     }
 
@@ -197,6 +203,7 @@ async fn sync_tracked(
     let plan = queue::tracked(&ctx.db, account.id, &listed);
     let synced = enrich(ctx, client, account, plan).await?;
     Ok(Synced {
+        unlisted_repos: listed.failed,
         gave_up: gave_up
             .map(|cause| failed(CycleError::Other(cause)))
             .or(synced.gave_up),
@@ -279,6 +286,7 @@ async fn enrich(
         gave_up: fetched
             .gave_up
             .map(|cause| failed(CycleError::Other(cause))),
+        ..Synced::default()
     };
     let summary = format!("fetched detail for {} pull request(s)", fetched.stored);
     emit_activity_phase_completed(

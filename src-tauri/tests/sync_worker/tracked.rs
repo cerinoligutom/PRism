@@ -6,6 +6,8 @@ use prism_lib::github::{RepoNode, RepoOwner};
 use prism_lib::repos::store::upsert_for_account;
 use prism_lib::sync::CycleOutcome;
 use prism_lib::triage::query::{count_sidebar_attention, mark_archived};
+use serde_json::json;
+use wiremock::ResponseTemplate;
 
 use crate::github::{pull, Call, Trouble, LAST_UPDATED};
 use crate::world::World;
@@ -17,6 +19,17 @@ async fn tracking() -> (World, Account) {
     world.track(&alice, 100, "repo");
     world.github.open(pull(50, "carol"));
     (world, alice)
+}
+
+/// Alice and Bob both track it, and the pull request is stored under Alice's.
+async fn both_tracking() -> (World, Account, Account) {
+    let (world, alice) = tracking().await;
+    let bob = world.sign_in(2, "bob");
+    world.track(&bob, 100, "repo");
+    for account in [&alice, &bob] {
+        world.sync(account).await;
+    }
+    (world, alice, bob)
 }
 
 /// Open pull requests of Carol's in `owner/repo`. The highest number is the one
@@ -313,11 +326,7 @@ async fn one_that_involves_the_account_and_goes_missing_for_a_while_stays_read()
 
 #[tokio::test]
 async fn two_accounts_can_track_the_same_repository() {
-    let (world, alice) = tracking().await;
-    let bob = world.sign_in(2, "bob");
-    world.track(&bob, 100, "repo");
-    world.sync(&alice).await;
-    world.sync(&bob).await;
+    let (world, alice, bob) = both_tracking().await;
 
     mark_archived(&world.prism.db.lock().unwrap(), 1, 1050).unwrap();
     assert!(world.numbers(Tracked, &alice).is_empty());
@@ -325,6 +334,50 @@ async fn two_accounts_can_track_the_same_repository() {
 
     world.prism.accounts.remove(alice.id).unwrap();
     assert_eq!(world.numbers(Tracked, &bob), [50]);
+}
+
+#[tokio::test]
+async fn one_that_ends_is_removed_from_every_account_that_tracks_it() {
+    let (world, alice, bob) = both_tracking().await;
+    // What a version that didn't know GitHub's ids stored.
+    world.execute("UPDATE repos SET github_id = NULL WHERE account_id = 2");
+
+    world.github.end(50, "MERGED");
+    for account in [&bob, &alice] {
+        world.sync(account).await;
+        assert!(world.numbers(Tracked, account).is_empty());
+    }
+}
+
+/// Bob's sync brings the new name, and nothing in the list that Alice's gets does.
+#[tokio::test]
+async fn the_last_one_in_a_renamed_repository_is_removed_once_it_ends() {
+    let (world, alice, bob) = both_tracking().await;
+    world.github.rename("repo", "renamed");
+    world.sync(&bob).await;
+
+    world.github.end(50, "MERGED");
+    world.sync(&alice).await;
+
+    assert!(world.numbers(Tracked, &alice).is_empty());
+}
+
+#[tokio::test]
+async fn a_rename_that_another_account_notices_first_leaves_the_archive_alone() {
+    let (world, alice) = tracking().await;
+    let bob = world.sign_in(2, "bob");
+    world.github.open(pull(51, "bob"));
+    for account in [&alice, &bob] {
+        world.sync(account).await;
+    }
+    mark_archived(&world.prism.db.lock().unwrap(), 1, 1051).unwrap();
+
+    world.github.rename("repo", "renamed");
+    for account in [&bob, &alice] {
+        world.sync(account).await;
+        assert_eq!(world.numbers(Archive, &alice), [51]);
+        assert_eq!(world.numbers(Tracked, &alice), [50]);
+    }
 }
 
 #[tokio::test]
@@ -421,6 +474,33 @@ async fn one_repository_that_fails_doesnt_take_the_rest_of_its_request_along() {
 
     assert_eq!(world.numbers(Tracked, &alice), [50]);
     assert_eq!(world.activity("repo_failed").len(), 1);
+    assert_eq!(
+        world.activity("cycle_completed")[0]["summary"],
+        "synced 1 pull request(s), couldn't list 1 repo(s)"
+    );
+}
+
+#[tokio::test]
+async fn nothing_is_removed_if_github_leaves_a_pull_request_out() {
+    let (world, alice) = tracking().await;
+    world.sync(&alice).await;
+
+    let answer = json!({
+        "data": { "repo0": { "pullRequests": {
+            "pageInfo": { "hasNextPage": false, "endCursor": null },
+            "nodes": [null],
+        } } },
+        "errors": [{
+            "type": "FORBIDDEN",
+            "path": ["repo0", "pullRequests", "nodes", 0],
+            "message": "Resource not accessible",
+        }],
+    });
+    let answer = ResponseTemplate::new(200).set_body_json(answer);
+    world.github.fail_with(Call::List(1), answer);
+    world.sync(&alice).await;
+
+    assert_eq!(world.numbers(Tracked, &alice), [50]);
 }
 
 #[tokio::test]
@@ -487,7 +567,6 @@ async fn a_pull_request_thats_updated_between_two_pages_is_kept() {
     world.github.hide(50);
     open_many(&world, 1..=60);
     world.sync(&alice).await;
-    mark_archived(&world.prism.db.lock().unwrap(), 1, 1001).unwrap();
 
     world.github.between_pages(|pulls| {
         let oldest = pulls.iter_mut().find(|pull| pull.number == 1).unwrap();
@@ -495,7 +574,7 @@ async fn a_pull_request_thats_updated_between_two_pages_is_kept() {
     });
     world.sync(&alice).await;
 
-    assert_eq!(world.numbers(Archive, &alice), [1]);
+    assert_eq!(world.numbers(Tracked, &alice).len(), 60);
 }
 
 #[tokio::test]

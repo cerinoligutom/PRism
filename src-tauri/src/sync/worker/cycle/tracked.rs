@@ -162,6 +162,8 @@ struct Listing {
     /// Where the next page starts, or `None` for the first page.
     after: Option<String>,
     is_done: bool,
+    /// Whether GitHub left out a pull request, without saying which one.
+    has_gaps: bool,
 }
 
 impl Listing {
@@ -172,6 +174,7 @@ impl Listing {
             pages: 0,
             after: None,
             is_done: false,
+            has_gaps: false,
         }
     }
 
@@ -180,6 +183,7 @@ impl Listing {
     /// so after several pages the first one is read again.
     fn add(&mut self, page: OpenPrsPage) {
         let is_second_look = self.after.is_none() && self.pages > 0;
+        self.has_gaps |= page.nodes.iter().any(Option::is_none);
         let pulls = page.nodes.into_iter().flatten();
         self.pulls.extend(pulls.map(|pr| (pr.database_id, pr)));
         self.pages += 1;
@@ -191,7 +195,8 @@ impl Listing {
 
 /// Store the pull requests of one repository. Any others in it that this account
 /// only tracks go: they were merged or closed, or are past the limit. The ones
-/// in the archive stay, because that's where the user put them.
+/// in the archive stay, because that's where the user put them. If GitHub left
+/// one out, nothing goes, because it could be any of them.
 fn store(
     db: &DbHandle,
     account_id: AccountId,
@@ -206,7 +211,7 @@ fn store(
         relate(&tx, account_id, pr.database_id)?;
     }
     for (pr_id, is_archived) in only_tracked(&tx, account_id, listing.repo.id)? {
-        if listing.pulls.contains_key(&pr_id) {
+        if listing.pulls.contains_key(&pr_id) || listing.has_gaps {
             continue;
         }
         if is_archived {
@@ -249,7 +254,10 @@ fn relate(tx: &Transaction<'_>, account_id: i64, pr_id: i64) -> rusqlite::Result
 
 /// The pull requests in the repository that the account only tracks, and whether
 /// each one is in its archive. One that's gone did concern the account, so it's
-/// not one of them.
+/// not one of them. They can be stored under another account's row for the
+/// repository, which is found as in [`TRACKED_BY_ACCOUNT`].
+///
+/// [`TRACKED_BY_ACCOUNT`]: crate::triage::query::TRACKED_BY_ACCOUNT
 fn only_tracked(
     tx: &Transaction<'_>,
     account_id: i64,
@@ -258,7 +266,9 @@ fn only_tracked(
     let mut stmt = tx.prepare(&format!(
         "SELECT pr.id, rel.archived_at IS NOT NULL
            FROM repos tracked
-           JOIN repos r ON r.owner = tracked.owner AND r.name = tracked.name
+           JOIN repos r ON CASE WHEN tracked.github_id IS NULL
+                                THEN r.owner = tracked.owner AND r.name = tracked.name
+                                ELSE r.github_id = tracked.github_id END
            JOIN pull_requests pr ON pr.repo_id = r.id
            JOIN pull_request_viewer_relations rel ON rel.pull_request_id = pr.id
           WHERE tracked.id = ?2

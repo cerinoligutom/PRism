@@ -43,6 +43,7 @@ const MIGRATION_SOURCES: &[&str] = &[
     include_str!("../../migrations/0031_deleted_pull_request_notifications.sql"),
     include_str!("../../migrations/0032_comment_mentions.sql"),
     include_str!("../../migrations/0033_changes_requested_seen.sql"),
+    include_str!("../../migrations/0034_index_rows_by_pull_request.sql"),
 ];
 
 /// Migration filenames in apply order, kept in lockstep with
@@ -85,6 +86,7 @@ const MIGRATION_FILENAMES: &[&str] = &[
     "0031_deleted_pull_request_notifications.sql",
     "0032_comment_mentions.sql",
     "0033_changes_requested_seen.sql",
+    "0034_index_rows_by_pull_request.sql",
 ];
 
 /// Build the migration set. The underlying `Migrations` is cheap to construct

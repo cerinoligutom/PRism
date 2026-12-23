@@ -98,13 +98,10 @@ pub fn mark_unarchived(
     Ok(())
 }
 
-/// Batched archive write for a set of PRs against one `account_id`. Mirrors
-/// [`mark_archived`]'s per-pair UPSERT shape but runs as a single statement
-/// whose `VALUES` list enumerates every `(account_id, pull_request_id)` pair.
-/// Keeps the bulk multi-select archive flow (#331) at one round-trip per
-/// account instead of N. Empty `pull_request_ids` is a no-op (returns 0).
-/// Callers wrap in their own transaction so a multi-account fan-out commits
-/// atomically.
+/// Archive several PRs for one account, as [`mark_archived`] does for one, but
+/// in a single statement (#331). Returns how many there were. One that a sync has
+/// deleted since the user selected it doesn't keep the others from being
+/// archived.
 pub fn mark_prs_archived(
     conn: &Connection,
     account_id: i64,
@@ -113,36 +110,19 @@ pub fn mark_prs_archived(
     if pull_request_ids.is_empty() {
         return Ok(0);
     }
-    // Build the per-row VALUES tuple. Each row carries
-    // `(account_id, pull_request_id, strftime(now), strftime(now))` so the
-    // INSERT side resolves the timestamps without an outer SELECT - SQLite
-    // doesn't accept `(VALUES ...) AS v(col, col)` column-name aliases.
-    let mut value_rows = String::with_capacity(pull_request_ids.len() * 24);
-    for i in 0..pull_request_ids.len() {
-        if i > 0 {
-            value_rows.push_str(", ");
-        }
-        let pair = i * 2;
-        value_rows.push_str(&format!(
-            "(?{}, ?{}, strftime('%s','now'), strftime('%s','now'))",
-            pair + 1,
-            pair + 2,
-        ));
-    }
-    let sql = format!(
-        "INSERT INTO pull_request_viewer_relations
-            (account_id, pull_request_id, relation_observed_at, archived_at)
-         VALUES {value_rows}
-         ON CONFLICT(account_id, pull_request_id) DO UPDATE SET
-            archived_at = strftime('%s','now')"
-    );
-    let mut params_buf: Vec<i64> = Vec::with_capacity(pull_request_ids.len() * 2);
-    for pr_id in pull_request_ids {
-        params_buf.push(account_id);
-        params_buf.push(*pr_id);
-    }
-    let affected = conn.execute(&sql, params_from_iter(params_buf.iter()))?;
-    Ok(affected)
+    let placeholders = vec!["?"; pull_request_ids.len()].join(", ");
+    conn.execute(
+        &format!(
+            "INSERT INTO pull_request_viewer_relations
+                (account_id, pull_request_id, relation_observed_at, archived_at)
+             SELECT ?1, id, unixepoch(), unixepoch()
+               FROM pull_requests
+              WHERE id IN ({placeholders})
+             ON CONFLICT(account_id, pull_request_id) DO UPDATE SET
+                archived_at = excluded.archived_at"
+        ),
+        params_from_iter(std::iter::once(&account_id).chain(pull_request_ids)),
+    )
 }
 
 /// Run the auto-archive sweep once. Sets `archived_at = now` on every
@@ -2061,6 +2041,15 @@ mod tests {
             )
             .unwrap();
         assert_eq!(count, 2);
+    }
+
+    #[test]
+    fn mark_prs_archived_skips_a_pr_that_was_deleted() {
+        // A selection can be older than the sync that deleted one of its PRs.
+        let conn = fresh_db();
+        seed_pr_for_archive(&conn, 100, "open", 1);
+        assert_eq!(mark_prs_archived(&conn, 1, &[99, 100]).unwrap(), 1);
+        assert!(read_archived_at(&conn, 1, 100).is_some());
     }
 
     #[test]
