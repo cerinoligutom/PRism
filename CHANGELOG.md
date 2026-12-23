@@ -50,6 +50,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - Filter chips, "Archive selected", and the `E` shortcut keep working while PRism syncs (#489).
 - "Open all" asks first when it would open more than 15 tabs (#489).
 - Connect accounts with "Sign in with GitHub" instead of a Personal Access Token. PRism shows a short code to enter on GitHub, then keeps itself signed in. Accounts you added with a token keep working until GitHub rejects it, and signing in again keeps their read and archive state (#476).
+- Building from source now needs Node 26 and pnpm 12 or later, and Linux builds need glibc 2.39 or later (#478).
 
 ### Deprecated
 
