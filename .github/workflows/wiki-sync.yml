@@ -1,9 +1,9 @@
 name: Sync wiki
 
 # Mirrors docs/wiki/ in the main repo to the PRism wiki repo on every push
-# to main that touches the wiki source. See docs/adr/0008-wiki-auto-deploy.md.
+# to main that touches the wiki source. See CONTRIBUTING.md#wiki.
 #
-# Prereqs (one-time):
+# Prerequisites (one-time):
 #   1. Wiki must be initialised through the GitHub UI (create any first page).
 #   2. Repo secret WIKI_TOKEN must exist: a fine-grained PAT scoped to this
 #      repo with Contents: Read and write permission.

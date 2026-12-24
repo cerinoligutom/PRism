@@ -2,31 +2,25 @@ name: Updater manifest
 
 run-name: Updater manifest for ${{ github.event.release.tag_name }}
 
-# Regenerates the Tauri updater manifest on GitHub Pages whenever the
-# maintainer clicks Publish on a draft Release (gate 3 of ADR-0023's
-# review chain). The manifest only ever points at artefacts that
-# survived that manual review, so the OTA channel can't surface
-# anything the maintainer hasn't already seen.
+# Regenerates the Tauri updater manifest on GitHub Pages when the maintainer
+# clicks Publish on a draft Release. The manifest points only at artefacts the
+# maintainer reviewed, so the updater can't offer anything unreviewed.
 #
-# Deployed shape: a single `latest.json` at the GH Pages root holding
-# entries for every supported target. ADR-0024's URL pattern
-# (`/updater/{{target}}/{{current_version}}`) was the conceptual
-# placeholder; the plugin picks the matching platform entry out of one
-# document, so the deployed shape simplifies to one stable file. The
-# tauri.conf.json `endpoints` value follows the same simplification.
+# The manifest is one `latest.json` at the GitHub Pages root, with an entry for
+# every supported target. The updater plugin picks the matching platform entry
+# from that one file; `src-tauri/tauri.conf.json` points its `endpoints` value
+# at it.
 #
 # Inputs:
-#   - Triggering event: `release: published` on a non-draft, non-pre-
-#     release Release (drafts shouldn't reach users; pre-releases
-#     shouldn't auto-update stable installs to an -rc).
-#   - The `.sig` files attached to the release by release.yml (signed
-#     by TAURI_SIGNING_PRIVATE_KEY at build time per ADR-0023).
+#   - `release: published` on a release that isn't a draft or a pre-release
+#     (pre-releases shouldn't update stable installs to an -rc).
+#   - The `.sig` files attached by release.yml, signed by
+#     TAURI_SIGNING_PRIVATE_KEY at build time.
 #
 # Outputs:
 #   - `latest.json` pushed to the `gh-pages` branch root.
-#   - Served by GitHub Pages once the repo's Settings -> Pages source is
-#     set to the `gh-pages` branch (one-time maintainer step documented
-#     in CONTRIBUTING.md).
+#   - Served by GitHub Pages once the repository's Settings -> Pages source is
+#     set to the `gh-pages` branch (see docs/wiki/Releasing.md).
 
 on:
   release:
@@ -48,12 +42,8 @@ concurrency:
 jobs:
   publish-manifest:
     name: Generate and publish latest.json
-    # Skip drafts and pre-releases. The `release: published` event also
-    # fires when a draft is published, so the draft filter is a no-op in
-    # practice; it stays for clarity and to guard against future API
-    # behaviour changes. The pre-release filter is the load-bearing
-    # check: it stops `vX.Y.Z-rc.N` tags from auto-updating stable
-    # installs.
+    # Skip drafts and pre-releases. The pre-release filter stops
+    # `vX.Y.Z-rc.N` tags from auto-updating stable installs.
     if: github.event.release.draft == false && github.event.release.prerelease == false
     runs-on: ubuntu-latest
     steps:
