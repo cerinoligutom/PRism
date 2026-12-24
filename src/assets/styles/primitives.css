@@ -356,4 +356,10 @@ kbd {
 
   .chip.active { background: Highlight; }
   .progress { outline: 1px solid; }
+
+  /* Text has a plate behind it there. It covers the edge of a label, and the ring
+   * around the line above. */
+  .label { outline: 1px solid; outline-offset: -1px; }
+  .row__title-link:focus-visible,
+  .ask:focus-visible { z-index: 1; }
 }
