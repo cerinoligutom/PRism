@@ -31,8 +31,13 @@ export interface Backend {
   getPullRequest(key: PullRequestKey): Promise<PullRequestDetail>;
   /** Fetches one pull request from GitHub now. `inbox-changed` follows if it's different. */
   refreshPullRequest(key: PullRequestKey): Promise<void>;
-  /** Finds a pull request by its address, for a `prism://` link. */
+  /** Finds a pull request by its address, for a link to one in a comment. */
   findPullRequest(owner: string, repo: string, number: number): Promise<PullRequestKey | null>;
+  /**
+   * What a notification or a `prism://` link asked for before the window was
+   * ready to listen. Null if nothing did, and after it was asked for once.
+   */
+  takeOpenRequest(): Promise<OpenPullRequest | null>;
 
   /** Removes the dot from these asks. They stay in the list. */
   markSeen(key: PullRequestKey, asks: readonly string[]): Promise<void>;
@@ -99,7 +104,7 @@ export interface BackendEvents {
   /** Anything in the inbox, the archive or the activity changed. */
   "inbox-changed": { readonly revision: number };
   "sync-changed": readonly SyncStatus[];
-  /** Someone clicked a notification. */
+  /** Someone clicked a notification, or followed a `prism://` link. */
   "open-pull-request": OpenPullRequest;
   "update-available": Update;
 }

@@ -458,7 +458,8 @@ export type Update = { version: string,
 notes: string | null, };
 
 /**
- * Sent to the window when someone clicks a notification.
+ * Sent to the window when someone clicks a notification or follows a
+ * `prism://` link.
  */
 export type OpenPullRequest = { pull_request: PullRequestKey, 
 /**

@@ -35,7 +35,8 @@ pub struct Update {
     pub notes: Option<String>,
 }
 
-/// Sent to the window when someone clicks a notification.
+/// Sent to the window when someone clicks a notification or follows a
+/// `prism://` link.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct OpenPullRequest {
     pub pull_request: PullRequestKey,
