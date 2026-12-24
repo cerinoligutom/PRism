@@ -4,11 +4,12 @@ export function titleForRow(row: HTMLElement): HTMLElement | null {
   return row.querySelector<HTMLElement>("[data-row-title]");
 }
 
-/** Focus a row title without scrolling the page, then bring it into view. */
+/** Focus a row title without scrolling the page, then bring its whole row into view. */
 export function focusTitle(element: HTMLElement): void {
   element.focus({ preventScroll: true });
-  if (typeof element.scrollIntoView === "function") {
-    element.scrollIntoView({ block: "nearest" });
+  const row = element.closest<HTMLElement>("[data-row-key]") ?? element;
+  if (typeof row.scrollIntoView === "function") {
+    row.scrollIntoView({ block: "nearest" });
   }
 }
 

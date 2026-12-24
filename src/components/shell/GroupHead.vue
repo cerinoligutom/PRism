@@ -105,7 +105,7 @@ const failingText = computed(() => `${formatNumber(props.failing)} failing`);
   display: flex;
   align-items: center;
   gap: 7px;
-  height: 34px;
+  height: var(--head-height);
   padding: 0 16px 0 9px;
   background: var(--bg-2);
   border-bottom: 1px solid var(--border-1);
@@ -243,9 +243,5 @@ const failingText = computed(() => `${formatNumber(props.failing)} failing`);
   .group-head__failing {
     display: none;
   }
-}
-
-:root[data-density="compact"] .group-head {
-  height: 30px;
 }
 </style>

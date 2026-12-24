@@ -29,14 +29,18 @@ describe("row element helpers", () => {
     expect(pageRowElements(list)).toHaveLength(2);
   });
 
-  it("focuses a title and scrolls it into view", () => {
-    document.body.innerHTML = `<button data-row-key="1:a" data-row-title>A</button>`;
-    const title = document.body.querySelector("button");
-    if (title === null) throw new Error("missing title");
+  it.each([
+    ["a row", `<article data-row-key="1:a"><a data-row-title href="#">A</a></article>`],
+    ["a row that is its own title", `<button data-row-key="1:a" data-row-title>A</button>`],
+  ])("focuses the title of %s and scrolls the whole row into view", (_name, html) => {
+    document.body.innerHTML = html;
+    const row = document.body.querySelector<HTMLElement>("[data-row-key]");
+    const title = document.body.querySelector<HTMLElement>("[data-row-title]");
+    if (row === null || title === null) throw new Error("missing row");
     const scroll = vi.fn();
-    Object.defineProperty(title, "scrollIntoView", { value: scroll });
+    Object.defineProperty(row, "scrollIntoView", { value: scroll });
     focusTitle(title);
     expect(document.activeElement).toBe(title);
-    expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+    expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
   });
 });

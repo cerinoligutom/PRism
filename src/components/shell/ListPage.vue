@@ -70,6 +70,7 @@ const searchModel = computed<string>({
 
 <style scoped>
 .list {
+  --head-height: 34px;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -88,11 +89,15 @@ const searchModel = computed<string>({
   flex: none;
 }
 
+:root[data-density="compact"] .list { --head-height: 30px; }
+
 .list__scroll {
   overflow: auto;
   flex: 1;
   min-height: 0;
   padding-bottom: 32px;
+  /* A group's head sticks to the top, so a row that gets the focus stays below it. */
+  scroll-padding-top: var(--head-height);
 }
 
 .list__empty {
