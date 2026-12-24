@@ -32,7 +32,10 @@ watch(
   { immediate: true },
 );
 
-/** What had the focus before a button in a toast got it. The toast takes its buttons with it. */
+/**
+ * What had the focus before a button in a toast got it with the keyboard. The
+ * toast takes its buttons with it. The pointer leaves the focus where it is.
+ */
 let cameFrom: HTMLElement | null = null;
 
 function onFocusIn(event: FocusEvent): void {
@@ -76,6 +79,7 @@ function variantClass(variant: ToastVariant): string {
             v-if="toast.action"
             class="toast-item__action"
             size="sm"
+            @mousedown.prevent
             @click="leave(() => store.runAction(toast.id))"
           >
             {{ toast.action.label }}
@@ -87,6 +91,7 @@ function variantClass(variant: ToastVariant): string {
             icon
             size="sm"
             :aria-label="`Dismiss notification: ${toast.message}`"
+            @mousedown.prevent
             @click="leave(() => store.dismiss(toast.id))"
           >
             <X class="icon icon--sm" aria-hidden="true" />
