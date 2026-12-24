@@ -374,6 +374,7 @@ kbd {
   .group-head__block,
   .row--open::before,
   .item--open::before,
+  .work-list__row--open::before,
   .ask-card::before,
   .detail::after,
   .page__divider::after {

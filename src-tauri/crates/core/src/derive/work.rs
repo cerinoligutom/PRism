@@ -559,6 +559,7 @@ fn item_from(
     verdict: Option<ReviewState>,
 ) -> WorkItem {
     WorkItem {
+        id: pr.id.clone(),
         owner: pr.owner.clone(),
         repo: pr.repo.clone(),
         number: pr.number,

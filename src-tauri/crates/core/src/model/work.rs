@@ -144,6 +144,8 @@ pub struct WorkPerson {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct WorkItem {
+    /// GitHub's id, the same as in a pull request's key.
+    pub id: String,
     pub owner: String,
     pub repo: String,
     pub number: i64,

@@ -77,7 +77,7 @@ const monthWave = (year: number, month: number, salt: number): number =>
 function nextLook(rng: () => number, number: number, state: State, author: Person, isDraft = false): Look {
   const repo = pick(rng, REPOS);
   return {
-    owner: "acme", repo, number, url: `https://github.com/acme/${repo}/pull/${number}`,
+    id: `PR_past_${number}`, owner: "acme", repo, number, url: `https://github.com/acme/${repo}/pull/${number}`,
     title: pick(rng, TITLES), author, state, is_draft: isDraft,
     additions: 4 + Math.floor(rng() * 360), deletions: Math.floor(rng() * 180),
   };
@@ -165,7 +165,7 @@ function pastOwnFromRow(row: Row): PastOwn {
   const verdict = row.state === "merged" && completed.length > 0 ? (completed.some((reviewer) => reviewer.progress === "changes_requested") ? "changes_requested" : "approved") : null;
   const closed_at = row.closed_at;
   return {
-    look: { owner: row.owner, repo: row.repo, number: row.number, url: row.url, title: row.title, author: row.author, state: row.state, is_draft: row.status === "draft", additions: row.additions, deletions: row.deletions },
+    look: { id: row.key.id, owner: row.owner, repo: row.repo, number: row.number, url: row.url, title: row.title, author: row.author, state: row.state, is_draft: row.status === "draft", additions: row.additions, deletions: row.deletions },
     opened_at: row.opened_at, closed_at,
     seconds: row.state === "merged" && closed_at !== null ? Math.max(0, closed_at - row.opened_at) : null,
     reviewers, first_review, verdict,

@@ -656,6 +656,7 @@ async fn loading_history_feeds_work_stats_end_to_end() {
     assert_eq!(
         stats.merged,
         vec![WorkItem {
+            id: "PR_PAST1".into(),
             owner: "acme".into(),
             repo: "web".into(),
             number: 11,
@@ -678,6 +679,7 @@ async fn loading_history_feeds_work_stats_end_to_end() {
     assert_eq!(
         stats.reviewed,
         vec![WorkItem {
+            id: "PR_PAST2".into(),
             owner: "acme".into(),
             repo: "api".into(),
             number: 12,

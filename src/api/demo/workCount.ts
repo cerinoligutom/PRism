@@ -3,7 +3,7 @@ import type { Person, WorkItem, WorkNumbers, WorkPart, WorkPerson, WorkRepositor
 
 export type Look = Pick<
   WorkItem,
-  "owner" | "repo" | "number" | "url" | "title" | "author" | "state" | "is_draft" | "additions" | "deletions"
+  "id" | "owner" | "repo" | "number" | "url" | "title" | "author" | "state" | "is_draft" | "additions" | "deletions"
 >;
 
 /** One of your own. */

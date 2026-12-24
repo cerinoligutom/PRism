@@ -1,7 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineComponent, h, nextTick } from "vue";
+import { defineComponent, h, nextTick, watch } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 
 import type { PullRequestKey, WorkItem, WorkStats } from "@/api/types";
@@ -24,6 +24,7 @@ const NOW = Math.floor(Date.now() / 1000);
 
 function item(overrides: Partial<WorkItem> = {}): WorkItem {
   return {
+    id: "PR_482",
     owner: "acme",
     repo: "web",
     number: 482,
@@ -105,6 +106,33 @@ async function setup(
   });
   wrappers.push(wrapper);
   return { wrapper, router };
+}
+
+/** Puts the list on a page 600 high, where 500 more are above the row while a pull request is open. */
+function narrowsWhenOpen(
+  wrapper: Awaited<ReturnType<typeof setup>>["wrapper"],
+  router: Awaited<ReturnType<typeof setup>>["router"],
+  above: number,
+) {
+  const row = wrapper.get<HTMLElement>(".work-list__row").element;
+  const page = document.createElement("div");
+  page.className = "scroll";
+  document.body.append(page);
+  page.append(wrapper.element);
+  let more = 0;
+  watch(
+    () => router.currentRoute.value.query.pr,
+    (pr) => {
+      more = pr === undefined ? 0 : 500;
+    },
+  );
+  const top = () => above + more - page.scrollTop;
+  vi.spyOn(page, "getBoundingClientRect").mockReturnValue({ top: 0, bottom: 600 } as DOMRect);
+  vi.spyOn(row, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+  vi.spyOn(row, "getBoundingClientRect").mockImplementation(
+    () => ({ top: top(), bottom: top() + 36 }) as DOMRect,
+  );
+  return { page, row, top };
 }
 
 describe("WorkList", () => {
@@ -313,5 +341,46 @@ describe("WorkList", () => {
     await flushPromises();
     await nextTick();
     expect(document.activeElement).toBe(anchor.element);
+  });
+
+  it("marks the opened row, however it was opened", async () => {
+    const other = item({ id: "PR_7", number: 7, url: "https://github.com/acme/web/pull/7" });
+    const { wrapper, router } = await setup({ merged: [item(), other] });
+    expect(wrapper.find(".work-list__row--open").exists()).toBe(false);
+
+    await router.push({ path: "/stats", query: { pr: "1:PR_7" } });
+    await nextTick();
+
+    const open = wrapper.findAll(".work-list__row--open");
+    expect(open).toHaveLength(1);
+    expect(open[0]?.attributes("href")).toBe("https://github.com/acme/web/pull/7");
+    expect(open[0]?.attributes("aria-current")).toBe("true");
+  });
+
+  it("doesn't move the page for a row that isn't in view", async () => {
+    const { wrapper, router } = await setup({ merged: [item()] });
+    const { page, top } = narrowsWhenOpen(wrapper, router, 5_000);
+
+    await router.push({ path: "/stats", query: { pr: "1:PR_482" } });
+    await flushPromises();
+
+    expect(page.scrollTop).toBe(0);
+    expect(top()).toBe(5_500);
+  });
+
+  it("keeps the row in its place when the page gets narrower or wider", async () => {
+    const { wrapper, router } = await setup({ merged: [item()] });
+    const { page, row, top } = narrowsWhenOpen(wrapper, router, 400);
+    page.scrollTop = 100;
+
+    row.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(page.scrollTop).toBe(600);
+    expect(top()).toBe(300);
+
+    await router.replace({ path: "/stats", query: {} });
+    await flushPromises();
+    expect(page.scrollTop).toBe(100);
+    expect(top()).toBe(300);
   });
 });

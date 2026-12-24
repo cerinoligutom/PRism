@@ -441,7 +441,11 @@ reviewed_yours: number,
  */
 you_reviewed: number, };
 
-export type WorkItem = { owner: string, repo: string, number: number, url: string, title: string, author: Person | null, state: State, is_draft: boolean, additions: number, deletions: number, 
+export type WorkItem = { 
+/**
+ * GitHub's id, the same as in a pull request's key.
+ */
+id: string, owner: string, repo: string, number: number, url: string, title: string, author: Person | null, state: State, is_draft: boolean, additions: number, deletions: number, 
 /**
  * When it was merged, or when you last reviewed it.
  */

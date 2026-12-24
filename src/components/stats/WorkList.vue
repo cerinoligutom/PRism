@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {
   computed,
-  nextTick,
   ref,
   watch,
   type Component,
@@ -20,7 +19,10 @@ import PRismTitle from "@/components/ui/PRismTitle.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { useNowSeconds } from "@/composables/useNowSeconds";
 import { useOpenLink } from "@/composables/useOpenLink";
-import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
+import {
+  useOpenPullRequest,
+  type OpenPullRequestState,
+} from "@/composables/useOpenPullRequest";
 import {
   durationText,
   formatExactTime,
@@ -52,7 +54,6 @@ const now = useNowSeconds();
 const { current, open } = useOpenPullRequest();
 const { openLink } = useOpenLink();
 const rowElements = new Map<string, HTMLElement>();
-let openerUrl: string | null = null;
 
 const options = computed<readonly SegmentedOption[]>(() => [
   { value: "merged", label: `Merged ${formatNumber(props.stats.now.merged)}` },
@@ -155,11 +156,11 @@ function authorOf(item: WorkItem): string {
 }
 
 function rememberRow(
-  url: string,
+  id: string,
   element: Element | ComponentPublicInstance | null,
 ): void {
-  if (element instanceof HTMLElement) rowElements.set(url, element);
-  else rowElements.delete(url);
+  if (element instanceof HTMLElement) rowElements.set(id, element);
+  else rowElements.delete(id);
 }
 
 async function onClick(item: WorkItem, event: MouseEvent): Promise<void> {
@@ -178,7 +179,6 @@ async function onClick(item: WorkItem, event: MouseEvent): Promise<void> {
     void openLink(item.url);
     return;
   }
-  openerUrl = item.url;
   await open(key);
 }
 
@@ -188,18 +188,48 @@ function onAuxClick(item: WorkItem, event: MouseEvent): void {
   void openLink(item.url);
 }
 
-watch(current, async (next, previous) => {
-  if (next !== null || previous === null) return;
-  const url = openerUrl;
-  openerUrl = null;
-  if (url === null) return;
-  await nextTick();
-  const active = document.activeElement;
-  const nothingFocused = active === null || active === document.body || !active.isConnected;
-  if (!nothingFocused) return;
-  const row = rowElements.get(url);
-  if (row !== undefined && row.isConnected) row.focus();
-});
+function rowOf(state: OpenPullRequestState | null | undefined): HTMLElement | undefined {
+  return state ? rowElements.get(state.key.id) : undefined;
+}
+
+/** Where the row is in the window, or null when it's out of view. */
+function placeInView(row: HTMLElement): number | null {
+  const view = row.closest(".scroll")?.getBoundingClientRect();
+  const { top, bottom } = row.getBoundingClientRect();
+  return view !== undefined && bottom > view.top && top < view.bottom ? top : null;
+}
+
+let placeBefore: number | null = null;
+
+watch(
+  current,
+  (next, previous) => {
+    const row = rowOf(next ?? previous);
+    placeBefore = row === undefined ? null : placeInView(row);
+  },
+  { flush: "sync" },
+);
+
+/** Beside the pull request the page is narrower, which moves everything below the charts. */
+function keepPlace(row: HTMLElement): void {
+  const scroller = row.closest(".scroll");
+  const isShown = row.getClientRects().length > 0;
+  if (placeBefore === null || scroller === null || !isShown) return;
+  scroller.scrollTop += row.getBoundingClientRect().top - placeBefore;
+}
+
+watch(
+  current,
+  (next, previous) => {
+    const row = rowOf(next ?? previous);
+    if (row === undefined) return;
+    keepPlace(row);
+    if (next !== null) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body || !active.isConnected) row.focus();
+  },
+  { flush: "post" },
+);
 </script>
 
 <template>
@@ -229,9 +259,11 @@ watch(current, async (next, previous) => {
         <a
           v-for="row in visibleRows"
           :key="row.item.url"
-          :ref="(el) => rememberRow(row.item.url, el)"
+          :ref="(el) => rememberRow(row.item.id, el)"
           class="work-list__cols work-list__row"
+          :class="{ 'work-list__row--open': row.item.id === current?.key.id }"
           :href="row.item.url"
+          :aria-current="row.item.id === current?.key.id ? 'true' : undefined"
           @click="onClick(row.item, $event)"
           @auxclick="onAuxClick(row.item, $event)"
         >
@@ -346,6 +378,7 @@ watch(current, async (next, previous) => {
 }
 
 .work-list__row {
+  position: relative;
   height: 36px;
   border-bottom: 1px solid var(--border-1);
   color: var(--text);
@@ -359,6 +392,19 @@ watch(current, async (next, previous) => {
 
 .work-list__row:hover {
   background: color-mix(in oklab, var(--text) 4%, transparent);
+}
+
+.work-list__row--open,
+.work-list__row--open:hover {
+  background: var(--bg-3);
+}
+
+.work-list__row--open::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: var(--accent);
 }
 
 .work-list__title {

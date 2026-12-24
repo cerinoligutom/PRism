@@ -98,6 +98,7 @@ function syncStatus(overrides: Partial<SyncStatus> = {}): SyncStatus {
 
 function workItem(overrides: Partial<WorkItem> = {}): WorkItem {
   return {
+    id: "PR_482",
     owner: "acme",
     repo: "web",
     number: 482,
