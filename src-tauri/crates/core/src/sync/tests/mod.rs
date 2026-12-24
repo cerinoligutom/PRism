@@ -14,6 +14,7 @@ use crate::store::{NewAccount, Store};
 use crate::sync::GitHub;
 
 mod fake;
+mod history;
 mod pace;
 mod plan;
 mod problems;

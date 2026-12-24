@@ -7,6 +7,7 @@ pub(crate) mod connection;
 pub mod discover;
 pub mod error;
 pub mod fetch;
+pub mod past;
 pub mod rate_limit;
 pub mod repositories;
 
@@ -23,4 +24,5 @@ pub use check::{Check, ThreadCheck};
 pub use client::{GitHubClient, GitHubClientBuilder};
 pub use discover::{Discovered, Discovery};
 pub use error::{GitHubError, GraphqlError};
+pub use past::{Listed, Whose};
 pub use rate_limit::RateBudget;

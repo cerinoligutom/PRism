@@ -82,6 +82,8 @@ fn pragmas_are_set_and_every_table_is_strict() {
             "asks",
             "bodies",
             "facts_version",
+            "history",
+            "history_reach",
             "pull_requests",
             "repositories",
             "settings",
@@ -189,7 +191,7 @@ fn a_database_from_a_newer_version_is_refused_and_untouched() {
         conn.execute_batch(
             "CREATE TABLE future (value TEXT) STRICT;
              INSERT INTO future VALUES ('keep me');
-             PRAGMA user_version = 2;",
+             PRAGMA user_version = 3;",
         )
         .unwrap();
     }
@@ -198,8 +200,8 @@ fn a_database_from_a_newer_version_is_refused_and_untouched() {
     let result = Store::open(dir.path());
     match result {
         Err(StoreError::NewerVersion { found, known }) => {
-            assert_eq!(found, 2);
-            assert_eq!(known, 1);
+            assert_eq!(found, 3);
+            assert_eq!(known, 2);
         }
         Ok(_) => panic!("a newer database must be refused"),
         Err(other) => panic!("expected NewerVersion, got {other:?}"),
@@ -215,7 +217,7 @@ fn a_database_from_a_newer_version_is_refused_and_untouched() {
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
     assert_eq!(value, "keep me");
-    assert_eq!(version, 2);
+    assert_eq!(version, 3);
 }
 
 #[test]

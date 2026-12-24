@@ -117,6 +117,10 @@ impl FakeGitHub {
                     details(vars, &catalog)
                 } else if query.contains("query Pulse") {
                     pulse(vars, catalog.pr1_updated)
+                } else if query.contains("query SearchPage") {
+                    past_list(vars)
+                } else if query.contains("query Past") {
+                    past_details(vars)
                 } else {
                     json!({})
                 };
@@ -320,4 +324,98 @@ fn pulse(vars: &Value, pr1_updated: i64) -> Value {
         }));
     }
     json!({"nodes": nodes})
+}
+
+fn past_search(nodes: Vec<Value>) -> Value {
+    json!({
+        "search": {
+            "pageInfo": {"hasNextPage": false, "endCursor": null},
+            "nodes": nodes
+        }
+    })
+}
+
+fn past_list(vars: &Value) -> Value {
+    let query = vars["query"].as_str().unwrap_or("");
+    if query.contains("reviewed-by:@me") {
+        past_search(vec![pr_ref("PR_PAST2", 12, "acme", "api", BASE - 500)])
+    } else {
+        past_search(vec![pr_ref("PR_PAST1", 11, "acme", "web", BASE - 200)])
+    }
+}
+
+fn past_details(vars: &Value) -> Value {
+    let mut nodes = Vec::new();
+    for id in vars["ids"].as_array().into_iter().flatten() {
+        match id.as_str() {
+            Some("PR_PAST1") => nodes.push(past_yours()),
+            Some("PR_PAST2") => nodes.push(past_reviewed()),
+            _ => nodes.push(Value::Null),
+        }
+    }
+    json!({"nodes": nodes})
+}
+
+fn past_yours() -> Value {
+    json!({
+        "id": "PR_PAST1",
+        "number": 11,
+        "url": "https://github.com/acme/web/pull/11",
+        "title": "Add the past",
+        "state": "MERGED",
+        "isDraft": false,
+        "createdAt": rfc(BASE - 1_000),
+        "updatedAt": rfc(BASE - 200),
+        "closedAt": rfc(BASE - 200),
+        "mergedAt": rfc(BASE - 200),
+        "additions": 10,
+        "deletions": 2,
+        "author": {"__typename": "User", "login": "ada", "avatarUrl": null},
+        "repository": {"name": "web", "owner": {"login": "acme"}},
+        "reviews": {
+            "nodes": [{
+                "id": "R_1",
+                "state": "APPROVED",
+                "submittedAt": rfc(BASE - 400),
+                "author": {"__typename": "User", "login": "ben", "avatarUrl": null}
+            }]
+        },
+        "mine": null,
+        "events": {"nodes": []}
+    })
+}
+
+fn past_reviewed() -> Value {
+    json!({
+        "id": "PR_PAST2",
+        "number": 12,
+        "url": "https://github.com/acme/api/pull/12",
+        "title": "Reviewed in the past",
+        "state": "OPEN",
+        "isDraft": false,
+        "createdAt": rfc(BASE - 2_000),
+        "updatedAt": rfc(BASE - 500),
+        "closedAt": null,
+        "mergedAt": null,
+        "additions": 4,
+        "deletions": 1,
+        "author": {"__typename": "User", "login": "ben", "avatarUrl": null},
+        "repository": {"name": "api", "owner": {"login": "acme"}},
+        "reviews": null,
+        "mine": {
+            "nodes": [{
+                "id": "R_2",
+                "state": "APPROVED",
+                "submittedAt": rfc(BASE - 300),
+                "comments": {"totalCount": 2}
+            }]
+        },
+        "events": {
+            "nodes": [{
+                "__typename": "ReviewRequestedEvent",
+                "createdAt": rfc(BASE - 800),
+                "requestedReviewer": {"__typename": "User", "login": "ada"}
+            }]
+        }
+    })
 }

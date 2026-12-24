@@ -1,0 +1,28 @@
+query Past($ids: [ID!]!, $reviewed: Boolean!, $me: String!) {
+  nodes(ids: $ids) {
+    ... on PullRequest {
+      id number url title state isDraft
+      createdAt updatedAt closedAt mergedAt
+      additions deletions
+      author { ...Who }
+      repository { name owner { login } }
+      reviews(first: 50) @skip(if: $reviewed) {
+        nodes { id state submittedAt author { ...Who } }
+      }
+      mine: reviews(last: 50, author: $me) @include(if: $reviewed) {
+        nodes { id state submittedAt comments { totalCount } }
+      }
+      events: timelineItems(first: 100, itemTypes: [READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT, REVIEW_REQUESTED_EVENT, REVIEW_DISMISSED_EVENT]) {
+        nodes {
+          __typename
+          ... on ReadyForReviewEvent { createdAt }
+          ... on ConvertToDraftEvent { createdAt }
+          ... on ReviewRequestedEvent { createdAt requestedReviewer { __typename ... on User { login } } }
+          ... on ReviewDismissedEvent { previousReviewState review { id } }
+        }
+      }
+    }
+  }
+}
+
+fragment Who on Actor { __typename login avatarUrl(size: 64) }

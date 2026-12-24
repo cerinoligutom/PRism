@@ -12,6 +12,7 @@ use crate::model::{
 mod accounts;
 mod archive;
 mod asks;
+mod history;
 mod import;
 mod opening;
 mod perf;

@@ -13,6 +13,7 @@ use crate::auth::keychain::KeychainBackend;
 use crate::auth::oauth::OAuthClient;
 use crate::board::Board;
 use crate::clock::Clock;
+use crate::derive;
 use crate::github::auth::{AccountHandle, TokenSource};
 use crate::github::{GitHubClient, GitHubError};
 use crate::lock;
@@ -444,18 +445,29 @@ impl Prism {
     /// Your own work in that time, from what is stored.
     pub async fn get_work_stats(
         &self,
-        _account_id: Option<AccountId>,
-        _span: WorkSpan,
+        account_id: Option<AccountId>,
+        span: WorkSpan,
     ) -> Result<WorkStats, CommandError> {
-        Ok(WorkStats::default())
+        if !derive::is_valid_span(&span) {
+            tracing::warn!("refusing to work out stats for a span without valid edges");
+            return Err(CommandError::Internal);
+        }
+        let store = Arc::clone(&self.store);
+        blocking("couldn't read the past for work stats", move || {
+            let past = store.history(account_id, span.previous_from)?;
+            Ok(derive::work(&past, &span))
+        })
+        .await
     }
 
     /// Loads what's missing of your past pull requests since then, for every
     /// account.
-    pub async fn load_history(&self, _since: Timestamp) {}
+    pub async fn load_history(&self, since: Timestamp) {
+        self.sync.load_history(since);
+    }
 
     pub async fn get_history_status(&self) -> Vec<HistoryStatus> {
-        Vec::new()
+        self.sync.history_statuses()
     }
 }
 

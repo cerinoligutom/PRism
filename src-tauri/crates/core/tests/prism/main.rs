@@ -9,7 +9,9 @@ use prism_core::auth::keychain::{KeychainBackend, MockFailure, MockKeychain};
 use prism_core::auth::oauth::OAuthClient;
 use prism_core::clock::Clock;
 use prism_core::model::{
-    AccountError, HistoryStatus, Inbox, SignInTarget, SyncPhase, SyncProblem, SyncStatus,
+    AccountError, CommandError, HistoryStatus, Inbox, Person, ReviewState, SignInTarget, State,
+    SyncPhase, SyncProblem, SyncStatus, WorkItem, WorkNumbers, WorkPart, WorkPerson,
+    WorkRepository, WorkSpan,
 };
 use prism_core::outlet::{Notice, Outlet};
 use prism_core::prism::{GitHubAddresses, Parts, Prism};
@@ -523,5 +525,186 @@ async fn saving_settings_recalculates_the_pause_only_for_sync_seconds() {
     let next = prism.get_sync_status().await[0].next_sync_at.unwrap();
     assert!(next >= BASE + 300 * 90 / 100);
     assert!(next <= BASE + 300 * 110 / 100);
+    prism.remove_account(account.id).await.unwrap();
+}
+
+#[tokio::test]
+async fn loading_history_feeds_work_stats_end_to_end() {
+    let fake = FakeGitHub::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let keychain = Arc::new(MockKeychain::new());
+    let clock = ClockHandle::new(BASE);
+    let outlet = Arc::new(Recorder::default());
+    let prism = Prism::open(parts(
+        dir.path(),
+        keychain.clone() as Arc<dyn KeychainBackend>,
+        fake.oauth(),
+        outlet.clone(),
+        clock.clock(),
+        fake.github(),
+    ))
+    .unwrap();
+    let mut settings = prism.get_settings().await.unwrap();
+    settings.sync_seconds = 0;
+    prism.save_settings(settings).await.unwrap();
+    let account = prism
+        .sign_in(
+            SignInTarget::New {
+                label: "Work".into(),
+            },
+            |_| {},
+        )
+        .await
+        .unwrap();
+    prism.start().await;
+    wait_sync(&prism, |statuses| {
+        statuses.first().is_some_and(|status| {
+            status.phase == SyncPhase::Waiting && status.last_synced_at.is_some()
+        })
+    })
+    .await;
+    outlet.history.lock().unwrap().clear();
+
+    prism.load_history(BASE - 3_000).await;
+    wait_for(|| {
+        outlet.history.lock().unwrap().iter().any(|statuses| {
+            statuses
+                .first()
+                .is_some_and(|status| status.progress.is_none() && status.refreshed_at.is_some())
+        })
+    })
+    .await;
+
+    let statuses = prism.get_history_status().await;
+    assert_eq!(statuses.len(), 1);
+    let status = &statuses[0];
+    assert_eq!(status.account_id, account.id);
+    assert_eq!(status.known_since, Some(BASE - 3_000));
+    assert_eq!(status.refreshed_at, Some(BASE));
+    assert_eq!(status.progress, None);
+    assert_eq!(status.problem, None);
+    assert_eq!(
+        outlet.history.lock().unwrap().last().cloned().unwrap(),
+        statuses
+    );
+
+    let span = WorkSpan {
+        previous_from: BASE - 3_000,
+        edges: vec![BASE - 1_000, BASE],
+    };
+    let stats = prism.get_work_stats(Some(account.id), span).await.unwrap();
+    assert_eq!(
+        stats.now,
+        WorkNumbers {
+            opened: 1,
+            merged: 1,
+            closed: 0,
+            additions: 10,
+            deletions: 2,
+            merged_after_review: 1,
+            merged_first_try: 1,
+            merge_seconds: Some(800),
+            first_review_seconds: Some(600),
+            reviewed: 1,
+            approved: 1,
+            changes_requested: 0,
+            commented: 0,
+            code_comments: 2,
+            answer_seconds: Some(500),
+        }
+    );
+    assert_eq!(stats.before, WorkNumbers::default());
+    assert_eq!(
+        stats.parts,
+        vec![WorkPart {
+            from: BASE - 1_000,
+            merged: 1,
+            reviewed: 1,
+        }]
+    );
+    assert_eq!(
+        stats.repositories,
+        vec![
+            WorkRepository {
+                owner: "acme".into(),
+                name: "api".into(),
+                merged: 0,
+                reviewed: 1,
+                merge_seconds: None,
+            },
+            WorkRepository {
+                owner: "acme".into(),
+                name: "web".into(),
+                merged: 1,
+                reviewed: 0,
+                merge_seconds: Some(800),
+            },
+        ]
+    );
+    assert_eq!(
+        stats.people,
+        vec![WorkPerson {
+            person: Person {
+                login: "ben".into(),
+                avatar_url: None,
+                is_bot: false,
+            },
+            reviewed_yours: 1,
+            you_reviewed: 1,
+        }]
+    );
+    assert_eq!(
+        stats.merged,
+        vec![WorkItem {
+            owner: "acme".into(),
+            repo: "web".into(),
+            number: 11,
+            url: "https://github.com/acme/web/pull/11".into(),
+            title: "Add the past".into(),
+            author: Some(Person {
+                login: "ada".into(),
+                avatar_url: None,
+                is_bot: false,
+            }),
+            state: State::Merged,
+            is_draft: false,
+            additions: 10,
+            deletions: 2,
+            at: BASE - 200,
+            seconds: Some(800),
+            verdict: Some(ReviewState::Approved),
+        }]
+    );
+    assert_eq!(
+        stats.reviewed,
+        vec![WorkItem {
+            owner: "acme".into(),
+            repo: "api".into(),
+            number: 12,
+            url: "https://github.com/acme/api/pull/12".into(),
+            title: "Reviewed in the past".into(),
+            author: Some(Person {
+                login: "ben".into(),
+                avatar_url: None,
+                is_bot: false,
+            }),
+            state: State::Open,
+            is_draft: false,
+            additions: 4,
+            deletions: 1,
+            at: BASE - 300,
+            seconds: Some(500),
+            verdict: Some(ReviewState::Approved),
+        }]
+    );
+
+    let invalid = WorkSpan {
+        previous_from: BASE - 3_000,
+        edges: vec![BASE],
+    };
+    assert_eq!(
+        prism.get_work_stats(Some(account.id), invalid).await,
+        Err(CommandError::Internal)
+    );
     prism.remove_account(account.id).await.unwrap();
 }

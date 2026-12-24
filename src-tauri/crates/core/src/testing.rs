@@ -2,9 +2,9 @@
 //! what it is about.
 
 use crate::model::{
-    CheckOutcome, CheckRun, CheckState, Checks, Comment, Description, Event, EventKind, MergeState,
-    Mergeable, Observed, Person, PullRequest, Review, ReviewRequest, ReviewState, Reviewer,
-    ReviewerKind, State, Thread, Timestamp, Viewer,
+    CheckOutcome, CheckRun, CheckState, Checks, Comment, Description, DraftChange, Event,
+    EventKind, MergeState, Mergeable, Observed, PastPullRequest, PastReview, Person, PullRequest,
+    Review, ReviewRequest, ReviewState, Reviewer, ReviewerKind, State, Thread, Timestamp, Viewer,
 };
 
 /// Who the tests look through the eyes of.
@@ -202,4 +202,53 @@ pub fn review_requested(actor: &str, reviewer: Reviewer, at: Timestamp) -> Event
         reviewer: Some(reviewer),
         ..event(EventKind::ReviewRequested, actor, at)
     }
+}
+
+/// A past pull request, open since 1000, with nothing in its lists of changes,
+/// requests or reviews.
+pub fn past_pull_request(id: &str, author: &str, is_yours: bool) -> PastPullRequest {
+    PastPullRequest {
+        id: id.into(),
+        owner: "acme".into(),
+        repo: "web".into(),
+        number: 1,
+        url: "https://github.com/acme/web/pull/1".into(),
+        title: "Add a thing".into(),
+        author: Some(person(author)),
+        is_yours,
+        state: State::Open,
+        is_draft: false,
+        opened_at: 1000,
+        updated_at: 1000,
+        closed_at: None,
+        additions: 10,
+        deletions: 2,
+        draft_changes: Vec::new(),
+        asked_at: Vec::new(),
+        reviews: Vec::new(),
+    }
+}
+
+/// Somebody else's review on your pull request.
+pub fn past_review(author: &str, state: ReviewState, at: Timestamp) -> PastReview {
+    PastReview {
+        author: Some(person(author)),
+        state,
+        at,
+        comments: 0,
+    }
+}
+
+/// One of your reviews on somebody else's pull request.
+pub fn past_your_review(state: ReviewState, at: Timestamp, comments: i64) -> PastReview {
+    PastReview {
+        author: None,
+        state,
+        at,
+        comments,
+    }
+}
+
+pub fn draft_change(at: Timestamp, is_draft: bool) -> DraftChange {
+    DraftChange { at, is_draft }
 }

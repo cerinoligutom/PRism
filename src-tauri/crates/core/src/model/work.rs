@@ -50,6 +50,7 @@ pub struct DraftChange {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PastReview {
     pub author: Option<Person>,
+    /// What it said, also when it was dismissed later.
     pub state: ReviewState,
     pub at: Timestamp,
     /// Comments on the code that came with it.

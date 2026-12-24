@@ -18,6 +18,7 @@ mod roll_up;
 mod row;
 mod stats;
 mod waiting;
+mod work;
 
 pub(crate) fn all_signals() -> Signals {
     Signals {
