@@ -99,7 +99,7 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -
 pnpm tauri:build
 ```
 
-The installers land under `src-tauri/target/release/bundle/`. For the frontend bundle alone, run `pnpm build`; it writes to `dist/`.
+The installers land under `src-tauri/target/release/bundle/`. The files for the updater are left out, because they have to be signed with the release key. For the frontend bundle alone, run `pnpm build`; it writes to `dist/`.
 
 ## Your data
 

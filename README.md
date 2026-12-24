@@ -99,8 +99,10 @@ chmod +x PRism_X.Y.Z_amd64.AppImage
 **Debian / Ubuntu** (`.deb`):
 
 ```bash
-sudo dpkg -i prism_X.Y.Z_amd64.deb
+sudo dpkg -i PRism_X.Y.Z_amd64.deb
 ```
+
+To remove it, use its package name: `sudo apt remove p-rism`.
 
 No OS-level warning on either path.
 
@@ -134,8 +136,9 @@ PRism registers the `prism://` custom URL scheme on install. A link of the form 
 
 ```bash
 pnpm install
-pnpm dev          # the window in a browser, with made-up data
-pnpm tauri:dev    # the real app
+pnpm dev            # the window in a browser, with made-up data
+pnpm tauri:dev      # the real app
+pnpm tauri:build    # an installer for your system
 ```
 
 Prerequisites and the rest of the setup are in [Getting Started](https://github.com/cerinoligutom/PRism/wiki/Getting-Started).

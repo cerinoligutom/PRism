@@ -80,3 +80,8 @@ codegen-units = 1
 lto = true
 opt-level = "s"
 strip = true
+
+# Older Rust versions misalign the libraries of macros when they strip them, and
+# macOS 27 then refuses to load them: https://github.com/rust-lang/rust/issues/157750
+[profile.release.build-override]
+strip = false

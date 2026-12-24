@@ -16,7 +16,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build",
+    "tauri:build": "tauri build --config src-tauri/local-build.toml",
     "typecheck": "vue-tsc --noEmit",
     "bump-version": "node scripts/bump-version.ts",
     "check-version": "node scripts/bump-version.ts --check",
