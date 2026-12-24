@@ -12,6 +12,8 @@ use crate::testing::{past_pull_request, pull_request};
 use super::tasks::{add_fake, build_sync, fakes_map};
 use super::{Call, Event, Fake, Fault, Harness, Step, wait_for};
 
+const DAY: i64 = 86_400;
+
 fn setup(login: &str) -> (Harness, Arc<Fake>, Arc<Sync>) {
     let h = Harness::new();
     h.settings(Settings {
@@ -145,6 +147,7 @@ async fn first_load_lists_and_fetches_newest_first() {
         Some(Reach {
             known_since: since,
             refreshed_at: h.base,
+            left_out_since: None,
         })
     );
 
@@ -194,7 +197,7 @@ async fn second_load_fetches_only_what_changed() {
 
     let lists = past_list_calls(&fake);
     assert_eq!(lists.len(), 4);
-    assert_eq!(lists[2], (Whose::Yours, h.base - 3_600, None));
+    assert_eq!(lists[2], (Whose::Yours, h.base - 7 * DAY, None));
     let fetches = past_fetch_calls(&fake);
     assert_eq!(
         fetches.last().unwrap(),
@@ -228,7 +231,7 @@ async fn wider_since_fetches_only_the_older_part() {
 
     let lists = past_list_calls(&fake);
     assert_eq!(lists.len(), 6);
-    assert_eq!(lists[2], (Whose::Yours, h.base - 3_600, None));
+    assert_eq!(lists[2], (Whose::Yours, h.base - 7 * DAY, None));
     assert!(lists.contains(&(Whose::Yours, wide, Some(narrow))));
     assert!(lists.contains(&(Whose::Reviewed, wide, Some(narrow))));
     let fetches = past_fetch_calls(&fake);
@@ -328,7 +331,7 @@ async fn load_history_clamps_to_eight_hundred_days_and_ignores_the_future() {
     sync.load_history(-1_000_000_000);
     wait_for(|| !past_list_calls(&fake).is_empty()).await;
     wait_history_done(&sync).await;
-    let expected = h.base - 800 * 86_400;
+    let expected = h.base - 800 * DAY;
     let lists = past_list_calls(&fake);
     assert_eq!(lists[0], (Whose::Yours, expected, None));
     assert_eq!(lists[1], (Whose::Reviewed, expected, None));
@@ -468,6 +471,110 @@ async fn three_lone_failures_in_a_row_stop_with_an_outage() {
         status_of(&sync, account_id).problem,
         Some(SyncProblem::Outage)
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_failed_alone_before_the_load_stopped_is_loaded_next_time() {
+    for last in [Fault::Forbidden, Fault::Unauthorized] {
+        let (h, fake, sync) = setup("ada");
+        fake.put_past(Whose::Yours, past_doc("PR_1", h.base - 100, true));
+        fake.put_past(Whose::Yours, past_doc("PR_2", h.base - 200, true));
+        fake.put_past(Whose::Yours, past_doc("PR_3", h.base - 300, true));
+        start(&sync).await;
+        *fake.fail_past_fetch_many.lock().unwrap() = Some(Fault::Forbidden);
+        fake.fail_past_fetch_ids.lock().unwrap().extend([
+            ("PR_1".to_string(), Fault::Forbidden),
+            ("PR_2".to_string(), Fault::Forbidden),
+            ("PR_3".to_string(), last),
+        ]);
+        sync.load_history(h.base - 1_000);
+        let account_id = h.store.accounts().unwrap()[0].id;
+        wait_for(|| status_of(&sync, account_id).problem.is_some()).await;
+
+        *fake.fail_past_fetch_many.lock().unwrap() = None;
+        fake.fail_past_fetch_ids.lock().unwrap().clear();
+        sync.load_history(h.base - 1_000);
+        wait_for(|| status_of(&sync, account_id).problem.is_none()).await;
+        wait_history_done(&sync).await;
+
+        assert_eq!(stored_ids(&h), vec!["PR_1", "PR_2", "PR_3"], "{last:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_change_that_failed_alone_before_the_load_stopped_is_loaded_next_time() {
+    let (h, fake, sync) = setup("ada");
+    let (known, wider) = (h.base - DAY, h.base - 9 * DAY);
+    start(&sync).await;
+    let account_id = h.store.accounts().unwrap()[0].id;
+    sync.load_history(known);
+    wait_for(|| status_of(&sync, account_id).known_since == Some(known)).await;
+    h.advance(20 * 86_400).await;
+    for (id, updated_at) in [
+        ("PR_1", h.base + DAY),
+        ("PR_2", h.base - 8 * DAY),
+        ("PR_3", h.base - 9 * DAY),
+    ] {
+        fake.put_past(Whose::Yours, past_doc(id, updated_at, true));
+        let mut faults = fake.fail_past_fetch_ids.lock().unwrap();
+        faults.insert(id.into(), Fault::Forbidden);
+    }
+    sync.load_history(wider);
+    wait_for(|| status_of(&sync, account_id).problem == Some(SyncProblem::Outage)).await;
+
+    fake.fail_past_fetch_ids.lock().unwrap().clear();
+    sync.load_history(wider);
+    wait_for(|| status_of(&sync, account_id).problem.is_none()).await;
+    wait_history_done(&sync).await;
+
+    assert_eq!(stored_ids(&h), vec!["PR_1", "PR_2", "PR_3"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_was_left_out_is_asked_for_again_until_it_is_there() {
+    let (h, fake, sync) = setup("ada");
+    let since = h.base - 10 * DAY;
+    fake.put_past(Whose::Yours, past_doc("PR_1", h.base - 8 * DAY, true));
+    fake.put_past(Whose::Yours, past_doc("PR_2", h.base - 9 * DAY, true));
+    let faults = || fake.fail_past_fetch_ids.lock().unwrap();
+    faults().insert("PR_1".into(), Fault::Forbidden);
+    start(&sync).await;
+    let look = async |n: usize| {
+        sync.load_history(since);
+        wait_for(|| past_list_calls(&fake).len() == 2 * n).await;
+        wait_history_done(&sync).await;
+        h.advance(400).await;
+        stored_ids(&h)
+    };
+
+    assert_eq!(look(1).await, vec!["PR_2"]);
+    assert_eq!(look(2).await, vec!["PR_2"]);
+    faults().clear();
+    assert_eq!(look(3).await, vec!["PR_1", "PR_2"]);
+    look(4).await;
+
+    let from: Vec<i64> = past_list_calls(&fake)
+        .iter()
+        .step_by(2)
+        .map(|(_, from, _)| from - h.base)
+        .collect();
+    assert_eq!(from, [-10 * DAY, -8 * DAY, -8 * DAY, 800 - 7 * DAY]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_problem_with_a_longer_time_is_gone_when_the_shorter_one_is_known() {
+    let (h, fake, sync) = setup("ada");
+    start(&sync).await;
+    let account_id = h.store.accounts().unwrap()[0].id;
+    sync.load_history(h.base - 1_000);
+    wait_for(|| status_of(&sync, account_id).known_since == Some(h.base - 1_000)).await;
+    *fake.fail_past_list.lock().unwrap() = Some(Fault::Network);
+    sync.load_history(h.base - 5_000);
+    wait_for(|| status_of(&sync, account_id).problem == Some(SyncProblem::Offline)).await;
+
+    sync.load_history(h.base - 1_000);
+
+    wait_for(|| status_of(&sync, account_id).problem.is_none()).await;
 }
 
 #[tokio::test(start_paused = true)]

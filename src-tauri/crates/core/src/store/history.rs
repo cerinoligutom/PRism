@@ -6,11 +6,13 @@ use super::{Store, StoreError, to_json};
 use crate::model::{AccountId, PastPullRequest, Timestamp};
 
 /// Every pull request of yours that changed since `known_since` is stored, as
-/// GitHub had it at `refreshed_at`.
+/// GitHub had it at `refreshed_at`. The oldest one it couldn't deliver changed
+/// at `left_out_since`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Reach {
     pub known_since: Timestamp,
     pub refreshed_at: Timestamp,
+    pub left_out_since: Option<Timestamp>,
 }
 
 impl Store {
@@ -18,12 +20,14 @@ impl Store {
         let conn = self.lock();
         let reach = conn
             .query_row(
-                "SELECT known_since, refreshed_at FROM history_reach WHERE account_id = ?1",
+                "SELECT known_since, refreshed_at, left_out_since
+                   FROM history_reach WHERE account_id = ?1",
                 [account],
                 |row| {
                     Ok(Reach {
                         known_since: row.get(0)?,
                         refreshed_at: row.get(1)?,
+                        left_out_since: row.get(2)?,
                     })
                 },
             )
@@ -34,12 +38,18 @@ impl Store {
     pub fn save_history_reach(&self, account: AccountId, reach: Reach) -> Result<(), StoreError> {
         let conn = self.lock();
         conn.execute(
-            "INSERT INTO history_reach (account_id, known_since, refreshed_at)
-             VALUES (?1, ?2, ?3)
+            "INSERT INTO history_reach (account_id, known_since, refreshed_at, left_out_since)
+             VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT (account_id) DO UPDATE SET
                 known_since = excluded.known_since,
-                refreshed_at = excluded.refreshed_at",
-            params![account, reach.known_since, reach.refreshed_at],
+                refreshed_at = excluded.refreshed_at,
+                left_out_since = excluded.left_out_since",
+            params![
+                account,
+                reach.known_since,
+                reach.refreshed_at,
+                reach.left_out_since
+            ],
         )?;
         Ok(())
     }

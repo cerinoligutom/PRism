@@ -41,7 +41,8 @@ CREATE TABLE history (
 CREATE TABLE history_reach (
     account_id INTEGER PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
     known_since INTEGER NOT NULL,
-    refreshed_at INTEGER NOT NULL
+    refreshed_at INTEGER NOT NULL,
+    left_out_since INTEGER
 ) STRICT;
 ";
 

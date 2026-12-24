@@ -71,7 +71,8 @@ The page Stats needs pull requests that the inbox let go of long ago. A second l
 
 1. One search lists the pull requests you opened and one those you reviewed, by their last update. Whatever happened to a pull request in that time updated it then or later, so none is missing.
 2. They're fetched newest first, 25 in one request and three requests at once. After each step PRism saves them, and how far back it knows everything. When it stops in the middle, the next attempt goes on from there.
-3. From then on it fetches what was updated since the last look: at once when the inbox knows of a change, such as a merge, and otherwise at most every five minutes.
+3. From then on it fetches what was updated since the last look: at once when the inbox knows of a change, such as a merge, and otherwise at most every five minutes. Each time it looks a week further back than that, because GitHub's search can lag.
+4. When GitHub can't deliver one pull request, the rest goes on without it, and PRism asks for it again at the next look. When three in a row fail, it takes that as an outage and stops.
 
 It goes back 800 days at most, enough for 12 months and the 12 months before. It stops while less than a tenth of GitHub's allowance is left, because the inbox comes first.
 

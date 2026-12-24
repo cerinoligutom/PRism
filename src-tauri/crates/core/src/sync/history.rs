@@ -17,12 +17,14 @@ use crate::sync::support::{self, on_store, without_panicking};
 use crate::sync::{GitHub, Shared};
 
 const FRESH_SECONDS: Timestamp = 300;
-/// GitHub's search lists a change a little later, and clocks differ.
+/// GitHub's search lists a change a little later.
 const SETTLING_SECONDS: Timestamp = 60;
-const CLOCK_SKEW_SECONDS: Timestamp = 3_600;
+/// Every look goes back further than the last one, because the search can lag
+/// and clocks differ.
+const OVERLAP_SECONDS: Timestamp = 7 * 86_400;
 const BATCH_SIZE: usize = 25;
 const BATCHES_AT_ONCE: usize = 3;
-const LONE_FAILURE_LIMIT: u32 = 3;
+const LONE_FAILURE_LIMIT: usize = 3;
 const MIN_RATE_LIMIT_SECONDS: i64 = 60;
 
 pub(crate) async fn run(
@@ -170,10 +172,14 @@ struct Loader {
     started_at: Timestamp,
     old_reach: Option<Reach>,
     reach: Option<Reach>,
+    /// The first `recent` changed since the last look, the others are older.
     pending: Vec<Pending>,
+    recent: usize,
     resolved: Vec<bool>,
     done: usize,
-    lone_failures: u32,
+    /// What failed on its own, the last `lone_failures` since the last answer.
+    left_out: Vec<usize>,
+    lone_failures: usize,
 }
 
 async fn load(
@@ -192,6 +198,8 @@ async fn load(
         Err(_) => return LoadEnd::Failed(LoadFailure::unexpected(None)),
     };
     if is_fresh(old_reach, since, last_updated, started_at) {
+        // A problem may be left from asking for a longer time.
+        shared.update_history(account_id, |status| status.problem = None);
         return LoadEnd::Done;
     }
     shared.update_history(account_id, |status| {
@@ -228,8 +236,10 @@ async fn load(
         old_reach,
         reach: old_reach,
         pending: Vec::new(),
+        recent: 0,
         resolved: Vec::new(),
         done: 0,
+        left_out: Vec::new(),
         lone_failures: 0,
     }
     .start(recent, older)
@@ -301,7 +311,9 @@ fn search_requests(reach: Option<Reach>, since: Timestamp) -> Vec<SearchRequest>
     match reach {
         None => spans.push((since, None, false)),
         Some(reach) => {
-            spans.push((reach.refreshed_at - CLOCK_SKEW_SECONDS, None, true));
+            let from = reach.refreshed_at - OVERLAP_SECONDS;
+            let from = reach.left_out_since.map_or(from, |at| at.min(from));
+            spans.push((from, None, true));
             if since < reach.known_since {
                 spans.push((since, Some(reach.known_since), false));
             }
@@ -411,27 +423,18 @@ fn make_batches(pending: &[Pending], phase: Phase, range: Range<usize>) -> Vec<B
 
 impl Loader {
     async fn start(mut self, recent: Vec<Pending>, older: Vec<Pending>) -> LoadEnd {
-        let recent_len = recent.len();
+        self.recent = recent.len();
         self.pending = recent;
         self.pending.extend(older);
         self.resolved = vec![false; self.pending.len()];
-        if recent_len == 0
-            && let Some(old) = self.old_reach
-        {
-            let reach = Reach {
-                known_since: old.known_since,
-                refreshed_at: self.started_at,
-            };
-            if let Err(failure) = self.save_reach(reach).await {
-                return LoadEnd::Failed(failure);
-            }
+        if let Err(failure) = self.save_progress(Phase::Recent).await {
+            return LoadEnd::Failed(failure);
         }
-        self.publish_progress();
-        let mut batches = make_batches(&self.pending, Phase::Recent, 0..recent_len);
+        let mut batches = make_batches(&self.pending, Phase::Recent, 0..self.recent);
         batches.extend(make_batches(
             &self.pending,
             Phase::Fill,
-            recent_len..self.pending.len(),
+            self.recent..self.pending.len(),
         ));
         let mut start = 0usize;
         while start < batches.len() {
@@ -442,9 +445,7 @@ impl Loader {
                 .map(|offset| start + offset)
                 .unwrap_or(batches.len());
             let end = (start + BATCHES_AT_ONCE).min(phase_end);
-            let group = &batches[start..end];
-            let last_recent = phase == Phase::Recent && end == phase_end;
-            if let Err(end) = self.process_group(group, phase, last_recent).await {
+            if let Err(end) = self.process_group(&batches[start..end], phase).await {
                 return match end {
                     GroupEnd::Stopped => LoadEnd::Stopped,
                     GroupEnd::Failed(failure) => LoadEnd::Failed(failure),
@@ -492,12 +493,7 @@ impl Loader {
         }
     }
 
-    async fn process_group(
-        &mut self,
-        group: &[Batch],
-        phase: Phase,
-        last_recent: bool,
-    ) -> Result<(), GroupEnd> {
+    async fn process_group(&mut self, group: &[Batch], phase: Phase) -> Result<(), GroupEnd> {
         if let Some(failure) = low_budget_failure(&self.github) {
             return Err(GroupEnd::Failed(failure));
         }
@@ -533,12 +529,13 @@ impl Loader {
                 }
             }
         }
-        let failed = failure.is_some();
-        let finalized = self.finalize_group(phase, last_recent, failed).await;
-        match (failure, finalized) {
-            (Some(failure), _) => Err(GroupEnd::Failed(failure)),
-            (None, Err(failure)) => Err(GroupEnd::Failed(failure)),
-            (None, Ok(())) => Ok(()),
+        if failure.is_some() {
+            self.forget_lone_failures();
+        }
+        let saved = self.save_progress(phase).await;
+        match failure.or(saved.err()) {
+            Some(failure) => Err(GroupEnd::Failed(failure)),
+            None => Ok(()),
         }
     }
 
@@ -591,6 +588,7 @@ impl Loader {
                     );
                     self.resolved[index] = true;
                     self.done += 1;
+                    self.left_out.push(index);
                     self.lone_failures += 1;
                     if self.lone_failures >= LONE_FAILURE_LIMIT {
                         return Err(GroupEnd::Failed(LoadFailure::outage(self.github.budget())));
@@ -601,37 +599,45 @@ impl Loader {
         Ok(())
     }
 
-    async fn finalize_group(
-        &mut self,
-        phase: Phase,
-        last_recent: bool,
-        failed: bool,
-    ) -> Result<(), LoadFailure> {
-        let next_reach = match phase {
-            Phase::Recent => {
-                if last_recent
-                    && !failed
-                    && let Some(old) = self.old_reach
-                {
-                    Some(Reach {
-                        known_since: old.known_since,
-                        refreshed_at: self.started_at,
-                    })
-                } else {
-                    None
-                }
-            }
-            Phase::Fill => Some(Reach {
-                known_since: self.next_known_since(),
-                refreshed_at: self.started_at,
-            }),
+    /// The load stops, so GitHub was in trouble and not those pull requests.
+    /// They stay unknown, and the next load tries them again.
+    fn forget_lone_failures(&mut self) {
+        let first = self.left_out.len() - self.lone_failures;
+        for index in self.left_out.drain(first..) {
+            self.resolved[index] = false;
+            self.done -= 1;
+        }
+        self.lone_failures = 0;
+    }
+
+    async fn save_progress(&mut self, phase: Phase) -> Result<(), LoadFailure> {
+        let known_since = match phase {
+            Phase::Recent => self.old_reach.map(|old| old.known_since),
+            Phase::Fill => Some(self.next_known_since()),
         };
-        let saved = match next_reach {
-            Some(reach) => self.save_reach(reach).await,
+        let saved = match known_since {
+            Some(known_since) => self.save_reach(self.reach_since(known_since)).await,
             None => Ok(()),
         };
         self.publish_progress();
         saved
+    }
+
+    /// The last look counts until every change since then is known.
+    fn reach_since(&self, known_since: Timestamp) -> Reach {
+        let left_out = self.left_out.iter().map(|&at| self.pending[at].updated_at);
+        match self.old_reach {
+            Some(old) if self.resolved[..self.recent].contains(&false) => Reach {
+                known_since,
+                refreshed_at: old.refreshed_at,
+                left_out_since: left_out.chain(old.left_out_since).min(),
+            },
+            _ => Reach {
+                known_since,
+                refreshed_at: self.started_at,
+                left_out_since: left_out.min(),
+            },
+        }
     }
 
     fn next_known_since(&self) -> Timestamp {
@@ -651,9 +657,10 @@ impl Loader {
     fn remaining_max_updated(&self) -> Option<Timestamp> {
         self.pending
             .iter()
-            .enumerate()
-            .filter(|(index, _)| !self.resolved[*index])
-            .map(|(_, item)| item.updated_at)
+            .zip(&self.resolved)
+            .skip(self.recent)
+            .filter(|(_, resolved)| !**resolved)
+            .map(|(item, _)| item.updated_at)
             .max()
     }
 
@@ -687,10 +694,7 @@ impl Loader {
         let known_since = self
             .old_reach
             .map_or(self.since, |old| old.known_since.min(self.since));
-        let reach = Reach {
-            known_since,
-            refreshed_at: self.started_at,
-        };
+        let reach = self.reach_since(known_since);
         self.save_reach(reach).await?;
         let shared = &self.shared;
         shared.update_history(self.account_id, |status| {

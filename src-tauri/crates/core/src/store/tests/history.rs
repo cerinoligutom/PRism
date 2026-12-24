@@ -152,6 +152,7 @@ fn removing_an_account_removes_its_history_and_reach() {
             Reach {
                 known_since: 50,
                 refreshed_at: 80,
+                left_out_since: None,
             },
         )
         .unwrap();
@@ -161,6 +162,7 @@ fn removing_an_account_removes_its_history_and_reach() {
             Reach {
                 known_since: 40,
                 refreshed_at: 90,
+                left_out_since: Some(60),
             },
         )
         .unwrap();
@@ -176,6 +178,7 @@ fn removing_an_account_removes_its_history_and_reach() {
         Some(Reach {
             known_since: 40,
             refreshed_at: 90,
+            left_out_since: Some(60),
         })
     );
 }
@@ -196,6 +199,7 @@ fn another_facts_version_empties_history_and_reach() {
                 Reach {
                     known_since: 50,
                     refreshed_at: 80,
+                    left_out_since: None,
                 },
             )
             .unwrap();
@@ -233,6 +237,7 @@ fn reopened_database_keeps_history_and_reach() {
                 Reach {
                     known_since: 50,
                     refreshed_at: 80,
+                    left_out_since: None,
                 },
             )
             .unwrap();
@@ -245,6 +250,7 @@ fn reopened_database_keeps_history_and_reach() {
         Some(Reach {
             known_since: 50,
             refreshed_at: 80,
+            left_out_since: None,
         })
     );
 }
