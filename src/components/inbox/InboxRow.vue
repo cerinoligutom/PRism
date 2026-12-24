@@ -545,13 +545,16 @@ function onFocusOut(event: FocusEvent): void {
 
 @container list (width < 460px) {
   .row {
-    --slot-threads: 48px;
+    --slot-threads: clamp(34px, 100cqi - 344px, 48px);
     --slot-reviewers: 40px;
     --slot-checks: 14px;
     --slot-gap: 10px;
   }
 
   .row__owner { display: none; }
+
+  /* The repository and the number need the room. The label's tooltip has the time too. */
+  .row__standing :deep(.standing__time) { display: none; }
 }
 
 :root[data-density="compact"] .row {
