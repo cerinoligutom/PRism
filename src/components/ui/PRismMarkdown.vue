@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import DOMPurify, { type Config as DOMPurifyConfig } from "dompurify";
 import { bundledLanguages, type BundledLanguage } from "shiki";
 
 import { backend } from "@/api";
 import { loadHighlighter } from "@/lib/highlighter";
+import { keyText } from "@/lib/keys";
+import { parsePullRequestUrl, type PullRequestLink } from "@/lib/links";
 
 /**
  * Renders GitHub's pre-rendered comment HTML safely and consistently.
@@ -72,6 +75,7 @@ const SANITISE_CONFIG: DOMPurifyConfig = {
     "disabled",
     "checked",
     "type",
+    "open",
   ],
   FORBID_TAGS: ["script", "style", "iframe"],
   // `RETURN_TRUSTED_TYPE: false` keeps the return value a string so the
@@ -118,6 +122,18 @@ function completeLinks(doc: Document): void {
   }
 }
 
+function wrapTables(doc: Document): void {
+  for (const table of Array.from(doc.querySelectorAll("table"))) {
+    if (table.closest(".js-suggested-changes-blob, .Box-body") !== null) continue;
+    const parent = table.parentElement;
+    if (parent !== null && parent.classList.contains("prism-markdown__table")) continue;
+    const wrapper = doc.createElement("div");
+    wrapper.className = "prism-markdown__table";
+    table.replaceWith(wrapper);
+    wrapper.appendChild(table);
+  }
+}
+
 const sanitised = computed<string>(() => {
   if (!hasHtml.value) return "";
   // DOMPurify v3 returns `string | TrustedHTML | ...` depending on the
@@ -129,6 +145,7 @@ const sanitised = computed<string>(() => {
   const doc = new DOMParser().parseFromString(purified, "text/html");
   stripEmptyParagraphs(doc);
   completeLinks(doc);
+  wrapTables(doc);
   return doc.body.innerHTML;
 });
 
@@ -220,10 +237,29 @@ watch(
   { immediate: true, flush: "post" },
 );
 
+const router = useRouter();
+const route = useRoute();
+
+async function openInPrism(link: PullRequestLink): Promise<boolean> {
+  if (router === undefined || route === undefined) return false;
+  const key = await backend.findPullRequest(link.owner, link.repo, link.number);
+  if (key === null) return false;
+  const query: Record<string, string | string[]> = {};
+  for (const [name, value] of Object.entries(route.query)) {
+    if (name === "pr" || name === "ask") continue;
+    if (typeof value === "string") query[name] = value;
+    else if (Array.isArray(value)) {
+      query[name] = value.filter((item): item is string => typeof item === "string");
+    }
+  }
+  query.pr = keyText(key);
+  await router.push({ path: route.path, query, hash: route.hash });
+  return true;
+}
+
 // Anchor delegation, for the primary button (`click`) and the middle one
-// (`auxclick`). Tauri webviews don't follow same-origin links via the
-// browser, and even when they do, opening on the host's default browser is
-// the desired behaviour for github.com / mention / ref links.
+// (`auxclick`). Links to a pull request PRism knows open beside the list;
+// everything else, and modified or middle clicks, goes to the browser.
 async function onClick(event: MouseEvent): Promise<void> {
   const target = event.target;
   if (!(target instanceof Element)) return;
@@ -234,10 +270,20 @@ async function onClick(event: MouseEvent): Promise<void> {
   event.preventDefault();
   if (!/^(https?|mailto):/.test(href)) return;
   try {
+    const link = parsePullRequestUrl(href);
+    const toBrowser = event.metaKey || event.ctrlKey || event.button === 1;
+    if (link !== null && !toBrowser) {
+      let opened = false;
+      try {
+        opened = await openInPrism(link);
+      } catch {
+        opened = false;
+      }
+      if (opened) return;
+    }
     await backend.openUrl(href);
-  } catch (err) {
-    // eslint-disable-next-line no-console
-    console.warn("failed to open markdown link", err);
+  } catch {
+    // A link that can't open stays harmless.
   }
 }
 

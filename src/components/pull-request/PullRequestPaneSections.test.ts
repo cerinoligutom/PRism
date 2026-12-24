@@ -1,0 +1,383 @@
+import { nextTick } from "vue";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { PullRequestDetail, PullRequestKey } from "@/api/types";
+import {
+  KEY,
+  NOW,
+  buttonWithText,
+  expectScrollToSpy,
+  makeCheck,
+  makeComment,
+  makeDetail,
+  makeEvent,
+  makeRow,
+  makeTestAsk,
+  makeTestPerson,
+  makeThread,
+  mountPane,
+  mounted,
+  settle,
+} from "./paneTestFixtures";
+
+const backendMock = vi.hoisted(() => {
+  let inboxHandler: ((payload: { revision: number }) => void) | null = null;
+  return {
+    getPullRequest: vi.fn<(key: PullRequestKey) => Promise<PullRequestDetail>>(),
+    refreshPullRequest: vi.fn<(key: PullRequestKey) => Promise<void>>(),
+    findPullRequest: vi.fn<(owner: string, repo: string, number: number) => Promise<PullRequestKey | null>>(),
+    openUrl: vi.fn<(url: string) => Promise<void>>(),
+    archive: vi.fn<(keys: readonly PullRequestKey[]) => Promise<void>>(),
+    unarchive: vi.fn<(keys: readonly PullRequestKey[]) => Promise<void>>(),
+    markSeen: vi.fn<(key: PullRequestKey, asks: readonly string[]) => Promise<void>>(),
+    markDone: vi.fn<(key: PullRequestKey, asks: readonly string[]) => Promise<void>>(),
+    undoDone: vi.fn<(key: PullRequestKey, asks: readonly string[]) => Promise<void>>(),
+    on: vi.fn((name: string, handler: (payload: { revision: number }) => void) => {
+      if (name === "inbox-changed") inboxHandler = handler;
+      return () => {
+        if (inboxHandler === handler) inboxHandler = null;
+      };
+    }),
+    emitInbox: () => {
+      inboxHandler?.({ revision: 2 });
+    },
+    resetHandler: () => {
+      inboxHandler = null;
+    },
+  };
+});
+
+vi.mock("@/api", () => ({ backend: backendMock }));
+
+vi.mock("@/lib/highlighter", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/highlighter")>();
+  return {
+    ...actual,
+    loadLineHighlighter: vi.fn(async () => (lines: readonly string[]) =>
+      lines.map((line) => [
+        {
+          text: line,
+          light: "#111111",
+          dark: "#eeeeee",
+          italic: false,
+          bold: false,
+          underline: false,
+        },
+      ]),
+    ),
+  };
+});
+
+describe("PullRequestPane threads, discussion and side blocks", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    backendMock.resetHandler();
+    backendMock.refreshPullRequest.mockResolvedValue(undefined);
+    backendMock.openUrl.mockResolvedValue(undefined);
+    backendMock.markSeen.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    while (mounted.length > 0) mounted.pop()?.unmount();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("folds open and resolved threads and unfolds them into cards", async () => {
+    const row = makeRow();
+    const detail = makeDetail(row, {
+      threads: [
+        makeThread({ id: "t-open", state: "open", path: "src/a.ts", line: 1 }),
+        makeThread({ id: "t-resolved", state: "resolved", path: "src/b.ts", line: 2 }),
+      ],
+    });
+    backendMock.getPullRequest.mockResolvedValueOnce(detail);
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    expect(wrapper.text()).toContain("Open threads");
+    expect(wrapper.find(".thread-line").exists()).toBe(true);
+    expect(wrapper.text()).not.toContain("Resolved by");
+    const resolvedToggle = buttonWithText(wrapper, "Resolved threads");
+    expect(resolvedToggle.attributes("aria-expanded")).toBe("false");
+    await resolvedToggle.trigger("click");
+    expect(resolvedToggle.attributes("aria-expanded")).toBe("true");
+    expect(wrapper.findAll(".thread-line")).toHaveLength(2);
+    const firstLine = wrapper.findAll(".thread-line")[0];
+    expect(firstLine?.attributes("aria-expanded")).toBe("false");
+    await firstLine?.trigger("click");
+    expect(firstLine?.attributes("aria-expanded")).toBe("true");
+    expect(wrapper.find(".thread").exists()).toBe(true);
+    expect(wrapper.find(".thread__foot").text()).toContain("Reply on GitHub");
+    expect(wrapper.find(".thread__foot").text()).not.toContain("Done");
+  });
+
+  it("folds bot comments and colours review states in the discussion", async () => {
+    const row = makeRow();
+    const detail = makeDetail(row, {
+      description: "<p>A description</p>",
+      stream: [
+        {
+          kind: "comment",
+          review: null,
+          comment: makeComment({
+            id: "bot-1",
+            author: makeTestPerson("renovate", true),
+            html: "<p>Bot body text</p>",
+          }),
+        },
+        {
+          kind: "review",
+          review: "changes_requested",
+          comment: makeComment({
+            id: "review-1",
+            author: makeTestPerson("farah-h"),
+            html: "<p>Please fix this</p>",
+          }),
+        },
+        {
+          kind: "review",
+          review: "approved",
+          comment: makeComment({
+            id: "review-2",
+            author: makeTestPerson("ada"),
+            html: "<p>Looks good</p>",
+          }),
+        },
+      ],
+    });
+    backendMock.getPullRequest.mockResolvedValueOnce(detail);
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    const botToggle = wrapper.get(".comment__head--bot");
+    expect(botToggle.attributes("aria-expanded")).toBe("false");
+    expect(wrapper.text()).not.toContain("Bot body text");
+    await botToggle.trigger("click");
+    expect(botToggle.attributes("aria-expanded")).toBe("true");
+    expect(wrapper.text()).toContain("Bot body text");
+    await botToggle.trigger("click");
+    expect(wrapper.text()).not.toContain("Bot body text");
+    expect(wrapper.text()).toContain("requested changes");
+    expect(wrapper.text()).toContain("approved");
+    expect(wrapper.find(".c-changes").exists()).toBe(true);
+    expect(wrapper.find(".c-approved").exists()).toBe(true);
+  });
+
+  it("groups timeline commits and unfolds them", async () => {
+    const commits = Array.from({ length: 5 }, (_, index) =>
+      makeEvent({
+        at: NOW - 5000 + index * 100,
+        actor: makeTestPerson("ada"),
+        text: `Commit number ${index + 1}`,
+      }),
+    );
+    const row = makeRow();
+    backendMock.getPullRequest.mockResolvedValueOnce(
+      makeDetail(row, { events: commits }),
+    );
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    const group = buttonWithText(wrapper, "5 commits by ada");
+    expect(group.attributes("aria-expanded")).toBe("false");
+    expect(wrapper.text()).not.toContain("Commit number 1");
+    await group.trigger("click");
+    expect(group.attributes("aria-expanded")).toBe("true");
+    expect(wrapper.text()).toContain("Commit number 1");
+  });
+
+  it("hides early timeline lines behind Show earlier", async () => {
+    const events = Array.from({ length: 16 }, (_, index) =>
+      makeEvent({
+        at: NOW - 5000 + index * 100,
+        kind: "committed",
+        actor: makeTestPerson(`user${index}`),
+        text: `Commit ${index}`,
+      }),
+    );
+    const row = makeRow();
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row, { events }));
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    const more = buttonWithText(wrapper, "Show 2 earlier");
+    expect(wrapper.text()).not.toContain("Commit 0");
+    await more.trigger("click");
+    expect(wrapper.text()).toContain("Commit 0");
+    expect(wrapper.findAll("button").some((b) => b.text().includes("earlier"))).toBe(false);
+  });
+
+  it("lists failed checks first, running second and unfolds passed ones", async () => {
+    const row = makeRow({
+      checks: { state: "failed", total: 4, passed: 2, failed: 1, running: 1 },
+    });
+    const checks = [
+      makeCheck({ name: "test one", outcome: "passed" }),
+      makeCheck({ name: "lint", workflow: "CI", outcome: "failed" }),
+      makeCheck({ name: "test two", outcome: "passed" }),
+      makeCheck({ name: "build", outcome: "running", finished_at: null }),
+    ];
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row, { checks }));
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    const rows = wrapper.findAll(".check");
+    expect(rows[0]?.text()).toContain("CI / lint");
+    expect(rows[1]?.text()).toContain("build");
+    const toggle = buttonWithText(wrapper, "2 passed");
+    expect(toggle.attributes("aria-expanded")).toBe("false");
+    expect(wrapper.text()).not.toContain("test one");
+    await toggle.trigger("click");
+    expect(toggle.attributes("aria-expanded")).toBe("true");
+    expect(wrapper.text()).toContain("test one");
+    await buttonWithText(wrapper, "lint").trigger("click");
+    expect(backendMock.openUrl).toHaveBeenCalledWith(checks[1]?.url);
+  });
+
+  it("shows waiting when there are no asks", async () => {
+    const row = makeRow({
+      asks: [],
+      waiting: [
+        {
+          kind: "review",
+          since: NOW - 86_400,
+          reviewers: [{ kind: "person", name: "emeka", avatar_url: null }],
+          done: 0,
+          total: 0,
+        },
+      ],
+    });
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row));
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    expect(wrapper.text()).not.toContain("Needs you");
+    expect(wrapper.get(".waiting").text()).toContain(
+      "Waiting for emeka, asked 1d ago",
+    );
+  });
+
+  it("keeps unfolded parts and scroll position across a reload", async () => {
+    const comments = Array.from({ length: 8 }, (_, index) =>
+      makeComment({ id: `c${index}`, html: `<p>Comment ${index}</p>` }),
+    );
+    const thread = makeThread({ id: "t-open", state: "open", comments });
+    const row = makeRow();
+    const stream = [
+      {
+        kind: "comment" as const,
+        review: null,
+        comment: makeComment({
+          id: "bot-1",
+          author: makeTestPerson("renovate", true),
+          html: "<p>Bot text</p>",
+        }),
+      },
+    ];
+    const first = makeDetail(row, { threads: [thread], stream });
+    const second = makeDetail(row, {
+      threads: [thread],
+      stream,
+      description: "<p>Reloaded description</p>",
+    });
+    backendMock.getPullRequest.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    await wrapper.get(".thread-line").trigger("click");
+    await buttonWithText(wrapper, "4 more comments").trigger("click");
+    await wrapper.get(".comment__head--bot").trigger("click");
+    expect(wrapper.findAll(".comment").length).toBeGreaterThan(8);
+    const scroll = wrapper.get(".detail__scroll").element;
+    scroll.scrollTop = 140;
+    backendMock.emitInbox();
+    await settle();
+    expect(wrapper.get(".thread-line").attributes("aria-expanded")).toBe("true");
+    expect(wrapper.text()).toContain("Comment 1");
+    expect(wrapper.get(".comment__head--bot").attributes("aria-expanded")).toBe("true");
+    expect(wrapper.text()).toContain("Reloaded description");
+    expect(scroll.scrollTop).toBe(140);
+  });
+
+  it("marks a notice ask seen after the pane has been open for a second", async () => {
+    vi.useFakeTimers();
+    const ask = makeTestAsk({
+      key: "ready:1",
+      kind: "ready",
+      is_new: true,
+      person: makeTestPerson("ada"),
+      names: ["ada"],
+      excerpt: "Looks good",
+    });
+    const row = makeRow({ asks: [ask], is_new: true });
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row));
+    const { wrapper } = await mountPane({ row });
+    await vi.advanceTimersByTimeAsync(0);
+    await settle();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(backendMock.markSeen).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await settle();
+    expect(backendMock.markSeen).toHaveBeenCalledWith(KEY, ["ready:1"]);
+    expect(wrapper.find(".notice").exists()).toBe(true);
+  });
+
+  it("only shows jump links for the parts that have content", async () => {
+    const row = makeRow({ reviewers: [] });
+    backendMock.getPullRequest.mockResolvedValueOnce(
+      makeDetail(row, { events: [], checks: [], threads: [], stream: [] }),
+    );
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    const labels = wrapper.findAll(".jump a").map((link) => link.text());
+    expect(labels).toEqual(["Timeline"]);
+  });
+
+  it("opens a pull request link in PRism and other links in the browser", async () => {
+    const row = makeRow();
+    const description =
+      '<p><a href="https://github.com/acme/web/pull/482">PR link</a> <a href="https://github.com/acme/web/issues/12">Issue link</a></p>' +
+      "<table><tr><td>wide</td></tr></table>";
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row, { description }));
+    backendMock.findPullRequest.mockResolvedValue({ account_id: 2, id: "PR_482" });
+    const { wrapper, router } = await mountPane({ row });
+    await settle();
+    expect(wrapper.find(".prism-markdown__table table").exists()).toBe(true);
+    const anchors = wrapper.findAll(".prism-markdown a");
+    expect(anchors).toHaveLength(2);
+    await anchors[0]?.trigger("click");
+    await settle();
+    expect(backendMock.findPullRequest).toHaveBeenCalledWith("acme", "web", 482);
+    expect(router.currentRoute.value.query.pr).toBe("2:PR_482");
+    expect(backendMock.openUrl).not.toHaveBeenCalled();
+
+    await anchors[1]?.trigger("click");
+    expect(backendMock.openUrl).toHaveBeenCalledWith("https://github.com/acme/web/issues/12");
+
+    backendMock.openUrl.mockClear();
+    backendMock.findPullRequest.mockClear();
+    await anchors[0]?.trigger("click", { metaKey: true });
+    expect(backendMock.findPullRequest).not.toHaveBeenCalled();
+    expect(backendMock.openUrl).toHaveBeenCalledWith("https://github.com/acme/web/pull/482");
+
+    backendMock.openUrl.mockClear();
+    await anchors[0]?.trigger("auxclick", { button: 1 });
+    expect(backendMock.openUrl).toHaveBeenCalledWith("https://github.com/acme/web/pull/482");
+  });
+
+  it("scrolls to the opened ask and marks it for a moment", async () => {
+    vi.useFakeTimers();
+    const ask = makeTestAsk({
+      key: "review_requested:0",
+      kind: "review_requested",
+      person: makeTestPerson("emeka"),
+      is_new: false,
+    });
+    const row = makeRow({ asks: [ask] });
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row));
+    const scrollSpy = expectScrollToSpy();
+    const { wrapper } = await mountPane({ row, ask: "review_requested:0" });
+    await vi.advanceTimersByTimeAsync(0);
+    await settle();
+    expect(scrollSpy).toHaveBeenCalled();
+    expect(wrapper.find(".notice--flash").exists()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1600);
+    await nextTick();
+    expect(wrapper.find(".notice--flash").exists()).toBe(false);
+  });
+});

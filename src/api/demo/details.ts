@@ -11,6 +11,7 @@ import type {
 } from "../types";
 import { PEOPLE } from "./people";
 import { DAY, HOUR, MINUTE } from "./rows";
+import { stressDetail } from "./stress";
 
 const RICH_IDS: ReadonlySet<string> = new Set([
   "PR_kwDO_mock_482",
@@ -18,6 +19,8 @@ const RICH_IDS: ReadonlySet<string> = new Set([
   "PR_kwDO_mock_1204",
   "PR_kwDO_mock_1188",
   "PR_kwDO_mock_101",
+  "PR_kwDO_mock_1195",
+  "PR_kwDO_mock_480",
 ]);
 
 type DetailParts = Pick<
@@ -77,6 +80,7 @@ function checkRun(
 function detail482(row: Row, now: number): DetailParts {
   const reply = row.asks.find((ask) => ask.kind === "reply");
   const mention = row.asks.find((ask) => ask.kind === "mention");
+  const threadAsk = row.asks.find((ask) => ask.kind === "thread");
   const threads: ThreadDetail[] = [
     {
       id: "thread-worker",
@@ -131,6 +135,26 @@ function detail482(row: Row, now: number): DetailParts {
           now - 6 * HOUR,
           '<p><span class="mention">@you</span> can you confirm that the interval is also used while backing off?</p>',
           true,
+        ),
+      ],
+    },
+    {
+      id: "thread-nit",
+      url: `${row.url}#discussion_r4`,
+      path: "src-tauri/src/sync/worker.rs",
+      line: 20,
+      state: "needs_you",
+      is_outdated: false,
+      resolved_by: null,
+      ask: threadAsk?.key ?? null,
+      hunk: "+    let next_cursor = page.next;\n-    let cursor = page.next;",
+      comments: [
+        comment(
+          "c7",
+          `${row.url}#r7`,
+          PEOPLE.ben,
+          now - 22 * HOUR,
+          "<p>Small nit: rename cursor to next_cursor.</p>",
         ),
       ],
     },
@@ -237,16 +261,17 @@ function detail482(row: Row, now: number): DetailParts {
     checks,
     events,
     stats: statsFromRow(row, {
-      thread_comments: 5,
-      general_comments: 2,
-      review_summaries: 1,
-      participants: [PEOPLE.ben, PEOPLE.chi, PEOPLE.you, PEOPLE.ada],
-      reviews: 2,
-      threads: 3,
-      threads_resolved: 1,
-      oldest_open_thread_at: now - 2 * DAY,
+      thread_comments: 21,
+      general_comments: 9,
+      review_summaries: 4,
+      participants: [PEOPLE.ben, PEOPLE.chi, PEOPLE.you, PEOPLE.ada, PEOPLE.dana, PEOPLE.emeka],
+      reviews: 5,
+      threads: 12,
+      threads_resolved: 7,
+      oldest_open_thread_at: now - 2 * DAY - 4 * HOUR,
       response_seconds: 3 * HOUR,
       first_review_seconds: 19 * HOUR,
+      last_activity_at: now - 4 * HOUR,
     }),
   };
 }
@@ -278,7 +303,26 @@ function detail97(row: Row, now: number): DetailParts {
         ],
       },
     ],
-    stream: [],
+    stream: [
+      streamComment(
+        comment(
+          "comment-follow",
+          `${row.url}#issuecomment-follow`,
+          PEOPLE.chi,
+          now - 20 * HOUR,
+          "<p>Happy to take the next part if you're busy.</p>",
+        ),
+      ),
+      streamComment(
+        comment(
+          "comment-97-2",
+          `${row.url}#issuecomment-2`,
+          PEOPLE.dana,
+          now - 18 * HOUR,
+          "<p>I can check the build once it finishes.</p>",
+        ),
+      ),
+    ],
     checks: [
       checkRun(row, "test (ubuntu)", "passed", now - 20 * MINUTE, now - 12 * MINUTE),
       checkRun(row, "build", "running", now - 12 * MINUTE, null),
@@ -393,7 +437,28 @@ function detail1188(row: Row, now: number): DetailParts {
         ],
       },
     ],
-    stream: [],
+    stream: [
+      streamComment(
+        comment(
+          "general-1188",
+          `${row.url}#issuecomment-1`,
+          PEOPLE.emeka,
+          now - 3 * HOUR,
+          "<p>Good catch on the startup order.</p>",
+        ),
+      ),
+      {
+        kind: "review",
+        review: "changes_requested",
+        comment: comment(
+          "review-1188",
+          `${row.url}#pullrequestreview-1`,
+          PEOPLE.farah,
+          now - HOUR,
+          "<p>The flags are read before the config is validated, so a typo turns everything off. Nothing was pushed since.</p>",
+        ),
+      },
+    ],
     checks: [
       checkRun(row, "integration (postgres)", "failed", now - 45 * MINUTE, now - 40 * MINUTE),
       checkRun(row, "lint", "failed", now - 44 * MINUTE, now - 38 * MINUTE),
@@ -416,6 +481,91 @@ function detail1188(row: Row, now: number): DetailParts {
       oldest_open_thread_at: now - 2 * HOUR,
       response_seconds: 90 * MINUTE,
       first_review_seconds: 5 * HOUR,
+    }),
+  };
+}
+
+function longDescription(): string {
+  const image = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='90'%3E%3Crect width='360' height='90' rx='8' fill='%232a9d8f'/%3E%3Ctext x='180' y='55' text-anchor='middle' font-family='sans-serif' font-size='22' fill='white'%3ERequest flow%3C/text%3E%3C/svg%3E";
+  return [
+    "<p>This change remembers the answer for each cursor pair and asks GitHub only for what changed. It touches the sync worker, the cache and the archive listing.</p>",
+    "<h3>What changed</h3>",
+    "<p>The worker keeps a small map of cursor pairs, clears it when a repository is retracked, and reuses every still-valid answer on the next cycle. The archive listing asks for one page at a time.</p>",
+    "<ul class=\"contains-task-list\">",
+    "<li class=\"task-list-item\"><input type=\"checkbox\" checked disabled> Cache entries expire after a day.</li>",
+    "<li class=\"task-list-item\"><input type=\"checkbox\" disabled> Add a metric for cache hits.</li>",
+    "</ul>",
+    "<h3>Cache keys</h3>",
+    "<table><thead><tr><th>Account</th><th>Repository</th><th>Cursor start</th><th>Cursor end</th><th>Result count</th><th>First seen</th><th>Expires</th><th>Notes</th></tr></thead>",
+    "<tbody><tr><td>acme</td><td>this-is-a-very-long-repository-name-for-testing-wide-tables</td><td>cursor-pair-alpha-0001</td><td>cursor-pair-alpha-9999</td><td>250</td><td>2025-01-01 09:00</td><td>2025-01-02 09:00</td><td>Wide row to check horizontal scrolling without widening the pane</td></tr></tbody></table>",
+    "<pre><code class=\"language-rust\">fn main() {\n    let pair = (cursor, next);\n    println!(\"cached {:?}\", pair);\n}</code></pre>",
+    "<blockquote><p>The retry resets the cursor only after a 502, as the existing test expects.</p></blockquote>",
+    `<p><img src="${image}" alt="Request flow diagram"></p>`,
+    "<details open><summary>More detail</summary><p>Nothing was pushed since the last review, so the flags are read once at startup.</p></details>",
+    "<p><a class=\"user-mention\" href=\"https://github.com/ben-okafor\">@ben-okafor</a> and <span class=\"mention\">@you</span> should check this <g-emoji class=\"g-emoji\" alias=\"rocket\">\u{1F680}</g-emoji></p>",
+    "<p>One last paragraph so the description is comfortably taller than the cut-off and needs a Show all button.</p>",
+  ].join("");
+}
+
+function stream1195(row: Row, now: number): StreamEntry[] {
+  return [
+    streamComment(
+      comment(
+        "comment-1195-1",
+        `${row.url}#issuecomment-1`,
+        PEOPLE.dana,
+        now - 5 * HOUR,
+        "<p>This paragraph is repeated so the comment body passes the height limit and shows the Show all button.</p><p>It covers the archive listing and the way pages are requested. The cache stores the answer for each cursor pair, which is why the next sync only asks for what changed.</p><p>The archive listing still asks for every page on the first run. After that it reuses the cached answers until they expire.</p><p>Nothing else changes for pull requests that are already open.</p>",
+      ),
+    ),
+    streamComment(
+      comment(
+        "comment-1195-bot",
+        `${row.url}#issuecomment-bot`,
+        PEOPLE.renovate,
+        now - 4 * HOUR,
+        "<p>Updated the dependency lock file and checked that the cache keys still match.</p>",
+      ),
+    ),
+    streamComment(
+      comment(
+        "comment-1195-2",
+        `${row.url}#issuecomment-2`,
+        PEOPLE.chi,
+        now - 2 * HOUR,
+        "<p>Does this invalidate when a repository is tracked? <a href=\"https://github.com/acme/web/pull/482\">acme/web#482</a> has the same shape.</p>",
+      ),
+    ),
+  ];
+}
+
+function detail1195(row: Row, now: number): DetailParts {
+  return {
+    description: longDescription(),
+    threads: [],
+    stream: stream1195(row, now),
+    checks: [],
+    events: [
+      {
+        kind: "committed",
+        at: now - 8 * HOUR,
+        actor: PEOPLE.you,
+        reviewer: null,
+        text: "Cache the repository list",
+      },
+    ],
+    stats: statsFromRow(row, {
+      thread_comments: 0,
+      general_comments: 3,
+      review_summaries: 0,
+      participants: [PEOPLE.chi, PEOPLE.dana, PEOPLE.you, PEOPLE.ada],
+      reviews: 1,
+      threads: 0,
+      threads_resolved: 0,
+      oldest_open_thread_at: null,
+      response_seconds: null,
+      first_review_seconds: null,
+      last_activity_at: now - 2 * HOUR,
     }),
   };
 }
@@ -468,6 +618,8 @@ function richDetail(row: Row, now: number): DetailParts | null {
   if (row.key.id === "PR_kwDO_mock_1204") return detail1204(row, now);
   if (row.key.id === "PR_kwDO_mock_1188") return detail1188(row, now);
   if (row.key.id === "PR_kwDO_mock_101") return detail101(row, now);
+  if (row.key.id === "PR_kwDO_mock_1195") return detail1195(row, now);
+  if (row.key.id === "PR_kwDO_mock_480") return stressDetail(row, now);
   return null;
 }
 

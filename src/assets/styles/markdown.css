@@ -26,6 +26,9 @@
   line-height: var(--lh-body);
   color: var(--text);
   word-wrap: break-word;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .prism-markdown > *:first-child {
@@ -37,7 +40,7 @@
 }
 
 .prism-markdown p {
-  margin: 0 0 var(--s-3);
+  margin: 0 0 var(--s-2);
 }
 
 /* Headings - six levels, scaled down from GitHub's defaults to match the
@@ -86,7 +89,7 @@
 .prism-markdown code {
   font-family: var(--font-mono);
   font-size: 0.92em;
-  background: var(--bg-3);
+  background: var(--bg-4);
   color: var(--text);
   padding: 1px 5px;
   border-radius: var(--r-1);
@@ -99,6 +102,7 @@
   border: 1px solid var(--border-1);
   border-radius: var(--r-2);
   overflow-x: auto;
+  max-width: 100%;
   font-size: var(--fs-11);
   line-height: var(--lh-snug);
 }
@@ -175,15 +179,28 @@
 .prism-markdown .task-list-item input[type="checkbox"] {
   margin-right: var(--s-2);
   vertical-align: middle;
+  accent-color: var(--accent);
 }
 
-/* Tables - bordered, alternating rows, monospace cells stay aligned. */
+/* Tables - bordered, alternating rows, monospace cells stay aligned. A wide
+ * table scrolls inside its own wrapper so it can't widen the pane. */
+.prism-markdown__table {
+  margin: 0 0 var(--s-3);
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .prism-markdown table {
   margin: 0 0 var(--s-3);
   border-collapse: collapse;
   border-spacing: 0;
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
   font-size: var(--fs-11);
+}
+
+.prism-markdown__table table {
+  margin: 0;
 }
 
 .prism-markdown th,
@@ -236,6 +253,37 @@
   max-width: 100%;
   height: auto;
   border-radius: var(--r-1);
+}
+
+/* Mentions look like the rest of the app's accent links. */
+.prism-markdown .user-mention,
+.prism-markdown .mention {
+  color: var(--accent-strong);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* `<details>` blocks keep their clickable summary and a quiet panel. */
+.prism-markdown details {
+  margin: 0 0 var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--border-1);
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+}
+
+.prism-markdown details summary {
+  cursor: pointer;
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.prism-markdown details[open] summary {
+  margin-bottom: var(--s-2);
+}
+
+.prism-markdown details > :last-child {
+  margin-bottom: 0;
 }
 
 /* Empty-state placeholder rendered when both html and fallback are missing. */
@@ -479,4 +527,14 @@
 
 .prism-markdown .Box-body td.blob-code {
   color: var(--text);
+}
+
+/* Hunk syntax tokens from `highlighter.ts`, using the same dual-theme
+ * variables as fenced code blocks. */
+.hunk__token {
+  color: var(--shiki-light);
+}
+
+:root[data-theme="dark"] .hunk__token {
+  color: var(--shiki-dark);
 }
