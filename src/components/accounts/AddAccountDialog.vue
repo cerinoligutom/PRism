@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from "vue";
+import { ref, useId, watch } from "vue";
 
 import type { Account } from "@/api/types";
 import SignInFlow from "@/components/accounts/SignInFlow.vue";
@@ -14,10 +14,6 @@ const emit = defineEmits<{ connected: [account: Account] }>();
 const step = ref<"form" | "code">("form");
 const name = ref("");
 const formId = useId();
-
-const title = computed(() =>
-  step.value === "form" ? "Add an account" : "Enter this code on GitHub",
-);
 
 watch(open, (isOpen) => {
   step.value = "form";
@@ -35,7 +31,7 @@ function onSignedIn(account: Account): void {
 </script>
 
 <template>
-  <PRismDialog v-model:open="open" :title="title">
+  <PRismDialog v-model:open="open" title="Add an account">
     <template v-if="step === 'form'">
       <form :id="formId" @submit.prevent="continueToCode">
         <p class="account-dialog__text">

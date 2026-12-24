@@ -1,6 +1,6 @@
-import { flushPromises, mount } from "@vue/test-utils";
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 
 import type { Account, AccountError, SignInPrompt, SignInTarget } from "@/api/types";
@@ -53,9 +53,16 @@ async function mountFlow(options: { autoStart?: boolean; layout?: "welcome" | "d
       layout: options.layout ?? "welcome",
     },
     global: { plugins: [pinia] },
+    attachTo: document.body,
   });
   return { wrapper };
 }
+
+function focusedText(): string | undefined {
+  return document.activeElement?.textContent?.trim();
+}
+
+enableAutoUnmount(afterEach);
 
 describe("SignInFlow", () => {
   beforeEach(() => {
@@ -203,6 +210,25 @@ describe("SignInFlow", () => {
       (button) => button.text() === "Try again",
     );
     expect(retry).toBe(kind !== "build_not_accepted" && kind !== "not_found");
+  });
+
+  it("keeps the focus on the next step, so Enter goes on", async () => {
+    const pending = deferred<Account>();
+    let prompt: (value: SignInPrompt) => void = () => undefined;
+    backendMock.signIn.mockImplementation((_target, onPrompt) => {
+      prompt = onPrompt;
+      return pending.promise;
+    });
+    const { wrapper } = await mountFlow();
+    await wrapper.get(".welcome__act button").trigger("click");
+    await nextTick();
+    prompt(PROMPT);
+    await nextTick();
+    expect(focusedText()).toBe("Copy the code and open GitHub");
+
+    pending.reject({ kind: "code_expired" } satisfies AccountError);
+    await flushPromises();
+    expect(focusedText()).toBe("Try again");
   });
 
   it("starts immediately in the settings dialog and keeps the code there", async () => {

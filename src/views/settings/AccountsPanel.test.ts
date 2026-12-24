@@ -133,7 +133,7 @@ describe("AccountsPanel", () => {
     expect(signIn?.classes()).toContain("btn-primary");
     await signIn?.trigger("click");
     await flushPromises();
-    expect(document.body.textContent).toContain("Enter this code on GitHub");
+    expect(document.querySelector(".dialog__title")?.textContent).toBe("Sign in again as ada");
     expect(backendMock.signIn).toHaveBeenCalledWith(
       { kind: "existing", account_id: 1 },
       expect.any(Function),
@@ -215,6 +215,7 @@ describe("AccountsPanel", () => {
       { kind: "new", label: "Work" },
       expect.any(Function),
     );
+    expect(document.querySelector(".dialog__title")?.textContent).toBe("Add an account");
     expect(document.body.textContent).toContain("Enter this code on GitHub");
     resolveSignIn(ADA);
     await flushPromises();

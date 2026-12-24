@@ -5,6 +5,8 @@ export const WELCOME_TEXT =
   "PRism collects every pull request that involves you on GitHub, and says what each one asks of you.";
 export const CODE_TITLE = "Enter this code on GitHub";
 export const CODE_TEXT = "GitHub asks for it, then for your approval.";
+/** Both in one, where a dialog has its own title. */
+export const CODE_LEAD = "Enter this code on GitHub, then approve PRism there.";
 export const COPIED_TEXT = "The code is copied. Paste it on the page that opened.";
 export const COPY_FAILED_TEXT = "Type this code on the page that opened.";
 

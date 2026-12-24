@@ -37,7 +37,11 @@ function onOpenAutoFocus(event: Event): void {
   <DialogRoot v-model:open="open">
     <DialogPortal>
       <DialogOverlay class="scrim" />
-      <DialogContent class="dialog" @open-auto-focus="onOpenAutoFocus">
+      <DialogContent
+        class="dialog"
+        v-bind="$slots.description ? {} : { 'aria-describedby': undefined }"
+        @open-auto-focus="onOpenAutoFocus"
+      >
         <header class="dialog__head">
           <DialogTitle class="dialog__title">{{ title }}</DialogTitle>
           <DialogClose as-child>
@@ -49,9 +53,6 @@ function onOpenAutoFocus(event: Event): void {
         <div class="dialog__body">
           <DialogDescription v-if="$slots.description" class="dialog__desc">
             <slot name="description" />
-          </DialogDescription>
-          <DialogDescription v-else class="dialog__sr-only">
-            {{ title }}
           </DialogDescription>
           <slot />
         </div>
@@ -129,18 +130,6 @@ function onOpenAutoFocus(event: Event): void {
 
 .dialog__desc {
   margin: 0;
-}
-
-.dialog__sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
 }
 
 .dialog__foot {

@@ -10,10 +10,10 @@ function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-async function openDialog(slot: string) {
+async function openDialog(slot: string, description?: string) {
   const wrapper = mount(PRismDialog, {
     props: { open: true, title: "Rename" },
-    slots: { default: slot },
+    slots: { default: slot, ...(description === undefined ? {} : { description }) },
     attachTo: document.body,
   });
   wrappers.push(wrapper);
@@ -41,5 +41,18 @@ describe("PRismDialog", () => {
     await openDialog("<p>Are you sure?</p>");
     const close = document.body.querySelector('button[aria-label="Close"]');
     expect(document.activeElement).toBe(close);
+  });
+
+  it("is described by its description", async () => {
+    await openDialog("<p>Are you sure?</p>", "It stays on GitHub.");
+    const id = document.body.querySelector('[role="dialog"]')?.getAttribute("aria-describedby");
+    expect(document.getElementById(id ?? "")?.textContent?.trim()).toBe("It stays on GitHub.");
+  });
+
+  it("doesn't repeat its title as the description when it has none", async () => {
+    await openDialog("<p>Are you sure?</p>");
+    const dialog = document.body.querySelector('[role="dialog"]');
+    expect(dialog?.hasAttribute("aria-describedby")).toBe(false);
+    expect(dialog?.textContent?.match(/Rename/g)).toHaveLength(1);
   });
 });

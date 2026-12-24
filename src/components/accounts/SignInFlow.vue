@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 import { CircleX, Copy, LoaderCircle } from "@lucide/vue";
 
 import { backend } from "@/api";
@@ -9,6 +9,7 @@ import PRismCallout from "@/components/ui/PRismCallout.vue";
 import { accountErrorInfo } from "@/lib/accountErrors";
 import { detectOs } from "@/lib/platform";
 import {
+  CODE_LEAD,
   CODE_TEXT,
   CODE_TITLE,
   COPIED_TEXT,
@@ -53,6 +54,7 @@ const readOnly = readOnlyText(detectOs());
 const phase = ref<Phase>({ kind: "start" });
 const handoff = ref<Handoff>("none");
 const opened = ref(false);
+const actions = useTemplateRef<HTMLElement>("actions");
 let attemptId = 0;
 let active = false;
 
@@ -136,6 +138,13 @@ async function cancel(): Promise<void> {
   emit("cancel");
 }
 
+/** Every step replaces the button of the one before, which had the focus. */
+watch(
+  () => phase.value.kind,
+  () => actions.value?.querySelector("button")?.focus(),
+  { flush: "post" },
+);
+
 onBeforeUnmount(() => {
   if (!active) return;
   attemptId += 1;
@@ -154,15 +163,11 @@ onMounted(() => {
       <h1 class="welcome__title">{{ heading }}</h1>
       <p class="welcome__text" aria-live="polite">{{ subtitle }}</p>
     </template>
-    <p
-      v-else-if="phase.kind === 'code' && handoffText.length > 0"
-      class="welcome__text sign-in__handoff"
-      role="status"
-    >
-      {{ handoffText }}
+    <p v-else-if="phase.kind === 'code'" class="welcome__text sign-in__lead" role="status">
+      {{ handoffText || CODE_LEAD }}
     </p>
 
-    <div class="welcome__act">
+    <div ref="actions" class="welcome__act">
       <template v-if="phase.kind === 'start' || phase.kind === 'starting'">
         <PRismButton
           v-if="layout === 'welcome' || phase.kind === 'start'"
@@ -262,7 +267,7 @@ onMounted(() => {
   text-wrap: pretty;
 }
 
-.sign-in__handoff {
+.sign-in__lead {
   margin-bottom: 4px;
 }
 
