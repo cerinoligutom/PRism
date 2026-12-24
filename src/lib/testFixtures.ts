@@ -1,4 +1,4 @@
-import type { Ask, Person, Row, Section, Status } from "@/api/types";
+import type { Ask, Person, ReviewerKind, ReviewerProgress, ReviewerState, Row, Section, Status } from "@/api/types";
 
 export function makeTestPerson(login: string, isBot = false): Person {
   return { login, avatar_url: null, is_bot: isBot };
@@ -87,5 +87,18 @@ export function makeTestWaiting(overrides: Partial<Row["waiting"][number]> = {})
     done: 0,
     total: 0,
     ...overrides,
+  };
+}
+
+export function makeTestReviewerState(
+  name: string,
+  progress: ReviewerProgress,
+  options: { isYou?: boolean; kind?: ReviewerKind; at?: number | null } = {},
+): ReviewerState {
+  return {
+    reviewer: { kind: options.kind ?? "person", name, avatar_url: null },
+    is_you: options.isYou ?? false,
+    progress,
+    at: options.at === undefined ? 1_000_000 - 3600 : options.at,
   };
 }

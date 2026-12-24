@@ -88,11 +88,16 @@ const ASK_LOOK: Record<AskKind, { icon: AskIcon; tone: AskTone }> = {
   ready: { icon: "circle-check", tone: "success" },
 };
 
-const text = (value: string): AskSegment => ({ kind: "text", text: value });
-const strong = (value: string): AskSegment => ({ kind: "strong", text: value });
+export const text = (value: string): AskSegment => ({ kind: "text", text: value });
+export const strong = (value: string): AskSegment => ({ kind: "strong", text: value });
 const quote = (value: string): AskSegment => ({ kind: "quote", text: value });
 const code = (value: string, title?: string): AskSegment =>
   title === undefined ? { kind: "code", text: value } : { kind: "code", text: value, title };
+
+/** Join segments into one sentence with single spaces between them. */
+export function segmentsText(segments: readonly AskSegment[]): string {
+  return segments.map((segment) => segment.text).join(" ");
+}
 
 /** Join names the way prose does: `ada`, `ada and ben`, `ada, ben and chi`. */
 export function joinNames(names: readonly string[]): string {

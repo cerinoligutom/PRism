@@ -5,6 +5,9 @@ import {
   askLine,
   isConversationKind,
   joinNames,
+  segmentsText,
+  strong,
+  text,
   waitingLine,
   WAITING_EMPTY_TEXT,
 } from "./asks";
@@ -205,6 +208,14 @@ describe("joinNames", () => {
     expect(joinNames(["ada"])).toBe("ada");
     expect(joinNames(["ada", "ben"])).toBe("ada and ben");
     expect(joinNames(["ada", "ben", "chi"])).toBe("ada, ben and chi");
+  });
+});
+
+describe("segmentsText", () => {
+  it("joins segment texts with spaces and nothing else", () => {
+    expect(segmentsText([text("All"), strong("12"), text("passed")])).toBe("All 12 passed");
+    expect(segmentsText([])).toBe("");
+    expect(segmentsText([text('a "quoted" pair'), strong("2")])).toBe('a "quoted" pair 2');
   });
 });
 

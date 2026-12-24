@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
-const props = defineProps<{
-  name: string;
-  color: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    name: string;
+    color: string;
+    quiet?: boolean;
+  }>(),
+  { quiet: false },
+);
 
 const labelStyle = computed<Record<string, string>>(() => ({
   "--label": `#${props.color}`,
@@ -12,7 +16,7 @@ const labelStyle = computed<Record<string, string>>(() => ({
 </script>
 
 <template>
-  <span class="label" :style="labelStyle">
+  <span class="label" :class="{ 'label--quiet': props.quiet }" :style="labelStyle">
     <span class="label__text">{{ name }}</span>
   </span>
 </template>
@@ -32,6 +36,12 @@ const labelStyle = computed<Record<string, string>>(() => ({
   color: color-mix(in oklab, var(--label), var(--text-strong) 65%);
   background: color-mix(in oklab, var(--label) 16%, transparent);
   white-space: nowrap;
+}
+
+.label--quiet {
+  border-color: color-mix(in oklab, var(--label) 45%, var(--border-2));
+  color: var(--text-faint);
+  background: transparent;
 }
 
 .label__text {
