@@ -88,6 +88,11 @@ function conflictsStanding(row: Row, now: number): Standing {
   };
 }
 
+/** Everybody who was asked or has answered, without the bots. */
+function peopleIn(reviewers: readonly ReviewerState[]): readonly ReviewerState[] {
+  return reviewers.filter((state) => state.reviewer.kind !== "bot");
+}
+
 function standingWith(row: Row, now: number, ignoreConflicts: boolean): Standing {
   const time = formatStatusTime(row.status, row.status_since, now);
   const make = (
@@ -119,7 +124,8 @@ function standingWith(row: Row, now: number, ignoreConflicts: boolean): Standing
     const mark: MarkKind = left === null ? "go" : "almost";
     return make(mark, "Approved", "go", row.status_since, `Approved ${time}`, left);
   }
-  return make("review", "In review", "quiet", row.status_since, `In review ${time}`);
+  const word = peopleIn(row.reviewers).length > 0 ? "In review" : "Open";
+  return make("review", word, "quiet", row.status_since, `${word} ${time}`);
 }
 
 /** The mark of a row. */
@@ -196,8 +202,8 @@ export function reviewersLabel(reviewers: readonly ReviewerState[]): string {
 
 /** "1 of 3 approved", with the first number as `strong`. */
 export function reviewsWords(reviewers: readonly ReviewerState[]): readonly AskSegment[] {
-  const people = reviewers.filter((state) => state.reviewer.kind !== "bot");
-  if (people.length === 0) return [text(reviewers.length === 0 ? "Nobody was asked" : "Only bots so far")];
+  const people = peopleIn(reviewers);
+  if (people.length === 0) return [text(reviewers.length === 0 ? "Nobody was asked" : "Only bots")];
   const total = people.length;
   const count = (progress: ReviewerState["progress"]): number =>
     people.filter((state) => state.progress === progress).length;
@@ -216,7 +222,7 @@ export function reviewsWords(reviewers: readonly ReviewerState[]): readonly AskS
     if (total === 1) return [text("Commented")];
     return [strong(formatNumber(commented)), text(`of ${formatNumber(total)} commented`)];
   }
-  if (total === 1) return [text("Not reviewed yet")];
+  if (total === 1) return [text("Not reviewed")];
   return [strong("0"), text(`of ${formatNumber(total)} reviewed`)];
 }
 

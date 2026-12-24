@@ -55,11 +55,7 @@ function pillNote(state: Standing): string | null {
         />
         {{ author }}
       </span>
-      <span class="mono detail__branches">
-        <span>{{ row.head_branch }}</span>
-        <span aria-hidden="true">&rarr;</span>
-        <span>{{ row.base_branch }}</span>
-      </span>
+      <span class="mono detail__branches">{{ row.head_branch }} <span aria-hidden="true">&rarr;</span> {{ row.base_branch }}</span>
       <span class="detail__size">+{{ formatNumber(row.additions) }} -{{ formatNumber(row.deletions) }}</span>
       <span class="detail__size">{{ formatNumber(row.changed_files) }} {{ row.changed_files === 1 ? "file" : "files" }}</span>
       <PRismLabel
@@ -100,9 +96,6 @@ function pillNote(state: Standing): string | null {
 }
 
 .detail__branches {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
   min-width: 0;
   overflow-wrap: anywhere;
 }

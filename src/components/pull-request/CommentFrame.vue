@@ -95,6 +95,10 @@ function onHeadClick(): void {
 }
 
 .comment__head b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text-strong);
   font-weight: 600;
 }

@@ -61,7 +61,7 @@ const reviews = (...states: ReviewerState[]): ReviewerState[] => states;
 describe("PaneStats tiles", () => {
   it.each([
     ["nobody was asked", [], "Nobody was asked"],
-    ["only bots", reviews(makeTestReviewerState("renovate", "approved", { kind: "bot" })), "Only bots so far"],
+    ["only bots", reviews(makeTestReviewerState("renovate", "approved", { kind: "bot" })), "Only bots"],
     ["one person wants changes", reviews(makeTestReviewerState("ada", "changes_requested")), "Wants changes"],
     [
       "one of several wants changes",
@@ -93,7 +93,7 @@ describe("PaneStats tiles", () => {
       reviews(makeTestReviewerState("ada", "commented"), makeTestReviewerState("ben", "pending")),
       "1 of 2 commented",
     ],
-    ["one person has not answered", reviews(makeTestReviewerState("ada", "pending")), "Not reviewed yet"],
+    ["one person has not answered", reviews(makeTestReviewerState("ada", "pending")), "Not reviewed"],
     [
       "nobody of several answered",
       reviews(
@@ -172,7 +172,7 @@ describe("PaneStats tiles", () => {
       expect(gate.get(".gate__text").attributes("aria-hidden")).toBeUndefined();
       expect(gate.find('[role="img"]').exists()).toBe(false);
     }
-    expect(tileText(empty, 0)).toBe("No threads yet");
+    expect(tileText(empty, 0)).toBe("No threads");
     expect(tileText(empty, 1)).toBe("Nobody was asked");
     expect(tileText(empty, 2)).toBe("No checks");
 

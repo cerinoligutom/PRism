@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, ref, type ComputedRef, type Ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch, type ComputedRef, type Ref } from "vue";
 
 import type { PullRequestDetail, Row } from "@/api/types";
 import { formatNumber } from "@/lib/format";
@@ -156,22 +156,20 @@ export function usePaneScroll(options: PaneScrollOptions): PaneScrollController 
       activeSection.value = null;
       return;
     }
-    if (isAtBottom(container)) {
-      activeSection.value = links[links.length - 1]?.id ?? null;
-      return;
+    const parts = new Map<string | undefined, DOMRect>();
+    for (const el of container.querySelectorAll<HTMLElement>("[data-jump-section]")) {
+      parts.set(el.dataset.jumpSection, el.getBoundingClientRect());
     }
+    // A wide pane has a second column beside the first. How far somebody has read, the first one says.
+    const left = Math.min(...Array.from(parts.values(), (rect) => rect.left));
+    const column = links.filter((link) => parts.get(link.id)?.left === left);
     const bottom = barBottom(container);
-    const sections = Array.from(
-      container.querySelectorAll<HTMLElement>("[data-jump-section]"),
-    );
-    let chosen: string | null = null;
-    for (const link of links) {
-      const section = sections.find((el) => el.dataset.jumpSection === link.id);
-      if (section === undefined) continue;
-      const rect = section.getBoundingClientRect();
-      if (rect.top < bottom || (rect.top === bottom && rect.height > 0)) chosen = link.id;
-    }
-    activeSection.value = chosen ?? links[0]?.id ?? null;
+    const read = column.filter((link) => {
+      const rect = parts.get(link.id);
+      return rect !== undefined && (rect.top < bottom || (rect.top === bottom && rect.height > 0));
+    });
+    const chosen = isAtBottom(container) ? column.at(-1) : (read.at(-1) ?? column[0]);
+    activeSection.value = (chosen ?? links[0])?.id ?? null;
   }
 
   function updateActiveSection(): void {
@@ -212,6 +210,20 @@ export function usePaneScroll(options: PaneScrollOptions): PaneScrollController 
       behavior: prefersReducedMotion() ? "auto" : "smooth",
     });
   }
+
+  /** A narrow pane has no room for all links, so the current one is brought into view. */
+  function showActiveLink(): void {
+    const bar = options.getContainer()?.querySelector<HTMLElement>(".jump") ?? null;
+    const link = bar?.querySelector<HTMLElement>(".on") ?? null;
+    if (bar === null || link === null) return;
+    const inset = Number.parseFloat(getComputedStyle(bar).paddingLeft);
+    const box = bar.getBoundingClientRect();
+    const rect = link.getBoundingClientRect();
+    if (rect.left < box.left + inset) bar.scrollLeft -= box.left + inset - rect.left;
+    else if (rect.right > box.right - inset) bar.scrollLeft += rect.right - box.right + inset;
+  }
+
+  watch(activeSection, showActiveLink, { flush: "post" });
 
   function scrollToSection(id: string): void {
     const container = options.getContainer();

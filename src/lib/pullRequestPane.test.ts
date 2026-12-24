@@ -244,7 +244,7 @@ describe("activitySummary", () => {
         bot_comments: 0,
         last_comment_at: NOW - 7 * 86_400,
       },
-      line: "1 comment by 1 person, the last one 1w ago",
+      line: "1 comment by 1 person, 1w ago",
     },
     {
       name: "reviews without comments",
@@ -296,7 +296,7 @@ describe("activitySummary", () => {
         bot_comments: 0,
         last_comment_at: NOW - 2 * 365 * 86_400,
       },
-      line: "1 comment, the last one 2y ago",
+      line: "1 comment, 2y ago",
     },
   ])("writes the line for $name", ({ overrides, line }) => {
     expect(activitySummary(stats(overrides), NOW).line).toBe(line);

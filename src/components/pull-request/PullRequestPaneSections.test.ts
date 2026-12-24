@@ -128,7 +128,7 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     expect(wrapper.find(".ask-foot").text()).not.toContain("Done");
   });
 
-  it("says when the first of the listed open threads was opened", async () => {
+  it("says how several open threads are sorted, and leaves their age to the stats", async () => {
     const row = makeRow();
     const openedHoursAgo = (hours: number) => [
       makeComment({ at: Math.floor(Date.now() / 1000) - hours * 3600 }),
@@ -143,7 +143,8 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     backendMock.getPullRequest.mockResolvedValueOnce(detail);
     const { wrapper } = await mountPane({ row });
     await settle();
-    expect(wrapper.get("#open-threads-title").text()).toContain("Oldest first, opened 6h ago");
+    expect(wrapper.get("#open-threads-title").text()).toContain("Oldest first");
+    expect(wrapper.get("#open-threads-title").text()).not.toContain("opened");
   });
 
   it("folds bot comments and colours review states in the discussion", async () => {
@@ -324,6 +325,24 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     expect(wrapper.text()).toContain("test one");
     await buttonWithText(wrapper, "lint").trigger("click");
     expect(backendMock.openUrl).toHaveBeenCalledWith(checks[1]?.url);
+  });
+
+  it("tells skipped checks from passed ones", async () => {
+    const row = makeRow({
+      checks: { state: "passed", total: 3, passed: 3, failed: 0, running: 0 },
+    });
+    const checks = [
+      makeCheck({ name: "lint", outcome: "passed" }),
+      makeCheck({ name: "visual tests", outcome: "skipped" }),
+      makeCheck({ name: "deploy", outcome: "skipped" }),
+    ];
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row, { checks }));
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    await buttonWithText(wrapper, "1 passed, 2 skipped").trigger("click");
+    const lines = wrapper.findAll(".check time").map((time) => time.text());
+    expect(lines.slice(1)).toEqual(["Skipped", "Skipped"]);
+    expect(lines[0]).not.toBe("Skipped");
   });
 
   it("shows waiting when there are no asks", async () => {

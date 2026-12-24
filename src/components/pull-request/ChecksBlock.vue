@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { Check, ExternalLink, LoaderCircle } from "@lucide/vue";
+import { Check, ExternalLink, LoaderCircle, Minus } from "@lucide/vue";
 
 import type { CheckCounts, CheckRun } from "@/api/types";
 import PRismMark from "@/components/ui/PRismMark.vue";
@@ -24,6 +24,15 @@ const { openLink } = useOpenLink();
 const groups = computed(() => groupChecks(props.checks, props.now));
 const words = computed(() => segmentsText(checksWords(props.counts)));
 const parts = computed(() => checkParts(props.counts));
+/** "10 passed, 2 skipped". A skipped check stops nothing, but it hasn't checked anything either. */
+const passedText = computed(() => {
+  const { passed } = groups.value;
+  const skipped = passed.filter((view) => view.check.outcome === "skipped").length;
+  const texts: string[] = [];
+  if (passed.length > skipped) texts.push(`${formatNumber(passed.length - skipped)} passed`);
+  if (skipped > 0) texts.push(`${formatNumber(skipped)} skipped`);
+  return texts.join(", ");
+});
 
 function rowKey(view: CheckView, index: number): string {
   return `${view.label}-${view.check.outcome}-${index}`;
@@ -98,7 +107,7 @@ function openCheck(check: CheckRun): void {
       >
         <Check class="check__icon check__icon--passed" aria-hidden="true" />
         <span class="check__text">
-          <span class="check__label">{{ formatNumber(groups.passed.length) }} passed</span>
+          <span class="check__label">{{ passedText }}</span>
           <LineChevron :open="passedOpen" />
         </span>
       </button>
@@ -111,7 +120,12 @@ function openCheck(check: CheckRun): void {
           :disabled="view.check.url === null"
           @click="openCheck(view.check)"
         >
-          <Check class="check__icon check__icon--passed" aria-hidden="true" />
+          <Check
+            v-if="view.check.outcome === 'passed'"
+            class="check__icon check__icon--passed"
+            aria-hidden="true"
+          />
+          <Minus v-else class="check__icon check__icon--neutral" aria-hidden="true" />
           <span class="check__text">
             <span class="check__label">{{ view.label }}</span>
             <ExternalLink
@@ -120,7 +134,8 @@ function openCheck(check: CheckRun): void {
               aria-hidden="true"
             />
           </span>
-          <time v-if="view.duration !== null">{{ view.duration }}</time>
+          <time v-if="view.check.outcome === 'skipped'">Skipped</time>
+          <time v-else-if="view.duration !== null">{{ view.duration }}</time>
         </button>
       </template>
     </template>
@@ -199,6 +214,10 @@ function openCheck(check: CheckRun): void {
 
 .check__icon--passed {
   color: var(--success);
+}
+
+.check__icon--neutral {
+  color: var(--neutral);
 }
 
 .check__icon--running {

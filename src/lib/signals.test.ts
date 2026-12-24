@@ -113,6 +113,16 @@ describe("standing", () => {
       { state: "open", status: "in_review", status_since: NOW - 5 * HOUR },
       { mark: "review", word: "In review", tone: "quiet", at: NOW - 5 * HOUR, label: "In review for 5h", gap: null },
     ],
+    [
+      "open and nobody was asked but a bot",
+      {
+        state: "open",
+        status: "in_review",
+        status_since: NOW - 5 * HOUR,
+        reviewers: [makeTestReviewerState("bot", "commented", { kind: "bot" })],
+      },
+      { mark: "review", word: "Open", tone: "quiet", at: NOW - 5 * HOUR, label: "Open for 5h", gap: null },
+    ],
   ] satisfies Array<[string, Partial<Row>, Standing]>)("row that is %s", (_name, row, expected) => {
     expect(standing(makeTestRow(row), NOW)).toEqual(expected);
   });
@@ -436,7 +446,7 @@ describe("reviewers", () => {
 
   it.each([
     [[], "Nobody was asked"],
-    [[makeTestReviewerState("bot", "approved", { kind: "bot" })], "Only bots so far"],
+    [[makeTestReviewerState("bot", "approved", { kind: "bot" })], "Only bots"],
     [[makeTestReviewerState("ada", "changes_requested")], "Wants changes"],
     [[makeTestReviewerState("ada", "changes_requested"), farah], "1 wants changes"],
     [[makeTestReviewerState("ada", "changes_requested"), ben], "2 want changes"],
@@ -445,7 +455,7 @@ describe("reviewers", () => {
     [[ada, makeTestReviewerState("ben", "approved"), farah], "2 of 3 approved"],
     [[chi], "Commented"],
     [[chi, farah], "1 of 2 commented"],
-    [[farah], "Not reviewed yet"],
+    [[farah], "Not reviewed"],
     [
       [farah, makeTestReviewerState("chi", "pending"), makeTestReviewerState("emeka", "pending")],
       "0 of 3 reviewed",

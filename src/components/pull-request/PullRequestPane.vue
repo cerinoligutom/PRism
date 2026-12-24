@@ -489,6 +489,17 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
+@container detail (width < 539px) {
+  .jump {
+    gap: 0;
+    padding-inline: 14px calc(14px - var(--bar));
+  }
+
+  .jump a {
+    padding-inline: 6px;
+  }
+}
+
 @container detail (width >= 859px) {
   .detail__columns {
     display: grid;

@@ -87,8 +87,10 @@ const text = computed(() => waitingText(props.row));
 
 .waiting--wrap {
   align-items: flex-start;
+  gap: 13px;
   height: auto;
   min-height: 23px;
+  padding-left: 3px;
 }
 
 .waiting--wrap .waiting__hourglass {

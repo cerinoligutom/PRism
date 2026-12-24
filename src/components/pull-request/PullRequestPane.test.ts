@@ -250,7 +250,7 @@ describe("PullRequestPane", () => {
     const { wrapper } = await mountPane();
     await settle();
     expect(wrapper.find(".activity__people").exists()).toBe(false);
-    expect(wrapper.get(".activity__bots").text()).toBe("1 comment by bots, the last one 4d ago");
+    expect(wrapper.get(".activity__bots").text()).toBe("1 comment by a bot, 4d ago");
   });
 
   it("doesn't stop the Tab key at the line when it has no tooltip", async () => {

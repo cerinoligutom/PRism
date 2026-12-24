@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { ref } from "vue";
 
 import type { ThreadDetail } from "@/api/types";
-import { formatRelativeAgo } from "@/lib/format";
 import PaneBlock from "./PaneBlock.vue";
 import ThreadCard from "./ThreadCard.vue";
 import ThreadLine from "./ThreadLine.vue";
 
-const props = defineProps<{
+defineProps<{
   openThreads: readonly ThreadDetail[];
   resolvedThreads: readonly ThreadDetail[];
   now: number;
@@ -16,13 +15,6 @@ const props = defineProps<{
 
 const expandedOpen = ref<ReadonlySet<string>>(new Set());
 const expandedResolved = ref<ReadonlySet<string>>(new Set());
-
-const oldestOpenText = computed<string | null>(() => {
-  const openedAt = props.openThreads[0]?.comments[0]?.at;
-  if (openedAt === undefined) return null;
-  const ago = formatRelativeAgo(openedAt, props.now);
-  return props.openThreads.length === 1 ? `Opened ${ago}` : `Oldest first, opened ${ago}`;
-});
 
 function toggleIn(set: ReadonlySet<string>, id: string): ReadonlySet<string> {
   const next = new Set(set);
@@ -49,7 +41,7 @@ function toggleResolved(id: string): void {
       :count="openThreads.length"
     >
       <template #right>
-        <span v-if="oldestOpenText !== null">{{ oldestOpenText }}</span>
+        <span v-if="openThreads.length > 1">Oldest first</span>
       </template>
       <div class="threads-list">
         <div v-for="thread in openThreads" :key="thread.id" class="thread-item">

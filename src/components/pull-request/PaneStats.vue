@@ -117,7 +117,7 @@ const activityPeopleText = computed(() => {
       </PRismTooltip>
       <div v-else class="gate gate--none">
         <div class="gate__sign"></div>
-        <div class="gate__text"><span>No threads yet</span></div>
+        <div class="gate__text"><span>No threads</span></div>
       </div>
 
       <PRismTooltip v-if="hasReviewers" :as-child="true">

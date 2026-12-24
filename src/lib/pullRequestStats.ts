@@ -89,10 +89,12 @@ export function durationCells(stats: Stats, now: number): readonly DurationCell[
 export function activitySummary(stats: Stats, now: number): ActivitySummary {
   const comments = stats.thread_comments + stats.general_comments + stats.review_summaries;
   const people = stats.participants.length;
+  const written = comments + stats.reviews;
+  const only = (written > 0 ? written : stats.bot_comments) === 1;
   const ending =
     stats.last_comment_at === null
       ? ""
-      : `, the last one ${formatRelativeAgo(stats.last_comment_at, now)}`;
+      : `, ${only ? "" : "the last one "}${formatRelativeAgo(stats.last_comment_at, now)}`;
   const parts: string[] = [];
   if (comments > 0) parts.push(`${formatNumber(comments)} ${plural(comments, "comment")}`);
   if (stats.reviews > 0) parts.push(`${formatNumber(stats.reviews)} ${plural(stats.reviews, "review")}`);
@@ -102,7 +104,7 @@ export function activitySummary(stats: Stats, now: number): ActivitySummary {
   }
   const bots =
     stats.bot_comments > 0
-      ? `${formatNumber(stats.bot_comments)} ${plural(stats.bot_comments, "comment")} by bots`
+      ? `${formatNumber(stats.bot_comments)} ${stats.bot_comments === 1 ? "comment by a bot" : "comments by bots"}`
       : "";
   let botText = "";
   let line = "";

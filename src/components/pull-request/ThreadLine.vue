@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { Check, CircleDot } from "@lucide/vue";
+import { Check, CircleDot, MessageSquare } from "@lucide/vue";
 
 import type { ThreadDetail } from "@/api/types";
 import PRismAge from "@/components/ui/PRismAge.vue";
@@ -45,7 +45,7 @@ const lastAt = computed<number | null>(
     <span class="thread-line__text">
       <code><bdi>{{ info.pathLine }}</bdi></code>
       <span v-if="expanded" class="thread-line__state">{{ stateText }}</span>
-      <q v-else-if="info.excerpt !== ''">{{ info.excerpt }}</q>
+      <span v-else-if="info.excerpt !== ''" class="thread-line__excerpt">{{ info.excerpt }}</span>
       <LineChevron :open="expanded" />
     </span>
     <span class="thread-line__side">
@@ -53,7 +53,9 @@ const lastAt = computed<number | null>(
         <span>Outdated</span>
         <span aria-hidden="true">&middot;</span>
       </template>
-      <span class="thread-line__count">{{ formatNumber(info.commentCount) }}</span>
+      <span class="thread-line__count" role="img" :aria-label="`${formatNumber(info.commentCount)} ${info.commentCount === 1 ? 'comment' : 'comments'}`">
+        <MessageSquare class="icon icon--xs" aria-hidden="true" />{{ formatNumber(info.commentCount) }}
+      </span>
       <span aria-hidden="true">&middot;</span>
       <PRismAge
         v-if="isOpen && lastAt !== null"
@@ -132,7 +134,7 @@ const lastAt = computed<number | null>(
   unicode-bidi: isolate;
 }
 
-.thread-line__text q {
+.thread-line__excerpt {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -152,6 +154,12 @@ const lastAt = computed<number | null>(
 .thread-line__text .line-chevron {
   align-self: center;
   margin-left: -4px;
+}
+
+.thread-line__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
 
 .thread-line__side {
