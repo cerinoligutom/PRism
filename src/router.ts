@@ -7,6 +7,7 @@ import ArchiveView from "@/views/ArchiveView.vue";
 import InboxView from "@/views/InboxView.vue";
 import ListView from "@/views/ListView.vue";
 import SettingsView from "@/views/SettingsView.vue";
+import StatsView from "@/views/StatsView.vue";
 import WelcomeView from "@/views/WelcomeView.vue";
 
 const SETTINGS_PANELS = [
@@ -40,6 +41,11 @@ const routes: RouteRecordRaw[] = [
     path: "/activity",
     name: "activity",
     component: ActivityView,
+  },
+  {
+    path: "/stats",
+    name: "stats",
+    component: StatsView,
   },
   {
     path: "/list/:name",

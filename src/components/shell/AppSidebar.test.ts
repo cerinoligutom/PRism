@@ -134,6 +134,7 @@ async function setup(
     routes: [
       { path: "/", component: Empty },
       { path: "/activity", component: Empty },
+      { path: "/stats", component: Empty },
       { path: "/archive", component: Empty },
       { path: "/settings/:panel?", component: Empty },
       { path: "/list/:name", component: Empty },
@@ -174,6 +175,13 @@ describe("AppSidebar", () => {
   it("has links to Activity, Archive and Settings", async () => {
     const { wrapper } = await setup();
     expect(wrapper.find('a[href="/activity"]').exists()).toBe(true);
+    const stats = wrapper.get('a[href="/stats"]');
+    expect(stats.text()).toContain("Stats");
+    expect(stats.find("svg.icon").exists()).toBe(true);
+    expect(
+      wrapper.get('a[href="/activity"]').element.compareDocumentPosition(stats.element) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
     expect(wrapper.find('a[href="/archive"]').exists()).toBe(true);
     expect(wrapper.find('a[href="/settings"]').exists()).toBe(true);
   });

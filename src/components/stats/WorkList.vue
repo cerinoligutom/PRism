@@ -1,0 +1,451 @@
+<script setup lang="ts">
+import {
+  computed,
+  nextTick,
+  ref,
+  watch,
+  type Component,
+  type ComponentPublicInstance,
+} from "vue";
+import { Check, MessageSquare, RotateCcw, X } from "@lucide/vue";
+
+import { backend } from "@/api";
+import type { PullRequestKey, WorkItem, WorkStats } from "@/api/types";
+import PRismLines from "@/components/ui/PRismLines.vue";
+import PRismSegmented, {
+  type SegmentedOption,
+} from "@/components/ui/PRismSegmented.vue";
+import PRismState from "@/components/ui/PRismState.vue";
+import PRismTitle from "@/components/ui/PRismTitle.vue";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
+import { useNowSeconds } from "@/composables/useNowSeconds";
+import { useOpenLink } from "@/composables/useOpenLink";
+import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
+import {
+  formatDuration,
+  formatExactTime,
+  formatNumber,
+  formatRelativeAgo,
+} from "@/lib/format";
+import { DELETED_ACCOUNT } from "@/lib/names";
+import type { StateKind } from "@/lib/signals";
+import type { Tone } from "@/lib/tones";
+import type { WorkRange } from "@/lib/workSpan";
+
+type ListKind = "merged" | "reviewed";
+
+interface VerdictInfo {
+  readonly icon: Component | null;
+  readonly tone: Tone | null;
+  readonly word: string;
+}
+
+const props = defineProps<{
+  stats: WorkStats;
+  range: WorkRange;
+}>();
+
+const kind = ref<ListKind>("merged");
+const limit = ref(20);
+const now = useNowSeconds();
+const { current, open } = useOpenPullRequest();
+const { openLink } = useOpenLink();
+const rowElements = new Map<string, HTMLElement>();
+let openerUrl: string | null = null;
+
+const options = computed<readonly SegmentedOption[]>(() => [
+  { value: "merged", label: `Merged ${formatNumber(props.stats.now.merged)}` },
+  { value: "reviewed", label: `Reviewed ${formatNumber(props.stats.now.reviewed)}` },
+]);
+
+const items = computed<readonly WorkItem[]>(() =>
+  kind.value === "merged" ? props.stats.merged : props.stats.reviewed,
+);
+
+function stateKind(item: WorkItem): StateKind {
+  if (item.state === "open" && item.is_draft) return "draft";
+  return item.state;
+}
+
+function verdictFor(item: WorkItem): VerdictInfo {
+  if (kind.value === "merged") {
+    if (item.verdict === "approved") return { icon: Check, tone: "go", word: "First try" };
+    if (item.verdict === null) return { icon: null, tone: null, word: "Not reviewed" };
+    return { icon: RotateCcw, tone: "stop", word: "After changes" };
+  }
+  if (item.verdict === "approved") return { icon: Check, tone: "go", word: "Approved" };
+  if (item.verdict === "changes_requested") {
+    return { icon: X, tone: "stop", word: "Changes requested" };
+  }
+  if (
+    item.verdict === "commented" ||
+    item.verdict === "dismissed" ||
+    item.verdict === "unsubmitted"
+  ) {
+    return { icon: MessageSquare, tone: "review", word: "Commented" };
+  }
+  return { icon: null, tone: null, word: "Not reviewed" };
+}
+
+const rows = computed(() =>
+  items.value.map((item) => ({ item, verdict: verdictFor(item) })),
+);
+const visibleRows = computed(() => rows.value.slice(0, limit.value));
+
+const kindHead = computed(() => (kind.value === "merged" ? "Review" : "Your verdict"));
+const durationHead = computed(() =>
+  kind.value === "merged" ? "Time to merge" : "You took",
+);
+const whenHead = computed(() => (kind.value === "merged" ? "Merged" : "Reviewed"));
+
+watch([() => props.range, kind], () => {
+  limit.value = 20;
+});
+
+function onKind(value: string): void {
+  if (value === "merged" || value === "reviewed") kind.value = value;
+}
+
+function showMore(): void {
+  limit.value += 20;
+}
+
+function authorOf(item: WorkItem): string {
+  return item.author?.login ?? DELETED_ACCOUNT;
+}
+
+function durationText(item: WorkItem): string {
+  return item.seconds === null ? "" : formatDuration(item.seconds);
+}
+
+function rememberRow(
+  url: string,
+  element: Element | ComponentPublicInstance | null,
+): void {
+  if (element instanceof HTMLElement) rowElements.set(url, element);
+  else rowElements.delete(url);
+}
+
+async function onClick(item: WorkItem, event: MouseEvent): Promise<void> {
+  event.preventDefault();
+  if (event.metaKey || event.ctrlKey || event.button === 1) {
+    void openLink(item.url);
+    return;
+  }
+  let key: PullRequestKey | null = null;
+  try {
+    key = await backend.findPullRequest(item.owner, item.repo, item.number);
+  } catch {
+    key = null;
+  }
+  if (key === null) {
+    void openLink(item.url);
+    return;
+  }
+  openerUrl = item.url;
+  await open(key);
+}
+
+function onAuxClick(item: WorkItem, event: MouseEvent): void {
+  if (event.button !== 1) return;
+  event.preventDefault();
+  void openLink(item.url);
+}
+
+watch(current, async (next, previous) => {
+  if (next !== null || previous === null) return;
+  const url = openerUrl;
+  openerUrl = null;
+  if (url === null) return;
+  await nextTick();
+  const active = document.activeElement;
+  const nothingFocused = active === null || active === document.body || !active.isConnected;
+  if (!nothingFocused) return;
+  const row = rowElements.get(url);
+  if (row !== undefined && row.isConnected) row.focus();
+});
+</script>
+
+<template>
+  <section class="work-list">
+    <div class="work-list__bar">
+      <h2 class="work-list__heading">Pull requests</h2>
+      <PRismSegmented
+        :model-value="kind"
+        :options="options"
+        size="sm"
+        aria-label="Pull request kind"
+        @update:model-value="onKind"
+      />
+    </div>
+
+    <div class="work-list__panel">
+      <div class="work-list__cols work-list__heads">
+        <span aria-hidden="true"></span>
+        <span>Pull request</span>
+        <span>{{ kindHead }}</span>
+        <span class="work-list__cell--right work-list__lines">Lines</span>
+        <span class="work-list__cell--right work-list__duration">{{ durationHead }}</span>
+        <span class="work-list__cell--right">{{ whenHead }}</span>
+      </div>
+
+      <div class="work-list__rows">
+        <a
+          v-for="row in visibleRows"
+          :key="row.item.url"
+          :ref="(el) => rememberRow(row.item.url, el)"
+          class="work-list__cols work-list__row"
+          :href="row.item.url"
+          @click="onClick(row.item, $event)"
+          @auxclick="onAuxClick(row.item, $event)"
+        >
+          <PRismState :kind="stateKind(row.item)" />
+          <span class="work-list__title">
+            <span class="work-list__name"><PRismTitle :title="row.item.title" /></span>
+            <span class="work-list__ref">
+              {{ row.item.owner }}/{{ row.item.repo }} #{{ row.item.number }}
+            </span>
+            <span v-if="kind === 'reviewed'" class="work-list__author">
+              {{ authorOf(row.item) }}
+            </span>
+          </span>
+          <span
+            class="work-list__verdict"
+            :class="[
+              row.verdict.tone === null ? 'work-list__verdict--plain' : `tone--${row.verdict.tone}`,
+            ]"
+          >
+            <PRismTooltip :text="row.verdict.word" :as-child="true">
+              <span class="work-list__verdict-inner">
+                <component
+                  :is="row.verdict.icon"
+                  v-if="row.verdict.icon !== null"
+                  class="work-list__verdict-icon"
+                  aria-hidden="true"
+                />
+                <span class="work-list__verdict-word">{{ row.verdict.word }}</span>
+              </span>
+            </PRismTooltip>
+          </span>
+          <span class="work-list__cell--right work-list__lines work-list__muted">
+            <PRismLines :added="row.item.additions" :removed="row.item.deletions" />
+          </span>
+          <span class="work-list__cell--right work-list__duration work-list__muted">
+            {{ durationText(row.item) }}
+          </span>
+          <span class="work-list__cell--right work-list__when work-list__muted">
+            <PRismTooltip :text="formatExactTime(row.item.at)" :as-child="true">
+              <span>{{ formatRelativeAgo(row.item.at, now) }}</span>
+            </PRismTooltip>
+          </span>
+        </a>
+      </div>
+
+      <div v-if="rows.length > limit" class="work-list__footer">
+        <button type="button" class="text-button" @click="showMore">Show 20 more</button>
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.work-list {
+  min-width: 0;
+  margin-top: 20px;
+}
+
+.work-list__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+  min-width: 0;
+}
+
+.work-list__heading {
+  margin: 0;
+  font-size: var(--fs-12);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.work-list__panel {
+  min-width: 0;
+  border: 1px solid var(--border-1);
+  border-radius: var(--r-3);
+  background: var(--bg-2);
+  --surface: var(--bg-2);
+}
+
+.work-list__cols {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) 128px 104px 84px 76px;
+  column-gap: 12px;
+  align-items: center;
+  padding: 0 14px;
+  min-width: 0;
+}
+
+.work-list__heads {
+  height: 26px;
+  font-size: var(--fs-10);
+  font-weight: 500;
+  color: var(--text-faint);
+  border-bottom: 1px solid var(--border-1);
+  white-space: nowrap;
+}
+
+.work-list__cell--right {
+  text-align: right;
+}
+
+.work-list__lines {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.work-list__row {
+  height: 36px;
+  border-bottom: 1px solid var(--border-1);
+  color: var(--text);
+  font-size: var(--fs-12);
+  text-decoration: none;
+}
+
+.work-list__rows .work-list__row:last-child {
+  border-bottom: 0;
+}
+
+.work-list__row:hover {
+  background: color-mix(in oklab, var(--text) 4%, transparent);
+}
+
+.work-list__title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.work-list__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--text-strong);
+}
+
+.work-list__ref,
+.work-list__author {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-11);
+  color: var(--text-faint);
+}
+
+.work-list__ref {
+  flex: none;
+}
+
+.work-list__author {
+  flex: 0 1 auto;
+}
+
+.work-list__verdict {
+  min-width: 0;
+}
+
+.work-list__verdict-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: var(--fs-11);
+  color: var(--text-mute);
+  white-space: nowrap;
+}
+
+.work-list__verdict--plain .work-list__verdict-inner {
+  color: var(--text-faint);
+}
+
+.work-list__verdict-icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.75;
+  color: var(--tone, var(--text-faint));
+}
+
+.work-list__muted {
+  color: var(--text-mute);
+  font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.work-list__when span {
+  font-variant-numeric: tabular-nums;
+}
+
+.work-list__footer {
+  padding: 8px 14px 10px;
+  border-top: 1px solid var(--border-1);
+}
+
+@container stats (width < 700px) {
+  .work-list__cols {
+    grid-template-columns: 16px minmax(0, 1fr) 80px 84px 76px;
+  }
+
+  .work-list__lines {
+    display: none;
+  }
+
+  .work-list__verdict-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .work-list__verdict--plain .work-list__verdict-word {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+  }
+}
+
+@container stats (width < 480px) {
+  .work-list__cols {
+    grid-template-columns: 16px minmax(0, 1fr) 80px 76px;
+  }
+
+  .work-list__duration {
+    display: none;
+  }
+}
+
+@container stats (width < 360px) {
+  .work-list__ref,
+  .work-list__author {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+</style>

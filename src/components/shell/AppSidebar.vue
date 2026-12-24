@@ -4,6 +4,7 @@ import { RouterLink, useRoute } from "vue-router";
 import {
   Archive,
   Bookmark,
+  ChartColumn,
   CircleArrowUp,
   Eye,
   FolderGit2,
@@ -163,6 +164,14 @@ function onAccountChange(value: string): void {
         >
           <History class="icon" aria-hidden="true" />
           <span>Activity</span>
+        </RouterLink>
+        <RouterLink
+          to="/stats"
+          class="sidebar__link"
+          :class="{ 'sidebar__link--active': isPathActive('/stats') }"
+        >
+          <ChartColumn class="icon" aria-hidden="true" />
+          <span>Stats</span>
         </RouterLink>
       </div>
 
