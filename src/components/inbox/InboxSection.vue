@@ -59,7 +59,7 @@ const olderLabel = computed(
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 16px 6px 56px;
+  padding: 6px calc(16px - var(--bar)) 6px 56px;
   font-size: var(--fs-11);
   font-variant-numeric: tabular-nums;
   line-height: 24px;

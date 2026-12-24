@@ -92,7 +92,6 @@ const searchModel = computed<string>({
 :root[data-density="compact"] .list { --head-height: 30px; }
 
 .list__scroll {
-  overflow: auto;
   flex: 1;
   min-height: 0;
   padding-bottom: 32px;

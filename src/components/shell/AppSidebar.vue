@@ -282,9 +282,8 @@ function onAccountChange(value: string): void {
 .sidebar__lists {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto;
   margin: -3px -10px 0;
-  padding: 3px 10px;
+  padding: 3px calc(10px - var(--bar)) 3px 10px;
 }
 
 .sidebar__title {

@@ -71,7 +71,7 @@ defineProps<{
   align-items: center;
   gap: 10px;
   height: 41px;
-  margin: 16px -20px 0;
+  margin: 16px calc(var(--bar) - 20px) 0 -20px;
   padding: 0 12px;
   border-bottom: 1px solid var(--border-1);
 }

@@ -71,7 +71,7 @@ const emit = defineEmits<{
   position: absolute;
   top: 8px;
   right: calc(
-    16px + var(--slot-threads) + var(--slot-reviewers) + var(--slot-checks) + var(--slot-status) +
+    16px - var(--bar) + var(--slot-threads) + var(--slot-reviewers) + var(--slot-checks) + var(--slot-status) +
       4 * var(--slot-gap)
   );
   z-index: 1;
@@ -82,7 +82,7 @@ const emit = defineEmits<{
 
 @container list (width < 780px) {
   .row__actions {
-    right: 16px;
+    right: calc(16px - var(--bar));
   }
 }
 
@@ -95,7 +95,7 @@ const emit = defineEmits<{
 @container list (width < 780px) {
   :root[data-density="compact"] .row__actions {
     right: calc(
-      16px + var(--slot-threads) + var(--slot-reviewers) + var(--slot-checks) + 3 * var(--slot-gap)
+      16px - var(--bar) + var(--slot-threads) + var(--slot-reviewers) + var(--slot-checks) + 3 * var(--slot-gap)
     );
   }
 }

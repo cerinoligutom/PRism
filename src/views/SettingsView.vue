@@ -102,7 +102,6 @@ const currentPanel = computed<Component>(
 }
 
 .settings__scroll {
-  overflow: auto;
   min-height: 0;
 }
 

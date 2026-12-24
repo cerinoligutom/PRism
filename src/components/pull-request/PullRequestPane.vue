@@ -396,10 +396,9 @@ onBeforeUnmount(() => {
 }
 
 .detail__scroll {
-  overflow: auto;
   flex: 1;
   min-height: 0;
-  padding: 18px 20px 40px;
+  padding: 18px calc(20px - var(--bar)) 40px 20px;
 }
 
 .detail__scroll:focus {
@@ -426,12 +425,14 @@ onBeforeUnmount(() => {
   z-index: 3;
   display: flex;
   gap: 2px;
-  margin: 16px -20px 0;
-  padding: 7px 12px;
+  margin: 16px calc(var(--bar) - 20px) 0 -20px;
+  padding: 7px calc(12px - var(--bar)) 7px 12px;
   background: var(--bg-1);
   border-bottom: 1px solid var(--border-1);
   overflow-x: auto;
 }
+
+.jump::-webkit-scrollbar { display: none; }
 
 .jump a {
   display: inline-flex;

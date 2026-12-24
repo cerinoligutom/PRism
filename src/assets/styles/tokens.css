@@ -106,6 +106,9 @@
   --lh-snug:  1.35;
   --lh-body:  1.5;
 
+  /* ------ Scroll bar: what it takes from the right edge of its area ------ */
+  --bar: 10px;
+
   /* ------ Radii ------ */
   --r-1: 3px;
   --r-2: 5px;

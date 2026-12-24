@@ -269,7 +269,7 @@ function onFocusOut(event: FocusEvent): void {
   display: grid;
   grid-template-columns: 8px 16px minmax(0, 1fr) auto;
   column-gap: 10px;
-  padding: 9px 16px 10px 12px;
+  padding: 9px calc(16px - var(--bar)) 10px 12px;
   border-bottom: 1px solid var(--border-1);
   content-visibility: auto;
   contain-intrinsic-size: auto 88px;

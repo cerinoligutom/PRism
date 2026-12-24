@@ -106,7 +106,7 @@ const failingText = computed(() => `${formatNumber(props.failing)} failing`);
   align-items: center;
   gap: 7px;
   height: var(--head-height);
-  padding: 0 16px 0 9px;
+  padding: 0 calc(16px - var(--bar)) 0 9px;
   background: var(--bg-2);
   border-bottom: 1px solid var(--border-1);
 }

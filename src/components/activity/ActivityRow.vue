@@ -105,7 +105,7 @@ const itemLabel = computed(() => {
   grid-template-columns: 8px 16px minmax(0, 1fr) auto;
   column-gap: 10px;
   width: 100%;
-  padding: 9px 16px 9px 12px;
+  padding: 9px calc(16px - var(--bar)) 9px 12px;
   border: 0;
   border-bottom: 1px solid var(--border-1);
   background: none;

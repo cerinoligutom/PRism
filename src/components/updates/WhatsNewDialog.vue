@@ -39,16 +39,4 @@ const open = defineModel<boolean>("open", { required: true });
 .updates-dialog__body :deep(h3) {
   font-size: var(--fs-12);
 }
-
-/* Shows that the text goes on, as macOS hides the scroll bar. At the end it
-   lies below the last line. */
-.updates-dialog__body::after {
-  content: "";
-  position: sticky;
-  bottom: 0;
-  display: block;
-  height: 28px;
-  background: linear-gradient(to bottom, transparent, var(--bg-2));
-  pointer-events: none;
-}
 </style>
