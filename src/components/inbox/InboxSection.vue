@@ -44,12 +44,11 @@ const olderLabel = computed(
     :sums="false"
     @toggle="emit('toggle', props.group.section)"
   >
-    <div v-if="split.older.length > 0 && !showOlder" class="inbox-section__older">
-      <span>{{ olderLabel }}</span>
-      <button type="button" class="text-button" @click="showOlder = true">Show</button>
-    </div>
-    <div v-else-if="split.older.length > 0" class="inbox-section__older">
-      <button type="button" class="text-button" @click="showOlder = false">Show fewer</button>
+    <div v-if="split.older.length > 0" class="inbox-section__older">
+      <span v-if="!showOlder">{{ olderLabel }}</span>
+      <button type="button" class="text-button" @click="showOlder = !showOlder">
+        {{ showOlder ? "Show fewer" : "Show" }}
+      </button>
     </div>
   </ListGroup>
 </template>
@@ -59,10 +58,10 @@ const olderLabel = computed(
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px calc(16px - var(--bar)) 6px 56px;
+  height: 37px;
+  padding: 0 calc(16px - var(--bar)) 0 56px;
   font-size: var(--fs-11);
   font-variant-numeric: tabular-nums;
-  line-height: 24px;
   color: var(--text-faint);
   border-bottom: 1px solid var(--border-1);
 }

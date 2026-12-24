@@ -98,7 +98,7 @@ describe("AboutPanel", () => {
     const check = wrapper.findAll("button").find((button) =>
       button.text().includes("Check now"),
     );
-    expect(check?.attributes("disabled")).toBeDefined();
+    expect(check?.attributes("aria-disabled")).toBe("true");
     expect(check?.attributes("aria-busy")).toBe("true");
     expect(check?.find(".icon--spin").exists()).toBe(true);
   });
@@ -132,7 +132,7 @@ describe("AboutPanel", () => {
     const busy = wrapper.findAll("button").find((button) =>
       button.text().includes("Install and restart"),
     );
-    expect(busy?.attributes("disabled")).toBeDefined();
+    expect(busy?.attributes("aria-disabled")).toBe("true");
     expect(busy?.attributes("aria-busy")).toBe("true");
     await busy?.trigger("click");
     expect(backendMock.installUpdate).toHaveBeenCalledOnce();

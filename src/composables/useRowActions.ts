@@ -2,7 +2,7 @@ import type { PullRequestKey } from "@/api/types";
 import { useOpenLink } from "@/composables/useOpenLink";
 import { useOpenPullRequest, type OpenPullRequestState } from "@/composables/useOpenPullRequest";
 import { keyFromText, keyText, sameKey } from "@/lib/keys";
-import { pageRowElements } from "@/lib/rowElements";
+import { focusLastRow, focusPaneScroll, pageRowElements } from "@/lib/rowElements";
 import { useArchiveStore } from "@/stores/archive";
 import { useInboxStore } from "@/stores/inbox";
 
@@ -26,6 +26,15 @@ function rowAfter(open: OpenPullRequestState): NextRow | null {
   return { key: nextKey, ask: ask.length > 0 ? ask : null };
 }
 
+/**
+ * Whether something outside the opened pull request has the focus. Nothing has
+ * it after a click on a button in WebKit, which gives a clicked button no focus.
+ */
+function isFocusOnPage(): boolean {
+  const active = document.activeElement;
+  return active !== null && active !== document.body && active.closest(".detail") === null;
+}
+
 export function useRowActions() {
   const inbox = useInboxStore();
   const archive = useArchiveStore();
@@ -47,7 +56,8 @@ export function useRowActions() {
   /**
    * Archives an inbox pull request, or takes an archived one out. When the
    * affected row is open in the pane, the next row in the list takes its
-   * place, or the pane closes if there is none.
+   * place, or the pane closes if there is none. The focus goes along, so
+   * Space and the arrow keys work in what's there now.
    */
   async function archiveRow(
     key: PullRequestKey,
@@ -61,6 +71,7 @@ export function useRowActions() {
 
     const opened = current.value !== null && sameKey(current.value.key, key) ? current.value : null;
     const next = opened === null ? null : rowAfter(opened);
+    const reading = !isFocusOnPage();
 
     const ok = takeOut
       ? await archive.takeOut([key])
@@ -74,6 +85,7 @@ export function useRowActions() {
     ) {
       if (next !== null) await open(next.key, next.ask, { replace: true });
       else await close();
+      if (reading) await (next === null ? focusLastRow() : focusPaneScroll());
     }
     return true;
   }

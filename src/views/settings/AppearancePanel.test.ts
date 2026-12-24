@@ -29,7 +29,7 @@ describe("AppearancePanel", () => {
     const { wrapper, appearance } = await setup();
     expect(wrapper.findAll(".swatch--on")).toHaveLength(1);
     expect(wrapper.get(".swatch--on").attributes("aria-label")).toBe("Magenta accent");
-    expect(wrapper.get(".swatch--on").attributes("aria-pressed")).toBe("true");
+    expect(wrapper.get(".swatch--on").attributes("aria-checked")).toBe("true");
 
     appearance.setAccent({ h: 320, c: 0.2 });
     await nextTick();

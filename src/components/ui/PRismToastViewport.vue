@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { nextTick, ref, watch } from "vue";
 import { useIntervalFn } from "@vueuse/core";
 import { X } from "@lucide/vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
@@ -32,6 +32,23 @@ watch(
   { immediate: true },
 );
 
+/** What had the focus before a button in a toast got it. The toast takes its buttons with it. */
+let cameFrom: HTMLElement | null = null;
+
+function onFocusIn(event: FocusEvent): void {
+  const from = event.relatedTarget;
+  if (from instanceof Node && viewportEl.value?.contains(from) === true) return;
+  cameFrom = from instanceof HTMLElement ? from : null;
+}
+
+async function leave(act: () => void): Promise<void> {
+  const hadFocus = viewportEl.value?.contains(document.activeElement) === true;
+  act();
+  if (!hadFocus) return;
+  await nextTick();
+  if (cameFrom?.isConnected === true) cameFrom.focus({ preventScroll: true });
+}
+
 function variantClass(variant: ToastVariant): string {
   return `toast-item--${variant}`;
 }
@@ -39,7 +56,7 @@ function variantClass(variant: ToastVariant): string {
 
 <template>
   <Teleport to="body">
-    <div ref="viewportEl" class="toast-viewport" role="region" aria-label="Notifications">
+    <div ref="viewportEl" class="toast-viewport" role="region" aria-label="Notifications" @focusin="onFocusIn">
       <TransitionGroup
         name="toast"
         tag="div"
@@ -59,7 +76,7 @@ function variantClass(variant: ToastVariant): string {
             v-if="toast.action"
             class="toast-item__action"
             size="sm"
-            @click="store.runAction(toast.id)"
+            @click="leave(() => store.runAction(toast.id))"
           >
             {{ toast.action.label }}
           </PRismButton>
@@ -70,7 +87,7 @@ function variantClass(variant: ToastVariant): string {
             icon
             size="sm"
             :aria-label="`Dismiss notification: ${toast.message}`"
-            @click="store.dismiss(toast.id)"
+            @click="leave(() => store.dismiss(toast.id))"
           >
             <X class="icon icon--sm" aria-hidden="true" />
           </PRismButton>

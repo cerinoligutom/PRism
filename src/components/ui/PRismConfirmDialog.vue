@@ -43,8 +43,7 @@ const emit = defineEmits<{ confirm: [] }>();
       <PRismButton @click="open = false">Cancel</PRismButton>
       <PRismButton
         :variant="variant"
-        :disabled="props.busy"
-        :aria-busy="props.busy"
+        :busy="props.busy"
         @click="emit('confirm')"
       >
         {{ confirmLabel }}

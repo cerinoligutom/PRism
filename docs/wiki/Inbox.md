@@ -114,7 +114,7 @@ You can archive an open pull request yourself. It stays there until you take it 
 | `o` | Open it on GitHub |
 | `u` | Open it on Unravel |
 | `Shift+O` and `Shift+U` | Open all pull requests of its group, on GitHub or on Unravel |
-| `d` | Mark its first conversation as done |
+| `d` | Mark its first conversation as done, in Activity the one of the line |
 | `e` | Archive it |
 | Cmd+Z, on Windows and Linux Ctrl+Z | Take back the last `d` or `e`, as long as its message is on screen |
 | `/` | Search or filter |

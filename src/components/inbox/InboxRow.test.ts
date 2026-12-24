@@ -1,5 +1,6 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
+import { nextTick } from "vue";
 
 import type { Row } from "@/api/types";
 import PRismAge from "@/components/ui/PRismAge.vue";
@@ -81,9 +82,10 @@ function sampleRow(overrides: Partial<Row> = {}): Row {
 
 function mountRow(
   row = sampleRow(),
-  options: { compact?: boolean; open?: boolean; archived?: boolean } = {},
+  options: { compact?: boolean; open?: boolean; archived?: boolean; attached?: boolean } = {},
 ) {
   return mount(InboxRow, {
+    attachTo: options.attached ? document.body : undefined,
     props: {
       row,
       now: NOW,
@@ -339,7 +341,7 @@ describe("InboxRow", () => {
   });
 
   it("mounts row tooltips only on hover or focus and fills them with detail", async () => {
-    const wrapper = mountRow();
+    const wrapper = mountRow(sampleRow(), { attached: true });
     expect(wrapper.find('button[aria-label="Open on GitHub"]').exists()).toBe(false);
     const inactiveTooltips = wrapper.findAllComponents(PRismTooltip);
     expect(inactiveTooltips.length).toBeGreaterThan(0);
@@ -375,8 +377,10 @@ describe("InboxRow", () => {
     await wrapper.get("article").trigger("mouseleave");
     expect(wrapper.find('button[aria-label="Archive"]').exists()).toBe(false);
 
-    await wrapper.get("[data-row-title]").trigger("focusin");
+    wrapper.get<HTMLElement>("[data-row-title]").element.focus();
+    await nextTick();
     expect(wrapper.find('button[aria-label="Archive"]').exists()).toBe(true);
+    wrapper.unmount();
   });
 
   it("renders archived rows without asks, waits or Archive, with archived time", async () => {

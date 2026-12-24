@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { Droplet, Rows3, SunMoon } from "@lucide/vue";
-import { SliderRoot, SliderThumb } from "reka-ui";
+import { RadioGroupItem, RadioGroupRoot, SliderRoot, SliderThumb } from "reka-ui";
 
 import PRismSegmented from "@/components/ui/PRismSegmented.vue";
 import {
@@ -53,11 +53,16 @@ function onHueCommit(value: number[] | undefined): void {
   appearance.setAccentHue(next);
 }
 
-function isPresetOn(preset: { readonly h: number; readonly c: number }): boolean {
-  return isAccentPreset({ h: hue.value, c: appearance.accent.c }, preset);
-}
+const presetName = computed(
+  () =>
+    ACCENT_PRESET_LIST.find((preset) =>
+      isAccentPreset({ h: hue.value, c: appearance.accent.c }, preset),
+    )?.name ?? "",
+);
 
-function choosePreset(preset: { readonly h: number; readonly c: number }): void {
+function choosePreset(name: unknown): void {
+  const preset = ACCENT_PRESET_LIST.find((entry) => entry.name === name);
+  if (preset === undefined) return;
   hue.value = preset.h;
   appearance.setAccent({ h: preset.h, c: preset.c });
 }
@@ -110,19 +115,23 @@ watch(
       >
         <template #control>
           <div class="accent-control">
-            <div class="swatches" role="group" aria-label="Accent presets">
-              <button
+            <RadioGroupRoot
+              class="swatches"
+              orientation="horizontal"
+              aria-label="Accent presets"
+              :model-value="presetName"
+              @update:model-value="choosePreset"
+            >
+              <RadioGroupItem
                 v-for="preset in ACCENT_PRESET_LIST"
                 :key="preset.name"
-                type="button"
+                :value="preset.name"
                 class="swatch"
-                :class="{ 'swatch--on': isPresetOn(preset) }"
+                :class="{ 'swatch--on': preset.name === presetName }"
                 :style="swatchStyle(preset.h, preset.c)"
                 :aria-label="`${preset.name} accent`"
-                :aria-pressed="isPresetOn(preset)"
-                @click="choosePreset(preset)"
-              ></button>
-            </div>
+              />
+            </RadioGroupRoot>
             <SliderRoot
               class="hue"
               :model-value="[hue]"

@@ -75,6 +75,7 @@ defineExpose({ focus, blur });
       @focus="focused = true"
       @blur="focused = false"
       @input="onInput"
+      @keydown.escape.stop.prevent="blur"
     />
     <span v-if="hasText" class="search__clear">
       <PRismIconButton label="Clear the search" quiet size="sm" @click="clear">

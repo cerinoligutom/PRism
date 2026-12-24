@@ -106,6 +106,21 @@ describe("useRowActions", () => {
     expect(router.currentRoute.value.query.ask).toBe("ask-b");
   });
 
+  it.each([
+    ["the opened one has the focus", ".detail button", "[data-pane-scroll]"],
+    ["nothing has it, as after a click in WebKit", "", "[data-pane-scroll]"],
+    ["something else on the page has it", ".elsewhere", ".elsewhere"],
+  ])("moves the focus along after archiving when %s", async (_name, before, after) => {
+    const { actions } = await setup();
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<button class="elsewhere"></button><aside class="detail"><button></button><div data-pane-scroll tabindex="0"></div></aside>',
+    );
+    if (before !== "") document.querySelector<HTMLElement>(before)?.focus();
+    await actions.archiveRow(KEY_A);
+    expect(document.activeElement).toBe(document.querySelector(after));
+  });
+
   it("takes an archived row out and shows the next row in the pane", async () => {
     const archived = [row(KEY_A, 1), row(KEY_B, 2), row(KEY_C, 3)].map((item) => ({
       ...item,

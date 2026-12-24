@@ -1,3 +1,5 @@
+import { nextTick } from "vue";
+
 /** The focusable title element inside a row, or the row itself when it is the title. */
 export function titleForRow(row: HTMLElement): HTMLElement | null {
   if (row.matches("[data-row-title]")) return row;
@@ -11,6 +13,20 @@ export function focusTitle(element: HTMLElement): void {
   if (typeof row.scrollIntoView === "function") {
     row.scrollIntoView({ block: "nearest" });
   }
+}
+
+/** Puts the focus on the part of the opened pull request that scrolls. */
+export async function focusPaneScroll(): Promise<void> {
+  await nextTick();
+  document.querySelector<HTMLElement>("[data-pane-scroll]")?.focus({ preventScroll: true });
+}
+
+/** Puts the focus on the last row of the page, if there is one. */
+export async function focusLastRow(): Promise<void> {
+  await nextTick();
+  const row = pageRowElements().at(-1);
+  const title = row === undefined ? null : titleForRow(row);
+  if (title !== null) focusTitle(title);
 }
 
 /** Rows on the current page, never the copy of the open row on the pane root. */

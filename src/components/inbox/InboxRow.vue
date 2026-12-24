@@ -109,6 +109,11 @@ function onMoreClick(event: MouseEvent): void {
   emit("open", props.row.key);
 }
 
+/** A click also puts the focus on a title on Windows and Linux. The pointer has the buttons then. */
+function onFocusIn(event: FocusEvent): void {
+  focused.value = event.target instanceof HTMLElement && event.target.matches(":focus-visible");
+}
+
 function onFocusOut(event: FocusEvent): void {
   const current = event.currentTarget;
   const next = event.relatedTarget;
@@ -127,7 +132,7 @@ function onFocusOut(event: FocusEvent): void {
     :data-row-url="props.row.url"
     @mouseenter="hovered = true"
     @mouseleave="hovered = false"
-    @focusin="focused = true"
+    @focusin="onFocusIn"
     @focusout="onFocusOut"
     @click="onRowClick"
     @auxclick.middle="onRowAuxClick"

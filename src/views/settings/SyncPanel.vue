@@ -3,7 +3,6 @@ import { computed } from "vue";
 import {
   Archive,
   ExternalLink,
-  LoaderCircle,
   RefreshCw,
 } from "@lucide/vue";
 
@@ -141,15 +140,9 @@ async function reviewAccess(): Promise<void> {
     <template #side>
       <PRismButton
         size="sm"
-        :disabled="syncing"
-        :aria-busy="syncing"
+        :busy="syncing"
         @click="sync.syncNow()"
       >
-        <LoaderCircle
-          v-if="syncing"
-          class="icon icon--xs icon--spin"
-          aria-hidden="true"
-        />
         Sync now
       </PRismButton>
     </template>

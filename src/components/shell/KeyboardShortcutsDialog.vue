@@ -13,7 +13,7 @@ const shortcuts: readonly { readonly keys: readonly string[]; readonly label: st
   { keys: ["u"], label: "Open on Unravel" },
   { keys: ["Shift+O"], label: "Open all in the group on GitHub" },
   { keys: ["Shift+U"], label: "Open all in the group on Unravel" },
-  { keys: ["d"], label: "Mark the first conversation as done" },
+  { keys: ["d"], label: "Mark the conversation as done" },
   { keys: ["e"], label: "Archive or take out of the archive" },
   { keys: ["Mod+Z"], label: "Undo" },
   { keys: ["/", "Mod+K"], label: "Search or filter" },

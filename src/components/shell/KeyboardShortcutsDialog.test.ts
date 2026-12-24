@@ -35,7 +35,7 @@ describe("KeyboardShortcutsDialog", () => {
       "Open on Unravel",
       "Open all in the group on GitHub",
       "Open all in the group on Unravel",
-      "Mark the first conversation as done",
+      "Mark the conversation as done",
       "Archive or take out of the archive",
       "Undo",
       "Search or filter",

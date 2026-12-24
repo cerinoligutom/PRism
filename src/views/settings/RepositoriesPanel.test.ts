@@ -59,7 +59,7 @@ describe("RepositoriesPanel", () => {
     expect(backendMock.refreshRepositories).toHaveBeenCalledWith(1);
     expect(wrapper.text()).toContain("Asking GitHub for your repositories");
     const refresh = wrapper.get('button[aria-label="Refresh repositories"]');
-    expect(refresh.attributes("disabled")).toBeDefined();
+    expect(refresh.attributes("aria-disabled")).toBe("true");
     expect(refresh.attributes("aria-busy")).toBe("true");
     expect(refresh.get(".icon").classes()).toContain("icon--spin");
     pending.resolve([

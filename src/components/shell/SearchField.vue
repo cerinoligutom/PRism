@@ -2,6 +2,7 @@
 import { useTemplateRef } from "vue";
 
 import PRismSearch from "@/components/ui/PRismSearch.vue";
+import { focusTitle, pageRowElements, titleForRow } from "@/lib/rowElements";
 
 const props = withDefaults(
   defineProps<{
@@ -25,6 +26,15 @@ function blur(): void {
   search.value?.blur();
 }
 
+function toFirstRow(event: KeyboardEvent): void {
+  if (event.isComposing) return;
+  const row = pageRowElements()[0];
+  const title = row === undefined ? null : titleForRow(row);
+  if (title === null) return;
+  event.preventDefault();
+  focusTitle(title);
+}
+
 defineExpose({ focus, blur });
 </script>
 
@@ -37,7 +47,8 @@ defineExpose({ focus, blur });
       hint="/"
       data-search-input
       @update:model-value="(value) => emit('update:modelValue', value)"
-      @keydown.escape.stop.prevent="blur"
+      @keydown.down.exact="toFirstRow"
+      @keydown.enter.exact="toFirstRow"
     />
   </div>
 </template>

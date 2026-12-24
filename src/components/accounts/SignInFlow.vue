@@ -178,15 +178,9 @@ defineExpose({ start, canRetry });
           v-if="layout === 'welcome' || phase.kind === 'start'"
           variant="primary"
           :size="layout === 'welcome' ? 'lg' : 'md'"
-          :disabled="phase.kind === 'starting'"
-          :aria-busy="phase.kind === 'starting'"
+          :busy="phase.kind === 'starting'"
           @click="start"
         >
-          <LoaderCircle
-            v-if="phase.kind === 'starting'"
-            class="icon icon--sm icon--spin"
-            aria-hidden="true"
-          />
           Sign in with GitHub
         </PRismButton>
         <span v-else class="waiting-line" role="status" aria-live="polite">

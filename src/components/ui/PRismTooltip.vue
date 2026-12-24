@@ -33,7 +33,12 @@ const props = withDefaults(defineProps<Props>(), {
 
 <template>
   <slot v-if="props.disabled" />
-  <TooltipProvider v-else :delay-duration="props.delayDuration" :disable-hoverable-content="false">
+  <TooltipProvider
+    v-else
+    :delay-duration="props.delayDuration"
+    :disable-hoverable-content="false"
+    ignore-non-keyboard-focus
+  >
     <TooltipRoot>
       <TooltipTrigger :as-child="props.asChild">
         <slot />

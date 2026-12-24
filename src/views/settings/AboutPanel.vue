@@ -7,7 +7,6 @@ import {
   Copy,
   Download,
   ExternalLink,
-  LoaderCircle,
   RefreshCw,
   Sparkles,
 } from "@lucide/vue";
@@ -186,15 +185,9 @@ onMounted(async () => {
         <PRismButton
           size="sm"
           variant="primary"
-          :disabled="updateCallout.installing"
-          :aria-busy="updateCallout.installing"
+          :busy="updateCallout.installing"
           @click="updates.install()"
         >
-          <LoaderCircle
-            v-if="updateCallout.installing"
-            class="icon icon--xs icon--spin"
-            aria-hidden="true"
-          />
           Install and restart
         </PRismButton>
       </template>
@@ -243,15 +236,9 @@ onMounted(async () => {
         <template #control>
           <PRismButton
             size="sm"
-            :disabled="checking"
-            :aria-busy="checking"
+            :busy="checking"
             @click="updates.check()"
           >
-            <LoaderCircle
-              v-if="checking"
-              class="icon icon--xs icon--spin"
-              aria-hidden="true"
-            />
             Check now
           </PRismButton>
         </template>

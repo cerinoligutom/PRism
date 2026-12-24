@@ -177,8 +177,7 @@ watch(
       />
       <PRismIconButton
         label="Refresh repositories"
-        :disabled="refreshing"
-        :aria-busy="refreshing"
+        :busy="refreshing"
         @click="askGitHub()"
       >
         <RefreshCw

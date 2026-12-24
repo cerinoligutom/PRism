@@ -89,7 +89,7 @@ describe("SignInFlow", () => {
     const button = wrapper.get(".welcome__act button");
     await button.trigger("click");
     await nextTick();
-    expect(wrapper.find(".welcome__act button").attributes("disabled")).toBeDefined();
+    expect(wrapper.find(".welcome__act button").attributes("aria-disabled")).toBe("true");
     expect(wrapper.find(".welcome__act button").attributes("aria-busy")).toBe("true");
     expect(wrapper.find(".welcome__act button .icon--spin").exists()).toBe(true);
     expect(backendMock.signIn).toHaveBeenCalledWith(

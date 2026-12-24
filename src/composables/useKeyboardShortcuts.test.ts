@@ -49,6 +49,16 @@ function row(key: PullRequestKey, number: number, title: string, repo = "web"): 
   });
 }
 
+function rowWithTwoConversations(): Row {
+  return {
+    ...row(KEY_A, 1, "First row"),
+    asks: [
+      makeTestAsk({ key: "first", kind: "reply" }),
+      makeTestAsk({ key: "second", kind: "mention" }),
+    ],
+  };
+}
+
 function defaultRows(): Row[] {
   return [
     row(KEY_A, 1, "First row"),
@@ -160,6 +170,7 @@ async function setup(
                       h(
                         "article",
                         {
+                          key: keyText(item.key),
                           "data-row-key": keyText(item.key),
                           "data-row-url": item.url,
                         },
@@ -527,6 +538,57 @@ describe("useKeyboardShortcuts", () => {
     keydown(window, "d");
     await nextTick();
     expect(backendMock.markDone).toHaveBeenCalledTimes(2);
+  });
+
+  it("marks the conversation of the focused line done with d", async () => {
+    await setup("/", [rowWithTwoConversations()]);
+    const title = await titleOf(KEY_A);
+    title.closest("article")?.setAttribute("data-row-ask", "second");
+    title.focus();
+    keydown(window, "d");
+    await nextTick();
+    expect(backendMock.markDone).toHaveBeenCalledWith(KEY_A, ["second"]);
+  });
+
+  it("marks the conversation done at which the pull request was opened", async () => {
+    await setup("/?pr=1:PR_a&ask=second", [rowWithTwoConversations()]);
+    keydown(window, "d");
+    await nextTick();
+    expect(backendMock.markDone).toHaveBeenCalledWith(KEY_A, ["second"]);
+  });
+
+  it.each([
+    ["second", [["second"]]],
+    ["checks", []],
+  ])("only marks the focused card %s when it is a conversation", async (ask, marked) => {
+    await setup("/?pr=1:PR_a", [rowWithTwoConversations()]);
+    const card = document.createElement("button");
+    card.dataset.askKey = ask;
+    document.querySelector("[data-pane-scroll]")?.append(card);
+    card.focus();
+    keydown(window, "d");
+    await nextTick();
+    expect(backendMock.markDone.mock.calls.map((call) => call[1])).toEqual(marked);
+  });
+
+  it.each([
+    ["goes on to the next row when it leaves its section", "needs_reply", KEY_B],
+    ["stays on a row that also needs a review", "needs_review", KEY_A],
+  ] as const)("%s after its last conversation is done", async (_name, section, focused) => {
+    await setup("/", defaultRows().map((item) => ({ ...item, section })));
+    keydown(window, "j");
+    keydown(window, "d");
+    await settle();
+    expect(document.activeElement).toBe(await titleOf(focused));
+  });
+
+  it("puts the focus back on the row when marking its conversation fails", async () => {
+    backendMock.markDone.mockRejectedValueOnce(new Error("no"));
+    await setup("/", defaultRows().map((item) => ({ ...item, section: "needs_reply" })));
+    keydown(window, "j");
+    keydown(window, "d");
+    await settle();
+    expect(document.activeElement).toBe(await titleOf(KEY_A));
   });
 
   it("archives three rows with three e presses and moves focus along", async () => {

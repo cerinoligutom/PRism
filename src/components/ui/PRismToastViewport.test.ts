@@ -66,6 +66,21 @@ describe("PRismToastViewport", () => {
     expect(store.toasts).toHaveLength(0);
   });
 
+  it("gives the focus back when a button takes its toast away", async () => {
+    const before = document.createElement("button");
+    document.body.append(before);
+    before.focus();
+    const store = useToastStore();
+    store.show("Archived acme/web #482", { action: { label: "Undo", run: () => undefined } });
+    await nextTick();
+    const undo = document.body.querySelector<HTMLElement>(".toast-item__action");
+    undo?.focus();
+    undo?.click();
+    await nextTick();
+    await nextTick();
+    expect(document.activeElement).toBe(before);
+  });
+
   it("does not run an interval while there are no toasts", async () => {
     const store = useToastStore();
     expect(vi.getTimerCount()).toBe(0);

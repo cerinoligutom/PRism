@@ -7,6 +7,7 @@ import { useRowFocus } from "./useRowFocus";
 interface RowItem {
   key: string;
   group: number;
+  ask?: string;
 }
 
 const wrappers: VueWrapper[] = [];
@@ -35,9 +36,10 @@ async function setup(initial: RowItem[]) {
                   h(
                     "button",
                     {
-                      key: row.key,
+                      key: `${row.key} ${row.ask ?? ""}`,
                       type: "button",
                       "data-row-key": row.key,
+                      "data-row-ask": row.ask,
                       "data-row-title": "",
                       "data-row-url": `https://github.com/acme/web/pull/${row.key}`,
                     },
@@ -160,6 +162,21 @@ describe("useRowFocus", () => {
     ];
     await settle();
     expect(document.activeElement).toBe(title("c"));
+  });
+
+  it("doesn't jump to another line of the same pull request when a line is removed", async () => {
+    const { rows, wrapper } = await setup([
+      { key: "482", ask: "reply", group: 1 },
+      { key: "472", ask: "comment", group: 1 },
+      { key: "482", ask: "mention", group: 2 },
+      { key: "1192", ask: "blocked", group: 2 },
+    ]);
+    wrapper.get<HTMLElement>('[data-row-ask="mention"]').element.focus();
+
+    rows.value = rows.value.filter((row) => row.ask !== "mention");
+    await settle();
+
+    expect((document.activeElement as HTMLElement).dataset.rowAsk).toBe("blocked");
   });
 
   it("focuses the last row when the focused last row is removed", async () => {

@@ -2,14 +2,18 @@ import { nextTick } from "vue";
 import { useEventListener } from "@vueuse/core";
 import { useRouter } from "vue-router";
 
-import type { PullRequestKey } from "@/api/types";
+import type { PullRequestKey, Row } from "@/api/types";
 import { useOpenLink } from "@/composables/useOpenLink";
-import { findRowElement, useOpenPullRequest } from "@/composables/useOpenPullRequest";
+import {
+  findRowElement,
+  focusTitleByKey,
+  useOpenPullRequest,
+} from "@/composables/useOpenPullRequest";
 import { useRowActions } from "@/composables/useRowActions";
 import { isConversationKind } from "@/lib/asks";
 import { keyFromText, sameKey } from "@/lib/keys";
 import { parsePullRequestUrl, unravelUrl } from "@/lib/links";
-import { focusTitle, titleForRow } from "@/lib/rowElements";
+import { focusPaneScroll, focusTitle, titleForRow } from "@/lib/rowElements";
 import { useArchiveStore } from "@/stores/archive";
 import { useInboxStore } from "@/stores/inbox";
 import { useSyncStore } from "@/stores/sync";
@@ -71,6 +75,17 @@ function askForElement(element: HTMLElement | null): string | null {
   if (element === null) return null;
   const ask = element.dataset.rowAsk ?? "";
   return ask.length > 0 ? ask : null;
+}
+
+/** The ask that has the focus: a line of Activity, or a card of the opened pull request. */
+function focusedAsk(): string | null {
+  const active = document.activeElement;
+  const card = active instanceof HTMLElement ? active.closest<HTMLElement>("[data-ask-key]") : null;
+  return card?.dataset.askKey ?? askForElement(focusedRowElement());
+}
+
+function conversationKeys(row: Row): readonly string[] {
+  return row.asks.filter((ask) => isConversationKind(ask.kind)).map((ask) => ask.key);
 }
 
 function searchInput(): HTMLInputElement | null {
@@ -191,13 +206,33 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
     return true;
   }
 
-  async function focusPaneScroll(): Promise<void> {
-    await nextTick();
-    document.querySelector<HTMLElement>("[data-pane-scroll]")?.focus({ preventScroll: true });
+  /**
+   * The conversation to mark as done: the one with the focus, the one the pull
+   * request was opened at, or the first. Null when what has the focus isn't one.
+   */
+  function conversationToFinish(row: Row): string | null {
+    const conversations = conversationKeys(row);
+    const focused = focusedAsk();
+    if (focused !== null) return conversations.find((key) => key === focused) ?? null;
+    const openedAt = current.value?.ask ?? null;
+    return conversations.find((key) => key === openedAt) ?? conversations[0] ?? null;
   }
 
-  async function markFirstAskDone(info: RowInfo, ask: string): Promise<void> {
-    const ok = await inbox.markDone(info.key, [ask]);
+  /** Whether the row goes to another section of the inbox once its conversation is done. */
+  function leavesWithConversation(row: Row): boolean {
+    return (
+      router.currentRoute.value.path === "/" &&
+      row.section === "needs_reply" &&
+      conversationKeys(row).length === 1
+    );
+  }
+
+  async function markConversationDone(row: Row, ask: string): Promise<void> {
+    const goesOn = current.value === null && leavesWithConversation(row);
+    // Before the row moves, or the focus follows it and the list jumps.
+    if (goesOn) moveRow(1);
+    const ok = await inbox.markDone(row.key, [ask]);
+    if (!ok && goesOn) focusTitleByKey(row.key);
     if (ok && current.value !== null) await focusPaneScroll();
   }
 
@@ -344,10 +379,10 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
       const info = currentRow();
       if (info === null) return false;
       const row = inbox.rows.find((item) => sameKey(item.key, info.key));
-      const ask = row?.asks.find((item) => isConversationKind(item.kind))?.key;
-      if (ask === undefined) return false;
+      const ask = row === undefined ? null : conversationToFinish(row);
+      if (row === undefined || ask === null) return false;
       event.preventDefault();
-      void markFirstAskDone(info, ask);
+      void markConversationDone(row, ask);
       return true;
     }
     if (key === "e") {

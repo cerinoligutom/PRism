@@ -183,6 +183,12 @@ async function onDone(askKey: string): Promise<void> {
   scrollEl.value?.focus({ preventScroll: true });
 }
 
+function onRetry(): void {
+  // The button goes with the message, so the focus moves to what comes in its place.
+  scrollEl.value?.focus({ preventScroll: true });
+  void retry();
+}
+
 function onArchive(): void {
   void rowActions.archiveRow(props.pullRequest, archived.value);
 }
@@ -251,7 +257,7 @@ onBeforeUnmount(() => {
           Open on GitHub
           <ExternalLink class="icon icon--xs" aria-hidden="true" />
         </PRismButton>
-        <PRismButton v-else-if="error === 'failed'" @click="retry">
+        <PRismButton v-else-if="error === 'failed'" @click="onRetry">
           Try again
         </PRismButton>
       </PRismEmpty>

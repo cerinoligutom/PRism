@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from "vue";
 import {
   PopoverArrow,
   PopoverContent,
@@ -23,10 +24,12 @@ withDefaults(defineProps<Props>(), {
   sideOffset: 6,
   asChild: false,
 });
+
+const open = ref(false);
 </script>
 
 <template>
-  <PopoverRoot>
+  <PopoverRoot v-model:open="open" modal>
     <PopoverTrigger :as-child="asChild">
       <slot />
     </PopoverTrigger>
@@ -36,6 +39,7 @@ withDefaults(defineProps<Props>(), {
         :side="side"
         :align="align"
         :side-offset="sideOffset"
+        @keydown.escape="open = false"
       >
         <slot name="content" />
         <PopoverArrow class="prism-popover__arrow" :width="10" :height="5" />

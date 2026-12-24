@@ -212,12 +212,12 @@ describe("SyncPanel", () => {
     expect(backendMock.syncNow).toHaveBeenCalledOnce();
   });
 
-  it("disables Sync now and turns its icon while a sync runs", async () => {
+  it("stops Sync now and turns its icon while a sync runs", async () => {
     const { wrapper } = await setup([status({ phase: "syncing" })]);
     const button = wrapper.findAll("button").find((item) =>
       item.text().includes("Sync now"),
     );
-    expect(button?.attributes("disabled")).toBeDefined();
+    expect(button?.attributes("aria-disabled")).toBe("true");
     expect(button?.attributes("aria-busy")).toBe("true");
     expect(button?.find(".icon--spin").exists()).toBe(true);
   });

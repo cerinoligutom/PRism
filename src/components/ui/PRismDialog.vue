@@ -47,6 +47,7 @@ function onOpenAutoFocus(event: Event): void {
         class="dialog"
         v-bind="$slots.description ? {} : { 'aria-describedby': undefined }"
         @open-auto-focus="onOpenAutoFocus"
+        @keydown.escape="open = false"
       >
         <header class="dialog__head">
           <DialogTitle class="dialog__title">{{ title }}</DialogTitle>

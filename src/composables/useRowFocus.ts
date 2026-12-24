@@ -11,8 +11,8 @@ interface FocusSnapshot {
 
 /**
  * Keeps a focused row current across data changes. It remembers the row and
- * its position before a change, then focuses the same pull request where it
- * is now, the row in the same position, or the last row.
+ * its position before a change, then focuses the same pull request (in Activity
+ * the same line) where it is now, the row in the same position, or the last row.
  */
 export function useRowFocus(container: Ref<HTMLElement | null>): void {
   let snapshot: FocusSnapshot | null = null;
@@ -32,13 +32,12 @@ export function useRowFocus(container: Ref<HTMLElement | null>): void {
   }
 
   function rowForIdentity(list: readonly HTMLElement[], current: FocusSnapshot): HTMLElement | null {
-    const sameKey = list.filter((row) => (row.dataset.rowKey ?? "") === current.key);
-    if (sameKey.length === 0) return null;
-    if (current.ask.length > 0) {
-      const exact = sameKey.find((row) => (row.dataset.rowAsk ?? "") === current.ask);
-      if (exact !== undefined) return exact;
-    }
-    return sameKey[0] ?? null;
+    return (
+      list.find(
+        (row) =>
+          (row.dataset.rowKey ?? "") === current.key && (row.dataset.rowAsk ?? "") === current.ask,
+      ) ?? null
+    );
   }
 
   function onFocusIn(event: FocusEvent): void {

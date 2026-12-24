@@ -127,6 +127,13 @@ describe("InboxSection", () => {
     expect(wrapper.get(".inbox-section__older button").text()).toBe("Show");
   });
 
+  it("keeps the button of the older rows, so the focus stays on it", async () => {
+    const { wrapper } = await mountSection({ group: group([row("fresh", 1), row("old", 40)]) });
+    const button = wrapper.get(".inbox-section__older button");
+    await button.trigger("click");
+    expect(wrapper.get(".inbox-section__older button").element).toBe(button.element);
+  });
+
   it("toggles folding and hides the body when folded", async () => {
     const { wrapper } = await mountSection({
       group: group([row("fresh", 1)]),

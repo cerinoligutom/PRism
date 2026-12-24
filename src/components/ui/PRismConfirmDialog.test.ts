@@ -73,10 +73,10 @@ describe("PRismConfirmDialog", () => {
     expect(alertBox.top).toBeLessThanOrEqual(footer.getBoundingClientRect().top);
   });
 
-  it("disables the confirm button and marks it busy while it works", async () => {
+  it("stops the confirm button and marks it busy while it works", async () => {
     const wrapper = await openDialog({ busy: true });
     const confirm = confirmButton();
-    expect(confirm.disabled).toBe(true);
+    expect(confirm.getAttribute("aria-disabled")).toBe("true");
     expect(confirm.getAttribute("aria-busy")).toBe("true");
     expect(dialogButtons()[0]?.disabled).toBe(false);
     confirm.click();
@@ -85,7 +85,7 @@ describe("PRismConfirmDialog", () => {
 
     await wrapper.setProps({ busy: false });
     await nextTick();
-    expect(confirmButton().disabled).toBe(false);
-    expect(confirmButton().getAttribute("aria-busy")).toBe("false");
+    expect(confirmButton().hasAttribute("aria-disabled")).toBe(false);
+    expect(confirmButton().hasAttribute("aria-busy")).toBe(false);
   });
 });
