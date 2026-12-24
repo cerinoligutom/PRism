@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Ask, PullRequestDetail } from "@/api/types";
+import { makeTestReviewerState } from "@/lib/testFixtures";
+import { useToastStore } from "@/stores/toast";
 import {
   KEY,
   NOW,
@@ -87,11 +89,18 @@ describe("PullRequestPane", () => {
     expect(wrapper.find(".skeleton").exists()).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(wrapper.find(".skeleton").exists()).toBe(true);
+    expect(wrapper.find(".skeleton__durations").exists()).toBe(true);
+    expect(wrapper.find(".skeleton__activity").exists()).toBe(true);
+    expect(wrapper.findAll(".skeleton__jump-block")).toHaveLength(4);
+    expect(wrapper.find(".skeleton__gate").exists()).toBe(false);
+    expect(wrapper.find(".gates").exists()).toBe(true);
     pending.resolve(makeDetail(makeRow()));
     await vi.advanceTimersByTimeAsync(0);
     await settle();
     expect(wrapper.find(".skeleton").exists()).toBe(false);
-    expect(wrapper.find(".facts").exists()).toBe(true);
+    expect(wrapper.find(".gates").exists()).toBe(true);
+    expect(wrapper.find(".paces").exists()).toBe(true);
+    expect(wrapper.find(".activity__line").exists()).toBe(true);
   });
 
   it("adds commas to large change counts", async () => {
@@ -114,7 +123,7 @@ describe("PullRequestPane", () => {
     vi.useFakeTimers();
     const { wrapper } = await mountPane();
     await settle();
-    expect(wrapper.find(".facts").exists()).toBe(true);
+    expect(wrapper.find(".gates").exists()).toBe(true);
     await vi.advanceTimersByTimeAsync(499);
     expect(backendMock.refreshPullRequest).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
@@ -159,7 +168,7 @@ describe("PullRequestPane", () => {
     const { wrapper } = await mountPane();
     await settle();
     expect(wrapper.get(".detail__title").text()).toBe("Cache GraphQL answers by cursor pair");
-    expect(wrapper.find(".facts").exists()).toBe(false);
+    expect(wrapper.find(".paces").exists()).toBe(false);
   });
 
   it("marks the pane root with the row key and URL for the keyboard", async () => {
@@ -170,19 +179,42 @@ describe("PullRequestPane", () => {
     expect(root.attributes("data-row-url")).toBe(makeRow().url);
   });
 
-  it("shows the stats tiles, participants and activity line", async () => {
-    const { wrapper } = await mountPane();
+  it("shows the tiles from the row, the durations and the activity line", async () => {
+    const row = makeRow({
+      threads: { needs_you: 3, open: 2, resolved: 7 },
+      reviewers: [
+        makeTestReviewerState("ben-okafor", "changes_requested", { at: NOW - 4 * 3600 }),
+        makeTestReviewerState("chi", "commented", { at: NOW - 5 * 3600 }),
+        makeTestReviewerState("farah-h", "pending", { at: NOW - 3 * 86_400 }),
+      ],
+      checks: { state: "failed", total: 31, passed: 29, failed: 2, running: 0 },
+    });
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row));
+    const { wrapper } = await mountPane({ row });
     await settle();
-    const facts = wrapper.findAll(".fact");
-    expect(facts).toHaveLength(4);
-    expect(facts[0]?.text()).toContain("5 of 12 open");
-    expect(facts[0]?.text()).toContain("Threads");
-    expect(facts[1]?.text()).toContain("2d 4h");
-    expect(facts[1]?.text()).toContain("Oldest open thread");
-    expect(facts[2]?.text()).toContain("3h");
-    expect(facts[2]?.text()).toContain("median");
-    expect(facts[3]?.text()).toContain("19h");
-    expect(facts[3]?.text()).toContain("To the first review");
+    const gates = wrapper.findAll(".gate");
+    expect(gates).toHaveLength(3);
+    expect(gates[0]?.findAll(".key").map((key) => key.text())).toEqual([
+      "3 need you",
+      "2 open",
+      "7 resolved",
+    ]);
+    expect(gates[1]?.text()).toContain("1 wants changes");
+    expect(gates[2]?.text().replace(/\s+/g, " ")).toBe("2 of 31 failed");
+    expect(gates[0]?.get('[role="img"]').attributes("aria-label")).toBe(
+      "Threads: 3 need you, 2 open, 7 resolved",
+    );
+    expect(gates[1]?.get('[role="img"]').attributes("aria-label")).toContain("Reviewers:");
+    expect(gates[2]?.get('[role="img"]').attributes("aria-label")).toBe("2 of 31 checks failed");
+    const paces = wrapper.findAll(".pace");
+    expect(paces).toHaveLength(3);
+    expect(paces[0]?.get(".pace__value").text()).toBe("2d 4h");
+    expect(paces[0]?.get(".pace__words").text()).toBe("oldest open thread");
+    expect(paces[1]?.get(".pace__value").text()).toBe("3h");
+    expect(paces[1]?.get(".pace__words").text()).toBe("to an answer, median");
+    expect(paces[2]?.get(".pace__value").text()).toBe("19h");
+    expect(paces[2]?.get(".pace__words").text()).toBe("to the first review");
+    expect(paces[0]?.attributes("tabindex")).toBe("0");
     expect(wrapper.get(".activity__line").text()).toBe(
       "34 comments and 5 reviews by 6 people, the last one 4h ago",
     );
@@ -190,10 +222,8 @@ describe("PullRequestPane", () => {
     expect(wrapper.get(".activity__line").attributes("tabindex")).toBe("0");
   });
 
-  it("leaves out the whole row of tiles when none has a value", async () => {
+  it("leaves out the durations when none has a value, and keeps the activity line", async () => {
     const empty = makeStats({
-      threads: 0,
-      threads_resolved: 0,
       oldest_open_thread_at: null,
       response_seconds: null,
       first_review_seconds: null,
@@ -201,7 +231,8 @@ describe("PullRequestPane", () => {
     backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(makeRow(), { stats: empty }));
     const { wrapper } = await mountPane();
     await settle();
-    expect(wrapper.find(".facts").exists()).toBe(false);
+    expect(wrapper.find(".gates").exists()).toBe(true);
+    expect(wrapper.find(".paces").exists()).toBe(false);
     expect(wrapper.find(".activity__line").exists()).toBe(true);
   });
 
@@ -230,10 +261,8 @@ describe("PullRequestPane", () => {
     expect(wrapper.get(".activity__line").attributes("tabindex")).toBeUndefined();
   });
 
-  it("shows a dash and why on the tiles when another tile has a value", async () => {
+  it("shows only the durations that have a value", async () => {
     const mixed = makeStats({
-      threads: 0,
-      threads_resolved: 0,
       oldest_open_thread_at: null,
       response_seconds: null,
       first_review_seconds: 19 * 3600,
@@ -241,17 +270,9 @@ describe("PullRequestPane", () => {
     backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(makeRow(), { stats: mixed }));
     const { wrapper } = await mountPane();
     await settle();
-    expect(wrapper.findAll(".fact__value").map((item) => item.text())).toEqual([
-      "-",
-      "-",
-      "-",
-      "19h",
-    ]);
-    expect(wrapper.findAll(".fact__label").map((item) => item.text())).toEqual([
-      "No threads yet",
-      "Nothing is open",
-      "No answers yet",
-      "To the first review",
+    expect(wrapper.findAll(".pace__value").map((item) => item.text())).toEqual(["19h"]);
+    expect(wrapper.findAll(".pace__words").map((item) => item.text())).toEqual([
+      "to the first review",
     ]);
   });
 
@@ -262,6 +283,7 @@ describe("PullRequestPane", () => {
     expect(wrapper.get(".pane-error").text()).toContain(
       "PRism doesn't have this pull request any more.",
     );
+    expect(wrapper.find(".gates").exists()).toBe(true);
     await buttonWithText(wrapper, "Open on GitHub").trigger("click");
     expect(backendMock.openUrl).toHaveBeenCalledWith(makeRow().url);
   });
@@ -276,13 +298,28 @@ describe("PullRequestPane", () => {
     await buttonWithText(wrapper, "Try again").trigger("click");
     await settle();
     expect(wrapper.find(".pane-error").exists()).toBe(false);
-    expect(wrapper.find(".facts").exists()).toBe(true);
+    expect(wrapper.find(".gates").exists()).toBe(true);
+    expect(wrapper.find(".paces").exists()).toBe(true);
+  });
+
+  it("keeps the tiles from the row when loading fails", async () => {
+    const row = makeRow({
+      threads: { needs_you: 1, open: 0, resolved: 2 },
+      checks: { state: "running", total: 14, passed: 8, failed: 0, running: 6 },
+    });
+    backendMock.getPullRequest.mockRejectedValueOnce(new Error("boom"));
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    expect(wrapper.get(".pane-error").text()).toContain("This didn't load.");
+    expect(wrapper.findAll(".gate")).toHaveLength(3);
+    expect(wrapper.get(".gate__text").text()).toContain("1 needs you");
+    expect(wrapper.find(".paces").exists()).toBe(false);
   });
 
   it("closes the pane from the close button and copies the link", async () => {
     const { wrapper, router } = await mountPane();
     await settle();
-    await wrapper.get('button[aria-label="Close detail pane"]').trigger("click");
+    await wrapper.get('button[aria-label="Close"]').trigger("click");
     await settle();
     expect(router.currentRoute.value.query.pr).toBeUndefined();
   });
@@ -290,7 +327,7 @@ describe("PullRequestPane", () => {
   it("archives and closes the pane", async () => {
     const { wrapper, router } = await mountPane();
     await settle();
-    await wrapper.get('button[aria-label="Archive pull request"]').trigger("click");
+    await wrapper.get('button[aria-label="Archive"]').trigger("click");
     await settle();
     expect(backendMock.archive).toHaveBeenCalledWith([KEY]);
     expect(router.currentRoute.value.query.pr).toBeUndefined();
@@ -301,7 +338,7 @@ describe("PullRequestPane", () => {
     backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(archivedRow));
     const { wrapper, router } = await mountPane({ row: archivedRow });
     await settle();
-    expect(wrapper.find('button[aria-label="Archive pull request"]').exists()).toBe(false);
+    expect(wrapper.find('button[aria-label="Archive"]').exists()).toBe(false);
     await wrapper.get('button[aria-label="Take out of the archive"]').trigger("click");
     await settle();
     expect(backendMock.unarchive).toHaveBeenCalledWith([KEY]);
@@ -374,13 +411,23 @@ describe("PullRequestPane", () => {
   });
 
   it("can be closed before anything about the pull request is known", async () => {
+    vi.useFakeTimers();
     const pending = deferred<PullRequestDetail>();
     backendMock.getPullRequest.mockReturnValueOnce(pending.promise);
     const { wrapper, router } = await mountPane({ row: null });
     expect(wrapper.find(".detail__title").exists()).toBe(false);
-    await wrapper.get('button[aria-label="Close detail pane"]').trigger("click");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(wrapper.findAll(".skeleton__gate")).toHaveLength(3);
+    await wrapper.get('button[aria-label="Close"]').trigger("click");
     await settle();
     expect(router.currentRoute.value.query.pr).toBeUndefined();
+  });
+
+  it("shows Esc on the close button", async () => {
+    const { wrapper } = await mountPane();
+    await settle();
+    const close = wrapper.get('button[aria-label="Close"]');
+    expect(close.attributes("aria-keyshortcuts")).toBe("Esc");
   });
 });
 
@@ -438,7 +485,8 @@ describe("PullRequestPane conversations", () => {
     backendMock.getPullRequest.mockResolvedValueOnce(detail);
     const { wrapper } = await mountPane({ row });
     await settle();
-    expect(wrapper.find(".thread--you").exists()).toBe(true);
+    expect(wrapper.find(".thread.ask-card").exists()).toBe(true);
+    expect(wrapper.find(".ask-mark--lg").exists()).toBe(true);
     expect(wrapper.get(".thread__path").text()).toBe("src/worker.ts:12");
     expect(wrapper.get(".thread__state").text()).toBe("Replied 4h ago");
     expect(wrapper.findAll(".hunk div")).toHaveLength(8);
@@ -463,15 +511,64 @@ describe("PullRequestPane conversations", () => {
     await buttonWithText(wrapper, "Done").trigger("click");
     await settle();
     expect(backendMock.markDone).toHaveBeenCalledWith(KEY, ["reply:0"]);
-    expect(wrapper.find(".thread--you").exists()).toBe(false);
-    expect(wrapper.get(".done-line").text()).toContain("Done.");
-    expect(wrapper.get(".done-line").text()).toContain("Undo");
+    expect(wrapper.find(".thread.ask-card").exists()).toBe(true);
 
-    await wrapper.get(".done-line__undo").trigger("click");
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(makeRow({ asks: [] })));
+    backendMock.emitInbox();
+    await settle();
+    expect(wrapper.find(".thread.ask-card").exists()).toBe(false);
+    expect(wrapper.find(".done-line").exists()).toBe(false);
+  });
+
+  it("drops Needs you for the waiting line after the last card is done, and Undo brings it back", async () => {
+    const ask = makeTestAsk({
+      key: "reply:0",
+      kind: "reply",
+      person: makeTestPerson("ben-okafor"),
+      at: NOW - 4 * 3600,
+      thread: "t1",
+      comment: "c1",
+    });
+    const row = makeRow({ asks: [ask], is_new: true });
+    const first = makeDetail(row, {
+      threads: [makeThread({ id: "t1", ask: "reply:0", state: "needs_you" })],
+    });
+    const afterDone = makeDetail(
+      makeRow({ asks: [], is_new: false, section: "waiting", waiting: [] }),
+      { threads: [] },
+    );
+    backendMock.getPullRequest
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(afterDone)
+      .mockResolvedValueOnce(first);
+    const { wrapper, pinia } = await mountPane({ row });
+    await settle();
+    expect(wrapper.find(".ask-card").exists()).toBe(true);
+    expect(wrapper.findAll(".jump a").some((link) => link.text().startsWith("Needs you"))).toBe(true);
+
+    await buttonWithText(wrapper, "Done").trigger("click");
+    await settle();
+    backendMock.emitInbox();
+    await settle();
+    expect(wrapper.find(".ask-card").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("Needs you");
+    expect(wrapper.find(".waiting-block .waiting").exists()).toBe(true);
+    expect(wrapper.findAll(".jump a").some((link) => link.text().startsWith("Needs you"))).toBe(false);
+
+    const toast = useToastStore(pinia);
+    expect(toast.toasts.at(-1)?.action?.label).toBe("Undo");
+    toast.runLatestAction();
     await settle();
     expect(backendMock.undoDone).toHaveBeenCalledWith(KEY, ["reply:0"]);
-    expect(wrapper.find(".done-line").exists()).toBe(false);
-    expect(wrapper.find(".thread--you").exists()).toBe(true);
+    backendMock.emitInbox();
+    await settle();
+    expect(wrapper.find(".ask-card").exists()).toBe(true);
+    expect(wrapper.find(".waiting-block").exists()).toBe(false);
+    const needsYou = wrapper
+      .findAll(".jump a")
+      .find((link) => link.text().startsWith("Needs you"));
+    expect(needsYou?.attributes("aria-label")).toBe("Needs you, 1");
+    expect(needsYou?.get(".n").text()).toBe("1");
   });
 
   it("keeps the New tag after a reload that marks the comment seen", async () => {
@@ -546,7 +643,7 @@ describe("PullRequestPane conversations", () => {
     const scrollSpy = expectScrollToSpy();
     const { wrapper } = await mountPane({ row });
     await settle();
-    expect(wrapper.findAll(".thread--you")).toHaveLength(2);
+    expect(wrapper.findAll(".ask-card")).toHaveLength(2);
     expect(wrapper.text()).toContain("The comment text");
     expect(wrapper.text()).toContain("The description text");
     const more = buttonWithText(wrapper, "2 more in the discussion");
@@ -619,5 +716,70 @@ describe("PullRequestPane conversations", () => {
     expect(labels).toContain("Merge on GitHub");
     await buttonWithText(wrapper, "See the checks").trigger("click");
     expect(scrollSpy).toHaveBeenCalled();
+  });
+
+  it("words state asks with for, started or no time instead of ago", async () => {
+    const asks: Ask[] = [
+      makeTestAsk({ key: "conflicts:0", kind: "conflicts", at: NOW - 2 * 86_400 }),
+      makeTestAsk({ key: "ready:1", kind: "ready", at: NOW - 3600, names: [] }),
+      makeTestAsk({ key: "unsubmitted_review:2", kind: "unsubmitted_review", at: NOW - 3 * 3600 }),
+      makeTestAsk({ key: "behind:3", kind: "behind", at: NOW - 8 * 3600 }),
+      makeTestAsk({ key: "blocked:4", kind: "blocked", at: NOW - 8 * 3600 }),
+    ];
+    const row = makeRow({ asks, base_branch: "main" });
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row));
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    const notices = wrapper.findAll(".notice");
+    expect(notices).toHaveLength(5);
+    expect(notices[0]?.text()).toContain("Conflicts with main for 2d");
+    expect(notices[1]?.text()).toContain("Ready to merge for 1h");
+    expect(notices[2]?.text()).toContain("You haven't submitted your review, started 3h ago");
+    expect(notices[3]?.text()).toContain("Out of date with main");
+    expect(notices[3]?.text()).not.toContain("8h");
+    expect(notices[4]?.text()).toContain("A branch rule blocks the merge");
+    expect(notices[4]?.text()).not.toContain("8h");
+  });
+
+  it("shows the age of a card's ask in amber when it is old", async () => {
+    const threadAsk = makeTestAsk({
+      key: "reply:0",
+      kind: "reply",
+      person: makeTestPerson("ben-okafor"),
+      at: NOW - 8 * 86_400,
+      thread: "t1",
+      comment: "c1",
+      path: "src/worker.ts",
+      line: 12,
+    });
+    const noticeAsk = makeTestAsk({
+      key: "ready:1",
+      kind: "ready",
+      at: NOW - 8 * 86_400,
+      is_new: false,
+    });
+    const discussionAsk = makeTestAsk({
+      key: "follow_up:2",
+      kind: "follow_up",
+      at: NOW - 8 * 86_400,
+      thread: null,
+      comment: "s1",
+      excerpt: "Hello",
+    });
+    const row = makeRow({ asks: [threadAsk, noticeAsk, discussionAsk] });
+    backendMock.getPullRequest.mockResolvedValueOnce(
+      makeDetail(row, {
+        threads: [makeThread({ id: "t1", ask: "reply:0", state: "needs_you" })],
+      }),
+    );
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    const cards = wrapper.findAll(".ask-card");
+    expect(cards).toHaveLength(3);
+    for (const card of cards) {
+      expect(card.find(".age--old").exists()).toBe(true);
+      expect(card.find(".age__clock").exists()).toBe(true);
+    }
+    expect(wrapper.text()).toContain("more than a week");
   });
 });

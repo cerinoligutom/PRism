@@ -9,11 +9,15 @@ defineProps<{
     <template v-if="withIdentity">
       <span class="skeleton__block skeleton__block--title"></span>
       <span class="skeleton__block skeleton__block--meta"></span>
+      <div class="skeleton__gates">
+        <span v-for="index in 3" :key="index" class="skeleton__gate"></span>
+      </div>
     </template>
-    <div class="skeleton__facts">
-      <span v-for="index in 4" :key="index" class="skeleton__fact"></span>
+    <span class="skeleton__durations"></span>
+    <span class="skeleton__activity"></span>
+    <div class="skeleton__jump">
+      <span v-for="index in 4" :key="index" class="skeleton__jump-block"></span>
     </div>
-    <div class="skeleton__jump"></div>
     <div class="skeleton__columns">
       <div class="skeleton__column">
         <span class="skeleton__block skeleton__block--card"></span>
@@ -29,27 +33,46 @@ defineProps<{
 
 <style scoped>
 .skeleton {
-  margin-top: 16px;
   min-width: 0;
 }
 
-.skeleton__facts {
+.skeleton__gates {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
+  margin-top: 16px;
 }
 
-.skeleton__fact {
+.skeleton__gate {
   display: block;
-  height: 64px;
+  height: 61px;
   border-radius: var(--r-3);
   background: var(--bg-3);
 }
 
-.skeleton__jump {
+.skeleton__durations,
+.skeleton__activity {
   display: block;
-  height: 30px;
-  margin-top: 18px;
+  height: 16px;
+  margin-top: 12px;
+  border-radius: var(--r-2);
+  background: var(--bg-3);
+}
+
+.skeleton__jump {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 41px;
+  margin: 16px -20px 0;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border-1);
+}
+
+.skeleton__jump-block {
+  display: block;
+  width: 64px;
+  height: 14px;
   border-radius: var(--r-2);
   background: var(--bg-3);
 }
@@ -93,9 +116,13 @@ defineProps<{
   height: 220px;
 }
 
-@container detail (width < 520px) {
-  .skeleton__facts {
+@container detail (width < 569px) {
+  .skeleton__gates {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .skeleton__gates > :first-child {
+    grid-column: 1 / -1;
   }
 }
 </style>

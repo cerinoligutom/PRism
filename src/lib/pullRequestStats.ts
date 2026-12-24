@@ -1,6 +1,7 @@
 import type { Stats } from "@/api/types";
 import {
   DAY,
+  formatExactTime,
   formatNumber,
   formatRelativeAgo,
   HOUR,
@@ -10,14 +11,12 @@ import {
   YEAR,
 } from "./format";
 
-export interface FactTile {
-  readonly id: "threads" | "oldest" | "answer" | "first_review";
-  /** Null when the pull request has nothing to measure yet. */
-  readonly value: string | null;
-  /** A smaller qualifier after the value, such as "of 12 open" or "median". */
-  readonly note: string | null;
-  /** The tile's label, or why there is no value yet. */
-  readonly label: string;
+export interface DurationCell {
+  readonly id: "oldest" | "answer" | "first_review";
+  readonly value: string;
+  readonly words: string;
+  readonly tooltip: string;
+  readonly old: boolean;
 }
 
 export interface ActivitySummary {
@@ -52,46 +51,38 @@ function plural(count: number, singular: string): string {
   return count === 1 ? singular : `${singular}s`;
 }
 
-/** The four tiles at the top of the pane. */
-export function factTiles(stats: Stats, now: number): readonly FactTile[] {
-  const openThreads = Math.max(0, stats.threads - stats.threads_resolved);
-  const threads: FactTile =
-    stats.threads > 0
-      ? {
-          id: "threads",
-          value: formatNumber(openThreads),
-          note: `of ${formatNumber(stats.threads)} open`,
-          label: "Threads",
-        }
-      : { id: "threads", value: null, note: null, label: "No threads yet" };
-  const oldest: FactTile =
-    stats.oldest_open_thread_at !== null
-      ? {
-          id: "oldest",
-          value: formatDuration(now - stats.oldest_open_thread_at),
-          note: null,
-          label: "Oldest open thread",
-        }
-      : { id: "oldest", value: null, note: null, label: "Nothing is open" };
-  const answer: FactTile =
-    stats.response_seconds !== null
-      ? {
-          id: "answer",
-          value: formatDuration(stats.response_seconds),
-          note: "median",
-          label: "Time to an answer",
-        }
-      : { id: "answer", value: null, note: null, label: "No answers yet" };
-  const firstReview: FactTile =
-    stats.first_review_seconds !== null
-      ? {
-          id: "first_review",
-          value: formatDuration(stats.first_review_seconds),
-          note: null,
-          label: "To the first review",
-        }
-      : { id: "first_review", value: null, note: null, label: "Not reviewed yet" };
-  return [threads, oldest, answer, firstReview];
+/** The three durations under the tiles, each only when it has a value. */
+export function durationCells(stats: Stats, now: number): readonly DurationCell[] {
+  const cells: DurationCell[] = [];
+  const oldest = stats.oldest_open_thread_at;
+  if (oldest !== null) {
+    cells.push({
+      id: "oldest",
+      value: formatDuration(now - oldest),
+      words: "oldest open thread",
+      tooltip: `Started ${formatExactTime(oldest)}`,
+      old: now - oldest >= WEEK,
+    });
+  }
+  if (stats.response_seconds !== null) {
+    cells.push({
+      id: "answer",
+      value: formatDuration(stats.response_seconds),
+      words: "to an answer, median",
+      tooltip: "Half of the answers in threads came faster",
+      old: false,
+    });
+  }
+  if (stats.first_review_seconds !== null) {
+    cells.push({
+      id: "first_review",
+      value: formatDuration(stats.first_review_seconds),
+      words: "to the first review",
+      tooltip: "From ready for review until somebody else reviewed it",
+      old: false,
+    });
+  }
+  return cells;
 }
 
 /** The line under the tiles: participants, comment and review totals, and when. */

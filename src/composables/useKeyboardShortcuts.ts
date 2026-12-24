@@ -4,12 +4,12 @@ import { useRouter } from "vue-router";
 
 import type { PullRequestKey } from "@/api/types";
 import { useOpenLink } from "@/composables/useOpenLink";
-import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
+import { findRowElement, useOpenPullRequest } from "@/composables/useOpenPullRequest";
 import { useRowActions } from "@/composables/useRowActions";
 import { isConversationKind } from "@/lib/asks";
-import { keyFromText, keyText, sameKey } from "@/lib/keys";
+import { keyFromText, sameKey } from "@/lib/keys";
 import { parsePullRequestUrl, unravelUrl } from "@/lib/links";
-import { focusTitle, pageRowElements, titleForRow } from "@/lib/rowElements";
+import { focusTitle, titleForRow } from "@/lib/rowElements";
 import { useArchiveStore } from "@/stores/archive";
 import { useInboxStore } from "@/stores/inbox";
 import { useSyncStore } from "@/stores/sync";
@@ -43,16 +43,6 @@ function paneElement(): HTMLElement | null {
   return document.querySelector<HTMLElement>(".detail[data-row-key]");
 }
 
-function findRowElement(key: PullRequestKey, ask: string | null = null): HTMLElement | null {
-  const wanted = keyText(key);
-  const matches = pageRowElements().filter((element) => element.dataset.rowKey === wanted);
-  if (ask !== null) {
-    const exact = matches.find((element) => (element.dataset.rowAsk ?? "") === ask);
-    if (exact !== undefined) return exact;
-  }
-  return matches[0] ?? null;
-}
-
 function focusedRowElement(): HTMLElement | null {
   const active = document.activeElement;
   if (!(active instanceof HTMLElement)) return null;
@@ -62,14 +52,6 @@ function focusedRowElement(): HTMLElement | null {
 function isFocusInPane(): boolean {
   const active = document.activeElement;
   return active instanceof HTMLElement && active.closest(".detail") !== null;
-}
-
-function focusTitleByKey(key: PullRequestKey, ask: string | null = null): boolean {
-  const row = findRowElement(key, ask);
-  const title = row === null ? null : titleForRow(row);
-  if (title === null) return false;
-  focusTitle(title);
-  return true;
 }
 
 function keyForElement(element: HTMLElement | null): PullRequestKey | null {
@@ -111,7 +93,7 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
   const actions = useRowActions();
   const { openLink } = useOpenLink();
   const router = useRouter();
-  const { current, open, close } = useOpenPullRequest();
+  const { current, open, closeAndRestoreFocus } = useOpenPullRequest();
 
   function paneKey(): PullRequestKey | null {
     return current.value?.key ?? null;
@@ -200,6 +182,11 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
     document.querySelector<HTMLElement>("[data-pane-scroll]")?.focus({ preventScroll: true });
   }
 
+  async function markFirstAskDone(info: RowInfo, ask: string): Promise<void> {
+    const ok = await inbox.markDone(info.key, [ask]);
+    if (ok && current.value !== null) await focusPaneScroll();
+  }
+
   async function openFromFocusedRow(): Promise<void> {
     const active = document.activeElement;
     if (!(active instanceof HTMLElement) || !active.matches("[data-row-title]")) return;
@@ -214,15 +201,6 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
       (ask === null || openState.ask === ask);
     if (!sameRow) await open(key, ask);
     await focusPaneScroll();
-  }
-
-  async function closeAndRestoreFocus(): Promise<void> {
-    const state = current.value;
-    const key = state?.key ?? null;
-    const ask = state?.ask ?? null;
-    await close();
-    await nextTick();
-    if (key !== null) focusTitleByKey(key, ask);
   }
 
   function handleSyncKey(event: KeyboardEvent): boolean {
@@ -349,7 +327,7 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
       const ask = row?.asks.find((item) => isConversationKind(item.kind))?.key;
       if (ask === undefined) return false;
       event.preventDefault();
-      void inbox.markDone(info.key, [ask]);
+      void markFirstAskDone(info, ask);
       return true;
     }
     if (key === "e") {

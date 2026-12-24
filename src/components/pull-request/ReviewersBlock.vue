@@ -1,76 +1,77 @@
 <script setup lang="ts">
-import { Users } from "@lucide/vue";
+import { computed } from "vue";
 
 import type { ReviewerProgress, Row } from "@/api/types";
-import PRismAvatar from "@/components/ui/PRismAvatar.vue";
+import PRismAge from "@/components/ui/PRismAge.vue";
+import PRismFace from "@/components/ui/PRismFace.vue";
+import { segmentsText } from "@/lib/asks";
 import { formatShortTime } from "@/lib/format";
+import { HIDDEN_REVIEWER } from "@/lib/names";
+import { orderReviewers, reviewsWords } from "@/lib/signals";
+import PaneBlock from "./PaneBlock.vue";
 
-defineProps<{
+const props = defineProps<{
   reviewers: Row["reviewers"];
   now: number;
 }>();
 
-const PROGRESS: Record<ReviewerProgress, { label: string; tone: string }> = {
-  pending: { label: "Asked", tone: "" },
-  approved: { label: "Approved", tone: "c-approved" },
-  changes_requested: { label: "Changes requested", tone: "c-changes" },
-  commented: { label: "Commented", tone: "c-open" },
-  dismissed: { label: "Dismissed", tone: "c-draft" },
+const PROGRESS: Record<ReviewerProgress, string> = {
+  pending: "Asked",
+  approved: "Approved",
+  changes_requested: "Changes requested",
+  commented: "Commented",
+  dismissed: "Dismissed",
 };
 
-function progressInfo(progress: ReviewerProgress): { label: string; tone: string } {
-  return PROGRESS[progress];
+const ordered = computed(() => orderReviewers(props.reviewers));
+const words = computed(() => segmentsText(reviewsWords(props.reviewers)));
+
+function reviewerName(state: Row["reviewers"][number]): string {
+  if (state.is_you) return "you";
+  return state.reviewer.name || HIDDEN_REVIEWER;
 }
 </script>
 
 <template>
-  <section id="reviewers" data-jump-section="reviewers" class="block" aria-labelledby="reviewers-title">
-    <h3 id="reviewers-title" class="block__head">Reviewers</h3>
+  <PaneBlock
+    id="reviewers"
+    data-jump-section="reviewers"
+    heading-id="reviewers-title"
+    label="Reviewers"
+  >
+    <template #right>{{ words }}</template>
     <div class="people">
-      <div v-for="entry in reviewers" :key="`${entry.reviewer.kind}:${entry.reviewer.name}`" class="people__row">
-        <span v-if="entry.reviewer.kind === 'team'" class="avatar avatar--team">
-          <Users class="icon icon--xs" aria-hidden="true" />
-        </span>
-        <PRismAvatar
-          v-else
-          :login="entry.reviewer.name || 'unknown'"
-          :avatar-url="entry.reviewer.avatar_url"
-          size="md"
-          :tooltip="entry.reviewer.name || 'Hidden reviewer'"
-        />
-        <span class="people__name">{{ entry.reviewer.name || "Hidden reviewer" }}</span>
-        <span class="people__state" :class="progressInfo(entry.progress).tone">
-          {{ progressInfo(entry.progress).label }}
-          <span v-if="entry.at !== null" class="status__time">{{ formatShortTime(entry.at, now) }}</span>
+      <div
+        v-for="entry in ordered"
+        :key="`${entry.reviewer.kind}:${entry.reviewer.name}:${entry.is_you}`"
+        class="people__row"
+      >
+        <PRismFace :state="entry" />
+        <span class="people__name">{{ reviewerName(entry) }}</span>
+        <span class="people__state">
+          <span>{{ PROGRESS[entry.progress] }}</span>
+          <PRismAge
+            v-if="entry.progress === 'pending' && entry.at !== null"
+            class="people__time"
+            :at="entry.at"
+            :now="now"
+            :active="true"
+          />
+          <span v-else-if="entry.at !== null" class="people__time people__time--plain">{{ formatShortTime(entry.at, now) }}</span>
         </span>
       </div>
     </div>
-  </section>
+  </PaneBlock>
 </template>
 
 <style scoped>
-.block {
-  margin-top: 22px;
-  min-width: 0;
-}
-
-.block__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 9px;
-  font-size: var(--fs-12);
-  font-weight: 600;
-  color: var(--text-strong);
-}
-
 .people {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-  gap: 2px 18px;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 0 18px;
 }
 
-@container detail (width >= 860px) {
+@container detail (width >= 859px) {
   .people {
     grid-template-columns: 1fr;
   }
@@ -79,16 +80,11 @@ function progressInfo(progress: ReviewerProgress): { label: string; tone: string
 .people__row {
   display: flex;
   align-items: center;
-  gap: 9px;
-  height: 30px;
+  gap: 10px;
+  height: 28px;
+  min-width: 0;
   font-size: var(--fs-12);
   color: var(--text);
-  min-width: 0;
-}
-
-.avatar--team {
-  border-radius: var(--r-2);
-  background: var(--bg-5);
 }
 
 .people__name {
@@ -99,32 +95,22 @@ function progressInfo(progress: ReviewerProgress): { label: string; tone: string
 }
 
 .people__state {
-  margin-left: auto;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  margin-left: auto;
+  flex: none;
   font-size: var(--fs-11);
+  color: var(--text-mute);
   white-space: nowrap;
 }
 
-.status__time {
-  font: var(--fs-10) var(--font-mono);
-  color: var(--text-faint);
+.people__time {
+  font-size: var(--fs-10);
+  font-variant-numeric: tabular-nums;
 }
 
-.c-approved {
-  color: var(--success);
-}
-
-.c-changes {
-  color: var(--danger);
-}
-
-.c-open {
-  color: var(--info);
-}
-
-.c-draft {
+.people__time--plain {
   color: var(--text-faint);
 }
 </style>

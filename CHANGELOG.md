@@ -24,6 +24,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 
 ### Changed
 
+- An opened pull request starts with its marks: how it stands, what stops it, a bar of its threads, its reviewers and its checks. They're there before the rest has loaded.
 - Looking at a pull request takes its dot away, but it stays in its section until it's dealt with. In version 1, opening it was enough to make a review request go away.
 - The details are next to the list: first the numbers and the conversations that need you, then the other threads, the discussion, reviewers, checks and the timeline.
 - PRism looks for changes every minute instead of every five, and also when you come back to the window.

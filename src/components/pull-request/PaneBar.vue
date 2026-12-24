@@ -3,7 +3,7 @@ import { Archive, ArchiveRestore, ExternalLink, Link, X } from "@lucide/vue";
 
 import type { Row } from "@/api/types";
 import PRismButton from "@/components/ui/PRismButton.vue";
-import PRismTooltip from "@/components/ui/PRismTooltip.vue";
+import PRismIconButton from "@/components/ui/PRismIconButton.vue";
 import UnravelIcon from "@/components/ui/UnravelIcon.vue";
 import { unravelUrl } from "@/lib/links";
 import { useToastStore } from "@/stores/toast";
@@ -22,7 +22,7 @@ const emit = defineEmits<{
 const toast = useToastStore();
 
 const archiveLabel = (): string =>
-  props.archived ? "Take out of the archive" : "Archive pull request";
+  props.archived ? "Take out of the archive" : "Archive";
 
 function openUnravel(): void {
   if (props.row === null) return;
@@ -42,38 +42,27 @@ async function copyLink(): Promise<void> {
 
 <template>
   <div class="detail__bar">
-    <span v-if="row !== null" class="detail__ref">{{ row.owner }}/{{ row.repo }} #{{ row.number }}</span>
+    <span v-if="row !== null" class="detail__ref">{{ row.owner }}/{{ row.repo }} <span class="detail__number">#{{ row.number }}</span></span>
     <div class="detail__actions">
       <template v-if="row !== null">
-        <PRismTooltip text="Copy link" :as-child="true">
-          <PRismButton variant="ghost" icon aria-label="Copy link" @click="copyLink">
-            <Link class="icon" aria-hidden="true" />
-          </PRismButton>
-        </PRismTooltip>
-        <PRismTooltip :text="archiveLabel()" :as-child="true">
-          <PRismButton
-            variant="ghost"
-            icon
-            :aria-label="archiveLabel()"
-            @click="emit('archive')"
-          >
-            <ArchiveRestore v-if="archived" class="icon" aria-hidden="true" />
-            <Archive v-else class="icon" aria-hidden="true" />
-          </PRismButton>
-        </PRismTooltip>
-        <PRismTooltip text="Open on Unravel" :as-child="true">
-          <PRismButton variant="ghost" icon aria-label="Open on Unravel" @click="openUnravel">
-            <UnravelIcon class="icon icon--filled" />
-          </PRismButton>
-        </PRismTooltip>
-        <PRismButton size="sm" @click="openExternal(row.url)">
+        <PRismIconButton label="Copy link" @click="copyLink">
+          <Link class="icon" aria-hidden="true" />
+        </PRismIconButton>
+        <PRismIconButton :label="archiveLabel()" @click="emit('archive')">
+          <ArchiveRestore v-if="archived" class="icon" aria-hidden="true" />
+          <Archive v-else class="icon" aria-hidden="true" />
+        </PRismIconButton>
+        <PRismIconButton label="Open on Unravel" @click="openUnravel">
+          <UnravelIcon class="icon icon--filled" />
+        </PRismIconButton>
+        <PRismButton @click="openExternal(row.url)">
           Open on GitHub
           <ExternalLink class="icon icon--xs" aria-hidden="true" />
         </PRismButton>
       </template>
-      <PRismButton variant="ghost" icon aria-label="Close detail pane" @click="emit('close')">
+      <PRismIconButton label="Close" shortcut="Esc" @click="emit('close')">
         <X class="icon" aria-hidden="true" />
-      </PRismButton>
+      </PRismIconButton>
     </div>
   </div>
 </template>
@@ -90,12 +79,18 @@ async function copyLink(): Promise<void> {
 }
 
 .detail__ref {
-  font: var(--fs-11) var(--font-mono);
+  font-family: var(--font-sans);
+  font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
   color: var(--text-mute);
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.detail__number {
+  font-variant-numeric: tabular-nums;
 }
 
 .detail__actions {

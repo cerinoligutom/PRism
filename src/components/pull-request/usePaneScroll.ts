@@ -1,11 +1,16 @@
 import { computed, onBeforeUnmount, ref, type ComputedRef, type Ref } from "vue";
 
 import type { PullRequestDetail, Row } from "@/api/types";
+import { formatNumber } from "@/lib/format";
+
+export type JumpMark = "you" | "stop" | "running" | null;
 
 export interface JumpLink {
   readonly id: string;
   readonly label: string;
   readonly count: number | null;
+  readonly mark: JumpMark;
+  readonly ariaLabel: string | null;
 }
 
 export interface PaneScrollOptions {
@@ -45,13 +50,23 @@ export function usePaneScroll(options: PaneScrollOptions): PaneScrollController 
     if (value === null || row === null) return [];
     const links: JumpLink[] = [];
     const needsYou = options.getNeedsYouCount();
-    if (needsYou > 0) links.push({ id: "needs-you", label: "Needs you", count: needsYou });
+    if (needsYou > 0) {
+      links.push({
+        id: "needs-you",
+        label: "Needs you",
+        count: needsYou,
+        mark: "you",
+        ariaLabel: `Needs you, ${formatNumber(needsYou)}`,
+      });
+    }
     const threadCount = value.threads.filter((thread) => thread.state !== "needs_you").length;
     if (threadCount > 0) {
       links.push({
         id: "threads",
         label: "Threads",
         count: value.stats.threads > 0 ? value.stats.threads : value.threads.length,
+        mark: null,
+        ariaLabel: null,
       });
     }
     const hasDiscussion = value.description.trim() !== "" || value.stream.length > 0;
@@ -60,20 +75,53 @@ export function usePaneScroll(options: PaneScrollOptions): PaneScrollController 
         id: "discussion",
         label: "Discussion",
         count: value.stream.length > 0 ? value.stream.length : null,
+        mark: null,
+        ariaLabel: null,
       });
     }
     if (row.reviewers.length > 0) {
-      links.push({ id: "reviewers", label: "Reviewers", count: row.reviewers.length });
-    }
-    if (value.checks.length > 0) {
+      const changes = row.reviewers.some((state) => state.progress === "changes_requested");
       links.push({
-        id: "checks",
-        label: "Checks",
-        count: row.checks.total > 0 ? row.checks.total : value.checks.length,
+        id: "reviewers",
+        label: "Reviewers",
+        count: row.reviewers.length,
+        mark: changes ? "stop" : null,
+        ariaLabel: changes
+          ? `Reviewers, ${formatNumber(row.reviewers.length)}, changes requested`
+          : null,
       });
     }
+    if (value.checks.length > 0) {
+      const { checks } = row;
+      if (checks.state === "failed") {
+        links.push({
+          id: "checks",
+          label: "Checks",
+          count: checks.failed > 0 ? checks.failed : null,
+          mark: "stop",
+          ariaLabel: `Checks, ${formatNumber(checks.failed)} failed`,
+        });
+      } else if (checks.state === "running") {
+        const finished = checks.passed + checks.failed;
+        links.push({
+          id: "checks",
+          label: "Checks",
+          count: null,
+          mark: "running",
+          ariaLabel: `Checks, ${formatNumber(finished)} of ${formatNumber(checks.total)} finished`,
+        });
+      } else {
+        links.push({
+          id: "checks",
+          label: "Checks",
+          count: checks.total > 0 ? checks.total : value.checks.length,
+          mark: null,
+          ariaLabel: null,
+        });
+      }
+    }
     if (options.getTimelineCount() > 0) {
-      links.push({ id: "timeline", label: "Timeline", count: null });
+      links.push({ id: "timeline", label: "Timeline", count: null, mark: null, ariaLabel: null });
     }
     return links;
   });
@@ -131,10 +179,11 @@ export function usePaneScroll(options: PaneScrollOptions): PaneScrollController 
       scheduleScrollSettle(150);
       return;
     }
-    if (pinnedSection !== null) {
+    if (pinnedSection !== null && jumpLinks.value.some((link) => link.id === pinnedSection)) {
       activeSection.value = pinnedSection;
       return;
     }
+    pinnedSection = null;
     computeActiveSection();
   }
 

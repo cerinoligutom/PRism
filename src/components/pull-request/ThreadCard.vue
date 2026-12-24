@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { Check, ExternalLink, FileCode } from "@lucide/vue";
 
 import type { Ask, CommentDetail, ThreadDetail } from "@/api/types";
-import PRismButton from "@/components/ui/PRismButton.vue";
+import PRismAge from "@/components/ui/PRismAge.vue";
+import { askLine } from "@/lib/asks";
+import { isOld } from "@/lib/signals";
 import {
   askEventText,
+  askEventVerb,
   splitThreadComments,
-  threadStateText,
 } from "@/lib/pullRequestAsks";
+import AskCard from "./AskCard.vue";
+import AskFoot from "./AskFoot.vue";
 import CommentItem from "./CommentItem.vue";
+import GhostButton from "./GhostButton.vue";
 import HunkView from "./HunkView.vue";
-import { openExternal } from "./openExternal";
 
 const props = withDefaults(
   defineProps<{
@@ -39,7 +42,19 @@ const lastCommentId = computed<string | null>(() => {
   return last?.id ?? null;
 });
 const stateText = computed<string>(() =>
-  props.ask === null ? threadStateText(props.thread) : askEventText(props.ask, props.now),
+  props.ask === null ? "" : askEventText(props.ask, props.now),
+);
+const askIcon = computed(() =>
+  props.ask === null ? undefined : askLine(props.ask, { now: props.now }).icon,
+);
+const askLook = computed<"new" | "seen">(() =>
+  props.ask?.is_new === true ? "new" : "seen",
+);
+const askOld = computed<boolean>(
+  () => props.ask !== null && isOld(props.ask.at, props.now),
+);
+const askVerb = computed<string>(() =>
+  props.ask === null ? "" : askEventVerb(props.ask),
 );
 
 function isNew(comment: CommentDetail): boolean {
@@ -51,23 +66,30 @@ function seenAttr(comment: CommentDetail): string | undefined {
   return props.seenFor;
 }
 
-function reply(): void {
-  openExternal(props.ask?.url ?? props.thread.url);
+function markDone(): void {
+  if (props.ask !== null) emit("done", props.ask.key);
 }
 </script>
 
 <template>
-  <article
+  <AskCard
     class="thread"
-    :class="{ 'thread--you': ask !== null }"
+    :edge="ask !== null"
+    :head="ask !== null"
+    :icon="askIcon"
+    :look="askLook"
     :aria-label="pathLine"
   >
-    <div class="thread__head">
-      <FileCode class="icon icon--sm thread__icon" aria-hidden="true" />
+    <template v-if="ask !== null" #title>
       <span class="thread__path"><bdi>{{ pathLine }}</bdi></span>
-      <span v-if="ask === null && thread.is_outdated" class="thread__outdated">Outdated</span>
-      <span class="thread__state" :class="{ 'thread__state--ask': ask !== null }">{{ stateText }}</span>
-    </div>
+    </template>
+    <template v-if="ask !== null" #side>
+      <span class="thread__state thread__state--ask">
+        <template v-if="askOld">{{ askVerb }} <PRismAge :at="ask.at" :now="now" ago :active="true" /></template>
+        <template v-else>{{ stateText }}</template>
+      </span>
+    </template>
+
     <HunkView v-if="thread.hunk.trim() !== ''" :hunk="thread.hunk" :path="thread.path" />
     <div v-if="thread.comments.length > 0" class="thread__comments">
       <CommentItem
@@ -79,15 +101,11 @@ function reply(): void {
         :data-seen-for="seenAttr(comment)"
       />
       <template v-if="split.hiddenCount > 0">
-        <button
-          v-if="!middleOpen"
-          type="button"
-          class="thread__more"
-          :aria-expanded="false"
-          @click="middleOpen = true"
-        >
-          {{ split.hiddenCount }} more comments
-        </button>
+        <div v-if="!middleOpen" class="thread__more-row">
+          <GhostButton :aria-expanded="false" @click="middleOpen = true">
+            {{ split.hiddenCount }} more comments
+          </GhostButton>
+        </div>
         <template v-else>
           <CommentItem
             v-for="comment in split.middle"
@@ -107,132 +125,28 @@ function reply(): void {
         :now="now"
         :data-seen-for="seenAttr(comment)"
       />
-      <button
-        v-if="split.hiddenCount > 0 && middleOpen"
-        type="button"
-        class="thread__more"
-        :aria-expanded="true"
-        @click="middleOpen = false"
-      >
-        Show fewer comments
-      </button>
+      <div v-if="split.hiddenCount > 0 && middleOpen" class="thread__more-row">
+        <GhostButton :aria-expanded="true" @click="middleOpen = false">
+          Show fewer comments
+        </GhostButton>
+      </div>
     </div>
-    <div class="thread__foot">
-      <PRismButton size="sm" @click="reply">
-        Reply on GitHub
-        <ExternalLink class="icon icon--xs" aria-hidden="true" />
-      </PRismButton>
-      <template v-if="ask !== null">
-        <PRismButton variant="ghost" size="sm" @click="emit('done', ask.key)">
-          <Check class="icon icon--xs" aria-hidden="true" />
-          Done
-        </PRismButton>
-        <span class="hint">Done hides it until someone writes again</span>
-      </template>
-    </div>
-  </article>
+    <AskFoot
+      :url="ask?.url ?? thread.url"
+      :done="ask !== null"
+      @done="markDone"
+    />
+  </AskCard>
 </template>
 
 <style scoped>
-.thread {
-  border: 1px solid var(--border-2);
-  border-radius: var(--r-3);
-  overflow: hidden;
-  background: var(--bg-2);
-}
-
-.thread--you {
-  border-color: color-mix(in oklab, var(--accent) 55%, var(--border-2));
-}
-
-.thread__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 8px 0 11px;
-  font-size: var(--fs-11);
-  color: var(--text-mute);
-  min-width: 0;
-}
-
-.thread__icon {
-  color: var(--text-faint);
-}
-
-.thread__path {
-  font: var(--fs-11) var(--font-mono);
-  color: var(--text);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  direction: rtl;
-  text-align: left;
-}
-
-.thread__path bdi {
-  direction: ltr;
-  unicode-bidi: isolate;
-}
-
-.thread__path--plain {
-  font-family: inherit;
-}
-
-.thread__outdated {
-  flex: none;
-  font-size: var(--fs-10);
-  color: var(--text-faint);
-}
-
-.thread__state {
-  margin-left: auto;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: var(--fs-11);
-}
-
-.thread__state--ask {
-  color: var(--accent-strong);
-}
-
 .thread__comments {
   min-width: 0;
 }
 
-.thread__more {
-  display: block;
-  width: 100%;
-  padding: 7px 12px;
-  border: 0;
+.thread__more-row {
+  padding: 4px 12px 4px 43px;
   border-block: 1px solid var(--border-1);
   background: var(--bg-2);
-  color: var(--text-mute);
-  font: 500 var(--fs-11) var(--font-sans);
-  text-align: left;
-  cursor: pointer;
-}
-
-.thread__more:hover {
-  background: var(--bg-3);
-  color: var(--text);
-}
-
-.thread__foot {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  padding: 8px 10px;
-  border-top: 1px solid var(--border-1);
-  background: var(--bg-2);
-}
-
-.thread__foot .hint {
-  margin-left: auto;
-  font-size: var(--fs-10);
-  color: var(--text-faint);
 }
 </style>

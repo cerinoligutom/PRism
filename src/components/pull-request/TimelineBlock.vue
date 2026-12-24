@@ -15,13 +15,16 @@ import {
 } from "@lucide/vue";
 
 import type { Event } from "@/api/types";
-import { formatShortTime } from "@/lib/format";
+import { formatNumber, formatShortTime } from "@/lib/format";
 import {
   clipTimeline,
   type TimelineIconName,
   type TimelineLine,
   type TimelineTone,
 } from "@/lib/pullRequestTimeline";
+import GhostButton from "./GhostButton.vue";
+import LineChevron from "./LineChevron.vue";
+import PaneBlock from "./PaneBlock.vue";
 
 const props = defineProps<{
   lines: readonly TimelineLine[];
@@ -78,18 +81,17 @@ function commitText(event: Event): string {
 </script>
 
 <template>
-  <section id="timeline" data-jump-section="timeline" class="block" aria-labelledby="timeline-title">
-    <h3 id="timeline-title" class="block__head">Timeline</h3>
-
-    <button
-      v-if="clip.hidden > 0"
-      type="button"
-      class="event event--more"
-      :aria-expanded="false"
-      @click="showEarlier = true"
-    >
-      Show {{ clip.hidden }} earlier
-    </button>
+  <PaneBlock
+    id="timeline"
+    data-jump-section="timeline"
+    heading-id="timeline-title"
+    label="Timeline"
+  >
+    <div v-if="clip.hidden > 0" class="timeline__more">
+      <GhostButton :aria-expanded="false" @click="showEarlier = true">
+        Show {{ formatNumber(clip.hidden) }} earlier
+      </GhostButton>
+    </div>
 
     <template v-for="line in clip.visible" :key="line.id">
       <button
@@ -100,11 +102,14 @@ function commitText(event: Event): string {
         @click="toggleGroup(line.id)"
       >
         <component :is="ICONS[line.icon]" class="icon" aria-hidden="true" />
-        <span class="event__text">
-          <template v-for="(part, index) in line.parts" :key="index">
-            <b v-if="part.strong" :class="toneClass(part.tone)">{{ part.text }}</b>
-            <span v-else :class="toneClass(part.tone)">{{ part.text }}</span>
-          </template>
+        <span class="event__text event__text--fold">
+          <span class="event__label">
+            <template v-for="(part, index) in line.parts" :key="index">
+              <b v-if="part.strong" :class="toneClass(part.tone)">{{ part.text }}</b>
+              <span v-else :class="toneClass(part.tone)">{{ part.text }}</span>
+            </template>
+          </span>
+          <LineChevron :open="isGroupOpen(line.id)" />
         </span>
         <time>{{ formatShortTime(line.at, now) }}</time>
       </button>
@@ -130,29 +135,20 @@ function commitText(event: Event): string {
         </div>
       </template>
     </template>
-  </section>
+  </PaneBlock>
 </template>
 
 <style scoped>
-.block {
-  margin-top: 22px;
-  min-width: 0;
-}
-
-.block__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 9px;
-  font-size: var(--fs-12);
-  font-weight: 600;
-  color: var(--text-strong);
+.timeline__more {
+  margin-bottom: 4px;
+  padding-left: 30px;
 }
 
 .event {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  gap: 9px;
+  font-variant-numeric: tabular-nums;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  gap: 10px;
   align-items: center;
   width: 100%;
   min-height: 28px;
@@ -165,20 +161,11 @@ function commitText(event: Event): string {
   text-align: left;
 }
 
-.event--toggle,
-.event--more {
+.event--toggle {
   cursor: pointer;
 }
 
-.event--more {
-  display: flex;
-  align-items: center;
-  color: var(--text-faint);
-  white-space: nowrap;
-}
-
-.event--toggle:hover .event__text,
-.event--more:hover {
+.event--toggle:hover .event__text {
   color: var(--text);
 }
 
@@ -192,8 +179,23 @@ function commitText(event: Event): string {
   overflow-wrap: anywhere;
 }
 
+.event__text--fold {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.event__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .event time {
-  font: var(--fs-10) var(--font-mono);
+  font-family: var(--font-sans);
+  font-size: var(--fs-10);
+  font-variant-numeric: tabular-nums;
   color: var(--text-faint);
   white-space: nowrap;
 }
@@ -202,6 +204,7 @@ function commitText(event: Event): string {
   color: var(--text-faint);
   width: 14px;
   height: 14px;
+  justify-self: center;
 }
 
 .event--commit .event__text {
@@ -209,7 +212,7 @@ function commitText(event: Event): string {
 }
 
 .c-open {
-  color: var(--info);
+  color: var(--text-mute);
 }
 
 .c-approved {

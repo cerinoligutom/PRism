@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import PRismMarkdown from "@/components/ui/PRismMarkdown.vue";
+import GhostButton from "./GhostButton.vue";
 
 const CONTENT_LIMIT = 320;
 const contentLimit = `${CONTENT_LIMIT}px`;
@@ -73,15 +74,9 @@ onBeforeUnmount(() => {
     >
       <PRismMarkdown :html="html" :fallback="fallback" :url="url" />
     </div>
-    <button
-      v-if="clamp && isTall && !expanded"
-      type="button"
-      class="expandable__show"
-      aria-expanded="false"
-      @click="expanded = true"
-    >
-      Show all
-    </button>
+    <div v-if="clamp && isTall && !expanded" class="expandable__more">
+      <GhostButton :aria-expanded="false" @click="expanded = true">Show all</GhostButton>
+    </div>
   </div>
 </template>
 
@@ -103,17 +98,7 @@ onBeforeUnmount(() => {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent 100%);
 }
 
-.expandable__show {
+.expandable__more {
   margin-top: 4px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent-strong);
-  font: 500 var(--fs-11) var(--font-sans);
-  cursor: pointer;
-}
-
-.expandable__show:hover {
-  text-decoration: underline;
 }
 </style>

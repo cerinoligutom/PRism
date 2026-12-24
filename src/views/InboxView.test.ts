@@ -330,7 +330,7 @@ describe("InboxView", () => {
     expect(wrapper.find(".page--split").exists()).toBe(true);
     expect(wrapper.get(".detail__title").text()).toBe("First PR");
 
-    await wrapper.get('button[aria-label="Close detail pane"]').trigger("click");
+    await wrapper.get('button[aria-label="Close"]').trigger("click");
     await settle();
     expect(router.currentRoute.value.query.pr).toBeUndefined();
 
@@ -380,7 +380,7 @@ describe("InboxView", () => {
     expect(sectionTitleFor(wrapper, "First PR")).toContain("Needs your reply");
     expect(sectionTitleFor(wrapper, "Second PR")).toContain("Waiting for review");
 
-    await wrapper.get('button[aria-label="Close detail pane"]').trigger("click");
+    await wrapper.get('button[aria-label="Close"]').trigger("click");
     await settle();
     await nextTick();
     expect(sectionTitleFor(wrapper, "First PR")).toContain("Waiting for review");
@@ -405,7 +405,7 @@ describe("InboxView", () => {
     await settle();
 
     // PRism answers first, and the new list comes a moment later.
-    await wrapper.get('.detail button[aria-label="Archive pull request"]').trigger("click");
+    await wrapper.get('.detail button[aria-label="Archive"]').trigger("click");
     await settle();
     expect(router.currentRoute.value.query.pr).toBe("1:pr-1");
     inbox.inbox = { revision: 2, rows: rows.slice(1), new_count: 0 };

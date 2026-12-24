@@ -3,11 +3,12 @@ import { computed } from "vue";
 import { ExternalLink } from "@lucide/vue";
 
 import type { Ask, Row, StreamEntry } from "@/api/types";
+import AskText from "@/components/ui/AskText.vue";
+import PRismAge from "@/components/ui/PRismAge.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import { askLine, type AskSegment } from "@/lib/asks";
-import { formatRelativeAgo } from "@/lib/format";
 import { askAction, requestedChangesText } from "@/lib/pullRequestAsks";
-import AskIcon from "@/components/ui/AskIcon.vue";
+import AskCard from "./AskCard.vue";
 import ExpandableHtml from "./ExpandableHtml.vue";
 import { openExternal } from "./openExternal";
 
@@ -33,7 +34,13 @@ const detailText = computed<string>(() =>
   detailSegments.value.map((segment) => segment.text).join(" "),
 );
 const changesComment = computed(() => requestedChangesText(props.stream, props.ask));
-const timeLabel = computed<string>(() => formatRelativeAgo(props.ask.at, props.now));
+const timeKind = computed<"ago" | "for" | "started" | "none">(() => {
+  const { kind, names } = props.ask;
+  if (kind === "behind" || kind === "blocked") return "none";
+  if (kind === "conflicts" || (kind === "ready" && names.length === 0)) return "for";
+  if (kind === "unsubmitted_review") return "started";
+  return "ago";
+});
 
 function runAction(): void {
   if (action.value.kind === "checks") emit("jump", "checks");
@@ -42,25 +49,22 @@ function runAction(): void {
 </script>
 
 <template>
-  <article
+  <AskCard
     class="notice"
-    :class="{ 'notice--danger': line.tone === 'danger' }"
+    layout="notice"
+    :icon="line.icon"
+    :look="ask.is_new ? 'new' : 'seen'"
     :aria-label="line.label"
   >
-    <AskIcon :name="line.icon" class="notice__icon" />
-    <span class="notice__line">
-      <template v-for="(segment, index) in inlineSegments" :key="index">
-        <template v-if="index > 0">{{ " " }}</template>
-        <b v-if="segment.kind === 'strong'">{{ segment.text }}</b>
-        <code v-else-if="segment.kind === 'code'">{{ segment.text }}</code>
-        <template v-else>{{ segment.text }}</template>
-      </template>
-      <span class="notice__time">{{ " " + timeLabel }}</span>
-    </span>
-    <PRismButton size="sm" @click="runAction">
-      {{ action.label }}
-      <ExternalLink v-if="action.kind === 'github'" class="icon icon--xs" aria-hidden="true" />
-    </PRismButton>
+    <template #title>
+      <span class="notice__line"><AskText :segments="inlineSegments" /><template v-if="timeKind === 'ago'">{{ " " }}</template><template v-else-if="timeKind === 'for'">{{ " " }}for{{ " " }}</template><template v-else-if="timeKind === 'started'">, started{{ " " }}</template><PRismAge v-if="timeKind !== 'none'" :at="ask.at" :now="now" :ago="timeKind !== 'for'" :active="true" /></span>
+    </template>
+    <template #side>
+      <PRismButton size="sm" @click="runAction">
+        {{ action.label }}
+        <ExternalLink v-if="action.kind === 'github'" class="icon icon--xs" aria-hidden="true" />
+      </PRismButton>
+    </template>
     <div v-if="changesComment !== null" class="notice__detail">
       <ExpandableHtml
         :html="changesComment.html"
@@ -69,51 +73,13 @@ function runAction(): void {
       />
     </div>
     <div v-else-if="detailText !== ''" class="notice__detail">{{ detailText }}</div>
-  </article>
+  </AskCard>
 </template>
 
 <style scoped>
-.notice {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px 10px;
-  padding: 10px 10px 10px 12px;
-  border: 1px solid color-mix(in oklab, var(--accent) 55%, var(--border-2));
-  border-radius: var(--r-3);
-  background: var(--bg-2);
-  font-size: var(--fs-12);
-  color: var(--text);
-}
-
-.notice--danger {
-  border-color: color-mix(in oklab, var(--danger) 50%, var(--border-2));
-}
-
-.notice__icon {
-  color: var(--text-faint);
-}
-
-.notice--danger .notice__icon {
-  color: var(--danger);
-}
-
 .notice__line {
   min-width: 0;
-}
-
-.notice__line b {
-  color: var(--text-strong);
-  font-weight: 600;
-}
-
-.notice__line code {
-  font: var(--fs-11) var(--font-mono);
-  color: var(--text-mute);
-}
-
-.notice__time {
-  color: var(--text-mute);
+  font-variant-numeric: tabular-nums;
 }
 
 .notice__detail {

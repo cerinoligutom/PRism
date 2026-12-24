@@ -3,11 +3,14 @@ import { computed, ref } from "vue";
 import { Bot } from "@lucide/vue";
 
 import type { PullRequestDetail, Row } from "@/api/types";
-import PRismAvatar from "@/components/ui/PRismAvatar.vue";
 import { formatRelativeAgo } from "@/lib/format";
+import { DELETED_ACCOUNT } from "@/lib/names";
 import { groupStreamEntries } from "@/lib/pullRequestStream";
+import CommentFrame from "./CommentFrame.vue";
 import CommentItem from "./CommentItem.vue";
 import ExpandableHtml from "./ExpandableHtml.vue";
+import LineChevron from "./LineChevron.vue";
+import PaneBlock from "./PaneBlock.vue";
 
 const props = defineProps<{
   detail: PullRequestDetail;
@@ -18,7 +21,7 @@ const props = defineProps<{
 
 const hasDescription = computed<boolean>(() => props.detail.description.trim() !== "");
 const descriptionAuthor = computed(() => props.row.author);
-const descriptionLogin = computed<string>(() => descriptionAuthor.value?.login ?? "unknown");
+const descriptionLogin = computed<string>(() => descriptionAuthor.value?.login ?? DELETED_ACCOUNT);
 const streamRows = computed(() =>
   groupStreamEntries(props.detail.stream, props.newCommentIds),
 );
@@ -33,31 +36,23 @@ function toggleGroup(key: string): void {
 </script>
 
 <template>
-  <section id="discussion" data-jump-section="discussion" class="block" aria-labelledby="discussion-title">
-    <h3 id="discussion-title" class="block__head">
-      Discussion
-      <span v-if="detail.stream.length > 0" class="section__count">{{ detail.stream.length }}</span>
-    </h3>
-
+  <PaneBlock
+    id="discussion"
+    data-jump-section="discussion"
+    heading-id="discussion-title"
+    label="Discussion"
+    :count="detail.stream.length > 0 ? detail.stream.length : null"
+  >
     <article v-if="hasDescription" class="thread thread--description" aria-label="Description">
-      <div class="comment comment--description">
-        <PRismAvatar
-          class="comment__avatar"
-          :login="descriptionLogin"
-          :avatar-url="descriptionAuthor?.avatar_url ?? null"
-          size="md"
-          :tooltip="descriptionAuthor?.login ?? 'Description'"
-        />
-        <div class="comment__main">
-          <div class="comment__head">
-            <b>{{ descriptionAuthor?.login ?? "The author" }}</b>
-            <span>description</span>
-          </div>
-          <div class="comment__body">
-            <ExpandableHtml :html="detail.description" :url="row.url" clamp />
-          </div>
-        </div>
-      </div>
+      <CommentFrame
+        :login="descriptionLogin"
+        :avatar-url="descriptionAuthor?.avatar_url ?? null"
+      >
+        <template #behind>
+          <span>description</span>
+        </template>
+        <ExpandableHtml :html="detail.description" :url="row.url" clamp />
+      </CommentFrame>
     </article>
 
     <article v-if="detail.stream.length > 0" class="thread thread--discussion" aria-label="Conversation">
@@ -78,7 +73,10 @@ function toggleGroup(key: string): void {
             @click="toggleGroup(row.key)"
           >
             <Bot class="stream-group__icon" aria-hidden="true" />
-            <span class="stream-group__text">{{ row.label }}</span>
+            <span class="stream-group__text">
+              <span class="stream-group__label">{{ row.label }}</span>
+              <LineChevron :open="openGroups.has(row.key)" />
+            </span>
             <time class="stream-group__time">{{ formatRelativeAgo(row.at, now) }}</time>
           </button>
           <template v-if="openGroups.has(row.key)">
@@ -95,32 +93,12 @@ function toggleGroup(key: string): void {
         </div>
       </template>
     </article>
-  </section>
+  </PaneBlock>
 </template>
 
 <style scoped>
-.block {
-  margin-top: 22px;
-  min-width: 0;
-}
-
-.block__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 9px;
-  font-size: var(--fs-12);
-  font-weight: 600;
-  color: var(--text-strong);
-}
-
-.block__head .section__count {
-  font: 500 var(--fs-10)/1 var(--font-mono);
-  color: var(--text-faint);
-}
-
 .thread {
-  border: 1px solid var(--border-2);
+  border: 1px solid var(--border-1);
   border-radius: var(--r-3);
   overflow: hidden;
   background: var(--bg-2);
@@ -130,48 +108,13 @@ function toggleGroup(key: string): void {
   margin-top: 10px;
 }
 
-.comment {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  gap: 9px;
-  padding: 11px 12px;
-}
-
-.comment__avatar {
-  width: 22px;
-  height: 22px;
-  font-size: var(--fs-9);
-}
-
-.comment__main {
-  min-width: 0;
-}
-
-.comment__head {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: var(--fs-11);
-  color: var(--text-faint);
-}
-
-.comment__head b {
-  color: var(--text-strong);
-  font-weight: 600;
-}
-
-.comment__body {
-  margin-top: 2px;
-  min-width: 0;
-  color: var(--text);
-}
-
 .thread--discussion > :deep(* + *) {
   border-top: 1px solid var(--border-1);
 }
 
 .stream-group__line {
   display: grid;
+  font-variant-numeric: tabular-nums;
   grid-template-columns: 22px minmax(0, 1fr) auto;
   gap: 9px;
   align-items: center;
@@ -186,6 +129,10 @@ function toggleGroup(key: string): void {
   cursor: pointer;
 }
 
+.stream-group__line:focus-visible {
+  outline-offset: -2px;
+}
+
 .stream-group__line:hover {
   color: var(--text-mute);
 }
@@ -198,6 +145,13 @@ function toggleGroup(key: string): void {
 }
 
 .stream-group__text {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.stream-group__label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -207,6 +161,7 @@ function toggleGroup(key: string): void {
 .stream-group__time {
   flex: none;
   font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 

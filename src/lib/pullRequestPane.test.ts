@@ -28,7 +28,7 @@ import {
   threadLineInfo,
   threadStateText,
 } from "./pullRequestAsks";
-import { activitySummary, factTiles, formatDuration } from "./pullRequestStats";
+import { activitySummary, durationCells, formatDuration } from "./pullRequestStats";
 import { buildTimeline, clipTimeline } from "./pullRequestTimeline";
 
 const NOW = 1_000_000;
@@ -149,31 +149,44 @@ describe("formatDuration", () => {
   });
 });
 
-describe("factTiles", () => {
-  it("shows the four tiles when there is data", () => {
-    const tiles = factTiles(stats(), NOW);
-    expect(tiles.map((tile) => [tile.value, tile.note, tile.label])).toEqual([
-      ["5", "of 12 open", "Threads"],
-      ["2d 4h", null, "Oldest open thread"],
-      ["3h", "median", "Time to an answer"],
-      ["19h", null, "To the first review"],
+describe("durationCells", () => {
+  const empty = stats({
+    oldest_open_thread_at: null,
+    response_seconds: null,
+    first_review_seconds: null,
+  });
+
+  it("has no cells when none of the three has a value", () => {
+    expect(durationCells(empty, NOW)).toEqual([]);
+  });
+
+  it("lists only the cells that have a value", () => {
+    const oldestOnly = durationCells(
+      stats({ response_seconds: null, first_review_seconds: null }),
+      NOW,
+    );
+    expect(oldestOnly.map((cell) => [cell.value, cell.words])).toEqual([
+      ["2d 4h", "oldest open thread"],
+    ]);
+    const two = durationCells(stats({ first_review_seconds: null }), NOW);
+    expect(two.map((cell) => cell.value)).toEqual(["2d 4h", "3h"]);
+    const all = durationCells(stats(), NOW);
+    expect(all.map((cell) => [cell.value, cell.words, cell.tooltip])).toEqual([
+      ["2d 4h", "oldest open thread", expect.stringMatching(/^Started /)],
+      ["3h", "to an answer, median", "Half of the answers in threads came faster"],
+      [
+        "19h",
+        "to the first review",
+        "From ready for review until somebody else reviewed it",
+      ],
     ]);
   });
 
-  it("shows a dash and why when a tile has no value", () => {
-    const empty = stats({
-      threads: 0,
-      threads_resolved: 0,
-      oldest_open_thread_at: null,
-      response_seconds: null,
-      first_review_seconds: null,
-    });
-    expect(factTiles(empty, NOW).map((tile) => [tile.value, tile.label])).toEqual([
-      [null, "No threads yet"],
-      [null, "Nothing is open"],
-      [null, "No answers yet"],
-      [null, "Not reviewed yet"],
-    ]);
+  it("turns the oldest open thread old only at a week", () => {
+    const before = stats({ oldest_open_thread_at: NOW - 7 * 86_400 + 1 });
+    const at = stats({ oldest_open_thread_at: NOW - 7 * 86_400 });
+    expect(durationCells(before, NOW)[0]?.old).toBe(false);
+    expect(durationCells(at, NOW)[0]?.old).toBe(true);
   });
 });
 

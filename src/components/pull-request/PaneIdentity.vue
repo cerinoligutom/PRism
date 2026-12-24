@@ -1,43 +1,51 @@
 <script setup lang="ts">
-import { computed, type Component } from "vue";
-import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from "@lucide/vue";
+import { computed } from "vue";
 
-import type { Row, Status } from "@/api/types";
+import type { Row } from "@/api/types";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
 import PRismLabel from "@/components/ui/PRismLabel.vue";
+import PRismMark from "@/components/ui/PRismMark.vue";
+import PRismTipText from "@/components/ui/PRismTipText.vue";
 import PRismTitle from "@/components/ui/PRismTitle.vue";
-import { formatNumber, formatStatusTime, statusInfo } from "@/lib/format";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
+import { formatExactTime, formatNumber } from "@/lib/format";
+import { DELETED_ACCOUNT } from "@/lib/names";
+import { standings, standingText, type Standing } from "@/lib/signals";
 
 const props = defineProps<{
   row: Row;
   now: number;
 }>();
 
-const STATUS_ICONS: Record<Status, Component> = {
-  draft: GitPullRequestDraft,
-  in_review: GitPullRequest,
-  changes_requested: GitPullRequest,
-  approved: GitPullRequest,
-  queued: GitMerge,
-  merged: GitMerge,
-  closed: GitPullRequestClosed,
-};
+const author = computed<string>(() => props.row.author?.login ?? DELETED_ACCOUNT);
+const pills = computed<readonly Standing[]>(() => standings(props.row, props.now));
 
-const author = computed<string>(() => props.row.author?.login ?? "unknown");
-const statusIcon = computed<Component>(() => STATUS_ICONS[props.row.status]);
-const statusTime = computed<string>(() =>
-  formatStatusTime(props.row.status, props.row.status_since, props.now),
-);
+function pillClass(state: Standing): string[] {
+  return state.tone === "quiet" ? ["pill"] : ["pill", `pill--${state.tone}`];
+}
+
+function pillNote(state: Standing): string | null {
+  return state.at === null ? null : formatExactTime(state.at);
+}
 </script>
 
 <template>
   <div class="identity">
     <h2 class="detail__title"><PRismTitle :title="row.title" /></h2>
     <div class="detail__meta">
-      <span class="pill" :class="`pill--${statusInfo(row.status).tone}`">
-        <component :is="statusIcon" class="icon icon--xs" aria-hidden="true" />
-        {{ statusInfo(row.status).label }} {{ statusTime }}
-      </span>
+      <PRismTooltip
+        v-for="state in pills"
+        :key="`${state.mark}-${state.label}`"
+        :as-child="true"
+      >
+        <span :class="pillClass(state)">
+          <PRismMark :kind="state.mark" />
+          {{ state.label }}<span v-if="state.gap !== null" class="sr-only">, {{ state.gap }}</span>
+        </span>
+        <template #content>
+          <PRismTipText :text="standingText(state)" :note="pillNote(state)" />
+        </template>
+      </PRismTooltip>
       <span class="detail__author">
         <PRismAvatar
           :login="author"
@@ -52,10 +60,8 @@ const statusTime = computed<string>(() =>
         <span aria-hidden="true">&rarr;</span>
         <span>{{ row.base_branch }}</span>
       </span>
-      <span class="mono">
-        <span class="add">+{{ formatNumber(row.additions) }}</span>{{ " " }}<span class="del">-{{ formatNumber(row.deletions) }}</span>
-      </span>
-      <span>{{ formatNumber(row.changed_files) }} {{ row.changed_files === 1 ? "file" : "files" }}</span>
+      <span class="detail__size">+{{ formatNumber(row.additions) }} -{{ formatNumber(row.deletions) }}</span>
+      <span class="detail__size">{{ formatNumber(row.changed_files) }} {{ row.changed_files === 1 ? "file" : "files" }}</span>
       <PRismLabel
         v-for="label in row.labels"
         :key="label.name"
@@ -101,34 +107,36 @@ const statusTime = computed<string>(() =>
   overflow-wrap: anywhere;
 }
 
+.detail__size {
+  font-variant-numeric: tabular-nums;
+}
+
 .pill {
   display: inline-flex;
+  font-variant-numeric: tabular-nums;
   align-items: center;
-  gap: 5px;
-  height: 22px;
-  padding: 0 9px 0 7px;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px 0 5px;
   border-radius: var(--r-pill);
   font-size: var(--fs-11);
   font-weight: 600;
   white-space: nowrap;
+  background: var(--bg-4);
+  color: var(--text-mute);
 }
 
-.pill--open {
-  background: var(--info-bg);
-  color: var(--info);
-}
-
-.pill--changes {
+.pill--stop {
   background: var(--danger-bg);
   color: var(--danger);
 }
 
-.pill--approved {
+.pill--go {
   background: var(--success-bg);
   color: var(--success);
 }
 
-.pill--queued {
+.pill--moving {
   background: var(--warning-bg);
   color: var(--warning);
 }
@@ -138,24 +146,9 @@ const statusTime = computed<string>(() =>
   color: var(--merged);
 }
 
-.pill--draft,
-.pill--closed {
-  background: var(--bg-4);
-  color: var(--text-mute);
-}
-
 .mono {
   font-family: var(--font-mono);
   font-size: var(--fs-10);
   font-variant-numeric: tabular-nums;
 }
-
-.add {
-  color: var(--success);
-}
-
-.del {
-  color: var(--danger);
-}
-
 </style>

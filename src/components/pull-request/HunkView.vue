@@ -6,6 +6,7 @@ import {
   loadLineHighlighter,
   type CodeToken,
 } from "@/lib/highlighter";
+import GhostButton from "./GhostButton.vue";
 
 interface HunkLine {
   readonly kind: "add" | "del" | "context" | "note" | "header";
@@ -122,15 +123,11 @@ function tokenStyle(token: CodeToken): Record<string, string> {
 
 <template>
   <div v-if="allLines.length > 0" class="hunk-wrap">
-    <button
-      v-if="hiddenCount > 0"
-      type="button"
-      class="hunk__toggle"
-      :aria-expanded="showAll"
-      @click="showAll = !showAll"
-    >
-      {{ showAll ? "Show fewer lines" : "Show more lines" }}
-    </button>
+    <div v-if="hiddenCount > 0" class="hunk__more">
+      <GhostButton :aria-expanded="showAll" @click="showAll = !showAll">
+        {{ showAll ? "Show fewer lines" : "Show more lines" }}
+      </GhostButton>
+    </div>
     <pre class="hunk"><div
       v-for="(line, lineIndex) in parsedLines"
       :key="lineIndex"
@@ -151,7 +148,7 @@ function tokenStyle(token: CodeToken): Record<string, string> {
 
 <style scoped>
 .hunk-wrap {
-  border-block: 1px solid var(--border-1);
+  border-bottom: 1px solid var(--border-1);
 }
 
 .hunk {
@@ -169,7 +166,7 @@ function tokenStyle(token: CodeToken): Record<string, string> {
 }
 
 .hunk div {
-  padding: 0 11px;
+  padding: 0 12px;
   white-space: pre;
 }
 
@@ -200,21 +197,8 @@ function tokenStyle(token: CodeToken): Record<string, string> {
   color: var(--text-faint);
 }
 
-.hunk__toggle {
-  display: block;
-  width: 100%;
-  height: 24px;
-  border: 0;
+.hunk__more {
+  padding: 4px 12px;
   border-bottom: 1px solid var(--border-1);
-  background: var(--bg-2);
-  color: var(--text-mute);
-  font: 500 var(--fs-10) var(--font-sans);
-  cursor: pointer;
-  text-align: center;
-}
-
-.hunk__toggle:hover {
-  color: var(--text);
-  background: var(--bg-3);
 }
 </style>

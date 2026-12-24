@@ -1,6 +1,9 @@
 import { nextTick } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import PRismMark from "@/components/ui/PRismMark.vue";
+import PRismRing from "@/components/ui/PRismRing.vue";
+import { makeTestReviewerState } from "@/lib/testFixtures";
 import {
   KEY,
   NOW,
@@ -95,7 +98,7 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     const row = makeRow();
     const detail = makeDetail(row, {
       threads: [
-        makeThread({ id: "t-open", state: "open", path: "src/a.ts", line: 1 }),
+        makeThread({ id: "t-open", state: "open", path: "src/a.ts", line: 1, is_outdated: true }),
         makeThread({ id: "t-resolved", state: "resolved", path: "src/b.ts", line: 2 }),
       ],
     });
@@ -112,11 +115,17 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     expect(wrapper.findAll(".thread-line")).toHaveLength(2);
     const firstLine = wrapper.findAll(".thread-line")[0];
     expect(firstLine?.attributes("aria-expanded")).toBe("false");
+    expect(firstLine?.text()).not.toContain("Outdated");
     await firstLine?.trigger("click");
     expect(firstLine?.attributes("aria-expanded")).toBe("true");
+    expect(firstLine?.get(".thread-line__state").text()).toBe("Open");
+    expect(firstLine?.get(".thread-line__side").text().startsWith("Outdated")).toBe(true);
+    expect(firstLine?.get(".thread-line__text").text()).not.toContain("Hello");
     expect(wrapper.find(".thread").exists()).toBe(true);
-    expect(wrapper.find(".thread__foot").text()).toContain("Reply on GitHub");
-    expect(wrapper.find(".thread__foot").text()).not.toContain("Done");
+    expect(wrapper.find(".thread__head").exists()).toBe(false);
+    expect(wrapper.find(".threads-list .thread-item__card").exists()).toBe(true);
+    expect(wrapper.find(".ask-foot").text()).toContain("Reply on GitHub");
+    expect(wrapper.find(".ask-foot").text()).not.toContain("Done");
   });
 
   it("says when the first of the listed open threads was opened", async () => {
@@ -325,9 +334,21 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     const { wrapper } = await mountPane({ row });
     await settle();
     expect(wrapper.text()).not.toContain("Needs you");
-    expect(wrapper.get(".waiting").text()).toContain(
-      "Waiting for emeka, asked 1d ago",
+    const waiting = wrapper.get(".waiting-block .waiting");
+    expect(waiting.text()).toContain("Waiting for emeka");
+    expect(waiting.get(".age").text()).toBe("1d");
+  });
+
+  it("shows the empty waiting line for a pull request that waits without an item", async () => {
+    const row = makeRow({ asks: [], section: "waiting", waiting: [] });
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row));
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    expect(wrapper.text()).not.toContain("Needs you");
+    expect(wrapper.get(".waiting-block .waiting").text()).toBe(
+      "GitHub is still working out whether it can be merged",
     );
+    expect(wrapper.find(".waiting-block .age").exists()).toBe(false);
   });
 
   it("keeps unfolded parts and scroll position across a reload", async () => {
@@ -621,5 +642,79 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     await settle();
     expect(scrollSpy).not.toHaveBeenCalled();
     expect(wrapper.find(".notice--flash").exists()).toBe(true);
+  });
+
+  it("marks the jump links for changes requested and failed checks, with screen reader labels", async () => {
+    const ask = makeTestAsk({ key: "review_requested:0", kind: "review_requested", person: makeTestPerson("emeka") });
+    const row = makeRow({
+      asks: [ask],
+      reviewers: [
+        makeTestReviewerState("ada", "commented"),
+        makeTestReviewerState("ben-okafor", "changes_requested"),
+      ],
+      checks: { state: "failed", total: 31, passed: 29, failed: 2, running: 0 },
+    });
+    const detail = makeDetail(row, {
+      threads: [
+        makeThread({ id: "t1", ask: "review_requested:0", state: "needs_you" }),
+        makeThread({ id: "t2", state: "open" }),
+      ],
+      stream: [
+        {
+          kind: "comment",
+          review: null,
+          comment: makeComment({ id: "s1", html: "<p>Hello</p>" }),
+        },
+      ],
+      checks: [makeCheck({ outcome: "failed" })],
+      events: [makeEvent()],
+    });
+    backendMock.getPullRequest.mockResolvedValueOnce(detail);
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    const links = wrapper.findAll(".jump a");
+    const find = (label: string) => links.find((link) => link.text().startsWith(label));
+
+    const needsYou = find("Needs you");
+    expect(needsYou?.attributes("aria-label")).toBe("Needs you, 1");
+    expect(needsYou?.get(".n").classes()).toContain("n--you");
+    expect(needsYou?.find(".mark").exists()).toBe(false);
+
+    const reviewers = find("Reviewers");
+    expect(reviewers?.attributes("aria-label")).toBe("Reviewers, 2, changes requested");
+    expect(reviewers?.findComponent(PRismMark).props("kind")).toBe("stop");
+    expect(reviewers?.findComponent(PRismMark).props("size")).toBe(12);
+    expect(reviewers?.get(".n").classes()).not.toContain("n--stop");
+    expect(reviewers?.get(".n").text()).toBe("2");
+
+    const checks = find("Checks");
+    expect(checks?.attributes("aria-label")).toBe("Checks, 2 failed");
+    expect(checks?.findComponent(PRismMark).props("kind")).toBe("stop");
+    expect(checks?.get(".n").classes()).toContain("n--stop");
+    expect(checks?.get(".n").text()).toBe("2");
+  });
+
+  it.each([
+    [14, 8, "Checks, 8 of 14 finished"],
+    [1, 0, "Checks, 0 of 1 finished"],
+  ])("marks running checks with a ring and no number", async (total, passed, label) => {
+    const row = makeRow({
+      reviewers: [],
+      checks: { state: "running", total, passed, failed: 0, running: total - passed },
+    });
+    backendMock.getPullRequest.mockResolvedValueOnce(
+      makeDetail(row, { checks: [makeCheck({ outcome: "running", finished_at: null })] }),
+    );
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    const link = wrapper.get(".jump a");
+    expect(link.attributes("aria-label")).toBe(label);
+    expect(link.find(".n").exists()).toBe(false);
+    expect(link.findComponent(PRismRing).props()).toMatchObject({
+      done: passed,
+      total,
+      size: 12,
+    });
+    expect(link.findComponent(PRismMark).exists()).toBe(false);
   });
 });

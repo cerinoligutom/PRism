@@ -3,19 +3,19 @@ import { computed, nextTick, onBeforeUnmount, onUpdated, ref } from "vue";
 import { ExternalLink } from "@lucide/vue";
 
 import type { Ask, PullRequestKey, Row } from "@/api/types";
-import AskIcon from "@/components/ui/AskIcon.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
+import PRismMark from "@/components/ui/PRismMark.vue";
+import PRismRing from "@/components/ui/PRismRing.vue";
 import { useNowSeconds } from "@/composables/useNowSeconds";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
 import { useRowActions } from "@/composables/useRowActions";
-import { waitingLine } from "@/lib/asks";
 import { keyText } from "@/lib/keys";
-import {
-  askItemsForDetail,
-  groupThreads,
-  type DoneAskEntry,
-} from "@/lib/pullRequestAsks";
+import { formatNumber } from "@/lib/format";
+import { waitingText as waitingRowText } from "@/lib/signals";
+import { askItemsForDetail, groupThreads } from "@/lib/pullRequestAsks";
 import { buildTimeline } from "@/lib/pullRequestTimeline";
+import PaneBlock from "./PaneBlock.vue";
+import WaitingLine from "@/components/signals/WaitingLine.vue";
 import { useInboxStore } from "@/stores/inbox";
 import ChecksBlock from "./ChecksBlock.vue";
 import DiscussionAskCard from "./DiscussionAskCard.vue";
@@ -47,7 +47,6 @@ const open = useOpenPullRequest();
 const rowActions = useRowActions();
 const now = useNowSeconds();
 
-const doneEntries = ref<ReadonlyMap<string, DoneAskEntry>>(new Map());
 const flashAskKey = ref<string | null>(null);
 const scrollEl = ref<HTMLElement | null>(null);
 
@@ -80,16 +79,12 @@ const timelineLines = computed(() =>
   detail.value === null ? [] : buildTimeline(detail.value),
 );
 const reviewers = computed(() => shownRow.value?.reviewers ?? []);
-const waitingLines = computed<readonly string[]>(() => {
+const waiting = computed(() => {
   const row = shownRow.value;
-  if (row === null || row.waiting.length === 0) return [];
-  return row.waiting.map((item) =>
-    waitingLine(item, { now: now.value, author: row.author?.login ?? null }).label,
-  );
+  return row === null ? null : waitingRowText(row);
 });
-const waitingText = computed<string>(() => waitingLines.value.join(" \u00b7 "));
 const needsYouItems = computed(() =>
-  askItemsForDetail(detail.value, currentAsks.value, doneEntries.value),
+  askItemsForDetail(detail.value, currentAsks.value),
 );
 
 const {
@@ -172,33 +167,9 @@ async function scrollToInitialAsk(): Promise<void> {
 }
 
 async function onDone(askKey: string): Promise<void> {
-  const index = currentAsks.value.findIndex((ask) => ask.key === askKey);
-  const ask = currentAsks.value[index];
-  if (ask === undefined) return;
   const ok = await inbox.markDone(props.pullRequest, [askKey]);
   if (!ok) return;
-  const next = new Map(doneEntries.value);
-  next.set(askKey, { index, ask });
-  doneEntries.value = next;
-}
-
-async function onUndo(askKey: string): Promise<void> {
-  const entry = doneEntries.value.get(askKey);
-  const ok = await inbox.undoDone(props.pullRequest, [askKey]);
-  if (!ok) return;
-  const next = new Map(doneEntries.value);
-  next.delete(askKey);
-  doneEntries.value = next;
-  const current = detail.value;
-  if (
-    entry !== undefined &&
-    current !== null &&
-    !current.row.asks.some((ask) => ask.key === askKey)
-  ) {
-    const asks = [...current.row.asks];
-    asks.splice(Math.min(entry.index, asks.length), 0, entry.ask);
-    detail.value = { ...current, row: { ...current.row, asks } };
-  }
+  scrollEl.value?.focus({ preventScroll: true });
 }
 
 function onArchive(): void {
@@ -206,7 +177,7 @@ function onArchive(): void {
 }
 
 function closePane(): void {
-  void open.close();
+  void open.closeAndRestoreFocus();
 }
 
 onUpdated(() => {
@@ -249,6 +220,13 @@ onBeforeUnmount(() => {
     >
       <PaneIdentity v-if="shownRow !== null" :row="shownRow" :now="now" />
 
+      <PaneStats
+        v-if="shownRow !== null"
+        :row="shownRow"
+        :stats="detail?.stats ?? null"
+        :now="now"
+      />
+
       <div v-if="error !== null" class="pane-error" role="alert">
         <p class="pane-error__text">
           {{ error === "not_found" ? "PRism doesn't have this pull request any more." : "This didn't load." }}
@@ -267,8 +245,6 @@ onBeforeUnmount(() => {
       </div>
 
       <template v-else-if="detail !== null">
-        <PaneStats :stats="detail.stats" :now="now" />
-
         <nav class="jump" aria-label="Parts of this pull request">
           <a
             v-for="link in jumpLinks"
@@ -276,25 +252,38 @@ onBeforeUnmount(() => {
             :href="`#${link.id}`"
             :class="{ on: activeSection === link.id }"
             :aria-current="activeSection === link.id ? 'location' : undefined"
+            :aria-label="link.ariaLabel ?? undefined"
             @click.prevent="scrollToSection(link.id)"
           >
-            {{ link.label }}<span v-if="link.count !== null && link.count > 0" class="n">{{ link.count }}</span>
+            {{ link.label }}
+            <PRismMark v-if="link.mark === 'stop'" kind="stop" :size="12" />
+            <PRismRing
+              v-else-if="link.mark === 'running'"
+              :done="detail.row.checks.passed + detail.row.checks.failed"
+              :total="detail.row.checks.total"
+              :size="12"
+            />
+            <span
+              v-if="link.count !== null && link.count > 0"
+              class="n"
+              :class="{
+                'n--you': link.mark === 'you',
+                'n--stop': link.id === 'checks' && link.mark === 'stop',
+              }"
+            >{{ formatNumber(link.count) }}</span>
           </a>
         </nav>
 
         <div class="detail__columns">
           <div class="detail__main">
-            <section
+            <PaneBlock
               v-if="needsYouItems.length > 0"
               id="needs-you"
               data-jump-section="needs-you"
-              class="block"
-              aria-labelledby="needs-you-title"
+              heading-id="needs-you-title"
+              label="Needs you"
+              :count="needsYouItems.length"
             >
-              <h3 id="needs-you-title" class="block__head">
-                Needs you
-                <span class="section__count">{{ needsYouItems.length }}</span>
-              </h3>
               <div class="needs-you__list">
                 <template v-for="item in needsYouItems" :key="item.key">
                   <ThreadCard
@@ -321,7 +310,7 @@ onBeforeUnmount(() => {
                     @jump="scrollToSection"
                   />
                   <NoticeCard
-                    v-else-if="item.kind === 'notice'"
+                    v-else
                     :ask="item.ask"
                     :row="detail.row"
                     :stream="detail.stream"
@@ -330,26 +319,15 @@ onBeforeUnmount(() => {
                     :class="{ 'notice--flash': flashAskKey === item.askKey }"
                     @jump="scrollToSection"
                   />
-                  <div v-else class="done-line" role="status">
-                    <span>Done.</span>
-                    <button type="button" class="done-line__undo" @click="onUndo(item.askKey)">
-                      Undo
-                    </button>
-                  </div>
                 </template>
               </div>
-            </section>
+            </PaneBlock>
 
-            <section
-              v-else-if="waitingLines.length > 0"
-              class="block waiting-block"
-              aria-label="Waiting"
-            >
-              <div class="waiting">
-                <AskIcon name="hourglass" class="waiting__icon" />
-                <span>{{ waitingText }}</span>
+            <template v-else-if="waiting !== null && shownRow !== null">
+              <div class="waiting-block">
+                <WaitingLine :row="shownRow" :now="now" wrap :active="true" />
               </div>
-            </section>
+            </template>
 
             <ThreadsPart
               v-if="openThreads.length > 0 || resolvedThreads.length > 0"
@@ -370,7 +348,7 @@ onBeforeUnmount(() => {
 
           <div class="detail__side">
             <ReviewersBlock v-if="reviewers.length > 0" :reviewers="reviewers" :now="now" />
-            <ChecksBlock v-if="detail.checks.length > 0" :checks="detail.checks" :now="now" />
+            <ChecksBlock v-if="detail.checks.length > 0" :checks="detail.checks" :counts="detail.row.checks" :now="now" />
             <TimelineBlock v-if="timelineLines.length > 0" :lines="timelineLines" :now="now" />
           </div>
         </div>
@@ -444,13 +422,16 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 2px;
   margin: 16px -20px 0;
-  padding: 7px 14px;
+  padding: 7px 12px;
   background: var(--bg-1);
   border-bottom: 1px solid var(--border-1);
   overflow-x: auto;
 }
 
 .jump a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 4px 8px;
   border-radius: var(--r-2);
   font-size: var(--fs-11);
@@ -470,9 +451,21 @@ onBeforeUnmount(() => {
 }
 
 .jump .n {
-  font: 500 var(--fs-10) var(--font-mono);
+  font-family: var(--font-sans);
+  font-size: var(--fs-10);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
   color: var(--text-faint);
-  margin-left: 3px;
+}
+
+.jump .n--you {
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+
+.jump .n--stop {
+  color: var(--danger);
+  font-weight: 700;
 }
 
 .detail__columns {
@@ -484,32 +477,12 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
-@container detail (width >= 860px) {
+@container detail (width >= 859px) {
   .detail__columns {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 290px;
     gap: 28px;
   }
-}
-
-.block {
-  margin-top: 22px;
-  min-width: 0;
-}
-
-.block__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 9px;
-  font-size: var(--fs-12);
-  font-weight: 600;
-  color: var(--text-strong);
-}
-
-.block__head .section__count {
-  font: 500 var(--fs-10)/1 var(--font-mono);
-  color: var(--text-faint);
 }
 
 .needs-you__list {
@@ -519,51 +492,12 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
-.done-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--border-1);
-  border-radius: var(--r-3);
-  background: var(--bg-2);
-  font-size: var(--fs-12);
-  color: var(--text-mute);
-}
-
-.done-line__undo {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent-strong);
-  font: 600 var(--fs-12) var(--font-sans);
-  cursor: pointer;
-}
-
-.done-line__undo:hover {
-  text-decoration: underline;
-}
-
 .waiting-block {
   margin-top: 22px;
 }
 
-.waiting {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 23px;
-  font-size: var(--fs-11);
-  color: var(--text-faint);
-  min-width: 0;
-}
-
-.waiting__icon {
-  color: var(--text-faint);
-}
-
-.thread--flash,
-.notice--flash {
+:deep(.thread--flash),
+:deep(.notice--flash) {
   animation: pane-flash 1.6s ease-out;
 }
 
@@ -577,8 +511,8 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .thread--flash,
-  .notice--flash {
+  :deep(.thread--flash),
+  :deep(.notice--flash) {
     animation: none;
     outline: 2px solid var(--accent);
   }

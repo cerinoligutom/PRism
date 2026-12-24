@@ -1,136 +1,166 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { CircleCheck, CircleDot } from "@lucide/vue";
+import { Check, CircleDot } from "@lucide/vue";
 
 import type { ThreadDetail } from "@/api/types";
+import PRismAge from "@/components/ui/PRismAge.vue";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
-import { threadLineInfo } from "@/lib/pullRequestAsks";
+import { formatNumber } from "@/lib/format";
+import { DELETED_ACCOUNT } from "@/lib/names";
+import { threadLineInfo, threadStateText } from "@/lib/pullRequestAsks";
+import LineChevron from "./LineChevron.vue";
 
-const props = withDefaults(
-  defineProps<{
-    thread: ThreadDetail;
-    now: number;
-    expanded: boolean;
-    first?: boolean;
-    last?: boolean;
-  }>(),
-  {
-    first: false,
-    last: false,
-  },
-);
+const props = defineProps<{
+  thread: ThreadDetail;
+  now: number;
+  expanded: boolean;
+}>();
 
 const emit = defineEmits<{ toggle: [] }>();
 
 const info = computed(() => threadLineInfo(props.thread, props.now));
 const isOpen = computed<boolean>(() => props.thread.state !== "resolved");
-const avatarLogin = computed<string>(() => info.value.author?.login ?? "unknown");
+const stateText = computed<string>(() => threadStateText(props.thread));
+const avatarLogin = computed<string>(() => info.value.author?.login ?? DELETED_ACCOUNT);
+const lastAt = computed<number | null>(
+  () => props.thread.comments[props.thread.comments.length - 1]?.at ?? null,
+);
 </script>
 
 <template>
   <button
     type="button"
     class="thread-line"
-    :class="{
-      'thread-line--first': first,
-      'thread-line--last': last,
-    }"
     :aria-expanded="expanded"
     @click="emit('toggle')"
   >
-    <CircleDot v-if="isOpen" class="icon icon--sm c-open" aria-hidden="true" />
-    <CircleCheck v-else class="icon icon--sm c-approved" aria-hidden="true" />
+    <CircleDot v-if="isOpen" class="thread-line__icon thread-line__icon--open" aria-hidden="true" />
+    <Check v-else class="thread-line__icon thread-line__icon--done" aria-hidden="true" />
     <PRismAvatar
-      class="thread-line__avatar"
       :login="avatarLogin"
       :avatar-url="info.author?.avatar_url ?? null"
       size="sm"
       :tooltip="info.author?.login ?? null"
     />
     <span class="thread-line__text">
-      <code>{{ info.pathLine }}</code>
-      <template v-if="info.excerpt !== ''">&ensp;<q>{{ info.excerpt }}</q></template>
+      <code><bdi>{{ info.pathLine }}</bdi></code>
+      <span v-if="expanded" class="thread-line__state">{{ stateText }}</span>
+      <q v-else-if="info.excerpt !== ''">{{ info.excerpt }}</q>
+      <LineChevron :open="expanded" />
     </span>
     <span class="thread-line__side">
-      <span>{{ info.commentCount }}</span>
+      <span v-if="expanded && thread.is_outdated" class="thread-line__outdated">Outdated</span>
+      <span class="thread-line__count">{{ formatNumber(info.commentCount) }}</span>
       <span aria-hidden="true">&middot;</span>
-      <span>{{ info.time }}</span>
+      <PRismAge
+        v-if="isOpen && lastAt !== null"
+        class="thread-line__time"
+        :at="lastAt"
+        :now="now"
+        :active="true"
+      />
+      <span v-else class="thread-line__time">{{ info.time }}</span>
     </span>
   </button>
 </template>
 
 <style scoped>
-.c-open {
-  color: var(--info);
-}
-
-.c-approved {
-  color: var(--success);
-}
-
 .thread-line {
   display: grid;
-  grid-template-columns: 14px 18px minmax(0, 1fr) auto;
+  grid-template-columns: 14px 16px minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   width: 100%;
   height: 34px;
-  padding: 0 10px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
   font-size: var(--fs-12);
   color: var(--text);
-  border: 1px solid var(--border-1);
-  border-bottom-width: 0;
-  background: var(--bg-2);
   text-align: left;
   cursor: pointer;
 }
 
-.thread-line:hover {
+.thread-line:hover,
+.thread-line[aria-expanded="true"] {
   background: var(--bg-3);
 }
 
-.thread-line--first {
-  border-radius: var(--r-3) var(--r-3) 0 0;
+.thread-line:focus-visible {
+  outline-offset: -2px;
 }
 
-.thread-line--last {
-  border-radius: 0 0 var(--r-3) var(--r-3);
-  border-bottom-width: 1px;
+.thread-line__icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.5;
 }
 
-.thread-line--first.thread-line--last {
-  border-radius: var(--r-3);
+.thread-line__icon--open {
+  color: var(--thread-open);
 }
 
-.thread-line__avatar {
-  width: 18px;
-  height: 18px;
-  font-size: var(--fs-9);
+.thread-line__icon--done {
+  color: var(--success);
 }
 
 .thread-line__text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
 }
 
 .thread-line__text code {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
   font: var(--fs-11) var(--font-mono);
   color: var(--text-mute);
 }
 
+.thread-line__text code bdi {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
 .thread-line__text q {
-  quotes: none;
-  color: var(--text);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thread-line[aria-expanded="true"] .thread-line__text code {
+  flex: 0 1 auto;
+  max-width: none;
+}
+
+.thread-line__state {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.thread-line__text .line-chevron {
+  align-self: center;
+  margin-left: -4px;
 }
 
 .thread-line__side {
-  font: var(--fs-10) var(--font-mono);
-  color: var(--text-faint);
   display: inline-flex;
-  gap: 6px;
   align-items: center;
+  gap: 6px;
+  flex: none;
+  font-family: var(--font-sans);
+  font-size: var(--fs-10);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--text-faint);
   white-space: nowrap;
 }
 </style>

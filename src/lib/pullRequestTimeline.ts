@@ -210,7 +210,7 @@ function commitGroupLine(entries: readonly RawEvent[]): TimelineLine {
       : [{ text: `${count} commits by ` }, { text: actor, strong: true }];
   const last = entries[entries.length - 1] ?? first;
   return {
-    id: `commits-${first.at}-${actor ?? "unknown"}`,
+    id: `commits-${first.at}-${actor ?? "deleted"}`,
     kind: "commits",
     at: last.at,
     icon: "git-commit-horizontal",

@@ -2,10 +2,11 @@
 import { computed, ref } from "vue";
 
 import type { CommentDetail, ReviewState } from "@/api/types";
-import PRismAvatar from "@/components/ui/PRismAvatar.vue";
 import { formatRelativeAgo } from "@/lib/format";
+import { DELETED_ACCOUNT } from "@/lib/names";
 import { excerptFromHtml } from "@/lib/htmlText";
 import { reviewLabel, reviewTone } from "@/lib/pullRequestAsks";
+import CommentFrame from "./CommentFrame.vue";
 import ExpandableHtml from "./ExpandableHtml.vue";
 
 const props = withDefaults(
@@ -24,8 +25,7 @@ const props = withDefaults(
 
 const botOpen = ref(false);
 const isBot = computed<boolean>(() => props.comment.author?.is_bot === true);
-const authorName = computed<string>(() => props.comment.author?.login ?? "A deleted account");
-const avatarLogin = computed<string>(() => props.comment.author?.login ?? "unknown");
+const authorName = computed<string>(() => props.comment.author?.login ?? DELETED_ACCOUNT);
 const timeText = computed<string>(() => formatRelativeAgo(props.comment.at, props.now));
 const reviewText = computed<string | null>(() =>
   props.review === null ? null : reviewLabel(props.review),
@@ -44,6 +44,7 @@ const reviewClass = computed<string | null>(() => {
   }
 });
 const hasBody = computed<boolean>(() => (props.comment.html ?? "").trim() !== "");
+const showBody = computed<boolean>(() => hasBody.value && (!isBot.value || botOpen.value));
 const botSnippet = computed<string>(() => {
   if (!isBot.value || botOpen.value) return "";
   return excerptFromHtml(props.comment.html ?? "", 120);
@@ -51,96 +52,28 @@ const botSnippet = computed<string>(() => {
 </script>
 
 <template>
-  <div class="comment">
-    <PRismAvatar
-      class="comment__avatar"
-      :login="avatarLogin"
-      :avatar-url="comment.author?.avatar_url ?? null"
-      size="md"
-      :tooltip="authorName"
-    />
-    <div class="comment__main">
-      <button
-        v-if="isBot"
-        type="button"
-        class="comment__head comment__head--bot"
-        :aria-expanded="botOpen"
-        @click="botOpen = !botOpen"
-      >
-        <b>{{ authorName }}</b>
-        <span class="comment__time">{{ timeText }}</span>
-        <span v-if="reviewText !== null" :class="['comment__review', reviewClass]">{{ reviewText }}</span>
-        <span v-if="isNew" class="new-tag">New</span>
-        <span v-if="botSnippet !== ''" class="comment__snippet">{{ botSnippet }}</span>
-      </button>
-      <div v-else class="comment__head">
-        <b>{{ authorName }}</b>
-        <span class="comment__time">{{ timeText }}</span>
-        <span v-if="reviewText !== null" :class="['comment__review', reviewClass]">{{ reviewText }}</span>
-        <span v-if="isNew" class="new-tag">New</span>
-      </div>
-      <div v-if="hasBody && (!isBot || botOpen)" class="comment__body">
-        <ExpandableHtml :html="comment.html" :url="comment.url" :clamp="clamp" />
-      </div>
-    </div>
-  </div>
+  <CommentFrame
+    :login="authorName"
+    :avatar-url="comment.author?.avatar_url ?? null"
+    :head-button="isBot"
+    :expanded="botOpen"
+    :show-body="showBody"
+    @toggle="botOpen = !botOpen"
+  >
+    <template #behind>
+      <span class="comment__time">{{ timeText }}</span>
+      <span v-if="reviewText !== null" :class="['comment__review', reviewClass]">{{ reviewText }}</span>
+      <span v-if="isNew" class="new-tag">New</span>
+      <span v-if="botSnippet !== ''" class="comment__snippet">{{ botSnippet }}</span>
+    </template>
+    <ExpandableHtml :html="comment.html" :url="comment.url" :clamp="clamp" />
+  </CommentFrame>
 </template>
 
 <style scoped>
-.comment {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  gap: 9px;
-  padding: 11px 12px;
-}
-
-.comment + .comment {
-  border-top: 1px solid var(--border-1);
-}
-
-.comment__avatar {
-  width: 22px;
-  height: 22px;
-  font-size: var(--fs-9);
-}
-
-.comment__main {
-  min-width: 0;
-}
-
-.comment__head {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  font-size: var(--fs-11);
-  color: var(--text-faint);
-}
-
-.comment__head b {
-  color: var(--text-strong);
-  font-weight: 600;
-}
-
-.comment__head--bot {
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: var(--fs-11);
-  text-align: left;
-  cursor: pointer;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.comment__head--bot:hover {
-  color: var(--text-mute);
-}
-
 .comment__time {
   flex: none;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -155,14 +88,6 @@ const botSnippet = computed<string>(() => {
 .comment__review {
   flex: none;
   font-weight: 600;
-}
-
-.comment__body {
-  margin-top: 2px;
-  min-width: 0;
-  font-size: var(--fs-12);
-  line-height: var(--lh-body);
-  color: var(--text);
 }
 
 .new-tag {
@@ -181,7 +106,7 @@ const botSnippet = computed<string>(() => {
 }
 
 .c-open {
-  color: var(--info);
+  color: var(--text-mute);
 }
 
 .c-draft {

@@ -1,8 +1,9 @@
-import { computed } from "vue";
+import { computed, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import type { PullRequestKey } from "@/api/types";
 import { keyFromText, keyText } from "@/lib/keys";
+import { focusTitle, pageRowElements, titleForRow } from "@/lib/rowElements";
 import { copyQueryExcept, hasPane, queryText } from "@/lib/routing";
 
 export interface OpenPullRequestState {
@@ -14,6 +15,28 @@ export function parsePrQuery(value: unknown): PullRequestKey | null {
   const text = queryText(value);
   if (text === null) return null;
   return keyFromText(text);
+}
+
+/** The row on the current page that belongs to a pull request. */
+export function findRowElement(
+  key: PullRequestKey,
+  ask: string | null = null,
+): HTMLElement | null {
+  const wanted = keyText(key);
+  const matches = pageRowElements().filter((element) => element.dataset.rowKey === wanted);
+  if (ask !== null) {
+    const exact = matches.find((element) => (element.dataset.rowAsk ?? "") === ask);
+    if (exact !== undefined) return exact;
+  }
+  return matches[0] ?? null;
+}
+
+export function focusTitleByKey(key: PullRequestKey, ask: string | null = null): boolean {
+  const row = findRowElement(key, ask);
+  const title = row === null ? null : titleForRow(row);
+  if (title === null) return false;
+  focusTitle(title);
+  return true;
 }
 
 export interface OpenPullRequestOptions {
@@ -54,5 +77,14 @@ export function useOpenPullRequest() {
     await router.replace({ path: route.path, query: baseQuery(), hash: route.hash });
   }
 
-  return { current, open, close };
+  async function closeAndRestoreFocus(): Promise<void> {
+    const state = current.value;
+    const key = state?.key ?? null;
+    const ask = state?.ask ?? null;
+    await close();
+    await nextTick();
+    if (key !== null) focusTitleByKey(key, ask);
+  }
+
+  return { current, open, close, closeAndRestoreFocus };
 }

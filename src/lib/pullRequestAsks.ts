@@ -49,11 +49,14 @@ export function askAction(ask: Ask): AskAction {
   }
 }
 
+/** What happened, without its time, for the right side of a conversation card's head. */
+export function askEventVerb(ask: Ask): string {
+  return ask.kind === "reply" ? "Replied" : ask.kind === "mention" ? "Mentioned you" : "Commented";
+}
+
 /** What happened, for the right side of a conversation card's head. */
 export function askEventText(ask: Ask, now: number): string {
-  const verb =
-    ask.kind === "reply" ? "Replied" : ask.kind === "mention" ? "Mentioned you" : "Commented";
-  return `${verb} ${formatRelativeAgo(ask.at, now)}`;
+  return `${askEventVerb(ask)} ${formatRelativeAgo(ask.at, now)}`;
 }
 
 export function reviewLabel(review: ReviewState): string {
@@ -240,11 +243,6 @@ export function requestedChangesText(
   return chosen.comment;
 }
 
-export interface DoneAskEntry {
-  readonly index: number;
-  readonly ask: Ask;
-}
-
 export interface AskItemBase {
   readonly key: string;
   readonly askKey: string;
@@ -253,17 +251,9 @@ export interface AskItemBase {
 export type AskItem =
   | (AskItemBase & { readonly kind: "thread"; readonly ask: Ask; readonly thread: ThreadDetail })
   | (AskItemBase & { readonly kind: "discussion"; readonly ask: Ask })
-  | (AskItemBase & { readonly kind: "notice"; readonly ask: Ask })
-  | (AskItemBase & { readonly kind: "done" });
+  | (AskItemBase & { readonly kind: "notice"; readonly ask: Ask });
 
-function askItemFor(
-  ask: Ask,
-  detail: PullRequestDetail,
-  doneEntries: ReadonlyMap<string, DoneAskEntry>,
-): AskItem {
-  if (doneEntries.has(ask.key)) {
-    return { kind: "done", key: `done-${ask.key}`, askKey: ask.key };
-  }
+function askItemFor(ask: Ask, detail: PullRequestDetail): AskItem {
   if (isConversationAsk(ask)) {
     if (ask.thread === null) {
       return { kind: "discussion", key: `ask-${ask.key}`, askKey: ask.key, ask };
@@ -278,20 +268,11 @@ function askItemFor(
   return { kind: "notice", key: `ask-${ask.key}`, askKey: ask.key, ask };
 }
 
-/** One item per ask, with folded Done lines kept where their asks were. */
+/** One item per ask. */
 export function askItemsForDetail(
   detail: PullRequestDetail | null,
   asks: readonly Ask[],
-  doneEntries: ReadonlyMap<string, DoneAskEntry>,
 ): readonly AskItem[] {
   if (detail === null) return [];
-  const items: AskItem[] = asks.map((ask) => askItemFor(ask, detail, doneEntries));
-  const gone = [...doneEntries.entries()]
-    .filter(([askKey]) => !asks.some((ask) => ask.key === askKey))
-    .sort((a, b) => a[1].index - b[1].index);
-  for (const [askKey, entry] of gone) {
-    const item: AskItem = { kind: "done", key: `done-${askKey}`, askKey };
-    items.splice(Math.min(entry.index, items.length), 0, item);
-  }
-  return items;
+  return asks.map((ask) => askItemFor(ask, detail));
 }

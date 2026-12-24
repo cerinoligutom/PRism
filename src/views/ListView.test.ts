@@ -453,7 +453,7 @@ describe("ListView", () => {
       "Draft pull request",
       "Failing web pull request",
     ]);
-    await wrapper.get('button[aria-label="Close detail pane"]').trigger("click");
+    await wrapper.get('button[aria-label="Close"]').trigger("click");
     await settle();
     await nextTick();
     expect(wrapper.findAll("[data-row-title]").map((item) => item.text())).toEqual([
