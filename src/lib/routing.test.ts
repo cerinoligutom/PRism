@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { copyQueryExcept, queryText, welcomeRedirect } from "./routing";
+import { copyQueryExcept, hasPane, queryText, welcomeRedirect } from "./routing";
 
 describe("welcomeRedirect", () => {
   it("waits until accounts have loaded", () => {
@@ -49,5 +49,19 @@ describe("route query helpers", () => {
         ["q", "sort"],
       ),
     ).toEqual({ foo: "bar", list: ["a", "b"] });
+  });
+});
+
+describe("hasPane", () => {
+  it.each([
+    ["/", true],
+    ["/activity", true],
+    ["/list/authored", true],
+    ["/view/3", true],
+    ["/archive", true],
+    ["/settings/inbox", false],
+    ["/welcome", false],
+  ])("%s: %s", (path, expected) => {
+    expect(hasPane(path)).toBe(expected);
   });
 });

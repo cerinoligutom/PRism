@@ -3,7 +3,7 @@ import { useRoute, useRouter } from "vue-router";
 
 import type { PullRequestKey } from "@/api/types";
 import { keyFromText, keyText } from "@/lib/keys";
-import { copyQueryExcept, queryText } from "@/lib/routing";
+import { copyQueryExcept, hasPane, queryText } from "@/lib/routing";
 
 export interface OpenPullRequestState {
   readonly key: PullRequestKey;
@@ -41,10 +41,11 @@ export function useOpenPullRequest() {
     ask?: string | null,
     options: OpenPullRequestOptions = {},
   ): Promise<void> {
-    const query = baseQuery();
+    const here = hasPane(route.path);
+    const query = here ? baseQuery() : {};
     query.pr = keyText(key);
     if (ask !== undefined && ask !== null && ask.length > 0) query.ask = ask;
-    const location = { path: route.path, query, hash: route.hash };
+    const location = here ? { path: route.path, query, hash: route.hash } : { path: "/", query };
     if (options.replace === true) await router.replace(location);
     else await router.push(location);
   }

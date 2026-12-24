@@ -16,6 +16,10 @@ export function welcomeRedirect(
   return path === "/welcome" ? "/" : null;
 }
 
+/** Whether a page can show a pull request next to its content. */
+export function hasPane(path: string): boolean {
+  return path !== "/welcome" && !path.startsWith("/settings");
+}
 
 /** A single query value, or the first one when it repeats. */
 export function queryText(value: unknown): string | null {

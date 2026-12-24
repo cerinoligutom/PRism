@@ -204,6 +204,17 @@ describe("AppShell", () => {
     expect(router.currentRoute.value.query.ask).toBeUndefined();
   });
 
+  it("leaves the settings to show a pull request from a link or a notification", async () => {
+    const { router } = await setup({ path: "/settings/about" });
+    handlers.get("open-pull-request")?.({
+      pull_request: { account_id: 2, id: "PR_2" },
+      ask: "reply-1",
+    });
+    await settle();
+    await nextTick();
+    expect(router.currentRoute.value.fullPath).toBe("/?pr=2:PR_2&ask=reply-1");
+  });
+
   it("opens What's new once and saves the version when it closes", async () => {
     entriesSinceCurrent.mockReturnValue([
       { version: "2.1.0", date: "2026-12-24", body: "### Added\n\n- Faster sync." },
