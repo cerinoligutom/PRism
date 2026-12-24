@@ -54,7 +54,7 @@ struct Windows<'a> {
 impl<'a> Windows<'a> {
     fn new(span: &'a WorkSpan) -> Self {
         let first = span.edges[0];
-        let last = *span.edges.last().expect("a valid span has edges");
+        let last = span.edges[span.edges.len() - 1];
         Self {
             edges: &span.edges,
             now: Window {
@@ -69,11 +69,10 @@ impl<'a> Windows<'a> {
     }
 
     fn part(&self, at: Timestamp) -> Option<usize> {
-        let index = self.edges.partition_point(|&edge| edge <= at);
-        if index == 0 {
-            return None;
-        }
-        let part = index - 1;
+        let part = self
+            .edges
+            .partition_point(|&edge| edge <= at)
+            .checked_sub(1)?;
         (part < self.edges.len() - 1).then_some(part)
     }
 }
@@ -98,8 +97,46 @@ struct YoursFacts<'a> {
 struct ReviewedFacts<'a> {
     order: usize,
     pr: &'a PastPullRequest,
-    reviews: Vec<&'a PastReview>,
+    /// How long you took for each of your reviews, `None` when nobody had asked.
     answers: Vec<Option<i64>>,
+}
+
+/// What you did on somebody else's pull request in a window.
+struct ReviewedIn {
+    first_at: Timestamp,
+    last_at: Timestamp,
+    /// Your last approval or request for changes, and otherwise a comment.
+    verdict: ReviewState,
+    comments: i64,
+    answers: Vec<i64>,
+}
+
+impl ReviewedFacts<'_> {
+    fn within(&self, window: Window) -> Option<ReviewedIn> {
+        let mut found: Option<ReviewedIn> = None;
+        for (review, answer) in self.pr.reviews.iter().zip(&self.answers) {
+            if !window.contains(review.at) {
+                continue;
+            }
+            let all = found.get_or_insert(ReviewedIn {
+                first_at: review.at,
+                last_at: review.at,
+                verdict: ReviewState::Commented,
+                comments: 0,
+                answers: Vec::new(),
+            });
+            all.last_at = review.at;
+            all.comments += review.comments;
+            all.answers.extend(answer);
+            if matches!(
+                review.state,
+                ReviewState::Approved | ReviewState::ChangesRequested
+            ) {
+                all.verdict = review.state;
+            }
+        }
+        found
+    }
 }
 
 impl<'a> Facts<'a> {
@@ -118,7 +155,8 @@ impl<'a> Facts<'a> {
                 if !seen_reviewed.insert(pr.id.as_str()) {
                     continue;
                 }
-                reviewed.push(reviewed_facts(order, pr));
+                let answers = answer_samples(pr);
+                reviewed.push(ReviewedFacts { order, pr, answers });
             }
         }
         Self { yours, reviewed }
@@ -138,12 +176,11 @@ fn is_another_person(pr: &PastPullRequest, review: &PastReview) -> bool {
 }
 
 fn yours_facts<'a>(order: usize, pr: &'a PastPullRequest) -> YoursFacts<'a> {
-    let mut other_reviews: Vec<&PastReview> = pr
+    let other_reviews: Vec<&PastReview> = pr
         .reviews
         .iter()
         .filter(|review| is_another_person(pr, review))
         .collect();
-    other_reviews.sort_by_key(|review| review.at);
     let first_other = other_reviews.first();
     let first_other_at = first_other.map(|review| review.at);
     let first_other_seconds = first_other.map(|review| review.at - ready_at(pr, review.at));
@@ -179,97 +216,48 @@ fn yours_facts<'a>(order: usize, pr: &'a PastPullRequest) -> YoursFacts<'a> {
     }
 }
 
-fn reviewed_facts<'a>(order: usize, pr: &'a PastPullRequest) -> ReviewedFacts<'a> {
-    let mut reviews: Vec<&PastReview> = pr.reviews.iter().collect();
-    reviews.sort_by_key(|review| review.at);
-    let answers = answer_samples(pr, &reviews);
-    ReviewedFacts {
-        order,
-        pr,
-        reviews,
-        answers,
-    }
-}
-
-fn answer_samples(pr: &PastPullRequest, reviews: &[&PastReview]) -> Vec<Option<i64>> {
-    let mut asks = pr.asked_at.clone();
-    asks.sort_unstable();
-    let mut assigned: Vec<Option<Timestamp>> = vec![None; reviews.len()];
-    let mut cursor = 0usize;
-    for ask in asks {
-        while cursor < reviews.len() && reviews[cursor].at <= ask {
-            cursor += 1;
-        }
-        if cursor >= reviews.len() {
-            break;
-        }
-        if assigned[cursor].is_none() {
-            assigned[cursor] = Some(ask);
-        }
-    }
-    reviews
+/// Every request counts for the first review after it, and the first request for
+/// a review says how long it took.
+fn answer_samples(pr: &PastPullRequest) -> Vec<Option<i64>> {
+    let mut asks = pr.asked_at.iter().copied().peekable();
+    pr.reviews
         .iter()
-        .enumerate()
-        .map(|(index, review)| {
-            let ask = assigned[index]?;
-            let mut start = ask;
-            if is_draft_at(pr, ask)
-                && let Some(ready) = last_ready_change_at(pr, review.at)
-                && ready > ask
-            {
-                start = ready;
+        .map(|review| {
+            let mut asked: Option<Timestamp> = None;
+            while let Some(at) = asks.next_if(|&at| at < review.at) {
+                asked.get_or_insert(at);
             }
-            Some(review.at - start)
+            asked.map(|at| review.at - answer_start(pr, at, review.at))
         })
         .collect()
 }
 
-fn last_draft_change(pr: &PastPullRequest, at: Timestamp) -> Option<(Timestamp, usize, bool)> {
-    let mut best: Option<(Timestamp, usize, bool)> = None;
-    for (index, change) in pr.draft_changes.iter().enumerate() {
-        if change.at <= at {
-            let candidate = (change.at, index, change.is_draft);
-            if best.is_none_or(|current| (candidate.0, candidate.1) > (current.0, current.1)) {
-                best = Some(candidate);
-            }
-        }
+/// Nobody has to answer while it's a draft, so then it starts when it's ready.
+fn answer_start(pr: &PastPullRequest, asked_at: Timestamp, reviewed_at: Timestamp) -> Timestamp {
+    if !is_draft_at(pr, asked_at) {
+        return asked_at;
     }
-    best
+    last_ready_change(pr, reviewed_at).map_or(asked_at, |ready| ready.max(asked_at))
 }
 
-fn last_ready_change_at(pr: &PastPullRequest, at: Timestamp) -> Option<Timestamp> {
-    let mut best: Option<(Timestamp, usize)> = None;
-    for (index, change) in pr.draft_changes.iter().enumerate() {
-        if change.at <= at && !change.is_draft {
-            let candidate = (change.at, index);
-            if best.is_none_or(|current| candidate > current) {
-                best = Some(candidate);
-            }
-        }
-    }
-    best.map(|(at, _)| at)
+fn last_ready_change(pr: &PastPullRequest, at: Timestamp) -> Option<Timestamp> {
+    pr.draft_changes
+        .iter()
+        .rfind(|change| change.at <= at && !change.is_draft)
+        .map(|change| change.at)
 }
 
 fn ready_at(pr: &PastPullRequest, at: Timestamp) -> Timestamp {
-    last_ready_change_at(pr, at).unwrap_or(pr.opened_at)
+    last_ready_change(pr, at).unwrap_or(pr.opened_at)
 }
 
+/// Before the first change it was the opposite of what that made it.
 fn is_draft_at(pr: &PastPullRequest, at: Timestamp) -> bool {
-    if let Some((_, _, is_draft)) = last_draft_change(pr, at) {
-        return is_draft;
-    }
-    let mut first: Option<(Timestamp, usize, bool)> = None;
-    for (index, change) in pr.draft_changes.iter().enumerate() {
-        if change.at > at {
-            let candidate = (change.at, index, change.is_draft);
-            if first.is_none_or(|current| (candidate.0, candidate.1) < (current.0, current.1)) {
-                first = Some(candidate);
-            }
-        }
-    }
-    match first {
-        Some((_, _, is_draft)) => !is_draft,
-        None => pr.is_draft,
+    let past = pr.draft_changes.iter().rfind(|change| change.at <= at);
+    match (past, pr.draft_changes.first()) {
+        (Some(change), _) => change.is_draft,
+        (None, Some(next)) => !next.is_draft,
+        (None, None) => pr.is_draft,
     }
 }
 
@@ -346,34 +334,15 @@ fn count_reviewed_numbers(
     numbers: &mut WorkNumbers,
     answer_samples: &mut Vec<i64>,
 ) {
-    for fact in &facts.reviewed {
-        let mut any = false;
-        let mut comments = 0;
-        let mut opinion: Option<ReviewState> = None;
-        for (review, sample) in fact.reviews.iter().zip(&fact.answers) {
-            if !window.contains(review.at) {
-                continue;
-            }
-            any = true;
-            comments += review.comments;
-            match review.state {
-                ReviewState::Approved => opinion = Some(ReviewState::Approved),
-                ReviewState::ChangesRequested => opinion = Some(ReviewState::ChangesRequested),
-                _ => {}
-            }
-            if let Some(sample) = sample {
-                answer_samples.push(*sample);
-            }
+    for done in facts.reviewed.iter().filter_map(|fact| fact.within(window)) {
+        numbers.reviewed += 1;
+        numbers.code_comments += done.comments;
+        match done.verdict {
+            ReviewState::Approved => numbers.approved += 1,
+            ReviewState::ChangesRequested => numbers.changes_requested += 1,
+            _ => numbers.commented += 1,
         }
-        if any {
-            numbers.reviewed += 1;
-            numbers.code_comments += comments;
-            match opinion {
-                Some(ReviewState::Approved) => numbers.approved += 1,
-                Some(ReviewState::ChangesRequested) => numbers.changes_requested += 1,
-                _ => numbers.commented += 1,
-            }
-        }
+        answer_samples.extend(done.answers);
     }
 }
 
@@ -388,30 +357,17 @@ fn count_parts(facts: &Facts<'_>, windows: &Windows<'_>) -> Vec<WorkPart> {
         })
         .collect();
     for fact in &facts.yours {
-        if let Some(at) = fact.merged_at
-            && windows.now.contains(at)
-            && let Some(index) = windows.part(at)
-        {
+        if let Some(index) = fact.merged_at.and_then(|at| windows.part(at)) {
             parts[index].merged += 1;
         }
     }
     for fact in &facts.reviewed {
-        let first = fact
-            .reviews
-            .iter()
-            .find(|review| windows.now.contains(review.at))
-            .map(|review| review.at);
-        if let Some(at) = first
-            && let Some(index) = windows.part(at)
-        {
+        let done = fact.within(windows.now);
+        if let Some(index) = done.and_then(|done| windows.part(done.first_at)) {
             parts[index].reviewed += 1;
         }
     }
     parts
-}
-
-fn has_review_in(fact: &ReviewedFacts<'_>, window: Window) -> bool {
-    fact.reviews.iter().any(|review| window.contains(review.at))
 }
 
 struct RepoAcc {
@@ -465,7 +421,7 @@ fn count_repositories(facts: &Facts<'_>, window: Window) -> Vec<WorkRepository> 
         }
     }
     for fact in &facts.reviewed {
-        if has_review_in(fact, window) {
+        if fact.within(window).is_some() {
             let acc = repo_acc(
                 &mut by_repository,
                 fact.order,
@@ -552,7 +508,7 @@ fn count_people(facts: &Facts<'_>, window: Window) -> Vec<WorkPerson> {
         }
     }
     for fact in &facts.reviewed {
-        if !has_review_in(fact, window) {
+        if fact.within(window).is_none() {
             continue;
         }
         let Some(author) = &fact.pr.author else {
@@ -649,38 +605,20 @@ fn count_merged(facts: &Facts<'_>, window: Window) -> Vec<WorkItem> {
 }
 
 fn count_reviewed(facts: &Facts<'_>, window: Window) -> Vec<WorkItem> {
-    let mut items = Vec::new();
-    for fact in &facts.reviewed {
-        let mut any = false;
-        let mut last_at = None;
-        let mut opinion: Option<ReviewState> = None;
-        let mut last_answer = None;
-        for (review, sample) in fact.reviews.iter().zip(&fact.answers) {
-            if !window.contains(review.at) {
-                continue;
-            }
-            any = true;
-            last_at = Some(review.at);
-            match review.state {
-                ReviewState::Approved => opinion = Some(ReviewState::Approved),
-                ReviewState::ChangesRequested => opinion = Some(ReviewState::ChangesRequested),
-                _ => {}
-            }
-            if let Some(sample) = sample {
-                last_answer = Some(*sample);
-            }
-        }
-        if !any {
-            continue;
-        }
-        let verdict = Some(opinion.unwrap_or(ReviewState::Commented));
-        items.push(item_from(
-            fact.pr,
-            last_at.expect("a review was found"),
-            last_answer,
-            verdict,
-        ));
-    }
+    let mut items: Vec<WorkItem> = facts
+        .reviewed
+        .iter()
+        .filter_map(|fact| {
+            let done = fact.within(window)?;
+            let seconds = done.answers.last().copied();
+            Some(item_from(
+                fact.pr,
+                done.last_at,
+                seconds,
+                Some(done.verdict),
+            ))
+        })
+        .collect();
     sort_items(&mut items);
     items
 }
