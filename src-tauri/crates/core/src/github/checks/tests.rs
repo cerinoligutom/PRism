@@ -115,6 +115,32 @@ fn every_status_context_state_maps_to_its_outcome() {
 }
 
 #[test]
+fn a_status_has_the_time_it_got_its_state() {
+    let cases = [
+        ("PENDING", Some(1100), None),
+        ("EXPECTED", Some(1100), None),
+        ("SUCCESS", None, Some(1100)),
+        ("FAILURE", None, Some(1100)),
+        ("ERROR", None, Some(1100)),
+    ];
+    for (state, started_at, finished_at) in cases {
+        let node = serde_json::from_value(json!({
+            "__typename": "StatusContext",
+            "context": "deploy-preview",
+            "state": state,
+            "createdAt": "1970-01-01T00:18:20Z",
+        }))
+        .unwrap();
+        let run = map_context(&node).unwrap();
+        assert_eq!(
+            (run.started_at, run.finished_at),
+            (started_at, finished_at),
+            "{state}"
+        );
+    }
+}
+
+#[test]
 fn counts_cover_every_check_run_state() {
     let cases = [
         ("SUCCESS", Bucket::Passed),

@@ -292,14 +292,22 @@ fn map_context(node: &CheckContext) -> Option<CheckRun> {
             target_url,
             created_at,
             ..
-        } => Some(CheckRun {
-            name: context.clone().unwrap_or_default(),
-            workflow: None,
-            outcome,
-            started_at: timestamps::optional(created_at.as_deref()),
-            finished_at: None,
-            url: target_url.clone(),
-        }),
+        } => {
+            // A status has one time: when it got the state it's in.
+            let since = timestamps::optional(created_at.as_deref());
+            let (started_at, finished_at) = match outcome {
+                CheckOutcome::Running | CheckOutcome::Queued => (since, None),
+                _ => (None, since),
+            };
+            Some(CheckRun {
+                name: context.clone().unwrap_or_default(),
+                workflow: None,
+                outcome,
+                started_at,
+                finished_at,
+                url: target_url.clone(),
+            })
+        }
         CheckContext::Other => None,
     }
 }
