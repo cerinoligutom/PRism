@@ -91,6 +91,8 @@ Version 2 has its own database file. On the first start it copies the accounts, 
 | GitHub allowance used per account | under 20% |
 | Age of what's shown, 95th percentile | under 2 minutes |
 
+It runs on macOS 13.3, Windows 10 and Linux with WebKitGTK 2.40, or anything newer.
+
 ## Not part of PRism
 
 PRism only reads from GitHub. Commenting, reviewing and merging happen there, one click away. It doesn't show diffs beyond the lines a thread is about, and it works with github.com only.

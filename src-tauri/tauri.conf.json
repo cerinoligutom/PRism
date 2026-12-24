@@ -41,8 +41,11 @@
       "icons/icon.icns",
       "icons/icon.png"
     ],
+    "macOS": {
+      "minimumSystemVersion": "13.3"
+    },
     "shortDescription": "Cross-platform desktop dashboard for managing GitHub pull requests.",
-    "longDescription": "PRism is a local-first desktop app that watches every pull request you care about across repos, orgs, and GitHub accounts. V1 is read-only: PRism observes and surfaces state; all writes happen on GitHub itself."
+    "longDescription": "PRism watches every pull request you care about, across repositories, organisations and GitHub accounts, and shows where you are needed. It only reads: everything you change, you change on GitHub."
   },
   "plugins": {
     "updater": {
