@@ -9,6 +9,7 @@ import PRismToastViewport from "@/components/ui/PRismToastViewport.vue";
 import LaunchWhatsNew from "@/components/updates/LaunchWhatsNew.vue";
 import { useKeyboardShortcuts } from "@/composables/useKeyboardShortcuts";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
+import { loadFonts } from "@/lib/fonts";
 import { useAccountsStore } from "@/stores/accounts";
 import { useInboxStore } from "@/stores/inbox";
 import { useSettingsStore } from "@/stores/settings";
@@ -43,9 +44,14 @@ watch(hasAccounts, (has) => {
   if (accounts.loaded && has === onWelcome) void router.replace(has ? "/" : "/welcome");
 });
 
-/** The window stays hidden until there's something to see in it. */
+/** The window stays hidden until there's something to see in it, in PRism's own font. */
 async function showWindow(): Promise<void> {
-  await Promise.allSettled([accounts.ensureLoaded(), settings.load(), inbox.start()]);
+  await Promise.allSettled([
+    accounts.ensureLoaded(),
+    settings.load(),
+    inbox.start(),
+    loadFonts(),
+  ]);
   await nextTick();
   if (disposed) return;
   try {

@@ -167,6 +167,7 @@ describe("AppShell", () => {
   afterEach(() => {
     for (const wrapper of mounted.splice(0)) wrapper.unmount();
     document.body.innerHTML = "";
+    Reflect.deleteProperty(document, "fonts");
   });
 
   it("opens the pull request the window was asked for and updates the title", async () => {
@@ -277,6 +278,22 @@ describe("AppShell", () => {
     expect(backendMock.pageReady).not.toHaveBeenCalled();
 
     resolveInbox({ revision: 1, rows: [], new_count: 0 });
+    await flushPromises();
+    await settle();
+    expect(backendMock.pageReady).toHaveBeenCalledOnce();
+  });
+
+  it("waits for its own font before telling the app the page is ready", async () => {
+    let finishLoading: () => void = () => undefined;
+    const loading = new Promise<void>((resolve) => {
+      finishLoading = resolve;
+    });
+    const fonts = { load: () => loading };
+    Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+    await setup();
+    expect(backendMock.pageReady).not.toHaveBeenCalled();
+
+    finishLoading();
     await flushPromises();
     await settle();
     expect(backendMock.pageReady).toHaveBeenCalledOnce();

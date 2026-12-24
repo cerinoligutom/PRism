@@ -1,7 +1,6 @@
 import { createApp } from "vue";
 import { createPinia } from "pinia";
 
-import "@fontsource/mona-sans/latin-300.css";
 import "@fontsource/mona-sans/latin-400.css";
 import "@fontsource/mona-sans/latin-500.css";
 import "@fontsource/mona-sans/latin-600.css";
