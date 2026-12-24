@@ -213,6 +213,7 @@
 .sidebar__link .icon { color: var(--text-faint); }
 .sidebar__link--active { background: var(--bg-4); color: var(--text-strong); }
 .sidebar__link--active .icon { color: var(--accent); }
+.sidebar__link:focus-visible { outline-offset: -2px; }
 .sidebar__link > span:first-of-type {
   min-width: 0;
   overflow: hidden;
@@ -275,8 +276,9 @@ kbd {
 /* ------ Boxes that scroll ------ */
 /* The bar always has its place, so nothing moves once there's more to scroll.
  * Positioned, so texts for screen readers scroll with the rest. Otherwise they
- * hang outside the box and make the whole window scroll. */
-.scroll { position: relative; overflow: auto scroll; }
+ * hang outside the box and make the whole window scroll.
+ * The 4px keep the focus ring of the first and last thing in view whole. */
+.scroll { position: relative; overflow: auto scroll; scroll-padding-block: 4px; }
 ::-webkit-scrollbar { width: var(--bar); height: var(--bar); }
 ::-webkit-scrollbar-thumb {
   background: var(--bg-4);

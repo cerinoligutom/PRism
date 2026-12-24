@@ -106,8 +106,12 @@ onBeforeUnmount(() => {
   scroll-margin-top: 24px;
 }
 
+/* The 4px on both sides are for the focus ring of a link at the edge. */
 .expandable__content--clamped {
+  max-width: calc(100% + 8px);
   max-height: v-bind(contentLimit);
+  margin-inline: -4px;
+  padding-inline: 4px;
   overflow: hidden;
   mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent 100%);

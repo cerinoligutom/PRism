@@ -106,6 +106,10 @@ function onAuxClick(event: MouseEvent): void {
   background: var(--bg-4);
 }
 
+.ask:focus-visible {
+  outline-offset: -2px;
+}
+
 .ask__mark {
   margin-left: -1px;
 }
