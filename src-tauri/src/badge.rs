@@ -196,7 +196,9 @@ mod linux {
     use std::collections::HashMap;
     use zbus::Variant;
 
-    const DESKTOP_ENTRY_URI: &str = "application://com.zeferinix.prism.desktop";
+    /// Docks find the app by the desktop entry that its package installs, which
+    /// Tauri names after the product.
+    const DESKTOP_ENTRY_URI: &str = "application://PRism.desktop";
     const INTERFACE: &str = "com.canonical.Unity.LauncherEntry";
     const SIGNAL: &str = "Update";
 
@@ -227,6 +229,14 @@ mod linux {
     #[cfg(test)]
     mod tests {
         use super::*;
+
+        #[test]
+        fn the_desktop_entry_is_the_one_the_package_installs() {
+            let config: serde_json::Value =
+                serde_json::from_str(include_str!("../tauri.conf.json")).expect("valid JSON");
+            let name = config["productName"].as_str().expect("a product name");
+            assert_eq!(DESKTOP_ENTRY_URI, format!("application://{name}.desktop"));
+        }
 
         #[test]
         fn the_launcher_path_is_derived_from_the_desktop_entry() {
