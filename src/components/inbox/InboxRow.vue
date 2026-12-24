@@ -170,7 +170,7 @@ function onFocusOut(event: FocusEvent): void {
             <span class="row__number">#{{ props.row.number }}</span>
           </span>
           <span class="row__meta__part row__meta__author">
-            <span aria-hidden="true">&middot;&ensp;</span>{{ authorLogin }}
+            <span class="row__author"><span aria-hidden="true">&middot;&ensp;</span>{{ authorLogin }}</span>
           </span>
           <span
             class="row__meta__part row__meta__opened"
@@ -556,31 +556,48 @@ function onFocusOut(event: FocusEvent): void {
   padding-block: 5px 6px;
 }
 
+/* Everything in one line. The title and the repository get their room first,
+ * then the author and the labels, as far as they fit in full. */
 :root[data-density="compact"] .row__main {
   display: flex;
   align-items: baseline;
-  gap: 10px;
   min-width: 0;
+  height: 20px;
 }
 
-:root[data-density="compact"] .row__title { flex: 0 1 auto; height: 20px; }
-
-:root[data-density="compact"] .row--active .row__title { padding-right: 0; }
+:root[data-density="compact"] .row__title,
+:root[data-density="compact"] .row__meta,
+:root[data-density="compact"] .row__meta__parts {
+  display: contents;
+}
 
 :root[data-density="compact"] .row__title-link { font-size: var(--fs-12); }
 
-:root[data-density="compact"] .row__meta {
-  flex: 1 1 200px;
-  min-width: 120px;
-  margin-top: 0;
-  height: 16px;
-  line-height: 16px;
+:root[data-density="compact"] .row__meta__part { line-height: 16px; }
+
+:root[data-density="compact"] .row__meta__repo {
+  max-width: 45%;
+  margin-left: 10px;
 }
 
-:root[data-density="compact"] .row__meta__parts {
+/* An author without enough room wraps out of sight, like the labels do. */
+:root[data-density="compact"] .row__meta__author {
+  order: 1;
+  display: flex;
+  flex: 0 1000000 auto;
+  flex-wrap: wrap;
+  min-width: 0;
   height: 16px;
-  line-height: 16px;
+  overflow: hidden;
 }
+
+:root[data-density="compact"] .row__meta__author::before { content: "\200b"; }
+
+:root[data-density="compact"] .row__author { margin-left: 6px; }
+
+:root[data-density="compact"] .row__labels { order: 2; }
+
+:root[data-density="compact"] .row__labels__guard + .label { margin-left: 10px; }
 
 :root[data-density="compact"] .row__meta__opened,
 :root[data-density="compact"] .row__meta__size {
@@ -598,12 +615,6 @@ function onFocusOut(event: FocusEvent): void {
     --slot-gap: 8px;
   }
 
-  :root[data-density="compact"] .row__meta {
-    flex: 0 0 auto;
-    min-width: 0;
-    max-width: 45%;
-  }
-
   :root[data-density="compact"] .row__signals {
     grid-row: 1;
     margin-top: 1px;
@@ -615,6 +626,6 @@ function onFocusOut(event: FocusEvent): void {
 }
 
 @container list (width < 460px) {
-  :root[data-density="compact"] .row__meta { display: none; }
+  :root[data-density="compact"] .row__meta__repo { display: none; }
 }
 </style>

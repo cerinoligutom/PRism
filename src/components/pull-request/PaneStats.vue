@@ -283,27 +283,27 @@ const activityPeopleText = computed(() => {
   height: 10px;
 }
 
+/* Equal parts as long as every one of them fits its words, else a second line. */
 .paces {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px 20px;
   margin-top: 12px;
 }
 
 .pace {
-  min-width: 0;
+  flex: 1 1 0;
+  min-width: max-content;
 }
 
 .pace__line {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  min-width: 0;
   font-size: var(--fs-11);
   line-height: 16px;
   color: var(--text-faint);
   white-space: nowrap;
-  overflow: hidden;
 }
 
 .pace__value {
@@ -370,10 +370,6 @@ const activityPeopleText = computed(() => {
 
   .gates > :first-child {
     grid-column: 1 / -1;
-  }
-
-  .paces {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>

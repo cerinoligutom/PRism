@@ -107,8 +107,7 @@ const failingText = computed(() => `${formatNumber(props.failing)} failing`);
   gap: 7px;
   height: 34px;
   padding: 0 16px 0 9px;
-  background: color-mix(in oklab, var(--bg-2) 94%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--bg-2);
   border-bottom: 1px solid var(--border-1);
 }
 
@@ -117,7 +116,7 @@ const failingText = computed(() => `${formatNumber(props.failing)} failing`);
 }
 
 .group-head:has(.group-head__toggle:hover) {
-  background: color-mix(in oklab, var(--bg-3) 94%, transparent);
+  background: var(--bg-3);
 }
 
 .group-head__title {
