@@ -1,5 +1,6 @@
 import type { Ask, AskKind, Person, Waiting } from "@/api/types";
 import { formatShortTime, nowSeconds } from "./format";
+import { DELETED_ACCOUNT } from "./names";
 
 export type AskIcon =
   | "at-sign"
@@ -130,7 +131,7 @@ function excerptSegments(ask: Ask): AskSegment[] {
 
 function actorName(ask: Ask): string {
   if (ask.person !== null) return ask.person.login;
-  return CONVERSATION_KINDS.has(ask.kind) ? "A deleted account" : "";
+  return CONVERSATION_KINDS.has(ask.kind) ? DELETED_ACCOUNT : "";
 }
 
 function conversationSegments(ask: Ask): AskSegment[] {

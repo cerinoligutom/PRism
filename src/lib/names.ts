@@ -1,6 +1,11 @@
 import type { PullRequestKey, Row } from "@/api/types";
 import { sameKey } from "@/lib/keys";
 
+/** GitHub keeps what people wrote when their account goes, without a name. */
+export const DELETED_ACCOUNT = "A deleted account";
+/** GitHub names a reviewer only to those who may know. */
+export const HIDDEN_REVIEWER = "A hidden reviewer";
+
 /** The way GitHub writes it, `acme/web #482`. */
 export function pullRequestName(
   pullRequest: Readonly<Pick<Row, "owner" | "repo" | "number">>,

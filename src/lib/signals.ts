@@ -1,6 +1,7 @@
 import type { CheckCounts, ReviewerState, Row, ThreadCounts, Waiting } from "@/api/types";
 import { joinNames, strong, text, WAITING_EMPTY_TEXT, type AskSegment } from "./asks";
 import { formatNumber, formatStatusTime, WEEK } from "./format";
+import { HIDDEN_REVIEWER } from "./names";
 
 export type MarkKind =
   | "stop"
@@ -172,7 +173,7 @@ export function orderReviewers(reviewers: readonly ReviewerState[]): readonly Re
 }
 
 export function reviewerSentence(state: ReviewerState): string {
-  const name = state.is_you ? "you" : state.reviewer.name || "a hidden reviewer";
+  const name = state.is_you ? "you" : state.reviewer.name || HIDDEN_REVIEWER.toLowerCase();
   switch (state.progress) {
     case "pending":
       return `${name} ${state.is_you ? "were" : "was"} asked`;
