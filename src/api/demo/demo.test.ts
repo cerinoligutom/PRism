@@ -106,6 +106,27 @@ describe("demo scenarios", () => {
     expect(inbox.new_count).toBeGreaterThan(0);
   });
 
+  it("gives no row a label that its reviewers contradict", async () => {
+    const { rows } = await createDemoBackend("default").getInbox();
+    const reviewed = rows.filter(
+      (row) => row.state === "open" && row.status !== "draft" && row.status !== "queued",
+    );
+    const contradicted = reviewed.filter((row) => {
+      const verdicts = row.reviewers.map((state) => state.progress);
+      const wantsChanges = verdicts.includes("changes_requested");
+      if (row.status === "changes_requested" || wantsChanges) {
+        return !(row.status === "changes_requested" && wantsChanges);
+      }
+      if (row.status === "approved") return !verdicts.includes("approved");
+      return (
+        verdicts.length > 0 &&
+        verdicts.every((verdict) => verdict === "approved") &&
+        !row.waiting.some((item) => item.kind === "review")
+      );
+    });
+    expect(contradicted.map((row) => row.title)).toEqual([]);
+  });
+
   it("gives every row a detail that fits it", async () => {
     const backend = createDemoBackend("default");
     const inbox = await backend.getInbox();
