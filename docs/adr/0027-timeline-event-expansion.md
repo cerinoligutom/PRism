@@ -5,6 +5,8 @@
 - **Issue:** [#342](https://github.com/cerinoligutom/PRism/issues/342)
 - **Deciders:** @cerinoligutom
 
+> **Update (2026-12-24, [ADR 0035](0035-sync-changed-pull-requests-individually.md)):** `review_requested` has a `payload.subject` now, the login of the user who was asked. The sync needs it to tell a repeated request from the one before. The timeline tab doesn't show it.
+
 ## Context
 
 ADR 0007 pinned the timeline tab to a closed enum of seven status-change events (`ready_for_review`, `convert_to_draft`, `review_requested`, `reviewed`, `merged`, `closed`, `reopened`). The artboard for the conversation surface hinted at a wider set; M3 shipped the narrow one. Issue #342 reopens the gap as part of pre-v1 polish.

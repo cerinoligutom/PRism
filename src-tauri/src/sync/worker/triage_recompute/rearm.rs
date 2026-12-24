@@ -38,7 +38,7 @@ struct UnitCrossing {
 /// the watermark, or the relation row is missing.
 ///
 /// `account_id` / `pr_id` scope the lookup; `viewer_login` is the
-/// host-resolved viewer identity the caller already derived for the scan.
+/// host-resolved viewer identity the caller already derived.
 pub(super) fn rearm_dispatch(
     tx: &rusqlite::Transaction<'_>,
     account_id: i64,
@@ -101,7 +101,7 @@ pub(super) fn rearm_dispatch(
 /// per-unit predicate the roll-up's (A)/(B) branches use; `newest_activity_at`
 /// is the unit's max other-authored comment `created_at` strictly newer than
 /// the unit's engagement watermark. Host gating is handled by the caller's
-/// early-exit (the scan returns before calling here when the viewer host
+/// early-exit (the recompute returns before calling here when the viewer host
 /// differs from the PR host), so this query keys on `viewer_login` directly.
 fn gather_unit_crossings(
     tx: &rusqlite::Transaction<'_>,
@@ -135,7 +135,7 @@ fn gather_unit_crossings(
                     OR EXISTS (
                         SELECT 1 FROM review_comments ic
                          WHERE ic.review_thread_id = t.id
-                           AND ic.mentions_viewer = 1
+                           AND instr(ic.mentions, ' ' || lower(?2) || ' ') > 0
                     )
                 )
                 AND c.created_at > (
@@ -191,7 +191,7 @@ fn gather_unit_crossings(
                         OR EXISTS (
                             SELECT 1 FROM issue_comments m
                              WHERE m.pull_request_id = ?1
-                               AND m.mentions_viewer = 1
+                               AND instr(m.mentions, ' ' || lower(?2) || ' ') > 0
                         )
                     )
                     AND ic.created_at > (
@@ -237,7 +237,7 @@ fn gather_unit_crossings(
                    FROM reviews rv
                   WHERE rv.pull_request_id = ?1
                     AND rv.reviewer_login <> ?2
-                    AND rv.mentions_viewer = 1
+                    AND instr(rv.mentions, ' ' || lower(?2) || ' ') > 0
                     AND COALESCE(rv.submitted_at, 0) > COALESCE((
                         SELECT rel.reviews_seen_at
                           FROM pull_request_viewer_relations rel
@@ -271,9 +271,10 @@ fn gather_unit_crossings(
 /// The current role *signature* uses the SAME host-gated logic as roll-up
 /// branches C/D: `'changes_requested'` when the viewer authored the PR and its
 /// `review_decision = 'CHANGES_REQUESTED'`, else `'review_request'` when the
-/// viewer is in `requested_reviewers`, else `None`. Author + requested are
-/// mutually exclusive in practice; if both somehow held, `'changes_requested'`
-/// wins (checked first).
+/// viewer is in `requested_reviewers`, else `None`. Either one is over once the
+/// viewer has opened the PR after it came up. Author + requested are mutually
+/// exclusive in practice; if both somehow held, `'changes_requested'` wins
+/// (checked first).
 ///
 /// Returns at most one [`NotificationTrigger`] and, when the marker must move,
 /// the value the caller writes into `last_emitted_role`:
@@ -283,6 +284,8 @@ fn gather_unit_crossings(
 /// - signature is `None` -> re-arm: the caller sets `last_emitted_role = NULL`.
 /// - signature is `Some(sig)` AND `sig == last_emitted_role` -> no trigger, no
 ///   write (still in the same obligation episode).
+/// - signature is `Some(sig)` but the PR is gone (ADR 0035) -> no trigger, no
+///   write. If it comes back, the obligation is compared again.
 ///
 /// The returned `Option<&'static str>` is the value to persist; `None` from
 /// this position is "no write needed" only in the unchanged-signature case. The
@@ -300,19 +303,20 @@ pub(super) fn role_dispatch(
     // mirroring the conversation re-arm's relation-row guard. The marker UPDATE
     // would match zero rows anyway; short-circuiting also avoids toasting an
     // obligation the viewer has no relation surface for.
-    let last_emitted_role: Option<Option<String>> = tx
+    let relation: Option<(Option<String>, bool)> = tx
         .query_row(
-            "SELECT last_emitted_role FROM pull_request_viewer_relations
+            "SELECT last_emitted_role, gone_at IS NOT NULL
+               FROM pull_request_viewer_relations
               WHERE account_id = ?1 AND pull_request_id = ?2",
             params![account_id, pr_id],
-            |r| r.get::<_, Option<String>>(0),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()?;
-    let Some(last_emitted_role) = last_emitted_role else {
+    let Some((last_emitted_role, is_gone)) = relation else {
         return Ok(RoleDispatch::none());
     };
 
-    let signature = current_role_signature(tx, pr_id, viewer_login)?;
+    let signature = current_role_signature(tx, account_id, pr_id, viewer_login)?;
 
     match signature {
         None => {
@@ -328,6 +332,7 @@ pub(super) fn role_dispatch(
                 Ok(RoleDispatch::none())
             }
         }
+        Some(_) if is_gone => Ok(RoleDispatch::none()),
         Some(kind) => {
             let sig = role_kind_storage(kind);
             if last_emitted_role.as_deref() == Some(sig) {
@@ -382,15 +387,25 @@ fn role_kind_storage(kind: NotificationUnitKind) -> &'static str {
     }
 }
 
-/// The viewer's current role obligation on the PR, host-gated exactly as
+/// The viewer's current role obligation on the PR if it's open, gated exactly as
 /// roll-up branches C (requested reviewer) and D (CHANGES_REQUESTED on the
-/// viewer's authored PR). Returns the role kind, or `None` when neither holds.
+/// viewer's authored PR): by host, and by whether the viewer has opened the PR
+/// since. Returns the role kind, or `None` when neither holds.
 /// `'changes_requested'` wins when both somehow apply (checked first).
 fn current_role_signature(
     tx: &rusqlite::Transaction<'_>,
+    account_id: i64,
     pr_id: i64,
     viewer_login: &str,
 ) -> Result<Option<NotificationUnitKind>, rusqlite::Error> {
+    let (read_at, changes_requested_seen_at): (i64, i64) = tx.query_row(
+        "SELECT COALESCE(MAX(read_at), 0), COALESCE(MAX(changes_requested_seen_at), 0)
+           FROM pull_request_viewer_relations
+          WHERE account_id = ?1 AND pull_request_id = ?2",
+        params![account_id, pr_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+
     // (D) CHANGES_REQUESTED on the viewer's authored PR, host-gated. The caller
     // already early-exits on a host mismatch (the scan returns before reaching
     // here when the viewer host differs from the PR host), so a direct
@@ -399,10 +414,16 @@ fn current_role_signature(
         "SELECT EXISTS (
              SELECT 1 FROM pull_requests pr
               WHERE pr.id = ?1
+                AND pr.state = 'open'
                 AND pr.author_login = ?2
                 AND pr.review_decision = 'CHANGES_REQUESTED'
+                AND COALESCE((
+                    SELECT MAX(rv.submitted_at) FROM reviews rv
+                     WHERE rv.pull_request_id = pr.id
+                       AND rv.state = 'CHANGES_REQUESTED'
+                ), 0) > ?3
          )",
-        params![pr_id, viewer_login],
+        params![pr_id, viewer_login, changes_requested_seen_at],
         |r| r.get::<_, i64>(0),
     )? == 1;
     if changes_requested {
@@ -413,10 +434,13 @@ fn current_role_signature(
     let review_requested: bool = tx.query_row(
         "SELECT EXISTS (
              SELECT 1 FROM requested_reviewers rr
+               JOIN pull_requests pr ON pr.id = rr.pull_request_id
               WHERE rr.pull_request_id = ?1
+                AND pr.state = 'open'
                 AND rr.login = ?2
+                AND COALESCE(rr.requested_at, 0) > ?3
          )",
-        params![pr_id, viewer_login],
+        params![pr_id, viewer_login, read_at],
         |r| r.get::<_, i64>(0),
     )? == 1;
     if review_requested {

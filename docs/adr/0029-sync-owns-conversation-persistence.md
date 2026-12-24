@@ -5,6 +5,8 @@
 - **Issue:** [#422](https://github.com/cerinoligutom/PRism/issues/422)
 - **Deciders:** @cerinoligutom
 
+> **Update (2026-12-24, [ADR 0035](0035-sync-changed-pull-requests-individually.md)):** the body-hash cache mentioned below is gone. What decides whether a pull request is fetched is the version that each account stored last.
+
 ## Context
 
 [ADR 0010](0010-conversation-depth-storage.md) split conversation persistence into two write paths: the sync cycle's `PR_DETAIL_QUERY` writes thread headers + a head-comment snapshot column on `review_threads`, and a Tauri command `fetch_pr_conversation` triggered by the drawer / route open writes the full `review_comments` and `issue_comments` rows. The split kept the steady-state cycle cheap.

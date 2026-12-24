@@ -158,7 +158,7 @@ onMounted(async () => {
       <div class="sync-panel__section-head">
         <h3 class="sync-panel__section-title">How often to check</h3>
         <span class="sync-panel__section-desc">
-          Applies to every connected account. New setting takes effect on the next check.
+          Applies to every connected account, right away.
         </span>
       </div>
 

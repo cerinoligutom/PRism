@@ -7,20 +7,17 @@
 //!
 //! - Authored / Assigned / Watching read from `pull_request_viewer_relations`
 //!   gated by the matching flag column (each flag has a partial index).
-//! - Tracked reads `repos.is_tracked = 1` directly; the relations table is
-//!   not touched because the Tracked relationship is a repo property.
+//! - Tracked reads the same table, gated by whether the relation's account
+//!   tracks the PR's repo.
+//!
+//! All four leave out the relations that the account archived (ADR 0018) and
+//! those of PRs that stopped concerning it (ADR 0035).
 //!
 //! `account_id = None` returns the dedupe-and-merge union across every
-//! account (ADR 0016). The relation-backed views GROUP BY `pr.id` so a PR
-//! authored by account A and review-requested for account B surfaces as one
-//! row whose triage signals are merged (`unread = MAX`,
-//! `needs_attention = MAX`) and whose
-//! `account_ids` carries every relation owner. The Tracked view's union path
-//! keeps the same GROUP BY but joins relations without an account scope so
-//! every relation row a PR has feeds the aggregations; PRs in tracked repos
-//! with no relation rows still surface (the Tracked filter is the repo's
-//! `is_tracked = 1`, not the relations table) with an empty `account_ids`
-//! and the default triage values.
+//! account (ADR 0016). The views GROUP BY `pr.id` so a PR authored by account
+//! A and review-requested for account B surfaces as one row whose triage
+//! signals are merged (`unread = MAX`, `needs_attention = MAX`) and whose
+//! `account_ids` carries every relation owner.
 //!
 //! ## Threads rollup
 //!
@@ -36,10 +33,7 @@
 //!
 //! The relation join in the union path is a LEFT JOIN with no account
 //! predicate. A failing account whose relation rows got pruned mid-cycle does
-//! not drop PRs another account also sees. The merge aggregates over zero or
-//! more relation rows per PR; an empty `account_ids` slot is the visible
-//! signal that a PR surfaced via the Tracked-view path (or that every
-//! relation row for the PR was pruned in the most recent cycle).
+//! not drop PRs another account also sees.
 
 use std::collections::HashMap;
 
@@ -49,7 +43,7 @@ use crate::dashboard::types::{
     CiSummary, DashboardPullRequest, DashboardSort, DashboardView, DashboardViewCounts,
     MyReviewState, RepoRef, ReviewerEntry, ReviewerState, ThreadsSummary,
 };
-use crate::triage::query as triage_query;
+use crate::triage::query::{self as triage_query, IN_OPEN_VIEWS};
 use crate::triage::types::ChipKey;
 
 /// SQL fragment that selects every column the row projection needs in the
@@ -57,11 +51,7 @@ use crate::triage::types::ChipKey;
 /// prepends its own FROM clause to this body.
 ///
 /// The trailing `rel.*` projections (M4-C) read the active account's triage
-/// state. Relation-backed views (Authored / Assigned / Watching) already JOIN
-/// `pull_request_viewer_relations rel` so the columns flow directly. The
-/// Tracked view adds a LEFT JOIN on the same alias - scoped to the active
-/// account when one is provided, an inert `ON 0` join otherwise - so the
-/// SELECT keeps a stable shape across every view. See
+/// state from its `pull_request_viewer_relations` row. See
 /// `docs/contracts/triage-ux.md` ("Read-state derivation") and ADR 0015.
 ///
 /// The `tb.*` projections come from the `thread_buckets` subquery that every
@@ -175,8 +165,7 @@ enum QueryShape {
 /// statement.
 ///
 /// `NeedsMe` references `rel.needs_attention`; the caller must ensure `rel`
-/// is in scope (either via the relation-view JOIN or via a LEFT JOIN against
-/// `pull_request_viewer_relations` in the Tracked view path).
+/// is in scope.
 ///
 /// `QueryShape::Union` swaps the projection for the merged-aggregation one
 /// and appends `GROUP BY pr.id` before the chip clause. The chip predicates
@@ -201,12 +190,6 @@ fn build_sql(
         }
         DashboardSort::Stale => "ORDER BY pr.updated_at ASC, pr.id DESC",
         DashboardSort::NeedsMe => {
-            // `COALESCE` keeps the column NULL-safe for the Tracked view path,
-            // where the LEFT JOIN against `pull_request_viewer_relations`
-            // misses when the active account has no relation row. The union
-            // path's MAX over the relation rows is non-NULL when any row
-            // matched and `COALESCE(NULL, 0) = 0` when none did, so the same
-            // expression works for both shapes.
             "ORDER BY COALESCE(MAX(rel.needs_attention), 0) DESC, \
                       COALESCE(pr.latest_status_change_at, pr.updated_at) DESC, \
                       pr.id DESC"
@@ -267,7 +250,7 @@ fn build_sql(
 /// admits every tracked account; a login collision among the user's own
 /// identities means at least one of them genuinely authored the comment, so
 /// the involvement signal stays correct. Contrast with
-/// `sync::worker::scan_mentions_and_recompute_attention`, which keys against
+/// `sync::worker::triage_recompute::recompute_attention`, which keys against
 /// `pr.author_login` (a recorded login on the PR's host) and therefore needs
 /// the viewer-host = PR-host guard to avoid cross-host false positives.
 fn thread_buckets_subquery(in_scope_predicate: &str) -> String {
@@ -335,17 +318,8 @@ fn view_query(
     active_chips: &[ChipKey],
 ) -> (String, Vec<i64>) {
     match view {
-        DashboardView::Authored => {
-            relation_view_query("is_authored", sort, account_id, active_chips)
-        }
-        DashboardView::Assigned => {
-            relation_view_query("is_review_requested", sort, account_id, active_chips)
-        }
-        DashboardView::Watching => {
-            relation_view_query("is_involved", sort, account_id, active_chips)
-        }
-        DashboardView::Tracked => tracked_view_query(sort, account_id, active_chips),
         DashboardView::Archive => archive_view_query(sort, account_id, active_chips),
+        _ => open_view_query(view, sort, account_id, active_chips),
     }
 }
 
@@ -362,45 +336,37 @@ fn thread_buckets_in_scope_predicate(account_id: Option<i64>) -> &'static str {
     }
 }
 
-/// Build the SQL for the three relation-backed views (Authored / Assigned /
-/// Watching). `flag_column` must be one of `is_authored`,
-/// `is_review_requested`, `is_involved`. Never user-supplied, so safe to
-/// interpolate.
+/// Build the SQL for the four views of open PRs (Authored / Assigned / Watching
+/// / Tracked), which differ in [`triage_query::view_predicate`].
 ///
 /// Two shapes here, gated on `account_id`:
 ///
 /// 1. **Single-account (`Some(id)`).** One row per `(account, PR)` relation:
-///    the FROM hangs off `pull_request_viewer_relations` with the matching
-///    flag and the active account predicate. Projection reads the relation's
+///    the FROM hangs off `pull_request_viewer_relations` with the view's
+///    predicate and the active account's. Projection reads the relation's
 ///    triage columns verbatim. Same as the pre-ADR-0016 behaviour.
-/// 2. **Unified (`None`).** GROUP BY `pr.id`. The view-flag predicate stays a
-///    WHERE on the relation row's `is_*` column so we only count PRs at
-///    least one tracked account has the view-typed relation to. The triage
-///    columns are merged via `MAX` / `SUM` over every relation row the
-///    GROUP BY folds together (regardless of which `is_*` flags those rows
-///    set), so an unread mention on a Watching relation rolls into the
-///    unread tally for a PR that surfaces here via its Authored relation.
-///    The relation join stays inside the FROM (no LEFT JOIN needed) because
-///    the view-filter EXISTS guarantees at least one relation row per PR.
-fn relation_view_query(
-    flag_column: &str,
+/// 2. **Unified (`None`).** GROUP BY `pr.id`. The view's predicate stays a
+///    WHERE on the relation row so we only count PRs at least one tracked
+///    account has the view-typed relation to. The triage columns are merged
+///    via `MAX` over every relation row the GROUP BY folds together
+///    (regardless of which `is_*` flags those rows set), so an unread mention
+///    on a Watching relation rolls into the unread tally for a PR that
+///    surfaces here via its Authored relation. The view-filter EXISTS
+///    guarantees at least one relation row per PR.
+fn open_view_query(
+    view: DashboardView,
     sort: DashboardSort,
     account_id: Option<i64>,
     active_chips: &[ChipKey],
 ) -> (String, Vec<i64>) {
+    let in_view = triage_query::view_predicate(view);
     let thread_buckets = thread_buckets_subquery(thread_buckets_in_scope_predicate(account_id));
     let chip_clause = chip_where_clause(active_chips);
     match account_id {
         Some(id) => {
-            // ADR 0018, decision 5: default views hide rows the active account
-            // has archived. The INNER JOIN keys on the (account, PR) relation
-            // row, so a `rel.archived_at IS NOT NULL` row drops directly from
-            // the WHERE.
             // Post-M6: closed/merged PRs are filtered from default views
-            // (`pr.state = 'open'`). The auto-archive sweep routes them to the
-            // Archive view immediately on state change, so this predicate +
-            // the sweep together make default views an "active work" surface
-            // without a stale-data window.
+            // (`pr.state = 'open'`), so those are an "active work" surface. The
+            // auto-archive sweep routes them to the Archive view later.
             let from_and_where = format!(
                 "FROM pull_request_viewer_relations rel
                  JOIN pull_requests pr ON pr.id = rel.pull_request_id
@@ -408,9 +374,9 @@ fn relation_view_query(
                  JOIN accounts a ON a.id = rel.account_id
                  LEFT JOIN users author_u ON author_u.login = pr.author_login
                  {thread_buckets}
-                 WHERE rel.{flag_column} = 1
+                 WHERE {in_view}
                    AND rel.account_id = ?1
-                   AND rel.archived_at IS NULL
+                   AND {IN_OPEN_VIEWS}
                    AND pr.state = 'open'"
             );
             (
@@ -427,19 +393,17 @@ fn relation_view_query(
         None => {
             // ADR 0018 unified-scope semantics: a PR is archived in the union
             // iff every relation owner has archived it. Equivalently the PR is
-            // visible iff at least one relation has `archived_at IS NULL`
-            // (the MAX aggregation idiom from ADR 0016:
-            // `MAX(rel.archived_at IS NULL) = 1` over surviving rows).
+            // visible iff at least one relation passes `IN_OPEN_VIEWS`.
             //
             // Two predicates encode this:
-            // 1. The view-filter EXISTS gains `archived_at IS NULL` so the PR
-            //    only enters the union when at least one tracked account has
-            //    an unarchived relation with the right flag.
-            // 2. The LEFT JOIN's ON clause filters relations to the unarchived
-            //    subset so the GROUP BY merges only over unarchived rows. The
-            //    `account_ids` projection then carries every surviving
-            //    relation owner; archived relations don't appear in the merged
-            //    row's identity. Mirrors ADR 0016's failure-isolation shape.
+            // 1. The view-filter EXISTS asks for it, so the PR only enters the
+            //    union when at least one tracked account has such a relation
+            //    with the right flag.
+            // 2. The LEFT JOIN's ON clause does too, so the GROUP BY merges
+            //    only over those rows. The `account_ids` projection then
+            //    carries every surviving relation owner; archived relations
+            //    don't appear in the merged row's identity. Mirrors ADR 0016's
+            //    failure-isolation shape.
             //
             // Together: a PR with two relations (one archived, one not)
             // surfaces once with `account_ids` containing only the unarchived
@@ -452,106 +416,15 @@ fn relation_view_query(
                  LEFT JOIN users author_u ON author_u.login = pr.author_login
                  LEFT JOIN pull_request_viewer_relations rel
                    ON rel.pull_request_id = pr.id
-                   AND rel.archived_at IS NULL
+                   AND {IN_OPEN_VIEWS}
                  {thread_buckets}
                  WHERE pr.state = 'open'
                    AND EXISTS (
-                    SELECT 1 FROM pull_request_viewer_relations rel_filter
-                     WHERE rel_filter.pull_request_id = pr.id
-                       AND rel_filter.{flag_column} = 1
-                       AND rel_filter.archived_at IS NULL
+                    SELECT 1 FROM pull_request_viewer_relations rel
+                     WHERE rel.pull_request_id = pr.id
+                       AND {in_view}
+                       AND {IN_OPEN_VIEWS}
                  )"
-            );
-            (
-                build_sql(&from_and_where, &chip_clause, sort, QueryShape::Union, None),
-                Vec::new(),
-            )
-        }
-    }
-}
-
-/// Tracked view: PRs in repos opted into Tracked. The relation row is read
-/// account-scoped via a LEFT JOIN so the triage projections (`unread`,
-/// `needs_attention`) reflect the active account.
-/// Without an account filter (the union case) the LEFT JOIN drops the
-/// per-account predicate so every relation row for the PR feeds the merge
-/// aggregations; PRs in tracked repos with no relation rows still surface
-/// (the view filter is `repos.is_tracked = 1`, not the relations table)
-/// with `account_ids = []` and the default triage values.
-fn tracked_view_query(
-    sort: DashboardSort,
-    account_id: Option<i64>,
-    active_chips: &[ChipKey],
-) -> (String, Vec<i64>) {
-    let thread_buckets = thread_buckets_subquery(thread_buckets_in_scope_predicate(account_id));
-    let chip_clause = chip_where_clause(active_chips);
-    match account_id {
-        Some(id) => {
-            // ADR 0018, decision 5: Tracked view also hides archived rows.
-            // The relation join is a LEFT JOIN (PRs in tracked repos surface
-            // even without a relation row), so the archive predicate sits on
-            // the ON clause - an archived relation row drops to NULL during
-            // the join and the PR keeps surfacing with the default triage
-            // values (same shape as a Tracked-view PR the viewer has no
-            // relation to). The repo-flag filter remains the row-set
-            // predicate; archive is a per-account viewer signal layered on
-            // top.
-            let from_and_where = format!(
-                "FROM pull_requests pr
-                 JOIN repos r ON r.id = pr.repo_id
-                 JOIN accounts a ON a.id = r.account_id
-                 LEFT JOIN users author_u ON author_u.login = pr.author_login
-                 {thread_buckets}
-                 LEFT JOIN pull_request_viewer_relations rel
-                     ON rel.pull_request_id = pr.id
-                    AND rel.account_id = ?1
-                    AND rel.archived_at IS NULL
-                  WHERE r.is_tracked = 1
-                    AND r.account_id = ?1
-                    AND pr.state = 'open'"
-            );
-            (
-                build_sql(
-                    &from_and_where,
-                    &chip_clause,
-                    sort,
-                    QueryShape::SingleAccount,
-                    None,
-                ),
-                vec![id],
-            )
-        }
-        None => {
-            // ADR 0018 unified-scope Tracked view: hide a PR iff it has at
-            // least one relation AND every relation is archived. A tracked PR
-            // with no relations stays visible (the Tracked filter is
-            // repo-based; there is nothing to archive). A PR with mixed
-            // archive states stays visible via the unarchived relation.
-            //
-            // The LEFT JOIN filters relations to the unarchived subset so the
-            // GROUP BY's `account_ids` only carries surviving relation owners.
-            // The WHERE adds a "no relations OR at least one unarchived" guard
-            // so the all-archived case drops from the union.
-            let from_and_where = format!(
-                "FROM pull_requests pr
-                 JOIN repos r ON r.id = pr.repo_id
-                 JOIN accounts acc_repo ON acc_repo.id = r.account_id
-                 LEFT JOIN users author_u ON author_u.login = pr.author_login
-                 LEFT JOIN pull_request_viewer_relations rel
-                     ON rel.pull_request_id = pr.id
-                    AND rel.archived_at IS NULL
-                 {thread_buckets}
-                  WHERE r.is_tracked = 1
-                    AND pr.state = 'open'
-                    AND (NOT EXISTS (
-                            SELECT 1 FROM pull_request_viewer_relations rel_any
-                             WHERE rel_any.pull_request_id = pr.id
-                         )
-                         OR EXISTS (
-                            SELECT 1 FROM pull_request_viewer_relations rel_un
-                             WHERE rel_un.pull_request_id = pr.id
-                               AND rel_un.archived_at IS NULL
-                         ))"
             );
             (
                 build_sql(&from_and_where, &chip_clause, sort, QueryShape::Union, None),
@@ -694,10 +567,9 @@ pub fn list_pull_requests(
 }
 
 /// Count-friendly FROM + WHERE for the named view + account scope. Mirrors the
-/// view predicates [`relation_view_query`], [`tracked_view_query`], and
-/// [`archive_view_query`] use, stripped of the projection-only joins
-/// (`repos`, `accounts`, `users`, `thread_buckets`) so the planner only walks
-/// what the COUNT(*) needs.
+/// view predicates [`open_view_query`] and [`archive_view_query`] use, stripped
+/// of the projection-only joins (`accounts`, `users`, `thread_buckets`) so the
+/// planner only walks what the COUNT(*) needs.
 ///
 /// The single-account path always parameterises the account predicate to `?1`;
 /// the union path returns no parameters. Callers must alias `?1` consistently
@@ -710,35 +582,33 @@ pub fn list_pull_requests(
 /// projection, not the WHERE.
 fn view_row_scope_sql(view: DashboardView, account_id: Option<i64>) -> (String, Vec<i64>) {
     match view {
-        DashboardView::Authored => relation_view_row_scope("is_authored", account_id),
-        DashboardView::Assigned => relation_view_row_scope("is_review_requested", account_id),
-        DashboardView::Watching => relation_view_row_scope("is_involved", account_id),
-        DashboardView::Tracked => tracked_view_row_scope(account_id),
         DashboardView::Archive => archive_view_row_scope(account_id),
+        _ => open_view_row_scope(view, account_id),
     }
 }
 
-/// Row-scope FROM + WHERE for the three relation-backed default views. Shapes:
+/// Row-scope FROM + WHERE for the four views of open PRs. Shapes:
 ///
 /// - Single-account: `pull_request_viewer_relations rel` -> `pull_requests pr`
-///   with the matching flag, active account, unarchived, and open-state
+///   with the view's, active account, [`IN_OPEN_VIEWS`], and open-state
 ///   predicates. One row per qualifying (account, PR) pair, which is one row
 ///   per PR in this view since the active account is fixed.
-/// - Union: `pull_requests pr` with an EXISTS over relations carrying the
-///   matching flag and unarchived state. One row per PR.
+/// - Union: `pull_requests pr` with an EXISTS over the relations that the view's
+///   predicate and [`IN_OPEN_VIEWS`] admit. One row per PR.
 ///
-/// `flag_column` must be `is_authored`, `is_review_requested`, or `is_involved`
-/// (never user-supplied, safe to interpolate). Predicate text mirrors
-/// [`relation_view_query`] verbatim so a row admitted there is admitted here.
-fn relation_view_row_scope(flag_column: &str, account_id: Option<i64>) -> (String, Vec<i64>) {
+/// Predicate text mirrors [`open_view_query`] verbatim so a row admitted there
+/// is admitted here.
+fn open_view_row_scope(view: DashboardView, account_id: Option<i64>) -> (String, Vec<i64>) {
+    let in_view = triage_query::view_predicate(view);
     match account_id {
         Some(id) => (
             format!(
                 "FROM pull_request_viewer_relations rel
                  JOIN pull_requests pr ON pr.id = rel.pull_request_id
-                 WHERE rel.{flag_column} = 1
+                 JOIN repos r ON r.id = pr.repo_id
+                 WHERE {in_view}
                    AND rel.account_id = ?1
-                   AND rel.archived_at IS NULL
+                   AND {IN_OPEN_VIEWS}
                    AND pr.state = 'open'"
             ),
             vec![id],
@@ -746,48 +616,15 @@ fn relation_view_row_scope(flag_column: &str, account_id: Option<i64>) -> (Strin
         None => (
             format!(
                 "FROM pull_requests pr
+                 JOIN repos r ON r.id = pr.repo_id
                  WHERE pr.state = 'open'
                    AND EXISTS (
-                       SELECT 1 FROM pull_request_viewer_relations rel_filter
-                        WHERE rel_filter.pull_request_id = pr.id
-                          AND rel_filter.{flag_column} = 1
-                          AND rel_filter.archived_at IS NULL
+                       SELECT 1 FROM pull_request_viewer_relations rel
+                        WHERE rel.pull_request_id = pr.id
+                          AND {in_view}
+                          AND {IN_OPEN_VIEWS}
                    )"
             ),
-            Vec::new(),
-        ),
-    }
-}
-
-/// Row-scope FROM + WHERE for the Tracked view. Single-account scopes by
-/// `repos.account_id`; the union path drops a PR iff every relation owner has
-/// archived it (mirroring [`tracked_view_query`]).
-fn tracked_view_row_scope(account_id: Option<i64>) -> (String, Vec<i64>) {
-    match account_id {
-        Some(id) => (
-            "FROM pull_requests pr
-             JOIN repos r ON r.id = pr.repo_id
-             WHERE r.is_tracked = 1
-               AND r.account_id = ?1
-               AND pr.state = 'open'"
-                .to_string(),
-            vec![id],
-        ),
-        None => (
-            "FROM pull_requests pr
-             JOIN repos r ON r.id = pr.repo_id
-             WHERE r.is_tracked = 1
-               AND pr.state = 'open'
-               AND (NOT EXISTS (
-                       SELECT 1 FROM pull_request_viewer_relations rel_any
-                        WHERE rel_any.pull_request_id = pr.id
-                    )
-                    OR EXISTS (
-                       SELECT 1 FROM pull_request_viewer_relations rel_un
-                        WHERE rel_un.pull_request_id = pr.id
-                          AND rel_un.archived_at IS NULL
-                    ))"
-            .to_string(),
             Vec::new(),
         ),
     }
@@ -897,22 +734,18 @@ fn project_pr_row(row: &Row<'_>) -> Result<DashboardPullRequest, rusqlite::Error
     // Column 28 carries `account_ids` as a CSV string:
     // - single-account path: `CAST(a.id AS TEXT)` -> exactly one id, e.g. "1".
     // - union path: `GROUP_CONCAT(DISTINCT rel.account_id ORDER BY ...)` ->
-    //   a sorted, comma-joined list. Empty when no relation row was joined
-    //   (Tracked-view PR with no relations).
+    //   a sorted, comma-joined list.
     let account_ids_csv: String = row.get(28)?;
     let account_ids = parse_account_ids_csv(&account_ids_csv);
     let account_host: String = row.get(29)?;
 
     // M4-C: triage projections from `pull_request_viewer_relations rel`.
-    // `unread` is computed in SQL via CASE; COALESCE handles missing relation
-    // rows (Tracked-view union case) by defaulting to false / 0. See
-    // ADR 0015 ("Read-state storage") and `docs/contracts/triage-ux.md`
-    // ("Read-state derivation").
+    // `unread` is computed in SQL via CASE. See ADR 0015 ("Read-state storage")
+    // and `docs/contracts/triage-ux.md` ("Read-state derivation").
     //
     // In the unified path the column carries `MAX(...)` over every relation row
     // the GROUP BY folded together, so the same scalar read works for both
-    // shapes. When no relation joined, MAX returns NULL and the outer COALESCE
-    // in the SQL pins the default to 0.
+    // shapes.
     let unread: i64 = row.get(30)?;
     let needs_attention: i64 = row.get(31)?;
 
@@ -957,7 +790,7 @@ fn project_pr_row(row: &Row<'_>) -> Result<DashboardPullRequest, rusqlite::Error
 }
 
 /// Parse the comma-separated `account_ids` projection into a sorted vector.
-/// Empty input -> empty vector (Tracked-view PR with no relations).
+/// Empty input -> empty vector.
 /// Non-numeric tokens are dropped silently; the projection only ever emits
 /// integer ids so a parse failure indicates a SQL composition bug rather than
 /// a runtime data shape we should propagate. The list is already sorted in
@@ -1059,27 +892,31 @@ fn hydrate_reviewers(
     let mut requested_logins_by_pr: HashMap<i64, std::collections::HashSet<String>> =
         HashMap::new();
 
-    // Submitted reviews, deduplicated to one row per (PR, login). The window
-    // function picks the latest `submitted_at`; ties break by state priority
-    // (`CHANGES_REQUESTED` > `APPROVED` > `COMMENTED` > `DISMISSED` > `PENDING`)
-    // so a same-second pair surfaces the more actionable state. `LEFT JOIN
-    // users` resolves the reviewer's avatar URL (ADR 0013).
+    // Submitted reviews. The window function picks each reviewer's latest
+    // verdict and latest comment by `submitted_at`; ties break by state priority
+    // (`CHANGES_REQUESTED` > `APPROVED` > `DISMISSED` > `PENDING`) so a
+    // same-second pair surfaces the more actionable state. An approval or a
+    // request for changes comes before the comment, because GitHub counts a
+    // reply in a thread as a review too (issue #492). After a dismissal it's the
+    // later of the two. `LEFT JOIN users` resolves the reviewer's avatar URL
+    // (ADR 0013).
     let sql_reviews = format!(
         "WITH ranked_reviews AS (
             SELECT
                 r.pull_request_id,
                 r.reviewer_login,
                 r.state,
+                COALESCE(r.submitted_at, 0) AS submitted_at,
                 ROW_NUMBER() OVER (
-                    PARTITION BY r.pull_request_id, r.reviewer_login
+                    PARTITION BY r.pull_request_id, r.reviewer_login,
+                                 r.state = 'COMMENTED'
                     ORDER BY COALESCE(r.submitted_at, 0) DESC,
                              CASE r.state
                                  WHEN 'CHANGES_REQUESTED' THEN 0
                                  WHEN 'APPROVED'          THEN 1
-                                 WHEN 'COMMENTED'         THEN 2
-                                 WHEN 'DISMISSED'         THEN 3
-                                 WHEN 'PENDING'           THEN 4
-                                 ELSE 5
+                                 WHEN 'DISMISSED'         THEN 2
+                                 WHEN 'PENDING'           THEN 3
+                                 ELSE 4
                              END ASC,
                              r.id DESC
                 ) AS rn
@@ -1089,7 +926,10 @@ fn hydrate_reviewers(
          SELECT lr.pull_request_id, lr.reviewer_login, lr.state, u.avatar_url
            FROM ranked_reviews lr
            LEFT JOIN users u ON u.login = lr.reviewer_login
-          WHERE lr.rn = 1"
+          WHERE lr.rn = 1
+          ORDER BY lr.pull_request_id, lr.reviewer_login,
+                   lr.state IN ('CHANGES_REQUESTED', 'APPROVED') DESC,
+                   lr.submitted_at DESC"
     );
     {
         let mut stmt = conn.prepare(&sql_reviews)?;
@@ -1099,10 +939,13 @@ fn hydrate_reviewers(
             let login: String = row.get(1)?;
             let state_str: String = row.get(2)?;
             let avatar_url: Option<String> = row.get(3)?;
-            submitted_logins_by_pr
+            let is_first = submitted_logins_by_pr
                 .entry(pr_id)
                 .or_default()
                 .insert(login.clone());
+            if !is_first {
+                continue;
+            }
             let Some(state) = map_review_state(&state_str) else {
                 continue;
             };
@@ -1331,83 +1174,6 @@ mod tests {
             &[],
         );
         assert!(sql.contains("rel.is_involved = 1"), "SQL: {sql}");
-    }
-
-    #[test]
-    fn tracked_query_uses_repo_tracked_flag() {
-        let (sql, _) = view_query(DashboardView::Tracked, DashboardSort::Updated, Some(1), &[]);
-        assert!(
-            sql.contains("r.is_tracked = 1"),
-            "tracked query missing repo flag; SQL: {sql}"
-        );
-    }
-
-    /// M4-C: Tracked view LEFT JOINs the relations table so the triage
-    /// projections (`unread`, `needs_attention`) reflect the active account.
-    /// With no account scope the join short-circuits via `ON 0` so the
-    /// COALESCE defaults trip.
-    #[test]
-    fn tracked_query_left_joins_relations_when_account_scoped() {
-        let (sql, _) = view_query(DashboardView::Tracked, DashboardSort::Updated, Some(1), &[]);
-        assert!(
-            sql.contains("LEFT JOIN pull_request_viewer_relations rel"),
-            "tracked query must LEFT JOIN relations when account-scoped; SQL: {sql}"
-        );
-        assert!(
-            sql.contains("rel.account_id = ?1"),
-            "tracked query relation join must filter on account; SQL: {sql}"
-        );
-    }
-
-    #[test]
-    fn tracked_query_union_left_joins_relations_without_account_predicate() {
-        // ADR 0016: the union path keeps the LEFT JOIN to feed the merge
-        // aggregations, but drops the `rel.account_id = ?1` predicate so every
-        // relation row for the PR contributes. PRs in tracked repos without
-        // any relation rows still surface (view filter is on
-        // `repos.is_tracked = 1`); the merge aggregates over zero relation
-        // rows and defaults the triage columns via COALESCE.
-        let (sql, params) = view_query(DashboardView::Tracked, DashboardSort::Updated, None, &[]);
-        assert!(params.is_empty());
-        assert!(
-            sql.contains("LEFT JOIN pull_request_viewer_relations rel\n                     ON rel.pull_request_id = pr.id"),
-            "tracked union path must LEFT JOIN relations without an account filter; SQL: {sql}"
-        );
-        assert!(
-            !sql.contains("LEFT JOIN pull_request_viewer_relations rel ON 0"),
-            "tracked union path must not short-circuit the relation join; SQL: {sql}"
-        );
-        assert!(
-            sql.contains("GROUP BY pr.id"),
-            "tracked union path must dedupe via GROUP BY pr.id; SQL: {sql}"
-        );
-    }
-
-    #[test]
-    fn tracked_query_left_joins_relations_for_needs_me_sort() {
-        let (sql, _) = view_query(DashboardView::Tracked, DashboardSort::NeedsMe, Some(1), &[]);
-        assert!(
-            sql.contains("LEFT JOIN pull_request_viewer_relations rel"),
-            "tracked query missing LEFT JOIN for NeedsMe sort; SQL: {sql}"
-        );
-        assert!(
-            sql.contains("rel.account_id = ?1"),
-            "tracked query missing account scope on the LEFT JOIN; SQL: {sql}"
-        );
-    }
-
-    #[test]
-    fn tracked_query_left_joins_relations_for_needs_attention_chip() {
-        let (sql, _) = view_query(
-            DashboardView::Tracked,
-            DashboardSort::Updated,
-            Some(1),
-            &[ChipKey::NeedsAttention],
-        );
-        assert!(
-            sql.contains("LEFT JOIN pull_request_viewer_relations rel"),
-            "tracked query missing LEFT JOIN for needs-attention chip; SQL: {sql}"
-        );
     }
 
     #[test]

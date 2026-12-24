@@ -5,7 +5,7 @@
 //! cache readers: synchronous DB queries that return whatever the most recent
 //! sync cycle wrote. See `docs/contracts/conversation-depth.md` for the shape.
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Runtime, State};
 use thiserror::Error;
@@ -96,9 +96,8 @@ pub fn load_pr_conversation<R: Runtime>(
     db: State<'_, DbHandle>,
     app_handle: AppHandle<R>,
 ) -> Result<HydratedConversation, ConversationCommandError> {
-    let account_id = resolve_repo_owning_account(&db, pull_request_id)?;
-    auto_mark_units_seen(&db, pull_request_id, account_id);
-    let response = hydrated_response(&db, pull_request_id, account_id)?;
+    auto_mark_units_seen(&db, pull_request_id);
+    let response = hydrated_response(&db, pull_request_id)?;
     // Single-seam reconcile (ADR 0033): opening can advance the read watermark
     // and drop `needs_attention`, so fan one refresh across surfaces and push
     // the new global count to the dock. Emitted after the hydration read so a
@@ -110,9 +109,8 @@ pub fn load_pr_conversation<R: Runtime>(
 
 /// Read the cached conversation for a PR with NO side effects (ADR 0033).
 ///
-/// A pure cache read: it resolves the owning account and hydrates the response
-/// without marking any watermark and without emitting
-/// [`DASHBOARD_REFRESH_EVENT`]. Background re-reads triggered by a
+/// A pure cache read: it hydrates the response without marking any watermark and
+/// without emitting [`DASHBOARD_REFRESH_EVENT`]. Background re-reads triggered by a
 /// `dashboard://refresh` event route here so the refresh can't re-enter the
 /// emitting open path ([`load_pr_conversation`]) and spin an infinite loop.
 #[tauri::command]
@@ -120,8 +118,7 @@ pub fn read_pr_conversation(
     pull_request_id: i64,
     db: State<'_, DbHandle>,
 ) -> Result<HydratedConversation, ConversationCommandError> {
-    let account_id = resolve_repo_owning_account(&db, pull_request_id)?;
-    hydrated_response(&db, pull_request_id, account_id)
+    hydrated_response(&db, pull_request_id)
 }
 
 /// Explicitly mark one review thread seen for one account (ADR 0031). Backs a
@@ -143,7 +140,7 @@ pub fn mark_thread_seen<R: Runtime>(
         let tx = conn
             .transaction()
             .map_err(|e| internal(&format!("begin tx: {e}")))?;
-        crate::triage::units::advance_thread_seen(&tx, account_id, &thread_node_id, unix_now())
+        crate::triage::units::advance_thread_seen(&tx, account_id, &thread_node_id)
             .map_err(|e| internal(&format!("advance_thread_seen: {e}")))?;
         crate::triage::query::recompute_needs_attention(&tx, account_id, pull_request_id)
             .map_err(|e| internal(&format!("recompute needs_attention: {e}")))?;
@@ -170,13 +167,8 @@ pub fn mark_general_stream_seen<R: Runtime>(
         let tx = conn
             .transaction()
             .map_err(|e| internal(&format!("begin tx: {e}")))?;
-        crate::triage::units::advance_general_stream_seen(
-            &tx,
-            account_id,
-            pull_request_id,
-            unix_now(),
-        )
-        .map_err(|e| internal(&format!("advance_general_stream_seen: {e}")))?;
+        crate::triage::units::advance_general_stream_seen(&tx, account_id, pull_request_id)
+            .map_err(|e| internal(&format!("advance_general_stream_seen: {e}")))?;
         crate::triage::query::recompute_needs_attention(&tx, account_id, pull_request_id)
             .map_err(|e| internal(&format!("recompute needs_attention: {e}")))?;
         tx.commit()
@@ -204,7 +196,7 @@ pub fn mark_reviews_seen<R: Runtime>(
         let tx = conn
             .transaction()
             .map_err(|e| internal(&format!("begin tx: {e}")))?;
-        crate::triage::units::advance_reviews_seen(&tx, account_id, pull_request_id, unix_now())
+        crate::triage::units::advance_reviews_seen(&tx, account_id, pull_request_id)
             .map_err(|e| internal(&format!("advance_reviews_seen: {e}")))?;
         crate::triage::query::recompute_needs_attention(&tx, account_id, pull_request_id)
             .map_err(|e| internal(&format!("recompute needs_attention: {e}")))?;
@@ -225,31 +217,8 @@ fn emit_dashboard_refresh<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
-/// Resolve the owning account of a PR's repo. The conversation surface uses
-/// this to seed `auto_mark_units_seen` and the involvement projection on
-/// `list_pr_threads`.
-fn resolve_repo_owning_account(
-    db: &DbHandle,
-    pull_request_id: i64,
-) -> Result<i64, ConversationCommandError> {
-    let conn = db.lock().map_err(|_| internal("db lock poisoned"))?;
-    conn.query_row(
-        "SELECT r.account_id
-           FROM pull_requests pr
-           JOIN repos r ON r.id = pr.repo_id
-          WHERE pr.id = ?1",
-        params![pull_request_id],
-        |r| r.get::<_, i64>(0),
-    )
-    .optional()
-    .map_err(|e| internal(&format!("resolve pr: {e}")))?
-    .ok_or(ConversationCommandError::NotFound)
-}
-
-/// Best-effort PR-level "mark read" on open (ADR 0033). Runs after the
-/// hydration read so a failure can't unwind the cached payload. Errors are
-/// logged and swallowed: a read-write failure must never break detail-surface
-/// hydration.
+/// Best-effort PR-level "mark read" on open (ADR 0033). Errors are logged and
+/// swallowed: a read-write failure must never break detail-surface hydration.
 ///
 /// For every relation owner (ADR 0016: a PR can have relation rows under
 /// multiple accounts in unified mode), advance ONLY the PR read watermark (the
@@ -259,50 +228,26 @@ fn resolve_repo_owning_account(
 /// resolves the thread, or explicitly marks the unit seen. Opening only says
 /// "I have seen the latest of this PR", which is the unread axis, not the
 /// per-unit attention dot.
-fn auto_mark_units_seen(db: &DbHandle, pull_request_id: i64, account_id: i64) {
-    if mark_units_seen_in_tx(db, pull_request_id, account_id).is_err() {
+fn auto_mark_units_seen(db: &DbHandle, pull_request_id: i64) {
+    if mark_units_seen_in_tx(db, pull_request_id).is_err() {
         // The `mark_units_seen_in_tx` `internal()` helper already logged the
         // underlying failure; the outer site only needs to mark the run as
         // best-effort so the hydrated response still surfaces.
-        tracing::warn!(
-            pull_request_id,
-            account_id,
-            "auto-mark-on-open: best-effort failure",
-        );
+        tracing::warn!(pull_request_id, "auto-mark-on-open: best-effort failure");
     }
 }
 
 fn mark_units_seen_in_tx(
     db: &DbHandle,
     pull_request_id: i64,
-    account_id: i64,
 ) -> Result<(), ConversationCommandError> {
     let mut conn = db.lock().map_err(|_| internal("db lock poisoned"))?;
     let tx = conn
         .transaction()
         .map_err(|e| internal(&format!("begin tx: {e}")))?;
 
-    // The repo's owning account always participates (the read-watermark advance
-    // is a no-op on a missing relation row, matching the Team-view PR
-    // semantic). Every other relation owner gets the same read mark too.
-    let mut owners: std::collections::BTreeSet<i64> = std::collections::BTreeSet::new();
-    owners.insert(account_id);
-    {
-        let mut stmt = tx
-            .prepare(
-                "SELECT account_id FROM pull_request_viewer_relations
-                  WHERE pull_request_id = ?1",
-            )
-            .map_err(|e| internal(&format!("prepare relation owners: {e}")))?;
-        let rows = stmt
-            .query_map([pull_request_id], |row| row.get::<_, i64>(0))
-            .map_err(|e| internal(&format!("query relation owners: {e}")))?;
-        for row in rows {
-            let id = row.map_err(|e| internal(&format!("read relation owner: {e}")))?;
-            owners.insert(id);
-        }
-    }
-
+    let owners = relation_owners(&tx, pull_request_id)
+        .map_err(|e| internal(&format!("relation owners: {e}")))?;
     let now = unix_now();
     for owner in owners {
         // Per-account failures log + continue (ADR 0016: partial successes
@@ -343,7 +288,7 @@ fn mark_units_seen_in_tx(
     Ok(())
 }
 
-/// Current Unix epoch seconds. Used for the per-unit seen watermark on open.
+/// Current Unix epoch seconds. Used for the PR read watermark on open.
 fn unix_now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -354,56 +299,87 @@ fn unix_now() -> i64 {
 fn hydrated_response(
     db: &DbHandle,
     pull_request_id: i64,
-    account_id: i64,
 ) -> Result<HydratedConversation, ConversationCommandError> {
     let conn = db.lock().map_err(|_| internal("db lock poisoned"))?;
-    build_hydrated(&conn, pull_request_id, Some(account_id))
-        .map_err(|e| internal(&format!("hydrate response: {e}")))
+    build_hydrated(&conn, pull_request_id)
+        .map_err(|e| internal(&format!("hydrate response: {e}")))?
+        .ok_or(ConversationCommandError::NotFound)
 }
 
-/// Read the persisted state for a PR back into a `HydratedConversation`. Pulled
-/// out so the hydrator and any future cache-only reader share the same shape.
+/// Read the persisted state for a PR back into a `HydratedConversation`, or
+/// `None` if there's no such PR.
 fn build_hydrated(
     conn: &Connection,
     pull_request_id: i64,
-    account_id: Option<i64>,
-) -> Result<HydratedConversation, rusqlite::Error> {
-    let threads = query::list_pr_threads(conn, pull_request_id, account_id)?;
+) -> Result<Option<HydratedConversation>, rusqlite::Error> {
+    let exists: bool = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pull_requests WHERE id = ?1)",
+        params![pull_request_id],
+        |row| row.get(0),
+    )?;
+    if !exists {
+        return Ok(None);
+    }
+    let account_ids = accounts_concerned(conn, pull_request_id)?;
+    let threads = threads_as_seen_by(conn, pull_request_id, &account_ids)?;
     let thread_comments = query::list_thread_comments(conn, pull_request_id)?;
     let issue_comments = query::list_issue_comments(conn, pull_request_id)?;
     let reviews = query::list_reviews(conn, pull_request_id)?;
     let stats = query::get_conversation_stats(conn, pull_request_id)?;
-    Ok(HydratedConversation {
+    Ok(Some(HydratedConversation {
         pull_request_id,
+        account_ids,
         threads,
         thread_comments,
         issue_comments,
         reviews,
         stats,
-    })
+    }))
 }
 
-/// Test-only helpers. Exposed to integration tests under `tests/` so they can
-/// read the hydrated DTO without booting Tauri state.
-#[doc(hidden)]
-pub mod testing {
-    use super::*;
+/// Every account with a relation to the PR.
+fn relation_owners(conn: &Connection, pull_request_id: i64) -> rusqlite::Result<Vec<i64>> {
+    let mut stmt = conn.prepare(
+        "SELECT account_id FROM pull_request_viewer_relations WHERE pull_request_id = ?1",
+    )?;
+    let owners = stmt.query_map(params![pull_request_id], |row| row.get(0))?;
+    owners.collect()
+}
 
-    /// Rebuild a `HydratedConversation` from a connection, matching what the
-    /// live command returns.
-    pub fn build_hydrated(
-        conn: &Connection,
-        pull_request_id: i64,
-        account_id: Option<i64>,
-    ) -> Result<HydratedConversation, String> {
-        super::build_hydrated(conn, pull_request_id, account_id).map_err(|e| e.to_string())
+/// The accounts that the PR still concerns (ADR 0035).
+fn accounts_concerned(conn: &Connection, pull_request_id: i64) -> rusqlite::Result<Vec<i64>> {
+    let mut stmt = conn.prepare(
+        "SELECT account_id FROM pull_request_viewer_relations
+          WHERE pull_request_id = ?1 AND gone_at IS NULL
+          ORDER BY account_id",
+    )?;
+    let accounts = stmt.query_map(params![pull_request_id], |row| row.get(0))?;
+    accounts.collect()
+}
+
+/// The PR's threads as all of `account_ids` see them together, like its row on
+/// the dashboard (ADR 0016). A thread that one of them hasn't seen is unread,
+/// or there would be no way to clear that account's attention dot.
+fn threads_as_seen_by(
+    conn: &Connection,
+    pull_request_id: i64,
+    account_ids: &[i64],
+) -> Result<Vec<PullRequestThread>, rusqlite::Error> {
+    let mut threads = query::list_pr_threads(conn, pull_request_id, None)?;
+    for account_id in account_ids {
+        let theirs = query::list_pr_threads(conn, pull_request_id, Some(*account_id))?;
+        for (thread, theirs) in threads.iter_mut().zip(theirs) {
+            thread.unread |= theirs.unread;
+            thread.is_involved |= theirs.is_involved;
+        }
     }
+    Ok(threads)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rusqlite::Connection;
+    use rusqlite::OptionalExtension;
     use std::sync::{Arc, Mutex};
 
     fn seed_two_unit_pr() -> DbHandle {
@@ -437,6 +413,66 @@ mod tests {
         )
         .unwrap();
         Arc::new(Mutex::new(conn))
+    }
+
+    /// [`seed_two_unit_pr`] with a second account that the PR concerns.
+    fn seed_shared_pr() -> DbHandle {
+        let db = seed_two_unit_pr();
+        db.lock()
+            .unwrap()
+            .execute_batch(
+                "INSERT INTO accounts (id, label, host, login, created_at)
+                    VALUES (2, 'other', 'github.com', 'also-me', 0);
+                 INSERT INTO pull_request_viewer_relations
+                    (account_id, pull_request_id, relation_observed_at)
+                    VALUES (2, 100, 0);",
+            )
+            .unwrap();
+        db
+    }
+
+    #[test]
+    fn a_conversation_names_the_accounts_it_concerns_even_after_the_merge() {
+        let db = seed_shared_pr();
+        db.lock()
+            .unwrap()
+            .execute_batch("UPDATE pull_requests SET state = 'merged'")
+            .unwrap();
+        assert_eq!(hydrated_response(&db, 100).unwrap().account_ids, [1, 2]);
+
+        db.lock()
+            .unwrap()
+            .execute_batch(
+                "UPDATE pull_request_viewer_relations SET gone_at = 1 WHERE account_id = 1",
+            )
+            .unwrap();
+        assert_eq!(hydrated_response(&db, 100).unwrap().account_ids, [2]);
+    }
+
+    #[test]
+    fn a_thread_is_unread_until_every_account_has_seen_it() {
+        let db = seed_shared_pr();
+        for (account_id, is_unread) in [(1, true), (2, false)] {
+            crate::triage::units::advance_thread_seen(&db.lock().unwrap(), account_id, "RT_one")
+                .unwrap();
+
+            let threads = hydrated_response(&db, 100).unwrap().threads;
+            let unread = threads
+                .iter()
+                .find(|t| t.node_id == "RT_one")
+                .unwrap()
+                .unread;
+            assert_eq!(unread, is_unread, "after account {account_id} has seen it");
+        }
+    }
+
+    #[test]
+    fn a_pull_request_that_was_deleted_is_not_found() {
+        let db = seed_two_unit_pr();
+
+        let result = hydrated_response(&db, 999);
+
+        assert!(matches!(result, Err(ConversationCommandError::NotFound)));
     }
 
     fn read_thread_seen(db: &DbHandle, node_id: &str) -> Option<i64> {
@@ -515,7 +551,7 @@ mod tests {
         }
         assert_eq!(read_needs_attention(&db), 1, "PR needs me before open");
 
-        mark_units_seen_in_tx(&db, 100, 1).unwrap();
+        mark_units_seen_in_tx(&db, 100).unwrap();
 
         assert!(
             read_pr_level_read_at(&db).is_some(),
@@ -550,7 +586,7 @@ mod tests {
         // to the passed clock, so a regression test pins the MAX behaviour at
         // the unit helper the open path calls.
         let db = seed_two_unit_pr();
-        mark_units_seen_in_tx(&db, 100, 1).unwrap();
+        mark_units_seen_in_tx(&db, 100).unwrap();
         let first = read_pr_level_read_at(&db).expect("read_at set on open");
         // A stale re-mark via the same helper the open path uses.
         {
@@ -569,9 +605,9 @@ mod tests {
     }
 
     /// Seed a PR whose ONLY lit unit is the reviews stream: viewer `me`
-    /// authored the PR, one other-authored review @-mentions the viewer
-    /// (`mentions_viewer = 1`) at t=20, no review threads or issue comments. So
-    /// `needs_attention` tracks branch E (the reviews unit) in isolation.
+    /// authored the PR, one other-authored review @-mentions the viewer at
+    /// t=20, no review threads or issue comments. So `needs_attention` tracks
+    /// branch E (the reviews unit) in isolation.
     fn seed_reviews_only_pr() -> DbHandle {
         let mut conn = Connection::open_in_memory().expect("in-memory db");
         crate::db::migrate::run(&mut conn).expect("migrations");
@@ -589,8 +625,8 @@ mod tests {
                 VALUES (1, 100, 0);
              INSERT INTO reviews
                 (id, pull_request_id, reviewer_login, state, submitted_at,
-                 body, mentions_viewer)
-                VALUES (8001, 100, 'bob', 'COMMENTED', 20, '@me look', 1);",
+                 body, mentions)
+                VALUES (8001, 100, 'bob', 'COMMENTED', 20, '@me look', ' me ');",
         )
         .unwrap();
         Arc::new(Mutex::new(conn))
@@ -609,13 +645,11 @@ mod tests {
     }
 
     #[test]
-    fn mark_reviews_seen_advances_watermark_max_only_and_recomputes() {
+    fn mark_reviews_seen_advances_watermark_and_recomputes() {
         // ADR 0033: marking the reviews stream seen advances the per-PR
-        // `reviews_seen_at` watermark (MAX-only) and recomputes the roll-up. A
-        // mentioning review past the watermark lights branch E; marking the
-        // reviews stream seen past it drops branch E (the only lit unit here)
-        // back to 0. The mention bit is set in the seed; the per-cycle scanner
-        // owns it in production, and the command path under test only reads it.
+        // `reviews_seen_at` watermark and recomputes the roll-up. A mentioning
+        // review past the watermark lights branch E; marking the reviews stream
+        // seen drops branch E (the only lit unit here) back to 0.
         let db = seed_reviews_only_pr();
         {
             let conn = db.lock().unwrap();
@@ -631,25 +665,14 @@ mod tests {
         // the `mark_reviews_seen` command's tx body.
         {
             let conn = db.lock().unwrap();
-            crate::triage::units::advance_reviews_seen(&conn, 1, 100, 30).unwrap();
+            crate::triage::units::advance_reviews_seen(&conn, 1, 100).unwrap();
             crate::triage::query::recompute_needs_attention(&conn, 1, 100).unwrap();
         }
-        assert_eq!(read_reviews_seen(&db), Some(30));
+        assert_eq!(read_reviews_seen(&db), Some(20));
         assert_eq!(
             read_needs_attention(&db),
             0,
-            "marking the reviews stream seen past the review clears branch E"
-        );
-
-        // A stale re-mark must not regress the watermark (MAX-only).
-        {
-            let conn = db.lock().unwrap();
-            crate::triage::units::advance_reviews_seen(&conn, 1, 100, 10).unwrap();
-        }
-        assert_eq!(
-            read_reviews_seen(&db),
-            Some(30),
-            "MAX-only: a stale reviews-seen mark must not regress the watermark"
+            "marking the reviews stream seen up to the review clears branch E"
         );
     }
 

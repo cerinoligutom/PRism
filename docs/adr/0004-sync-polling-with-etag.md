@@ -1,9 +1,11 @@
 # 0004 — Sync strategy: polling with ETag / conditional requests
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [ADR 0035](0035-sync-changed-pull-requests-individually.md) (2026-12-24)
 - **Date:** 2026-05-19
 - **Issue:** [#3](https://github.com/cerinoligutom/PRism/issues/3)
 - **Deciders:** @cerinoligutom
+
+> **Superseded in part by [ADR 0035](0035-sync-changed-pull-requests-individually.md) (2026-12-24).** The sync no longer makes conditional requests or keeps ETags. It remembers which version of each pull request an account has stored, and fetches the ones that changed. Polling, the interval, the rate-limit budget and isolation between accounts are unchanged.
 
 ## Context
 

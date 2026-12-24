@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::github::graphql::{
-    IssueCommentConnection, PageInfo, PullRequestReviewConnection, PullRequestReviewNode,
-    ReviewCommentConnection, ReviewCommentNode, ReviewThread,
+    IssueCommentConnection, IssueCommentNode, PageInfo, PullRequestReviewConnection,
+    PullRequestReviewNode, ReviewCommentConnection, ReviewCommentNode, ReviewThread,
 };
 
 pub(super) struct ThreadSpec<'a> {
@@ -82,6 +82,7 @@ pub(super) fn thread(spec: ThreadSpec<'_>) -> ReviewThread {
         body_html: None,
         body_text: "head body".into(),
         created_at: created_at.into(),
+        published_at: None,
         path: None,
         line: None,
         original_line: None,
@@ -678,4 +679,64 @@ fn write_pr_updates_persists_reviews_with_optional_body() {
     assert!(rows[1].2.is_none());
     assert!(rows[1].3.is_none());
     assert_eq!(rows[1].4, "");
+}
+
+/// A review comment, a review and an issue comment that all read `html`.
+fn detail_saying(html: &str) -> PullRequestDetail {
+    let at = "2026-05-18T12:00:00Z";
+    let mut commented = thread(ThreadSpec::open("RT_1", "src/a.rs", ("RC_1", "bob", at)));
+    commented.comments.nodes[0].body_html = Some(html.into());
+    let review = PullRequestReviewNode {
+        id: "PRR_1".into(),
+        state: "COMMENTED".into(),
+        body: Some(String::new()),
+        body_html: Some(html.into()),
+        submitted_at: Some(at.into()),
+        url: None,
+        author: Some(Actor::new("bob")),
+    };
+    let comment = IssueCommentNode {
+        id: "IC_1".into(),
+        url: None,
+        database_id: None,
+        author: Some(Actor::new("bob")),
+        body: String::new(),
+        body_html: Some(html.into()),
+        body_text: String::new(),
+        created_at: at.into(),
+    };
+    detail_with_threads(
+        review_threads(vec![commented]),
+        Some(PullRequestReviewConnection {
+            nodes: vec![review],
+        }),
+        Some(IssueCommentConnection {
+            total_count: 1,
+            page_info: PageInfo {
+                has_next_page: false,
+                end_cursor: None,
+            },
+            nodes: vec![comment],
+        }),
+    )
+}
+
+#[test]
+fn write_pr_updates_stores_who_a_comment_mentions_after_each_edit() {
+    let (db, repo_id, pr_id) = seed_db_with_pr();
+    for (html, expected) in [
+        ("Ping <a class=\"user-mention\">@Alice</a>", " alice "),
+        ("Ping <a class=\"user-mention\">@carol</a>", " carol "),
+        ("Never mind", ""),
+    ] {
+        write_pr_updates(&db, 1, repo_id, pr_id, Some(&detail_saying(html)), None).unwrap();
+
+        let conn = db.lock().unwrap();
+        for table in ["review_comments", "reviews", "issue_comments"] {
+            let mentions: String = conn
+                .query_row(&format!("SELECT mentions FROM {table}"), [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(mentions, expected, "{table}: {html}");
+        }
+    }
 }

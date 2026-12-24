@@ -1,9 +1,11 @@
 # 0009 — Pull-request discovery via GitHub Search API
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [ADR 0035](0035-sync-changed-pull-requests-individually.md) (2026-12-24)
 - **Date:** 2026-05-20
 - **Issue:** [#35](https://github.com/cerinoligutom/PRism/issues/35)
 - **Deciders:** @cerinoligutom
+
+> **Superseded in part by [ADR 0035](0035-sync-changed-pull-requests-individually.md) (2026-12-24).** A pull request that the searches stop returning is looked up. It keeps its relation if it was merged or closed, and otherwise the relation is marked as gone and deleted 60 days later. Nothing is pruned by `last_seen_at` any more. The cap of 100 pull requests per cycle and the per-repo listing for the Tracked view were never built, and [#489](https://github.com/cerinoligutom/PRism/issues/489) covers the listing. The three searches are unchanged.
 
 > **Post-acceptance terminology update (2026-05-25, issue [#373](https://github.com/cerinoligutom/PRism/issues/373)):** the **"Team view"** referenced throughout this ADR was renamed **"Tracked view"** by issue [#220](https://github.com/cerinoligutom/PRism/issues/220) (M7), and the column `repos.is_team_tracked` was renamed `repos.is_tracked` by [migration 0013](../../src-tauri/migrations/0013_rename_team_tracked.sql). The underlying decision (GraphQL Search for the three user-centric views + REST `/repos/{owner}/{name}/pulls` for the per-repo opt-in view) is unchanged; only the names drifted. A separate, actual GitHub-Teams-driven view was scoped as M8 then deferred during pre-v1 review — see milestone [#9](https://github.com/cerinoligutom/PRism/milestone/9) for the closure rationale. Read the body below with these substitutions in mind: "Team view" → "Tracked view"; "team-tracked" → "tracked"; `is_team_tracked` → `is_tracked`.
 

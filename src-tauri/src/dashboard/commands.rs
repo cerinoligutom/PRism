@@ -212,35 +212,37 @@ pub struct PrCoordinatesMatch {
 /// browser open via `tauri-plugin-opener` so an external link still ends up
 /// somewhere useful (issue #339 acceptance criterion 4).
 ///
-/// Resolution order when multiple accounts on the same host see the same
-/// repo: prefer the one that holds a viewer-relation row (so the drawer
-/// opens in the "right" view for the user), and fall back to any matching
-/// row.
+/// When the PR concerns several accounts, `account_id` says which one to open
+/// it as: a notification is for one account in particular. An account that the
+/// PR has stopped concerning (ADR 0035) only counts if it archived it, because
+/// no other view would show it.
 #[tauri::command]
 pub fn pr_lookup_by_coordinates(
     host: String,
     owner: String,
     repo: String,
     number: i64,
+    account_id: Option<i64>,
     db: State<'_, DbHandle>,
 ) -> Result<PrCoordinatesMatch, DashboardCommandError> {
     let conn = db.lock().map_err(|_| internal("db lock poisoned"))?;
-    resolve_pr_by_coordinates(&conn, &host, &owner, &repo, number).map_err(|err| match err {
-        rusqlite::Error::QueryReturnedNoRows => DashboardCommandError::NotFound,
-        other => internal(&format!("resolve_pr_by_coordinates: {other}")),
+    resolve_pr_by_coordinates(&conn, &host, &owner, &repo, number, account_id).map_err(|err| {
+        match err {
+            rusqlite::Error::QueryReturnedNoRows => DashboardCommandError::NotFound,
+            other => internal(&format!("resolve_pr_by_coordinates: {other}")),
+        }
     })
 }
 
-/// Buffer row for the coordinates lookup; the relation columns are nullable
-/// because the chosen account may not hold a viewer-relation for the PR.
+/// Buffer row for the coordinates lookup.
 struct CoordinatesRow {
     account_id: i64,
     pull_request_id: i64,
     number: i64,
     archived_at: Option<i64>,
-    is_authored: Option<i64>,
-    is_review_requested: Option<i64>,
-    is_involved: Option<i64>,
+    is_authored: bool,
+    is_review_requested: bool,
+    is_involved: bool,
 }
 
 fn resolve_pr_by_coordinates(
@@ -249,13 +251,13 @@ fn resolve_pr_by_coordinates(
     owner: &str,
     repo: &str,
     number: i64,
+    account_id: Option<i64>,
 ) -> rusqlite::Result<PrCoordinatesMatch> {
-    // ORDER BY the relation-present sort key (any non-null relation column
-    // beats the all-null case) so accounts holding a real relation win when
-    // multiple accounts see the same repo. `id DESC` is the stable tiebreak.
+    // A shared repo has a row per account but its PRs are stored under one of
+    // them, so the relations decide which account the PR concerns.
     let row = conn
         .query_row(
-            "SELECT a.id,
+            "SELECT rel.account_id,
                     pr.id,
                     pr.number,
                     rel.archived_at,
@@ -265,16 +267,16 @@ fn resolve_pr_by_coordinates(
                FROM accounts a
                JOIN repos r ON r.account_id = a.id
                JOIN pull_requests pr ON pr.repo_id = r.id
-               LEFT JOIN pull_request_viewer_relations rel
-                 ON rel.account_id = a.id
-                AND rel.pull_request_id = pr.id
+               JOIN pull_request_viewer_relations rel
+                 ON rel.pull_request_id = pr.id
               WHERE a.host = ?1
                 AND r.owner = ?2 COLLATE NOCASE
                 AND r.name  = ?3 COLLATE NOCASE
                 AND pr.number = ?4
-              ORDER BY (rel.account_id IS NOT NULL) DESC, a.id ASC
+                AND (rel.gone_at IS NULL OR rel.archived_at IS NOT NULL)
+              ORDER BY rel.account_id = ?5 DESC, rel.account_id
               LIMIT 1",
-            params![host, owner, repo, number],
+            params![host, owner, repo, number, account_id],
             |row| {
                 Ok(CoordinatesRow {
                     account_id: row.get(0)?,
@@ -291,14 +293,13 @@ fn resolve_pr_by_coordinates(
     let row = row.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
     let view = if row.archived_at.is_some() {
         "archive"
-    } else if row.is_authored.unwrap_or(0) != 0 {
+    } else if row.is_authored {
         "authored"
-    } else if row.is_review_requested.unwrap_or(0) != 0 {
+    } else if row.is_review_requested {
         "assigned"
-    } else if row.is_involved.unwrap_or(0) != 0 {
+    } else if row.is_involved {
         "watching"
     } else {
-        // No relation row, or the row carries no flags (tracked-only PR).
         // Same fallback as the notification deep-link.
         "authored"
     };
@@ -525,8 +526,8 @@ mod tests {
         seed_pr_only(&conn, 100, 10, 42);
         seed_relation_for(&conn, 1, 100, 1, 0, 0, None);
 
-        let m =
-            resolve_pr_by_coordinates(&conn, "github.com", "owner", "web", 42).expect("resolved");
+        let m = resolve_pr_by_coordinates(&conn, "github.com", "owner", "web", 42, None)
+            .expect("resolved");
 
         assert_eq!(m.account_id, 1);
         assert_eq!(m.pull_request_id, 100);
@@ -546,8 +547,8 @@ mod tests {
         seed_pr_only(&conn, 100, 10, 42);
         seed_relation_for(&conn, 1, 100, 1, 0, 0, None);
 
-        let m =
-            resolve_pr_by_coordinates(&conn, "github.com", "OWNER", "web", 42).expect("resolved");
+        let m = resolve_pr_by_coordinates(&conn, "github.com", "OWNER", "web", 42, None)
+            .expect("resolved");
 
         assert_eq!(m.account_id, 1);
         assert_eq!(m.pull_request_id, 100);
@@ -567,12 +568,28 @@ mod tests {
         seed_pr_only(&conn, 200, 20, 42);
         seed_relation_for(&conn, 2, 200, 0, 1, 0, None);
 
-        let m =
-            resolve_pr_by_coordinates(&conn, "github.com", "owner", "web", 42).expect("resolved");
+        let m = resolve_pr_by_coordinates(&conn, "github.com", "owner", "web", 42, None)
+            .expect("resolved");
 
         assert_eq!(m.account_id, 2);
         assert_eq!(m.pull_request_id, 200);
         assert_eq!(m.view, "assigned");
+    }
+
+    #[test]
+    fn pr_lookup_finds_the_account_a_shared_pull_request_concerns() {
+        let conn = fresh_db();
+        seed_account(&conn, 1, "github.com", "alice");
+        seed_account(&conn, 2, "github.com", "bob");
+        seed_repo(&conn, 10, 1, "owner", "web");
+        seed_repo(&conn, 20, 2, "owner", "web");
+        seed_pr_only(&conn, 100, 10, 42);
+        seed_relation_for(&conn, 2, 100, 0, 1, 0, None);
+
+        let m = resolve_pr_by_coordinates(&conn, "github.com", "owner", "web", 42, None)
+            .expect("resolved");
+
+        assert_eq!((m.account_id, m.view), (2, "assigned"));
     }
 
     #[test]
@@ -586,8 +603,8 @@ mod tests {
         seed_pr_only(&conn, 100, 10, 42);
         seed_relation_for(&conn, 1, 100, 1, 0, 0, None);
 
-        let err =
-            resolve_pr_by_coordinates(&conn, "ghes.example.com", "owner", "web", 42).unwrap_err();
+        let err = resolve_pr_by_coordinates(&conn, "ghes.example.com", "owner", "web", 42, None)
+            .unwrap_err();
 
         assert!(matches!(err, rusqlite::Error::QueryReturnedNoRows));
     }
@@ -599,7 +616,8 @@ mod tests {
         seed_repo(&conn, 10, 1, "owner", "web");
         // No PR row seeded.
 
-        let err = resolve_pr_by_coordinates(&conn, "github.com", "owner", "web", 42).unwrap_err();
+        let err =
+            resolve_pr_by_coordinates(&conn, "github.com", "owner", "web", 42, None).unwrap_err();
 
         assert!(matches!(err, rusqlite::Error::QueryReturnedNoRows));
     }
@@ -612,25 +630,59 @@ mod tests {
         seed_pr_only(&conn, 100, 10, 42);
         seed_relation_for(&conn, 1, 100, 1, 0, 0, Some(123));
 
-        let m =
-            resolve_pr_by_coordinates(&conn, "github.com", "owner", "web", 42).expect("resolved");
+        let m = resolve_pr_by_coordinates(&conn, "github.com", "owner", "web", 42, None)
+            .expect("resolved");
 
         assert_eq!(m.view, "archive");
     }
 
-    #[test]
-    fn pr_lookup_falls_back_to_authored_when_relation_missing() {
-        // Tracked-only PR with no per-viewer relation row. The composable
-        // still routes - the detail view's `setView` reconciles the list.
+    /// The PR concerns both accounts, unless `gone` names the ones where it
+    /// stopped doing so.
+    fn shared_pr(gone: &str) -> Connection {
         let conn = fresh_db();
         seed_account(&conn, 1, "github.com", "alice");
+        seed_account(&conn, 2, "github.com", "bob");
         seed_repo(&conn, 10, 1, "owner", "web");
         seed_pr_only(&conn, 100, 10, 42);
+        seed_relation_for(&conn, 1, 100, 1, 0, 0, None);
+        seed_relation_for(&conn, 2, 100, 0, 1, 0, None);
+        conn.execute_batch(&format!(
+            "UPDATE pull_request_viewer_relations SET gone_at = 1 WHERE account_id IN ({gone})"
+        ))
+        .unwrap();
+        conn
+    }
 
-        let m =
-            resolve_pr_by_coordinates(&conn, "github.com", "owner", "web", 42).expect("resolved");
+    #[test]
+    fn pr_lookup_prefers_the_account_that_was_asked_for() {
+        for (gone, asked_for, expected) in [
+            ("", None, (1, "authored")),
+            ("", Some(2), (2, "assigned")),
+            ("2", Some(2), (1, "authored")),
+        ] {
+            let conn = shared_pr(gone);
 
-        assert_eq!(m.account_id, 1);
-        assert_eq!(m.view, "authored");
+            let m = resolve_pr_by_coordinates(&conn, "github.com", "owner", "web", 42, asked_for)
+                .expect("resolved");
+
+            assert_eq!((m.account_id, m.view), expected, "gone for: {gone:?}");
+        }
+    }
+
+    #[test]
+    fn pr_lookup_does_not_find_a_pull_request_that_no_view_shows() {
+        let conn = shared_pr("1, 2");
+        let look_up = || resolve_pr_by_coordinates(&conn, "github.com", "owner", "web", 42, None);
+        assert!(matches!(
+            look_up(),
+            Err(rusqlite::Error::QueryReturnedNoRows)
+        ));
+
+        conn.execute_batch(
+            "UPDATE pull_request_viewer_relations SET archived_at = 1 WHERE account_id = 2",
+        )
+        .unwrap();
+        let m = look_up().expect("resolved");
+        assert_eq!((m.account_id, m.view), (2, "archive"));
     }
 }

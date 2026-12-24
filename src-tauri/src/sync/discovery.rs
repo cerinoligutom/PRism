@@ -1,22 +1,22 @@
 //! PR discovery via the GitHub Search API (ADR 0009).
 //!
-//! Runs as the first phase of every sync cycle, per account. Three search
-//! queries (Authored / Review-requested / Involves) fan out and the results
-//! populate `repos`, `pull_requests`, and `pull_request_viewer_relations`. The
-//! enrichment phase then consumes the union of newly-discovered PRs alongside
-//! anything still present in the relations table.
+//! The first phase of every sync cycle. Three searches (authored, review
+//! requested, involves) say which open pull requests concern the account. They
+//! all run before anything is stored, so a search that fails changes nothing.
 //!
-//! Pruning is the cycle's final phase: any relation whose `relation_observed_at`
-//! predates the cycle start is dropped, so revoked relationships (an unassigned
-//! review, a removed mention) disappear within one cycle.
+//! A pull request that the searches no longer return is left alone here. The
+//! rest of the cycle looks it up to find out what became of it (ADR 0035).
 
-use rusqlite::params;
+use std::collections::BTreeMap;
+
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::json;
 use thiserror::Error;
 
+use crate::conversation::writer::upsert_user_avatar;
 use crate::db::DbHandle;
 use crate::github::graphql::{DiscoveryData, DiscoveryPullRequest, DISCOVERY_QUERY};
-use crate::github::{AccountId, GitHubClient, GitHubError};
+use crate::github::{AccountId, GitHubClient, GitHubError, RepoNode, RepoOwner};
 
 /// Max search-result pages walked per query. 4 pages * 50 nodes = 200 results
 /// per relation flag, matching the contract in `docs/contracts/dashboard-data.md`.
@@ -51,295 +51,170 @@ impl DiscoveryRelation {
             Self::Involves => "is:pr is:open involves:@me sort:updated",
         }
     }
-
-    /// `pull_request_viewer_relations` flag column matching this relation.
-    /// Used by both the cache-miss upsert and the cache-hit re-affirm path
-    /// (issue #396). The returned string is a compile-time constant derived
-    /// from the enum variant, never from user input, so it is safe to splice
-    /// into SQL via `format!`.
-    fn flag_column(self) -> &'static str {
-        match self {
-            Self::Authored => "is_authored",
-            Self::ReviewRequested => "is_review_requested",
-            Self::Involves => "is_involved",
-        }
-    }
 }
 
-/// Outcome summary for one discovery phase. Useful for tests and debug logging.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct DiscoveryReport {
-    /// Total raw PR nodes returned across all three queries (before dedup).
-    pub nodes_seen: usize,
-    /// Distinct `pull_requests.id` values upserted this phase.
-    pub distinct_prs: usize,
-    /// Number of pages fetched (one per `endCursor` walk step).
-    pub pages_fetched: usize,
-    /// Number of queries that hit the 200-result cap and stopped early.
-    pub truncated_queries: usize,
-    /// Number of pages skipped via the GraphQL body-hash cache (issue #234).
-    /// A skipped page burned the rate-limit unit but bypassed the per-node
-    /// ingest loop because the upstream response matched the last cycle's
-    /// body byte-for-byte.
-    pub pages_skipped_via_cache: usize,
-}
-
-/// Identifies a PR row written by discovery. The caller folds these into the
-/// enrichment list for the same cycle.
+/// An open pull request that at least one of the searches returned.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiscoveredPr {
     pub pull_request_id: i64,
-    pub repo_id: i64,
-    pub number: i64,
-    pub owner: String,
-    pub repo_name: String,
+    /// GitHub's GraphQL id.
+    pub node_id: String,
 }
 
-/// Mutable state threaded through every discovery query in one cycle.
-/// Splitting it out keeps `run_relation_query` to a sane signature while still
-/// allowing the three queries to dedupe + accumulate against shared state.
-struct DiscoveryAccumulator<'a> {
-    db: &'a DbHandle,
-    account_id: AccountId,
-    cycle_start: i64,
-    report: DiscoveryReport,
-    discovered: Vec<DiscoveredPr>,
-    seen_ids: std::collections::HashSet<i64>,
+/// One flag per search, in the shape of `pull_request_viewer_relations`.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+struct Relations {
+    authored: bool,
+    review_requested: bool,
+    involved: bool,
 }
 
-impl<'a> DiscoveryAccumulator<'a> {
-    fn new(db: &'a DbHandle, account_id: AccountId, cycle_start: i64) -> Self {
-        Self {
-            db,
-            account_id,
-            cycle_start,
-            report: DiscoveryReport::default(),
-            discovered: Vec::new(),
-            seen_ids: std::collections::HashSet::new(),
+impl Relations {
+    fn add(&mut self, relation: DiscoveryRelation) {
+        match relation {
+            DiscoveryRelation::Authored => self.authored = true,
+            DiscoveryRelation::ReviewRequested => self.review_requested = true,
+            DiscoveryRelation::Involves => self.involved = true,
         }
-    }
-
-    fn finish(mut self) -> (Vec<DiscoveredPr>, DiscoveryReport) {
-        self.report.distinct_prs = self.seen_ids.len();
-        (self.discovered, self.report)
-    }
-
-    fn ingest_node(
-        &mut self,
-        relation: DiscoveryRelation,
-        pr: &DiscoveryPullRequest,
-    ) -> Result<(), DiscoveryError> {
-        self.report.nodes_seen += 1;
-        let repo_id = upsert_repo(self.db, self.account_id, pr)?;
-        let pr_id = upsert_pull_request(self.db, repo_id, pr)?;
-        upsert_viewer_relation(self.db, self.account_id, pr_id, relation, self.cycle_start)?;
-
-        if self.seen_ids.insert(pr_id) {
-            self.discovered.push(DiscoveredPr {
-                pull_request_id: pr_id,
-                repo_id,
-                number: pr.number,
-                owner: pr.repository.owner.login.clone(),
-                repo_name: pr.repository.name.clone(),
-            });
-        }
-        Ok(())
-    }
-
-    /// Body-hash cache hit path (issue #234). The page response matched the
-    /// previous cycle's body byte-for-byte, so the relation rows the per-node
-    /// ingest path would have rewritten are already in the DB from last cycle.
-    /// Lift `relation_observed_at` so the prune phase doesn't drop them as
-    /// stale, and re-OR the matching relation-flag column (issue #396): the
-    /// row may have been created by a different query that didn't set this
-    /// flag (e.g. `Involves` covering an Authored PR before the Authored
-    /// query first hit, or a transient empty response getting its hash
-    /// cached). Without the OR, the flag is stuck at 0 until the cache key
-    /// is wiped manually. The flag column name is derived from the
-    /// `DiscoveryRelation` enum, never from user input, so splicing it into
-    /// the SQL via `format!` is safe.
-    /// Each entry still counts towards `nodes_seen` / `distinct_prs` so the
-    /// report mirrors the wire-payload shape.
-    fn touch_cached_nodes(
-        &mut self,
-        relation: DiscoveryRelation,
-        prs: &[&DiscoveryPullRequest],
-    ) -> Result<(), DiscoveryError> {
-        if prs.is_empty() {
-            return Ok(());
-        }
-        let flag_col = relation.flag_column();
-        let sql = format!(
-            "UPDATE pull_request_viewer_relations
-                SET relation_observed_at = ?1,
-                    {flag_col} = 1
-              WHERE account_id = ?2 AND pull_request_id = ?3"
-        );
-        let conn = self.db.lock().expect("db poisoned");
-        let mut stmt = conn.prepare(&sql)?;
-        for pr in prs {
-            self.report.nodes_seen += 1;
-            stmt.execute(params![
-                self.cycle_start,
-                self.account_id as i64,
-                pr.database_id,
-            ])?;
-            if self.seen_ids.insert(pr.database_id) {
-                self.discovered.push(DiscoveredPr {
-                    pull_request_id: pr.database_id,
-                    repo_id: pr.repository.database_id,
-                    number: pr.number,
-                    owner: pr.repository.owner.login.clone(),
-                    repo_name: pr.repository.name.clone(),
-                });
-            }
-        }
-        Ok(())
     }
 }
 
-/// Run all three discovery queries for one account and persist the results.
-///
-/// `cycle_start` is the unix-seconds timestamp the cycle began; it's written
-/// as `relation_observed_at` on every confirmed relation row so the pruning phase can
-/// identify stale entries with a single `<` comparison.
-///
-/// `viewer_login` keys the GraphQL body-hash cache (ADR 0004, issue #234) so
-/// a byte-identical second discovery skips the per-node ingest writes.
+/// What the searches returned: every pull request once, with the searches that
+/// matched it.
+#[derive(Debug, Default)]
+struct Matches {
+    pulls: BTreeMap<i64, (DiscoveryPullRequest, Relations)>,
+    /// The searches that had more results than [`MAX_DISCOVERY_PAGES`].
+    cut_short: Relations,
+}
+
+/// Search for the account's open pull requests and store them.
 pub async fn discover_account(
     db: &DbHandle,
     client: &GitHubClient,
     account_id: AccountId,
-    viewer_login: &str,
-    cycle_start: i64,
-) -> Result<(Vec<DiscoveredPr>, DiscoveryReport), DiscoveryError> {
-    let mut acc = DiscoveryAccumulator::new(db, account_id, cycle_start);
-
+) -> Result<Vec<DiscoveredPr>, DiscoveryError> {
+    let mut matches = Matches::default();
     for relation in [
         DiscoveryRelation::Authored,
         DiscoveryRelation::ReviewRequested,
         DiscoveryRelation::Involves,
     ] {
-        run_relation_query(client, relation, viewer_login, &mut acc).await?;
+        search(client, relation, &mut matches).await?;
     }
 
-    Ok(acc.finish())
+    {
+        let mut conn = crate::db::lock_db(db)?;
+        let tx = conn.transaction()?;
+        store(&tx, account_id as i64, &matches)?;
+        tx.commit()?;
+    }
+
+    let discovered = matches.pulls.into_iter().map(|(id, (pr, _))| DiscoveredPr {
+        pull_request_id: id,
+        node_id: pr.id,
+    });
+    Ok(discovered.collect())
 }
 
-/// Build the GraphQL body-cache key for one discovery page. Per-relation +
-/// per-cursor so a quiet account at any page index can short-circuit ingest
-/// independently. The cursor segment is `"first"` for the lead page so the
-/// key matches across cycles when the page-1 response is stable.
-fn discovery_cache_key(
-    viewer_login: &str,
-    relation: DiscoveryRelation,
-    cursor: Option<&str>,
-) -> String {
-    let cursor = cursor.unwrap_or("first");
-    format!(
-        "discovery:{viewer_login}:{}:{cursor}",
-        relation.query_string()
-    )
-}
-
-async fn run_relation_query(
+async fn search(
     client: &GitHubClient,
     relation: DiscoveryRelation,
-    viewer_login: &str,
-    acc: &mut DiscoveryAccumulator<'_>,
-) -> Result<(), DiscoveryError> {
+    matches: &mut Matches,
+) -> Result<(), GitHubError> {
     let mut cursor: Option<String> = None;
-    let query_string = relation.query_string();
-
-    for page in 0..MAX_DISCOVERY_PAGES {
-        let vars = json!({ "q": query_string, "after": cursor });
-        let (data, body): (DiscoveryData, _) =
-            client.graphql_with_raw(DISCOVERY_QUERY, vars).await?;
-
-        acc.report.pages_fetched += 1;
-
-        let cache_key = discovery_cache_key(viewer_login, relation, cursor.as_deref());
-        let cache_hit = client.graphql_body_unchanged(&cache_key, &body);
-
-        if cache_hit {
-            // Body matched last cycle. Lift `relation_observed_at` on the relations
-            // the cached page would have re-stamped, then skip the heavy
-            // per-node upserts. The prune phase keys off `relation_observed_at`, so
-            // bumping it is what keeps these rows alive across this cycle.
-            let prs: Vec<&DiscoveryPullRequest> = data.search.pull_requests().collect();
-            acc.touch_cached_nodes(relation, &prs)?;
-            acc.report.pages_skipped_via_cache += 1;
-        } else {
-            for pr in data.search.pull_requests() {
-                acc.ingest_node(relation, pr)?;
-            }
+    for _ in 0..MAX_DISCOVERY_PAGES {
+        let vars = json!({ "q": relation.query_string(), "after": cursor });
+        let data: DiscoveryData = client.graphql(DISCOVERY_QUERY, vars).await?;
+        for pr in data.search.pull_requests() {
+            let (_, relations) = matches
+                .pulls
+                .entry(pr.database_id)
+                .or_insert_with(|| (pr.clone(), Relations::default()));
+            relations.add(relation);
         }
-
-        if !data.search.page_info.has_next_page {
+        let page = data.search.page_info;
+        if !page.has_next_page || page.end_cursor.is_none() {
             return Ok(());
         }
-        cursor = data.search.page_info.end_cursor;
-        if cursor.is_none() {
-            return Ok(());
-        }
-        if page + 1 == MAX_DISCOVERY_PAGES {
-            // Hit the 200-result cap. Logged via the report so the caller can
-            // surface a warning if it wants; the next cycle picks up the rest.
-            acc.report.truncated_queries += 1;
-        }
+        cursor = page.end_cursor;
+    }
+    matches.cut_short.add(relation);
+    tracing::warn!(?relation, "discovery: more results than PRism reads");
+    Ok(())
+}
+
+fn store(tx: &Transaction<'_>, account_id: i64, matches: &Matches) -> rusqlite::Result<()> {
+    for (pr, relations) in matches.pulls.values() {
+        let repo_id = upsert_repo(tx, account_id, pr)?;
+        upsert_pull_request(tx, repo_id, pr)?;
+        upsert_viewer_relation(
+            tx,
+            account_id,
+            pr.database_id,
+            *relations,
+            matches.cut_short,
+        )?;
     }
     Ok(())
 }
 
+/// Store the repository for this account, and return the row that `pr` belongs
+/// to. Accounts that share a repository have a row each, so a pull request
+/// stays in the one it's in for as long as that has the right name.
 fn upsert_repo(
-    db: &DbHandle,
-    account_id: AccountId,
+    conn: &Connection,
+    account_id: i64,
     pr: &DiscoveryPullRequest,
-) -> Result<i64, rusqlite::Error> {
-    let conn = crate::db::lock_db(db)?;
-    let owner = pr.repository.owner.login.as_str();
-    let name = pr.repository.name.as_str();
-    let visibility = pr.repository.visibility();
-
-    conn.execute(
-        "INSERT INTO repos (id, account_id, owner, name, visibility)
-            VALUES (?1, ?2, ?3, ?4, ?5)
-         ON CONFLICT(id) DO UPDATE SET
-            owner = excluded.owner,
-            name = excluded.name,
-            visibility = excluded.visibility",
-        params![
-            pr.repository.database_id,
-            account_id as i64,
-            owner,
-            name,
-            visibility,
-        ],
-    )?;
-
-    Ok(pr.repository.database_id)
+) -> rusqlite::Result<i64> {
+    let repo = RepoNode {
+        id: pr.repository.database_id,
+        name: pr.repository.name.clone(),
+        owner: RepoOwner {
+            login: pr.repository.owner.login.clone(),
+        },
+        visibility: pr.repository.visibility().into(),
+    };
+    let own = crate::repos::store::upsert(conn, account_id, &repo)?;
+    let current = conn
+        .query_row(
+            "SELECT r.id
+               FROM pull_requests pr
+               JOIN repos r ON r.id = pr.repo_id
+              WHERE pr.id = ?1 AND r.owner = ?2 AND r.name = ?3",
+            params![pr.database_id, repo.owner.login, repo.name],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(current.unwrap_or(own))
 }
 
 fn upsert_pull_request(
-    db: &DbHandle,
+    tx: &Transaction<'_>,
     repo_id: i64,
     pr: &DiscoveryPullRequest,
-) -> Result<i64, rusqlite::Error> {
-    let conn = crate::db::lock_db(db)?;
+) -> rusqlite::Result<()> {
     let state = pr.state.to_lowercase();
     let author = pr.author.as_ref().map(|a| a.login.as_str()).unwrap_or("");
     let created = rfc3339_to_unix(&pr.created_at).unwrap_or(0);
     let updated = rfc3339_to_unix(&pr.updated_at).unwrap_or(0);
 
-    // Conflict on `id` (the search-derived databaseId) so a PR that exists in
-    // multiple discovery queries upserts cleanly; the unique `(repo_id, number)`
-    // constraint guards against a row collision on re-seed.
-    conn.execute(
+    if state == "open" {
+        unarchive_if_reopened(tx, pr.database_id)?;
+    }
+    // Removing an account can move a pull request to the row of another
+    // repository with the same name, where it may hold this number.
+    tx.execute(
+        "DELETE FROM pull_requests WHERE repo_id = ?1 AND number = ?2 AND id <> ?3",
+        params![repo_id, pr.number, pr.database_id],
+    )?;
+    tx.execute(
         "INSERT INTO pull_requests
             (id, repo_id, number, title, state, is_draft, author_login,
              created_at, updated_at, base_ref, head_ref)
             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
          ON CONFLICT(id) DO UPDATE SET
+            repo_id = excluded.repo_id,
             title = excluded.title,
             state = excluded.state,
             is_draft = excluded.is_draft,
@@ -364,104 +239,62 @@ fn upsert_pull_request(
 
     // Users cache (ADR 0013). Discovery is the only place where a PR's author
     // first lands, so the avatar URL we surface here primes the cache before
-    // the per-PR enrichment cycle runs. Skip when GraphQL didn't return an
-    // avatar URL (ghost author, mocked fixture).
+    // the per-PR enrichment cycle runs.
     if let Some(actor) = pr.author.as_ref() {
-        if let Some(url) = actor.avatar_url.as_deref() {
-            if !actor.login.is_empty() && !url.is_empty() {
-                conn.execute(
-                    "INSERT INTO users (login, avatar_url, last_seen_at)
-                        VALUES (?1, ?2, ?3)
-                     ON CONFLICT(login) DO UPDATE SET
-                        avatar_url = excluded.avatar_url,
-                        last_seen_at = excluded.last_seen_at",
-                    params![actor.login, url, updated],
-                )?;
-            }
-        }
+        upsert_user_avatar(tx, &actor.login, actor.avatar_url.as_deref(), updated)?;
     }
-
-    Ok(pr.database_id)
-}
-
-fn upsert_viewer_relation(
-    db: &DbHandle,
-    account_id: AccountId,
-    pr_id: i64,
-    relation: DiscoveryRelation,
-    cycle_start: i64,
-) -> Result<(), rusqlite::Error> {
-    let conn = crate::db::lock_db(db)?;
-    let (is_authored, is_review_requested, is_involved) = match relation {
-        DiscoveryRelation::Authored => (1i64, 0i64, 0i64),
-        DiscoveryRelation::ReviewRequested => (0, 1, 0),
-        DiscoveryRelation::Involves => (0, 0, 1),
-    };
-
-    // OR-combine the flag bits on conflict so a PR that shows up in multiple
-    // queries (e.g. authored + involves) ends with all matching flags set.
-    //
-    // The triage read-state columns (read_at, read_pr_updated_at,
-    // needs_attention) and the mention-scan watermark belong to the M4
-    // read-state surface (ADR 0015). They survive every discovery pass:
-    //
-    //  * The INSERT path leans on the migration-0010 defaults
-    //    (NULL / 0 / 0) since this clause runs on the first discovery
-    //    of a (account, PR) pair, before any open or scan.
-    //  * The UPDATE path omits them so existing values (set by the
-    //    conversation auto-mark-on-open hook and the M4-B sync-cycle mention
-    //    scanner) are preserved verbatim.
-    //
-    // The explicit `pull_request_viewer_relations.x` references in each
-    // UPDATE row guard against accidental clobbering if a future edit adds
-    // the triage columns to the INSERT list - the COALESCE pattern
-    // (`COALESCE(excluded.x, pull_request_viewer_relations.x)`) is the
-    // contract-mandated shape (`docs/contracts/triage-ux.md`,
-    // "Sync cycle changes" + "File ownership map" / Wave 2-A).
-    conn.execute(
-        "INSERT INTO pull_request_viewer_relations
-            (account_id, pull_request_id, is_authored, is_review_requested,
-             is_involved, relation_observed_at)
-            VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-         ON CONFLICT(account_id, pull_request_id) DO UPDATE SET
-            is_authored = pull_request_viewer_relations.is_authored
-                          | excluded.is_authored,
-            is_review_requested = pull_request_viewer_relations.is_review_requested
-                                  | excluded.is_review_requested,
-            is_involved = pull_request_viewer_relations.is_involved
-                          | excluded.is_involved,
-            relation_observed_at = excluded.relation_observed_at",
-        params![
-            account_id as i64,
-            pr_id,
-            is_authored,
-            is_review_requested,
-            is_involved,
-            cycle_start,
-        ],
-    )?;
-
     Ok(())
 }
 
-/// Drop stale relations for one account whose `relation_observed_at` predates
-/// `cycle_start`. Returns the number of rows removed.
-///
-/// Per-account scoping matters because each account's cycle runs on its own
-/// schedule; pruning globally on a single account's `cycle_start` would
-/// nuke another account's still-valid rows.
-pub fn prune_stale_relations_for_account(
-    db: &DbHandle,
-    account_id: AccountId,
-    cycle_start: i64,
-) -> Result<usize, rusqlite::Error> {
-    let conn = crate::db::lock_db(db)?;
-    let removed = conn.execute(
-        "DELETE FROM pull_request_viewer_relations
-            WHERE account_id = ?1 AND relation_observed_at < ?2",
-        params![account_id as i64, cycle_start],
+/// Take a pull request that was closed and is open again out of the archive,
+/// unless the user archived it while it was open.
+fn unarchive_if_reopened(tx: &Transaction<'_>, pr_id: i64) -> rusqlite::Result<()> {
+    tx.execute(
+        "UPDATE pull_request_viewer_relations
+            SET archived_at = NULL
+          WHERE pull_request_id = ?1
+            AND archived_at > (SELECT updated_at FROM pull_requests
+                                WHERE id = ?1 AND state <> 'open')",
+        params![pr_id],
     )?;
-    Ok(removed)
+    Ok(())
+}
+
+/// Set the flags to what the searches say now, and leave what the user has read
+/// or archived alone, also where the pull request had stopped concerning the
+/// account in between. A search that was cut short says nothing about the pull
+/// requests it left out, so its flag stays on where it was.
+fn upsert_viewer_relation(
+    tx: &Transaction<'_>,
+    account_id: i64,
+    pr_id: i64,
+    now: Relations,
+    cut_short: Relations,
+) -> rusqlite::Result<()> {
+    tx.execute(
+        "INSERT INTO pull_request_viewer_relations
+            (account_id, pull_request_id, is_authored, is_review_requested,
+             is_involved, relation_observed_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, unixepoch())
+         ON CONFLICT(account_id, pull_request_id) DO UPDATE SET
+            is_authored = excluded.is_authored | (is_authored & ?6),
+            is_review_requested = excluded.is_review_requested
+                                  | (is_review_requested & ?7),
+            is_involved = excluded.is_involved | (is_involved & ?8),
+            relation_observed_at = excluded.relation_observed_at,
+            gone_at = NULL",
+        params![
+            account_id,
+            pr_id,
+            now.authored,
+            now.review_requested,
+            now.involved,
+            cut_short.authored,
+            cut_short.review_requested,
+            cut_short.involved,
+        ],
+    )?;
+    Ok(())
 }
 
 fn rfc3339_to_unix(s: &str) -> Option<i64> {
@@ -475,47 +308,83 @@ fn rfc3339_to_unix(s: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::open_at;
-    use rusqlite::params;
-    use tempfile::TempDir;
+    use crate::github::graphql::{Actor, DiscoveryRepository};
 
-    fn fresh_db() -> (TempDir, DbHandle) {
-        let dir = TempDir::new().unwrap();
-        let db = open_at(&dir.path().join("prism.sqlite")).unwrap();
-        // Seed an account so foreign keys hold.
-        db.lock()
-            .unwrap()
-            .execute(
-                "INSERT INTO accounts (id, label, host, login, scopes, created_at)
-                    VALUES (1, 'a', 'github.com', 'alice', '', 0)",
-                [],
-            )
-            .unwrap();
-        (dir, db)
+    /// Alice (account 1) and Bob (account 2), with nothing discovered yet.
+    fn fresh_conn() -> Connection {
+        let mut conn = Connection::open_in_memory().unwrap();
+        crate::db::migrate::run(&mut conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, label, host, login, created_at)
+                VALUES (1, 'a', 'github.com', 'alice', 0),
+                       (2, 'b', 'github.com', 'bob', 0);",
+        )
+        .unwrap();
+        conn
     }
 
-    fn make_pr(database_id: i64, number: i64, repo_id: i64, owner: &str) -> DiscoveryPullRequest {
-        use crate::github::graphql::{Actor, DiscoveryRepository};
+    /// Pull request 1007, number 7 in `owner/repo`.
+    fn make_pr() -> DiscoveryPullRequest {
         DiscoveryPullRequest {
-            id: format!("PR_{database_id}"),
-            database_id,
-            number,
-            title: format!("Title {number}"),
-            url: format!("https://github.com/{owner}/repo/pull/{number}"),
+            id: "PR_1007".into(),
+            database_id: 1007,
+            number: 7,
+            title: "Title".into(),
+            url: "https://github.com/owner/repo/pull/7".into(),
             state: "OPEN".into(),
             is_draft: false,
             created_at: "2026-05-18T10:00:00Z".into(),
             updated_at: "2026-05-19T10:00:00Z".into(),
-            author: Some(Actor::new(owner)),
+            author: Some(Actor::new("alice")),
             base_ref_name: "main".into(),
             head_ref_name: "feat/x".into(),
             repository: DiscoveryRepository {
-                database_id: repo_id,
-                owner: Actor::new(owner),
+                database_id: 50,
+                owner: Actor::new("owner"),
                 name: "repo".into(),
                 is_private: false,
             },
         }
+    }
+
+    const NONE: Relations = Relations {
+        authored: false,
+        review_requested: false,
+        involved: false,
+    };
+
+    /// Store `pr` as if `relations` had matched it.
+    fn discover(
+        conn: &mut Connection,
+        account_id: i64,
+        pr: &DiscoveryPullRequest,
+        relations: Relations,
+        cut_short: Relations,
+    ) {
+        let matches = Matches {
+            pulls: BTreeMap::from([(pr.database_id, (pr.clone(), relations))]),
+            cut_short,
+        };
+        let tx = conn.transaction().unwrap();
+        store(&tx, account_id, &matches).unwrap();
+        tx.commit().unwrap();
+    }
+
+    fn stored_relations(conn: &Connection, account_id: i64) -> Relations {
+        conn.query_row(
+            "SELECT is_authored, is_review_requested, is_involved
+               FROM pull_request_viewer_relations
+              WHERE account_id = ?1 AND pull_request_id = 1007",
+            params![account_id],
+            |row| {
+                Ok(Relations {
+                    authored: row.get(0)?,
+                    review_requested: row.get(1)?,
+                    involved: row.get(2)?,
+                })
+            },
+        )
+        .unwrap()
     }
 
     #[test]
@@ -532,278 +401,106 @@ mod tests {
     }
 
     #[test]
-    fn upsert_repo_inserts_then_updates_in_place() {
-        let (_dir, db) = fresh_db();
-        let pr = make_pr(101, 1, 50, "owner");
+    fn store_writes_the_columns_the_search_returns() {
+        let mut conn = fresh_conn();
+        discover(&mut conn, 1, &make_pr(), NONE, NONE);
 
-        let id1 = upsert_repo(&db, 1, &pr).unwrap();
-        let id2 = upsert_repo(&db, 1, &pr).unwrap();
-        assert_eq!(id1, 50);
-        assert_eq!(id2, 50);
-
-        let count: i64 = db
-            .lock()
-            .unwrap()
-            .query_row("SELECT COUNT(*) FROM repos WHERE id = 50", [], |r| r.get(0))
-            .unwrap();
-        assert_eq!(count, 1);
-    }
-
-    #[test]
-    fn upsert_pull_request_writes_minimal_columns() {
-        let (_dir, db) = fresh_db();
-        let pr = make_pr(200, 42, 60, "owner");
-        upsert_repo(&db, 1, &pr).unwrap();
-        let pr_id = upsert_pull_request(&db, 60, &pr).unwrap();
-
-        let (title, state, base): (String, String, String) = db
-            .lock()
-            .unwrap()
+        let row: (i64, String, String, String, String) = conn
             .query_row(
-                "SELECT title, state, base_ref FROM pull_requests WHERE id = ?1",
-                params![pr_id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-            )
-            .unwrap();
-        assert_eq!(title, "Title 42");
-        assert_eq!(state, "open");
-        assert_eq!(base, "main");
-    }
-
-    #[test]
-    fn upsert_viewer_relation_or_combines_flags_across_relations() {
-        // A single PR appearing in two queries (authored + involves) yields one
-        // relation row with both flag bits set, plus the latest `relation_observed_at`.
-        let (_dir, db) = fresh_db();
-        let pr = make_pr(300, 7, 70, "owner");
-        upsert_repo(&db, 1, &pr).unwrap();
-        let pr_id = upsert_pull_request(&db, 70, &pr).unwrap();
-
-        upsert_viewer_relation(&db, 1, pr_id, DiscoveryRelation::Authored, 1000).unwrap();
-        upsert_viewer_relation(&db, 1, pr_id, DiscoveryRelation::Involves, 1000).unwrap();
-
-        let (authored, requested, involved): (i64, i64, i64) = db
-            .lock()
-            .unwrap()
-            .query_row(
-                "SELECT is_authored, is_review_requested, is_involved
-                   FROM pull_request_viewer_relations
-                  WHERE account_id = 1 AND pull_request_id = ?1",
-                params![pr_id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-            )
-            .unwrap();
-        assert_eq!(authored, 1);
-        assert_eq!(requested, 0);
-        assert_eq!(involved, 1);
-    }
-
-    #[test]
-    fn touch_cached_nodes_or_sets_relation_flag_for_existing_row() {
-        // Issue #396: the cache-hit path must re-OR the relation flag matching
-        // the current query, not just bump `relation_observed_at`. Otherwise a
-        // row created by a different query (e.g. `Involves` covering an
-        // Authored PR before the Authored cache populated) gets stuck without
-        // its `is_authored` bit. This regression reproduces by seeding a row
-        // with only `is_involved=1`, running `touch_cached_nodes` with the
-        // `Authored` relation, and asserting `is_authored` flips to 1 while
-        // `is_involved` is preserved.
-        let (_dir, db) = fresh_db();
-        let pr = make_pr(700, 11, 110, "owner");
-        upsert_repo(&db, 1, &pr).unwrap();
-        let pr_id = upsert_pull_request(&db, 110, &pr).unwrap();
-        upsert_viewer_relation(&db, 1, pr_id, DiscoveryRelation::Involves, 1000).unwrap();
-
-        let mut acc = DiscoveryAccumulator::new(&db, 1, 2000);
-        acc.touch_cached_nodes(DiscoveryRelation::Authored, &[&pr])
-            .unwrap();
-
-        let (authored, requested, involved, last_seen): (i64, i64, i64, i64) = db
-            .lock()
-            .unwrap()
-            .query_row(
-                "SELECT is_authored, is_review_requested, is_involved, relation_observed_at
-                   FROM pull_request_viewer_relations
-                  WHERE account_id = 1 AND pull_request_id = ?1",
-                params![pr_id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
-            )
-            .unwrap();
-        assert_eq!(authored, 1, "is_authored re-affirmed on cache hit");
-        assert_eq!(requested, 0, "is_review_requested untouched");
-        assert_eq!(involved, 1, "is_involved preserved");
-        assert_eq!(last_seen, 2000, "relation_observed_at advanced");
-    }
-
-    #[test]
-    fn upsert_viewer_relation_preserves_triage_columns_across_cycles() {
-        // M4 / ADR 0015: the triage read-state columns (read_at,
-        // read_pr_updated_at, needs_attention) plus mention_scan_watermark_at
-        // must survive every discovery pass. Mark-read writes set the values
-        // outside the discovery cycle; the next cycle's UPSERT must not blank
-        // them.
-        let (_dir, db) = fresh_db();
-        let pr = make_pr(410, 3, 81, "owner");
-        upsert_repo(&db, 1, &pr).unwrap();
-        let pr_id = upsert_pull_request(&db, 81, &pr).unwrap();
-        upsert_viewer_relation(&db, 1, pr_id, DiscoveryRelation::Authored, 1000).unwrap();
-
-        // Simulate the auto-mark-on-open path writing the triage columns.
-        db.lock()
-            .unwrap()
-            .execute(
-                "UPDATE pull_request_viewer_relations
-                    SET read_at = 1_500,
-                        read_pr_updated_at = 1_400,
-                        mention_scan_watermark_at = 1_500,
-                        needs_attention = 1
-                  WHERE account_id = 1 AND pull_request_id = ?1",
-                params![pr_id],
-            )
-            .unwrap();
-
-        // Next cycle's discovery upserts the same (account, PR) pair.
-        upsert_viewer_relation(&db, 1, pr_id, DiscoveryRelation::Involves, 2000).unwrap();
-
-        let (read_at, read_updated, watermark, attention, last_seen): (
-            Option<i64>,
-            Option<i64>,
-            i64,
-            i64,
-            i64,
-        ) = db
-            .lock()
-            .unwrap()
-            .query_row(
-                "SELECT read_at, read_pr_updated_at,
-                        mention_scan_watermark_at, needs_attention, relation_observed_at
-                   FROM pull_request_viewer_relations
-                  WHERE account_id = 1 AND pull_request_id = ?1",
-                params![pr_id],
-                |row| {
-                    Ok((
-                        row.get(0)?,
-                        row.get(1)?,
-                        row.get(2)?,
-                        row.get(3)?,
-                        row.get(4)?,
-                    ))
-                },
-            )
-            .unwrap();
-        assert_eq!(read_at, Some(1_500), "read_at preserved across cycle");
-        assert_eq!(read_updated, Some(1_400), "read_pr_updated_at preserved");
-        assert_eq!(watermark, 1_500, "mention_scan_watermark_at preserved");
-        assert_eq!(attention, 1, "needs_attention preserved");
-        assert_eq!(last_seen, 2000, "relation_observed_at advanced as expected");
-    }
-
-    #[test]
-    fn upsert_viewer_relation_refreshes_relation_observed_at() {
-        // Calling the upsert twice with different timestamps lifts `relation_observed_at`
-        // to the latest value (the pruning phase keys off this column).
-        let (_dir, db) = fresh_db();
-        let pr = make_pr(400, 1, 80, "owner");
-        upsert_repo(&db, 1, &pr).unwrap();
-        let pr_id = upsert_pull_request(&db, 80, &pr).unwrap();
-
-        upsert_viewer_relation(&db, 1, pr_id, DiscoveryRelation::Authored, 1000).unwrap();
-        upsert_viewer_relation(&db, 1, pr_id, DiscoveryRelation::Authored, 2000).unwrap();
-
-        let last_seen: i64 = db
-            .lock()
-            .unwrap()
-            .query_row(
-                "SELECT relation_observed_at FROM pull_request_viewer_relations
-                  WHERE account_id = 1 AND pull_request_id = ?1",
-                params![pr_id],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(last_seen, 2000);
-    }
-
-    #[test]
-    fn prune_drops_rows_below_cycle_start_and_keeps_fresh_rows() {
-        let (_dir, db) = fresh_db();
-        let pr = make_pr(500, 1, 90, "owner");
-        upsert_repo(&db, 1, &pr).unwrap();
-        let pr_id = upsert_pull_request(&db, 90, &pr).unwrap();
-
-        upsert_viewer_relation(&db, 1, pr_id, DiscoveryRelation::Authored, 100).unwrap();
-        // A second PR with a fresh timestamp must survive the prune.
-        let pr2 = make_pr(501, 2, 90, "owner");
-        upsert_pull_request(&db, 90, &pr2).unwrap();
-        upsert_viewer_relation(&db, 1, 501, DiscoveryRelation::Involves, 500).unwrap();
-
-        let removed = prune_stale_relations_for_account(&db, 1, 200).unwrap();
-        assert_eq!(removed, 1);
-
-        let survivors: i64 = db
-            .lock()
-            .unwrap()
-            .query_row(
-                "SELECT COUNT(*) FROM pull_request_viewer_relations",
+                "SELECT number, title, state, base_ref, head_ref
+                   FROM pull_requests WHERE id = 1007",
                 [],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
             )
             .unwrap();
-        assert_eq!(survivors, 1);
-    }
-
-    #[test]
-    fn prune_for_account_leaves_other_accounts_untouched() {
-        // Account 1's stale row is pruned; account 2's identical-timestamp row
-        // survives because the scoped prune ignored it.
-        let (_dir, db) = fresh_db();
-        db.lock()
-            .unwrap()
-            .execute(
-                "INSERT INTO accounts (id, label, host, login, scopes, created_at)
-                    VALUES (2, 'b', 'github.com', 'bob', '', 0)",
-                [],
+        assert_eq!(
+            row,
+            (
+                7,
+                "Title".into(),
+                "open".into(),
+                "main".into(),
+                "feat/x".into()
             )
-            .unwrap();
-        let pr = make_pr(600, 1, 100, "owner");
-        upsert_repo(&db, 1, &pr).unwrap();
-        let pr_id = upsert_pull_request(&db, 100, &pr).unwrap();
-
-        upsert_viewer_relation(&db, 1, pr_id, DiscoveryRelation::Authored, 100).unwrap();
-        upsert_viewer_relation(&db, 2, pr_id, DiscoveryRelation::Involves, 100).unwrap();
-
-        let removed = prune_stale_relations_for_account(&db, 1, 200).unwrap();
-        assert_eq!(removed, 1);
-
-        let survivors: i64 = db
-            .lock()
-            .unwrap()
-            .query_row(
-                "SELECT COUNT(*) FROM pull_request_viewer_relations WHERE account_id = 2",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        assert_eq!(survivors, 1);
-    }
-
-    #[test]
-    fn prune_returns_db_error_when_mutex_poisoned() {
-        // Issue #238: a poisoned connection mutex must fall through to the
-        // cycle's `DiscoveryError::Db` path instead of panicking. The worker
-        // converts that to `CycleOutcome::Failed` and recovers next interval.
-        let (_dir, db) = fresh_db();
-
-        let db_clone = db.clone();
-        let _ = std::thread::spawn(move || {
-            let _guard = db_clone.lock().expect("acquire lock");
-            panic!("poison the mutex");
-        })
-        .join();
-
-        let result = prune_stale_relations_for_account(&db, 1, 200);
-        assert!(
-            matches!(result, Err(rusqlite::Error::ToSqlConversionFailure(_))),
-            "expected ToSqlConversionFailure for poisoned lock, got {result:?}"
         );
+    }
+
+    #[test]
+    fn a_flag_only_outlives_a_search_that_was_cut_short() {
+        let everything = Relations {
+            authored: true,
+            review_requested: true,
+            involved: true,
+        };
+        let involved = Relations {
+            involved: true,
+            ..NONE
+        };
+        let mut conn = fresh_conn();
+        discover(&mut conn, 1, &make_pr(), everything, NONE);
+
+        let review_requests_cut_short = Relations {
+            review_requested: true,
+            ..NONE
+        };
+        discover(
+            &mut conn,
+            1,
+            &make_pr(),
+            involved,
+            review_requests_cut_short,
+        );
+
+        let expected = Relations {
+            authored: false,
+            ..everything
+        };
+        assert_eq!(stored_relations(&conn, 1), expected);
+    }
+
+    #[test]
+    fn discovery_keeps_what_the_user_has_read_or_archived() {
+        let mut conn = fresh_conn();
+        discover(&mut conn, 1, &make_pr(), NONE, NONE);
+        conn.execute_batch(
+            "UPDATE pull_request_viewer_relations
+                SET read_at = 1500, read_pr_updated_at = 1400, needs_attention = 1,
+                    archived_at = 1600",
+        )
+        .unwrap();
+
+        discover(&mut conn, 1, &make_pr(), NONE, NONE);
+
+        let kept: (i64, i64, bool, i64) = conn
+            .query_row(
+                "SELECT read_at, read_pr_updated_at, needs_attention, archived_at
+                   FROM pull_request_viewer_relations",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(kept, (1500, 1400, true, 1600));
+    }
+
+    #[test]
+    fn a_shared_pull_request_stays_with_one_account_until_its_repository_is_renamed() {
+        let owner_of_the_row = |conn: &Connection| -> i64 {
+            conn.query_row(
+                "SELECT r.account_id FROM pull_requests pr JOIN repos r ON r.id = pr.repo_id",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        let mut conn = fresh_conn();
+        discover(&mut conn, 1, &make_pr(), NONE, NONE);
+
+        discover(&mut conn, 2, &make_pr(), NONE, NONE);
+        assert_eq!(owner_of_the_row(&conn), 1);
+
+        let mut renamed = make_pr();
+        renamed.repository.name = "new-name".into();
+        discover(&mut conn, 2, &renamed, NONE, NONE);
+        assert_eq!(owner_of_the_row(&conn), 2);
     }
 }

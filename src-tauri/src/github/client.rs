@@ -6,7 +6,7 @@
 //! [`TokenSource`] trait, so a leaked client never carries the secret).
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bytes::Bytes;
 use http::HeaderMap;
@@ -14,12 +14,11 @@ use reqwest::header::{HeaderName, HeaderValue, ACCEPT, AUTHORIZATION, USER_AGENT
 use reqwest::{Method, RequestBuilder, Response, StatusCode};
 use secrecy::{ExposeSecret, SecretString};
 use serde::de::DeserializeOwned;
-use sha2::{Digest, Sha256};
 use url::Url;
 
 use crate::github::auth::{AccountHandle, TokenSource};
 use crate::github::error::{GitHubError, GraphqlError};
-use crate::github::etag::{graphql_key, rest_key, EtagEntry, EtagStore, InMemoryEtagStore};
+use crate::github::etag::{rest_key, EtagEntry, EtagStore, InMemoryEtagStore};
 use crate::github::rate_limit::RateBudget;
 
 /// Default `User-Agent` sent with every request.
@@ -49,15 +48,20 @@ impl<T> Conditional<T> {
 /// Extract the URL targeted by `rel="next"` from an RFC 5988 `Link` header,
 /// if present. Returns `None` when the header is missing or has no `next` rel.
 pub fn parse_next_link(headers: &HeaderMap) -> Option<String> {
+    parse_link(headers, "next")
+}
+
+/// Same as [`parse_next_link`], for the URL that `rel` names.
+pub fn parse_link(headers: &HeaderMap, rel: &str) -> Option<String> {
     let raw = headers.get(http::header::LINK)?.to_str().ok()?;
     for entry in raw.split(',') {
         let entry = entry.trim();
-        let is_next = entry
+        let is_wanted = entry
             .split(';')
             .skip(1)
-            .map(str::trim)
-            .any(|p| p == "rel=\"next\"" || p == "rel=next");
-        if !is_next {
+            .filter_map(|param| param.trim().strip_prefix("rel="))
+            .any(|value| value.trim_matches('"') == rel);
+        if !is_wanted {
             continue;
         }
         let start = entry.find('<')?;
@@ -105,22 +109,29 @@ impl GitHubClient {
         &self.etags
     }
 
+    /// GET a REST path. Returns the body and the headers, which carry the link
+    /// to the next page.
+    pub async fn get(&self, path: &str) -> Result<(Bytes, HeaderMap), GitHubError> {
+        let response = self.send(self.rest_get(path)?).await?;
+        if !response.status().is_success() {
+            return Err(map_error_status(response).await);
+        }
+        let headers = response.headers().clone();
+        Ok((response.bytes().await?, headers))
+    }
+
     /// Conditional GET against the REST surface.
     ///
     /// Sends `If-None-Match` if we have a stored ETag for `path`. A 304 response
     /// resolves to [`Conditional::NotModified`] without reading a body; a 200
     /// stores the new ETag (if any) and resolves to [`Conditional::Modified`].
+    ///
+    /// The ETag is stored before the caller has done anything with the body, so
+    /// use this only where losing one answer does no harm.
     pub async fn get_conditional(&self, path: &str) -> Result<Conditional<Bytes>, GitHubError> {
-        let url = self.base_rest_url.join(path.trim_start_matches('/'))?;
         let key = rest_key(self.account.id, "GET", path);
-        let cached = self.etags.get(&key);
-
-        let mut req = self
-            .inner
-            .request(Method::GET, url)
-            .header(ACCEPT, "application/vnd.github+json")
-            .header("X-GitHub-Api-Version", "2022-11-28");
-        if let Some(entry) = cached.as_ref() {
+        let mut req = self.rest_get(path)?;
+        if let Some(entry) = self.etags.get(&key) {
             req = req.header(http::header::IF_NONE_MATCH, entry.etag.as_str());
         }
 
@@ -132,8 +143,7 @@ impl GitHubClient {
                 let headers = response.headers().clone();
                 let body = response.bytes().await?;
                 if let Some(etag) = etag.clone() {
-                    let entry = EtagEntry::new(etag).with_body_sha256(sha256(&body));
-                    self.etags.put(&key, entry);
+                    self.etags.put(&key, EtagEntry::new(etag));
                 }
                 Ok(Conditional::Modified {
                     body,
@@ -145,12 +155,22 @@ impl GitHubClient {
         }
     }
 
+    fn rest_get(&self, path: &str) -> Result<RequestBuilder, GitHubError> {
+        let url = self.base_rest_url.join(path.trim_start_matches('/'))?;
+        Ok(self
+            .inner
+            .request(Method::GET, url)
+            .header(ACCEPT, "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28"))
+    }
+
     /// POST a GraphQL query and deserialise the `data` payload into `T`.
     ///
     /// Errors in the GraphQL response's `errors` array surface as
-    /// [`GitHubError::Graphql`] even if the HTTP status is 200. The exception
-    /// is a field the account can't read: it comes back `null`, so `T` has to
-    /// allow for that wherever GitHub may withhold something.
+    /// [`GitHubError::Graphql`], or [`GitHubError::RateLimited`] if that's what
+    /// they say, even if the HTTP status is 200. The exception is a field the
+    /// account can't read: it comes back `null`, so `T` has to allow for that
+    /// wherever GitHub may withhold something.
     pub async fn post_graphql<T>(
         &self,
         query: &str,
@@ -164,9 +184,7 @@ impl GitHubClient {
     }
 
     /// Variant of [`post_graphql`] that returns the raw response bytes alongside
-    /// the parsed payload. The body-hash cache (issue #234) uses these bytes as
-    /// the canonical "did the upstream answer change since last poll" signal
-    /// before deciding whether to run the per-node DB writes.
+    /// the parsed payload, for a caller that has to show what GitHub sent.
     pub async fn post_graphql_with_raw<T>(
         &self,
         query: &str,
@@ -191,11 +209,19 @@ impl GitHubClient {
             return Err(map_error_status(response).await);
         }
 
+        let headers = response.headers().clone();
         let body = response.bytes().await?;
         let envelope: GraphqlEnvelope<T> = serde_json::from_slice(&body)?;
         let errors = envelope.errors.unwrap_or_default();
         if !errors.iter().all(GraphqlError::is_unreadable_field) {
-            return Err(GitHubError::Graphql(errors));
+            let is_limit = |error: &GraphqlError| is_rate_limit(&headers, &error.message);
+            return Err(if errors.iter().any(is_limit) {
+                GitHubError::RateLimited {
+                    retry_after: time_to_wait(&headers),
+                }
+            } else {
+                GitHubError::Graphql(errors)
+            });
         }
         let Some(data) = envelope.data else {
             return Err(GitHubError::Graphql(if errors.is_empty() {
@@ -217,37 +243,6 @@ impl GitHubClient {
             );
         }
         Ok((data, body))
-    }
-
-    /// Cache the body of a GraphQL response keyed by `query_hash`.
-    ///
-    /// The GraphQL endpoint doesn't honour `If-None-Match`; the worker uses
-    /// this as a "did the canonical query body change since last poll" check.
-    pub fn cache_graphql_body(&self, query_hash: &str, body: &[u8]) {
-        let key = graphql_key(self.account.id, query_hash);
-        let entry =
-            EtagEntry::new(format!("sha256:{}", hex(sha256(body)))).with_body_sha256(sha256(body));
-        self.etags.put(&key, entry);
-    }
-
-    /// Look up the previously-cached GraphQL response metadata.
-    pub fn graphql_cache_entry(&self, query_hash: &str) -> Option<EtagEntry> {
-        self.etags.get(&graphql_key(self.account.id, query_hash))
-    }
-
-    /// Compare `body` against the cached SHA for `query_hash`. Writes the new
-    /// hash back on miss. Returns `true` when the body is byte-identical to
-    /// the previous cycle's response (a 304-equivalent skip per ADR 0004).
-    pub fn graphql_body_unchanged(&self, query_hash: &str, body: &[u8]) -> bool {
-        let new_sha = sha256(body);
-        let matched = self
-            .graphql_cache_entry(query_hash)
-            .and_then(|e| e.body_sha256)
-            .is_some_and(|prev| prev == new_sha);
-        if !matched {
-            self.cache_graphql_body(query_hash, body);
-        }
-        matched
     }
 
     /// Send a request with the account's token, renewing the token and trying
@@ -292,14 +287,18 @@ fn default_none<T>() -> Option<T> {
 }
 
 async fn map_error_status(response: Response) -> GitHubError {
-    let retry_after = parse_retry_after(response.headers());
+    let headers = response.headers().clone();
+    let limited = GitHubError::RateLimited {
+        retry_after: time_to_wait(&headers),
+    };
     match response.status() {
         StatusCode::UNAUTHORIZED => GitHubError::Unauthorized,
         StatusCode::NOT_FOUND => GitHubError::NotFound,
-        StatusCode::TOO_MANY_REQUESTS => GitHubError::RateLimited { retry_after },
+        StatusCode::TOO_MANY_REQUESTS => limited,
         StatusCode::FORBIDDEN => {
-            if is_rate_limit(response).await {
-                GitHubError::RateLimited { retry_after }
+            let message = response.text().await.unwrap_or_default();
+            if is_rate_limit(&headers, &message) {
+                limited
             } else {
                 GitHubError::Forbidden
             }
@@ -308,20 +307,38 @@ async fn map_error_status(response: Response) -> GitHubError {
     }
 }
 
-/// Tell a rate limit from a refusal, since GitHub answers both with a 403.
-/// Most limits show in the headers; some secondary limits only say so in the
-/// message.
-async fn is_rate_limit(response: Response) -> bool {
-    let headers = response.headers();
-    if headers.contains_key("retry-after")
-        || headers
-            .get("x-ratelimit-remaining")
-            .is_some_and(|remaining| remaining == "0")
-    {
-        return true;
-    }
-    let message = response.text().await.unwrap_or_default();
-    message.to_ascii_lowercase().contains("rate limit")
+/// Tell a rate limit from another error, since GitHub answers one with a 403,
+/// or with a 200 for GraphQL. Most limits show in the headers; some secondary
+/// limits only say so in the message.
+fn is_rate_limit(headers: &HeaderMap, message: &str) -> bool {
+    headers.contains_key("retry-after")
+        || budget_is_used_up(headers)
+        || message.to_ascii_lowercase().contains("rate limit")
+}
+
+fn budget_is_used_up(headers: &HeaderMap) -> bool {
+    headers
+        .get("x-ratelimit-remaining")
+        .is_some_and(|remaining| remaining == "0")
+}
+
+/// How long GitHub asks a rate-limited client to wait: what `Retry-After` says,
+/// or else until the budget resets if that is what ran out.
+fn time_to_wait(headers: &HeaderMap) -> Option<Duration> {
+    parse_retry_after(headers).or_else(|| {
+        let reset_at: u64 = headers
+            .get("x-ratelimit-reset")?
+            .to_str()
+            .ok()?
+            .parse()
+            .ok()?;
+        let reset_at = UNIX_EPOCH.checked_add(Duration::from_secs(reset_at))?;
+        budget_is_used_up(headers).then(|| {
+            reset_at
+                .duration_since(SystemTime::now())
+                .unwrap_or_default()
+        })
+    })
 }
 
 /// Parse the `Retry-After` header (RFC 9110 §10.2.3, formerly RFC 7231
@@ -369,22 +386,6 @@ fn extract_etag(headers: &HeaderMap) -> Option<String> {
         .get(http::header::ETAG)
         .and_then(|v| v.to_str().ok())
         .map(|s| s.to_string())
-}
-
-pub(crate) fn sha256(bytes: &[u8]) -> [u8; 32] {
-    let mut hasher = Sha256::new();
-    hasher.update(bytes);
-    hasher.finalize().into()
-}
-
-pub(crate) fn hex(bytes: [u8; 32]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(64);
-    for b in bytes {
-        out.push(HEX[(b >> 4) as usize] as char);
-        out.push(HEX[(b & 0x0F) as usize] as char);
-    }
-    out
 }
 
 /// Fluent builder for [`GitHubClient`].
@@ -610,16 +611,6 @@ mod tests {
     fn parse_next_link_returns_none_when_header_absent() {
         let h = HeaderMap::new();
         assert!(parse_next_link(&h).is_none());
-    }
-
-    #[test]
-    fn hex_roundtrips_known_bytes() {
-        let h = hex([
-            0xDE, 0xAD, 0xBE, 0xEF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0,
-        ]);
-        assert!(h.starts_with("deadbeef"));
-        assert_eq!(h.len(), 64);
     }
 
     fn retry_after(value: &'static str) -> HeaderMap {

@@ -54,14 +54,15 @@ const dashboardRow = computed(
 );
 
 /**
- * Relation owners the viewer holds for this PR. The mark-seen commands take a
- * single `account_id`, so the store fans out across these (mirroring the
- * server-side `auto_mark_units_seen` fan-out). Empty for a Tracked-view PR
- * with no relation row, in which case the mark-seen affordances stay hidden -
- * there's no "you" whose watermark to advance.
+ * The accounts this PR concerns. The mark-seen commands take a single
+ * `account_id`, so the store fans out across these (mirroring the server-side
+ * `auto_mark_units_seen` fan-out). They come with the conversation, because the
+ * dashboard's list doesn't have a PR that's merged or closed. Empty for an
+ * archived PR that no longer concerns anybody, in which case the mark-seen
+ * affordances stay hidden - there's no "you" whose watermark to advance.
  */
 const accountIds = computed<readonly number[]>(
-  () => dashboardRow.value?.account_ids ?? [],
+  () => conversation.value?.account_ids ?? [],
 );
 
 const canMarkSeen = computed<boolean>(() => accountIds.value.length > 0);

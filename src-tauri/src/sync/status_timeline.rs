@@ -79,7 +79,9 @@ pub struct TimelineEvent {
     /// Secondary string for renderable-only events (ADR 0027): the label
     /// name on `labeled` / `unlabeled`, the assignee login on `assigned` /
     /// `unassigned`, the milestone title on `milestoned` / `demilestoned`.
-    /// `None` for events with no secondary subject.
+    /// On `review_requested` it's the login of the user who was asked, which
+    /// tells a repeated request from the one before (issue #495). `None` for
+    /// events with no secondary subject.
     #[serde(default)]
     pub subject: Option<String>,
 }

@@ -180,6 +180,8 @@ export interface IssueComment {
 
 export interface HydratedConversation {
   readonly pull_request_id: number;
+  /** The accounts that the PR concerns, whatever its state. */
+  readonly account_ids: readonly number[];
   readonly threads: readonly PullRequestThread[];
   readonly thread_comments: readonly ThreadComment[];
   readonly issue_comments: readonly IssueComment[];
@@ -199,7 +201,8 @@ export interface HydratedConversation {
  * `review_state` is populated only on `reviewed` events (`APPROVED` /
  * `CHANGES_REQUESTED` / `COMMENTED` / `DISMISSED`). `subject` is populated on
  * the ADR 0027 events that carry a secondary string (the label name, the
- * assignee login, the milestone title).
+ * assignee login, the milestone title), and on `review_requested` (the login of
+ * the user who was asked).
  */
 export interface TimelineEventRecord {
   readonly event_type: string;
@@ -209,7 +212,7 @@ export interface TimelineEventRecord {
   /** Unix seconds. */
   readonly created_at: number;
   readonly review_state: string | null;
-  /** Secondary string for ADR 0027 renderable events; see Rust DTO. */
+  /** Secondary string for the events that have one; see Rust DTO. */
   readonly subject: string | null;
 }
 

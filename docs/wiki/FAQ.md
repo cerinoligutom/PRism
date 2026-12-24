@@ -8,7 +8,7 @@ V1, yes. PRism observes and surfaces state; all write actions (approve, comment,
 
 ## Why polling and not webhooks?
 
-V1 has no hosted backend, which a webhook callback needs. Polling with ETag / `If-Modified-Since` keeps us inside the rate-limit budget. See ADR [0004](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0004-sync-polling-with-etag.md).
+V1 has no hosted backend, which a webhook callback needs. PRism asks GitHub what changed and only fetches that, which keeps it inside the rate-limit budget. See ADR [0004](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0004-sync-polling-with-etag.md) and ADR [0035](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0035-sync-changed-pull-requests-individually.md).
 
 ## Why does GitHub ask me to approve write access?
 

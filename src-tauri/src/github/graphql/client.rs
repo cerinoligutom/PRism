@@ -11,8 +11,8 @@ use serde_json::json;
 use crate::github::client::GitHubClient;
 use crate::github::error::GitHubError;
 use crate::github::graphql::queries::{
-    PrDetailData, PrTimelineData, PullRequestDetail, TimelineEvent, PR_DETAIL_QUERY,
-    PR_TIMELINE_QUERY,
+    PrDetailData, PrRefreshData, PrTimelineData, PullRequestDetail, PullRequestRefresh,
+    TimelineEvent, PR_DETAIL_QUERY, PR_REFRESH_QUERY, PR_TIMELINE_QUERY,
 };
 
 /// Repository + PR-number coordinates for a query.
@@ -35,9 +35,8 @@ impl GitHubClient {
     }
 
     /// Variant of [`pr_detail`] that returns the raw response bytes alongside
-    /// the parsed detail. The sync worker hashes the bytes against the cache
-    /// (issue #234) to skip the per-PR DB writes when the upstream response is
-    /// byte-identical to last cycle.
+    /// the parsed detail. The sync worker shows the start of them when GitHub
+    /// answers without a pull request (issue #402).
     pub async fn pr_detail_with_raw(
         &self,
         coord: PrCoord<'_>,
@@ -154,6 +153,19 @@ impl GitHubClient {
         Ok(())
     }
 
+    /// Fetch what changes on a PR without moving its `updatedAt` (ADR 0035).
+    /// The answers are in the order of `node_ids`, with `None` for a PR that the
+    /// account can't read.
+    pub async fn pr_refresh(
+        &self,
+        node_ids: &[&str],
+    ) -> Result<Vec<Option<PullRequestRefresh>>, GitHubError> {
+        let data: PrRefreshData = self
+            .post_graphql(PR_REFRESH_QUERY, json!({ "ids": node_ids }))
+            .await?;
+        Ok(data.nodes)
+    }
+
     /// Fetch a single page of timeline events.
     ///
     /// Returns the event list and the next cursor (if any). Callers walk
@@ -225,20 +237,6 @@ impl GitHubClient {
         T: DeserializeOwned,
     {
         self.post_graphql(query, vars).await
-    }
-
-    /// Body-capturing variant of [`graphql`]. Discovery (issue #234) uses this
-    /// to hash the raw response against the GraphQL body cache before deciding
-    /// whether to run the per-node ingest path.
-    pub async fn graphql_with_raw<T>(
-        &self,
-        query: &str,
-        vars: serde_json::Value,
-    ) -> Result<(T, Bytes), GitHubError>
-    where
-        T: DeserializeOwned,
-    {
-        self.post_graphql_with_raw(query, vars).await
     }
 }
 

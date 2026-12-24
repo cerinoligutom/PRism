@@ -146,6 +146,8 @@ CREATE INDEX idx_pull_request_viewer_relations_account_involved
 
 ### Rationale for the relations design
 
+> **Amended by [ADR 0035](../adr/0035-sync-changed-pull-requests-individually.md) (2026-12-24).** Rows are no longer dropped when a search leaves a PR out. The sync looks the PR up and sets `gone_at` if it stopped concerning the account. The row keeps what the user read and archived for 60 days, and the open views, their counts and `needs_attention` leave it out. `detail_updated_at` and `detail_failed_at` say which version of the PR the account has stored and when fetching it last failed. Tracked does use this table now: it lists the relations of accounts that track the repository, because a shared repository's PRs are stored under one account only.
+
 - **Why a table, not booleans on `pull_requests`.** A single PR can be `authored` from account A's perspective and `review_requested` from account B (different humans, same PR). Boolean columns can't represent that without per-account fan-out.
 - **Why `last_seen_at`.** When the next sync cycle's Search-API results don't include a PR the viewer previously interacted with (e.g. they were unassigned), we drop the row. `last_seen_at` is set to the cycle start time on every confirmed relation; rows older than the cycle get pruned.
 - **Why three flags, not a single enum.** A PR can be authored and involved simultaneously (you authored it and commented later). One row per (account, PR) is cleaner than three.
@@ -167,7 +169,7 @@ query DiscoverPrs($q: String!, $after: String) {
       __typename
       ... on PullRequest {
         id
-        databaseId
+        fullDatabaseId
         number
         title
         url
@@ -240,6 +242,8 @@ commits(last: 1) {
 Wave 2-B also extends `PullRequestDetail` in `queries.rs` to deserialise the new fields, computes the CI rollup tally (`passing` = count where `conclusion == "SUCCESS"` or `state == "SUCCESS"`), and persists everything in `write_pr_updates`.
 
 ## Sync cycle changes
+
+> **Superseded by [ADR 0035](../adr/0035-sync-changed-pull-requests-individually.md) (2026-12-24).** After discovery, the sync fetches the pull requests that changed or that the searches stopped returning, then refreshes check results, merge status and resolved threads for the others. A relation is marked as gone once GitHub says a pull request is still open and no longer involves the account, or can't be read, and deleted 60 days later. The team phase and the cap of 100 pull requests per cycle below were never built. [#489](https://github.com/cerinoligutom/PRism/issues/489) covers the team phase.
 
 The current cycle (per account) does:
 
@@ -358,6 +362,8 @@ pub async fn list_dashboard_pull_requests(
 **Grouping is a frontend concern.** The command returns a flat sorted vector. The frontend Pinia store buckets by repo / org / none for display. This keeps the SQL composition trivial and lets the user re-group without a round-trip.
 
 **The viewer reviewer entry (`is_you = true`) is computed at query time** by joining `accounts.login` against `reviews.reviewer_login` and `requested_reviewers.login`. The frontend uses `is_you` to render the "you" highlight ring in `ReviewerStack`.
+
+**A reviewer's `state`** is their latest approval or request for changes, until that's dismissed. That's GitHub's rule. A comment only counts for a reviewer without one, because GitHub also makes a review of every reply in a thread ([#492](https://github.com/cerinoligutom/PRism/issues/492)). `my_review_state` follows from the same entry.
 
 ## Frontend component interfaces
 
@@ -539,7 +545,7 @@ These belong here so Wave-2 agents don't reinvent them, but they don't constrain
 
 - **Search-API pagination cursor lives in memory, not the DB.** Discovery loops `endCursor` until exhausted or the cap is hit. There's no resumption between cycles.
 - **`@me` resolves on GitHub's side.** Discovery doesn't need the viewer's login. (The viewer's login still appears on `accounts.login` for the `is_you` reviewer-entry computation.)
-- **Search returns `databaseId` (int) and `id` (GraphQL global ID).** Use `databaseId` as the local `pull_requests.id` — it's stable and an `INTEGER`, which the existing schema expects.
+- **Search returns `fullDatabaseId` (an integer, sent as a string) and `id` (GraphQL global ID).** Use `fullDatabaseId` as the local `pull_requests.id`: it's stable and an `INTEGER`, which the existing schema expects. GitHub has deprecated `databaseId`, which holds the same number.
 - **`is_team_tracked` does not retro-fetch closed PRs.** Team-view PRs are discovered going forward only; historical data is out of scope.
 - **CI rollup `passing` count.** `CheckRun` is "passing" when `conclusion == "SUCCESS"`. `StatusContext` is "passing" when `state == "SUCCESS"`. `null` conclusion = in progress (not counted in passing, counted in total).
 - **Frontend opens PR on GitHub on row click.** No internal expanded view in M2 (the dashboard-expanded artboard is M3+). Use `openUrl(pullRequest.url)` from the already-installed `@tauri-apps/plugin-opener` — no new dependency.
@@ -551,7 +557,7 @@ ADR 0016 reshapes the union path (`account_id = None`). One row per PR, with per
 
 ### DTO shape change
 
-`DashboardPullRequest.account_id: i64` becomes `account_ids: Vec<i64>` (sorted ascending). Length 1 in the single-account path; 1..N in the union path; empty for Team-view union PRs that have no relation rows (the view filter is `repos.is_team_tracked`, not the relations table). Consumers that need a representative account read `account_ids[0]`; the URL host comes from the repo's owning account regardless (the PR lives on exactly one host, regardless of which accounts have relations to it).
+`DashboardPullRequest.account_id: i64` becomes `account_ids: Vec<i64>` (sorted ascending). Length 1 in the single-account path; 1..N in the union path. Never empty, because every view goes through the relations table. Consumers that need a representative account read `account_ids[0]`; the URL host comes from the repo's owning account regardless (the PR lives on exactly one host, regardless of which accounts have relations to it).
 
 ### Merge rules (union path)
 
@@ -562,7 +568,7 @@ ADR 0016 reshapes the union path (`account_id = None`). One row per PR, with per
 | `reviewers` | Union by login (existing dedupe logic). `is_you` flips when the reviewer matches any in-scope account's `(login, host)` and the matched account shares the PR's owning host. | `is_you` flips when the reviewer matches the active account's `(login, host)`. |
 | `account_ids` | `GROUP_CONCAT(DISTINCT rel.account_id ORDER BY rel.account_id)` parsed to `Vec<i64>`. | `CAST(a.id AS TEXT)` parsed to a 1-element vector. |
 
-The SQL composition: `GROUP BY pr.id` after a `LEFT JOIN pull_request_viewer_relations rel ON rel.pull_request_id = pr.id` (no account predicate). For Authored / Assigned / Watching the view filter becomes an `EXISTS (SELECT 1 FROM pull_request_viewer_relations rel_filter WHERE ... AND rel_filter.{flag} = 1)` so the PR surfaces if any in-scope account has the view-typed relation. For Team it stays `repos.is_team_tracked = 1`.
+The SQL composition: `GROUP BY pr.id` after a `LEFT JOIN pull_request_viewer_relations rel ON rel.pull_request_id = pr.id` (no account predicate). For Authored / Assigned / Watching the view filter becomes an `EXISTS (SELECT 1 FROM pull_request_viewer_relations rel_filter WHERE ... AND rel_filter.{flag} = 1)` so the PR surfaces if any in-scope account has the view-typed relation. For Tracked it asks whether the relation's account tracks the repository, going by GitHub's id. Except in Archive, both the join and the `EXISTS` leave out relations that are archived or gone.
 
 ### Failure isolation
 

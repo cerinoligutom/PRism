@@ -4,7 +4,7 @@
 //! upsert preserves it across refreshes — re-discovering a repo from GitHub
 //! must never reset the user's opt-in state.
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::github::rest::RepoNode;
 use crate::repos::types::RepoSummary;
@@ -42,9 +42,8 @@ pub fn set_tracked(
 /// Upsert a batch of repos for an account, preserving each repo's existing
 /// `is_tracked` flag.
 ///
-/// Conflicts are resolved on the `(account_id, owner, name)` unique constraint
-/// so two accounts pointing at the same GitHub repo own their opt-in state
-/// independently. The autoincrement `repos.id` stays stable across upserts.
+/// Two accounts pointing at the same GitHub repo each get their own row, so
+/// they own their opt-in state independently.
 ///
 /// Returns the resulting summaries (ordered the same as `list_for_account`)
 /// so the caller can return the post-write state without a second query.
@@ -54,24 +53,61 @@ pub fn upsert_for_account(
     repos: &[RepoNode],
 ) -> Result<Vec<RepoSummary>, rusqlite::Error> {
     let tx = conn.transaction()?;
-    {
-        let mut stmt = tx.prepare(
-            "INSERT INTO repos (account_id, owner, name, visibility)
-                 VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT(account_id, owner, name) DO UPDATE SET
-                 visibility = excluded.visibility",
-        )?;
-        for repo in repos {
-            stmt.execute(params![
-                account_id,
-                repo.owner.login,
-                repo.name,
-                repo.visibility,
-            ])?;
-        }
+    for repo in repos {
+        upsert(&tx, account_id, repo)?;
     }
     tx.commit()?;
     list_for_account(conn, account_id)
+}
+
+/// Store one repo for an account and return its local id.
+///
+/// GitHub's id decides which row a repo is, so a renamed or transferred repo
+/// keeps its row, and one that was deleted and created again gets a new one. A
+/// row that has no GitHub id yet is recognised by its name.
+pub(crate) fn upsert(
+    conn: &Connection,
+    account_id: i64,
+    repo: &RepoNode,
+) -> Result<i64, rusqlite::Error> {
+    let owner = &repo.owner.login;
+    let known: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM repos
+              WHERE account_id = ?1
+                AND (github_id = ?2
+                     OR (github_id IS NULL AND owner = ?3 AND name = ?4))
+              ORDER BY github_id = ?2 DESC
+              LIMIT 1",
+            params![account_id, repo.id, owner, repo.name],
+            |row| row.get(0),
+        )
+        .optional()?;
+    // Another row can still have the name, if its repo was renamed or deleted.
+    // GitHub hasn't said which, so that one keeps all it has under a name that
+    // no repo can have, until GitHub returns it under its new one.
+    conn.execute(
+        "UPDATE repos
+            SET name = name || ' (old ' || id || ')'
+          WHERE account_id = ?1 AND owner = ?2 AND name = ?3 AND id IS NOT ?4",
+        params![account_id, owner, repo.name, known],
+    )?;
+    let Some(id) = known else {
+        return conn.query_row(
+            "INSERT INTO repos (account_id, github_id, owner, name, visibility)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+              RETURNING id",
+            params![account_id, repo.id, owner, repo.name, repo.visibility],
+            |row| row.get(0),
+        );
+    };
+    conn.execute(
+        "UPDATE repos
+            SET github_id = ?2, owner = ?3, name = ?4, visibility = ?5
+          WHERE id = ?1",
+        params![id, repo.id, owner, repo.name, repo.visibility],
+    )?;
+    Ok(id)
 }
 
 fn row_to_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<RepoSummary> {
@@ -154,6 +190,50 @@ mod tests {
         assert!(after[0].is_tracked, "tracked flag must survive");
         assert_eq!(after[0].visibility, "public");
         assert_eq!(after[0].id, local_id, "local repo id must be stable");
+    }
+
+    #[test]
+    fn upsert_follows_a_rename_even_onto_a_name_that_was_taken() {
+        let mut conn = fresh_conn();
+        let before = upsert_for_account(
+            &mut conn,
+            1,
+            &[
+                repo_node(1, "ada", "old", "public"),
+                repo_node(2, "ada", "new", "public"),
+            ],
+        )
+        .unwrap();
+        let id_of = |name: &str| before.iter().find(|r| r.name == name).unwrap().id;
+        let (renamed_id, other_id) = (id_of("old"), id_of("new"));
+
+        let after =
+            upsert_for_account(&mut conn, 1, &[repo_node(1, "ada", "new", "public")]).unwrap();
+
+        // The other one's new name isn't known yet, and it may be gone.
+        let placeholder = format!("new (old {other_id})");
+        let rows: Vec<(i64, &str)> = after.iter().map(|r| (r.id, r.name.as_str())).collect();
+        assert_eq!(
+            rows,
+            vec![(renamed_id, "new"), (other_id, placeholder.as_str())]
+        );
+    }
+
+    #[test]
+    fn upsert_recognises_a_row_from_before_github_ids_were_stored() {
+        let mut conn = fresh_conn();
+        conn.execute(
+            "INSERT INTO repos (id, account_id, owner, name, visibility, is_tracked)
+                 VALUES (7, 1, 'ada', 'alpha', 'public', 1)",
+            [],
+        )
+        .unwrap();
+
+        let after =
+            upsert_for_account(&mut conn, 1, &[repo_node(100, "ada", "alpha", "public")]).unwrap();
+
+        assert_eq!(after.len(), 1);
+        assert_eq!((after[0].id, after[0].is_tracked), (7, true));
     }
 
     #[test]
