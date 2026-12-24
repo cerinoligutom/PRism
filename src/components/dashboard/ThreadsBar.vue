@@ -298,6 +298,20 @@ function distributeWidths(
 .threads-bar--muted .threads-bar__nums {
   color: var(--text-mute);
 }
+
+/* No room beside the count for a bar of any use, so it goes below. */
+@container (max-width: 100px) {
+  .threads-bar {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .threads-bar__seg {
+    flex: none;
+    height: 6px;
+  }
+}
 </style>
 
 <!--

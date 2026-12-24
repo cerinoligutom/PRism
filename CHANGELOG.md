@@ -105,6 +105,24 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - The Timeline tab of a PR with more than 500 events includes the newest ones, and they count when the list is sorted (#497).
 - Removing an account while it syncs no longer leaves "Sync failed" in the status bar (#498).
 - Picking another interval in Settings -> Sync applies right away. After Manual, PRism didn't sync by itself again until you refreshed (#500).
+- Code in diffs and comments is highlighted in packaged builds, not only in development (#503).
+- Pull request titles are readable at every window size. At the default size they had room for two or three words, and in a narrow window there was no title at all. The other columns now get narrower with the list. The density switch is no longer cut off, and the example row on "How signals work" shows its title (#504).
+- Enter opens the pull request that the arrow keys highlighted. It used to open the one you had clicked last, or nothing. The arrow keys skip the rows of collapsed groups, so `E` no longer archives a pull request that is not on screen. Pressing `E` in a row's menu does nothing to the list behind it (#505).
+- An open pull request keeps its title, its links and its timeline when it leaves the list behind it, for example because it was merged (#506).
+- "Mark all as read" in the inbox lasts. It used to clear the markers until the next refresh, because it only saved something for notifications whose pull request was already deleted. It now marks what the notifications are about as seen, so the attention dots and the badge go out as well (#507).
+- Switching to PRism no longer opens a pull request that a notification was about. Only clicking the notification does, and that works however old it is. On Windows it has to be on screen still (#508).
+- One press of Escape closes the pull request that you opened. The first press used to close a tooltip (#509).
+- Enter and Space on a button inside a notification or a review thread use that button. They used to open the notification, or to expand the thread. Tab stops at each of these buttons once instead of twice (#510).
+- The highlight in the sidebar goes away as soon as nothing in that view needs you any more, for example after you archive or open a pull request. It used to wait for the next sync (#511).
+- A second click on the sync status closes its panel (#512).
+- Filters and the search no longer stay on when you go to another view by way of Settings or the inbox. An empty Archive said "No PRs match these filters", and had no way to turn them off (#513).
+- An empty inbox shows a notification that arrives while you have it open (#515).
+- Nothing covers a group's header any more while you scroll. The reviewers' avatars went over it, and so did the bar that appears when you select something (#514).
+- When "Install now" in the update banner fails, the banner says why. In Settings, the last error goes away when you check or install again (#516).
+- A notification about a comment or a review opens the pull request on that tab, and stays read. It used to open the Threads tab, and turned unread again. A click on a desktop notification also works for the pull request you already have open (#517).
+- Times in cards are small, faint and at the right edge, as they were designed to be, and the time of a stale pull request is amber. Their styles never applied (#518).
+- Long names no longer run into the text next to them, or leave it no room. A branch name now gives way before the author's name does, and a repository's name before it covers the status of its group. In a small window, an open pull request shows its statistics below the conversation, and the choices in Settings -> Appearance sit below their labels (#519).
+- The code above a review thread scrolls sideways as a whole. Each long line used to scroll on its own, out of step with the lines around it, and the first line was cut off (#520).
 
 ### Security
 

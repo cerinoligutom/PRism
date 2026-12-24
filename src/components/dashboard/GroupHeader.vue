@@ -207,14 +207,16 @@ function onGitHub(event: MouseEvent): void {
           </svg>
         </span>
 
-        <span class="group-header__name">
-          <template v-if="org !== null">
-            <span class="group-header__org">{{ org }}</span>
-            <span class="group-header__slash"> / </span>
-            <span>{{ repoOnly }}</span>
-          </template>
-          <template v-else>{{ label }}</template>
-        </span>
+        <PRismTooltip :text="label" :as-child="true">
+          <span class="group-header__name">
+            <template v-if="org !== null">
+              <span class="group-header__org">{{ org }}</span>
+              <span class="group-header__slash"> / </span>
+              <span>{{ repoOnly }}</span>
+            </template>
+            <template v-else>{{ label }}</template>
+          </span>
+        </PRismTooltip>
 
         <span class="group-header__meta">
           {{ count }} open
@@ -295,8 +297,7 @@ function onGitHub(event: MouseEvent): void {
  * `var(--s-6)` to mirror the row's right padding so the trailing action
  * buttons land in the same column as the row's icon buttons. */
 .group-header {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  display: flex;
   align-items: center;
   gap: var(--s-3);
   padding: 14px var(--s-6) var(--s-2) var(--s-3);
@@ -317,14 +318,16 @@ function onGitHub(event: MouseEvent): void {
   border-radius: var(--r-1);
 }
 
+/* As wide as the actions on the other side, so the summary is in the middle.
+ * A long name pushes the summary to the right before it's cut off itself. */
 .group-header__left {
+  flex: 1 1 0;
+  max-width: 55%;
   display: inline-flex;
   align-items: center;
   /* Mirrors the row grid gap so the title cluster sits exactly where the
    * row's "after the checkbox" content begins. */
   gap: 14px;
-  min-width: 0;
-  justify-self: start;
 }
 
 /* Reserves the row's first column (20px) so the select-all checkbox lines
@@ -440,7 +443,7 @@ function onGitHub(event: MouseEvent): void {
 }
 
 .group-header__summary {
-  justify-self: center;
+  flex: none;
   display: inline-flex;
   gap: 10px;
   font-family: var(--font-mono);
@@ -476,7 +479,8 @@ function onGitHub(event: MouseEvent): void {
  * line up vertically with the row's icons. The 14px gap mirrors the row
  * grid's column gap so the visual rhythm is identical. */
 .group-header__actions {
-  justify-self: end;
+  flex: 1 1 0;
+  justify-content: flex-end;
   display: inline-flex;
   align-items: center;
   gap: 14px;
@@ -513,5 +517,17 @@ function onGitHub(event: MouseEvent): void {
 .group-header__kebab-spacer {
   width: 28px;
   flex-shrink: 0;
+}
+
+/* The row's gap and right padding at this width, see `PullRequestRow`. */
+@container pr-list (max-width: 999px) {
+  .group-header {
+    padding-right: var(--s-3);
+  }
+
+  .group-header__left,
+  .group-header__actions {
+    gap: var(--s-2);
+  }
 }
 </style>

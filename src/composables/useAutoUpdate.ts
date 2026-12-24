@@ -28,11 +28,6 @@ interface UpdateAvailablePayload {
   readonly release_notes: string | null;
 }
 
-interface UpdateCheckPayload {
-  readonly success: boolean;
-  readonly failure_message: string | null;
-}
-
 interface CheckForUpdateResult {
   readonly updateAvailable: boolean;
   readonly version: string | null;
@@ -47,7 +42,9 @@ export const useAutoUpdate = defineStore("auto-update", () => {
   const bannerDismissed = ref(false);
   const checking = ref(false);
   const installing = ref(false);
-  const lastCheckError = ref<string | null>(null);
+  // Why the last install failed. A background check that fails stays silent
+  // (ADR-0024), so it isn't kept here.
+  const installError = ref<string | null>(null);
 
   let unlistenAvailable: UnlistenFn | null = null;
   let unlistenChecked: UnlistenFn | null = null;
@@ -68,25 +65,16 @@ export const useAutoUpdate = defineStore("auto-update", () => {
         (event) => {
           availableVersion.value = event.payload.version;
           releaseNotes.value = event.payload.release_notes;
+          installError.value = null;
           // A fresh "available" signal resets the dismiss so the banner
           // re-surfaces on the new version even if the user dismissed an
           // older one.
           bannerDismissed.value = false;
         },
       );
-      unlistenChecked = await listen<UpdateCheckPayload>(
-        UPDATE_CHECK_EVENT,
-        (event) => {
-          // Reload the settings row so the panel's "last check" timestamp
-          // + failure line stay live without a manual refresh.
-          void settings.load();
-          if (!event.payload.success) {
-            lastCheckError.value = event.payload.failure_message;
-          } else {
-            lastCheckError.value = null;
-          }
-        },
-      );
+      // Reload the settings row so the panel's "last check" timestamp
+      // + failure line stay live without a manual refresh.
+      unlistenChecked = await listen(UPDATE_CHECK_EVENT, () => void settings.load());
     } catch (err) {
       listening = false;
       console.warn("auto-update: listener bind failed", err);
@@ -114,7 +102,6 @@ export const useAutoUpdate = defineStore("auto-update", () => {
       };
     }
     checking.value = true;
-    lastCheckError.value = null;
     try {
       const result = await invoke<CheckForUpdateResult>(
         "check_for_update_now",
@@ -122,6 +109,7 @@ export const useAutoUpdate = defineStore("auto-update", () => {
       if (result.updateAvailable && result.version) {
         availableVersion.value = result.version;
         releaseNotes.value = result.releaseNotes;
+        installError.value = null;
         bannerDismissed.value = false;
       } else {
         availableVersion.value = null;
@@ -131,8 +119,7 @@ export const useAutoUpdate = defineStore("auto-update", () => {
       void settings.load();
       return result;
     } catch (err) {
-      lastCheckError.value = formatError(err);
-      throw new Error(lastCheckError.value);
+      throw new Error(formatError(err));
     } finally {
       checking.value = false;
     }
@@ -140,14 +127,15 @@ export const useAutoUpdate = defineStore("auto-update", () => {
 
   /** Queue the install for the next quit. Returns when the flag is set. */
   async function installOnQuit(): Promise<void> {
+    installError.value = null;
     try {
       await invoke("install_update_on_quit");
       // The banner stays visible so the user has a path back to "Install
       // now" if they change their mind. The plugin will do the work on
       // the next CloseRequested event.
     } catch (err) {
-      lastCheckError.value = formatError(err);
-      throw new Error(lastCheckError.value);
+      installError.value = formatError(err);
+      throw new Error(installError.value);
     }
   }
 
@@ -159,13 +147,13 @@ export const useAutoUpdate = defineStore("auto-update", () => {
   async function installNow(): Promise<void> {
     if (installing.value) return;
     installing.value = true;
-    lastCheckError.value = null;
+    installError.value = null;
     try {
       await invoke("install_update_now");
       // Unreachable on the happy path; the app has restarted.
     } catch (err) {
-      lastCheckError.value = formatError(err);
-      throw new Error(lastCheckError.value);
+      installError.value = formatError(err);
+      throw new Error(installError.value);
     } finally {
       installing.value = false;
     }
@@ -182,7 +170,7 @@ export const useAutoUpdate = defineStore("auto-update", () => {
     bannerVisible,
     checking,
     installing,
-    lastCheckError,
+    installError,
     bindListeners,
     unbindListeners,
     checkNow,

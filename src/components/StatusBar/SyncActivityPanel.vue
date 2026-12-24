@@ -22,6 +22,9 @@ import { formatDuration } from "@/lib/format";
 
 interface Props {
   open: boolean;
+  /** The status the panel opens from. It toggles the panel itself, so a click
+   * on it doesn't count as outside. */
+  anchor: HTMLElement | null;
   /** Snapshot of the chip's bounding rect at the moment the panel opened.
    * Not live - the parent refreshes it explicitly. */
   anchorRectSnapshot: DOMRect | null;
@@ -237,9 +240,7 @@ function onKeydown(event: KeyboardEvent): void {
 function onOutsideClick(event: MouseEvent): void {
   if (!containerRef.value) return;
   const target = event.target as Node | null;
-  if (target && !containerRef.value.contains(target)) {
-    // Defer one tick so a click on the chip itself toggles cleanly instead of
-    // racing the chip's own click handler.
+  if (target && !containerRef.value.contains(target) && !props.anchor?.contains(target)) {
     emit("close");
   }
 }

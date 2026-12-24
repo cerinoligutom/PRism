@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
+import { computed, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -25,6 +25,7 @@ import ThreadStateIcon from "@/components/conversation/icons/ThreadStateIcon.vue
 import MyReviewStateIcon from "@/components/dashboard/icons/MyReviewStateIcon.vue";
 import { SIGNAL_COPY } from "@/components/signals/signalCopy";
 import PullRequestDrawer from "@/components/conversation/PullRequestDrawer.vue";
+import { focusRow } from "@/composables/useKeyboardShortcuts";
 import { useAccountsStore } from "@/stores/accounts";
 import { useAppearanceStore } from "@/stores/appearance";
 import { useReposStore } from "@/stores/repos";
@@ -456,13 +457,11 @@ async function ensureReposHydrated(): Promise<void> {
 }
 
 onMounted(async () => {
-  await accounts.refresh();
   const next = routeView();
-  if (next !== null) {
-    // Use the bare ref so the initial load runs even when the route's view
-    // matches the store default.
-    dashboard.view = next;
-  }
+  if (next !== null) dashboard.enterView(next);
+  // Back from Settings or a PR's own page, so carry on from the same row.
+  focusRow(dashboard.focusedPullRequestId);
+  await accounts.refresh();
   restorePersistedScope();
   // Run the repos hydration alongside the dashboard load so the Tracked
   // empty-state branching (`hasTrackedRepos`) has data the moment the
@@ -475,25 +474,12 @@ watch(() => route.meta?.dashboardView, () => {
   void syncFromRoute();
 });
 
-/**
- * Scroll the keyboard-focused row into view when the focus id changes via
- * arrow keys. `block: 'nearest'` keeps in-viewport rows put; only off-screen
- * targets trigger a scroll. `behavior: 'instant'` avoids queuing animations
- * when the user holds ArrowDown - rapid presses snap instead of chase.
- * The `nextTick` defers until the row's `pr-row--focused` paint lands so
- * the selector resolves against the just-flipped DOM.
- */
-watch(
-  () => dashboard.focusedPullRequestId,
-  async (id) => {
-    if (id === null) return;
-    await nextTick();
-    const row = document.querySelector(`[data-row-pr-id="${id}"]`);
-    if (row !== null) {
-      row.scrollIntoView({ block: "nearest", behavior: "instant" });
-    }
-  },
-);
+/** The row with the focus is the one `E` acts on, however the focus got there. */
+function onFocusIn(event: FocusEvent): void {
+  if (!(event.target instanceof Element)) return;
+  const row = event.target.closest<HTMLElement>("[data-row-pr-id]");
+  if (row !== null) dashboard.setFocusedPullRequest(Number(row.dataset.rowPrId));
+}
 </script>
 
 <template>
@@ -513,13 +499,14 @@ watch(
           @update:model-value="onSearchUpdate"
         />
         <DensityToggle
+          class="shrink-0"
           :model-value="dashboard.density"
           @update:model-value="onDensityUpdate"
         />
         <PRismTooltip text="Refresh" :as-child="true">
           <button
             type="button"
-            class="btn btn-icon"
+            class="btn btn-icon shrink-0"
             aria-label="Refresh"
             :disabled="dashboard.loading || isSyncing"
             @click="refresh"
@@ -540,7 +527,7 @@ watch(
         <PRismPopover :as-child="true" side="bottom" align="end">
           <button
             type="button"
-            class="btn btn-icon dashboard__legend-btn"
+            class="btn btn-icon dashboard__legend-btn shrink-0"
             aria-label="Row icon legend"
           >
             <svg
@@ -760,7 +747,7 @@ watch(
       </div>
     </div>
 
-    <div v-else class="dashboard__list scroll">
+    <template v-else>
       <div
         v-if="hasSelection && !isArchive"
         class="dashboard__bulk-toolbar"
@@ -785,52 +772,54 @@ watch(
         </div>
       </div>
 
-      <section
-        v-for="bucket in dashboard.groups"
-        :key="bucket.key"
-        class="dashboard__group"
-      >
-        <GroupHeader
-          :label="bucket.label"
-          :org="bucket.org"
-          :count="bucket.items.length"
-          :failing="bucket.failingCount"
-          :latest-updated-at="bucket.latestUpdatedAt"
-          :collapsed="isGroupCollapsed(bucket.key)"
-          :selectable="!isArchive"
-          :selection-state="bucketSelectionState(bucket)"
-          @update:collapsed="(value: boolean) => dashboard.setGroupCollapsed(bucket.key, value)"
-          @toggle-select-all="(value: boolean) => onBucketToggleSelectAll(bucket, value)"
-          @open-all-unravel="onBucketOpenAllUnravel(bucket)"
-          @open-all-github="onBucketOpenAllGitHub(bucket)"
-        />
-        <TransitionGroup
-          v-show="!isGroupCollapsed(bucket.key)"
-          name="dashboard-row"
-          tag="div"
-          class="dashboard__rows"
+      <div class="dashboard__list scroll" @focusin="onFocusIn">
+        <section
+          v-for="bucket in dashboard.groups"
+          :key="bucket.key"
+          class="dashboard__group"
         >
-          <PullRequestRow
-            v-for="pr in bucket.items"
-            :key="`${pr.account_ids.join('-')}:${pr.id}`"
-            :pull-request="pr"
-            :density="dashboard.density"
-            :needs-attention="pr.needs_attention"
-            :accounts-by-id="accountMarkersById"
-            :single-account-scope="isSingleAccountScope"
-            :is-archive-view="isArchiveView"
-            :focused="pr.id === dashboard.focusedPullRequestId"
-            :selected="selectedRowIdsSet.has(pr.id)"
-            :selection-active="hasSelection"
-            :lazy="isLongList"
-            @open="openPullRequest"
-            @archive="onArchive"
-            @unarchive="onUnarchive"
-            @toggle-select="onToggleSelect"
+          <GroupHeader
+            :label="bucket.label"
+            :org="bucket.org"
+            :count="bucket.items.length"
+            :failing="bucket.failingCount"
+            :latest-updated-at="bucket.latestUpdatedAt"
+            :collapsed="isGroupCollapsed(bucket.key)"
+            :selectable="!isArchive"
+            :selection-state="bucketSelectionState(bucket)"
+            @update:collapsed="(value: boolean) => dashboard.setGroupCollapsed(bucket.key, value)"
+            @toggle-select-all="(value: boolean) => onBucketToggleSelectAll(bucket, value)"
+            @open-all-unravel="onBucketOpenAllUnravel(bucket)"
+            @open-all-github="onBucketOpenAllGitHub(bucket)"
           />
-        </TransitionGroup>
-      </section>
-    </div>
+          <TransitionGroup
+            v-show="!isGroupCollapsed(bucket.key)"
+            name="dashboard-row"
+            tag="div"
+            class="dashboard__rows"
+          >
+            <PullRequestRow
+              v-for="pr in bucket.items"
+              :key="`${pr.account_ids.join('-')}:${pr.id}`"
+              :pull-request="pr"
+              :density="dashboard.density"
+              :needs-attention="pr.needs_attention"
+              :accounts-by-id="accountMarkersById"
+              :single-account-scope="isSingleAccountScope"
+              :is-archive-view="isArchiveView"
+              :focused="pr.id === dashboard.focusedPullRequestId"
+              :selected="selectedRowIdsSet.has(pr.id)"
+              :selection-active="hasSelection"
+              :lazy="isLongList"
+              @open="openPullRequest"
+              @archive="onArchive"
+              @unarchive="onUnarchive"
+              @toggle-select="onToggleSelect"
+            />
+          </TransitionGroup>
+        </section>
+      </div>
+    </template>
 
     <div
       v-if="dashboard.archiveError !== null && dashboard.archiveError.length > 0"
@@ -868,11 +857,14 @@ watch(
 </template>
 
 <style scoped>
+/* The rows, the group headers and the density toggle fit themselves to the
+ * width of `pr-list`. */
 .dashboard {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  container: pr-list / inline-size;
 }
 
 .dashboard__header {
@@ -948,11 +940,13 @@ watch(
   font-weight: 600;
   letter-spacing: -0.5px;
   color: var(--text-strong);
+  white-space: nowrap;
 }
 
 .dashboard__count {
   font-size: var(--fs-12);
   color: var(--text-faint);
+  white-space: nowrap;
 }
 
 .dashboard__spacer {
@@ -1006,16 +1000,17 @@ watch(
   flex: 1;
   overflow-y: auto;
   padding: 0 0 var(--s-6);
+  /* The height of a group header, which would otherwise cover a row that
+   * scrolls into view from above. */
+  scroll-padding-top: 46px;
 }
 
-/* Sticky bulk-archive toolbar. Sits at the top of the scrolling list so it
- * stays visible while the user scrolls through a long selection. Matches the
- * existing `.dashboard__header` density - same horizontal padding, accent
- * border to read as an active mode banner rather than a notification. */
+/* Bulk-archive toolbar. Sits above the scrolling list so it stays visible while
+ * the user scrolls through a long selection, and leaves the list's top edge to
+ * the sticky group headers. Matches the existing `.dashboard__header` density -
+ * same horizontal padding, accent border to read as an active mode banner
+ * rather than a notification. */
 .dashboard__bulk-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 5;
   display: flex;
   align-items: center;
   gap: var(--s-3);

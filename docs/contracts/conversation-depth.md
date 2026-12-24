@@ -517,6 +517,10 @@ pub struct IssueComment {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct HydratedConversation {
     pub pull_request_id: i64,
+    /// The PR itself, whatever its state: number, title, URL, repository,
+    /// author, dates, draft, mergeable, review decision and CI. The dashboard's
+    /// list doesn't have a PR that's merged or closed.
+    pub pull_request: PullRequestSummary,
     /// The accounts that the PR concerns, whatever its state, or the ones that
     /// only track its repository if there are none. Marking part of the
     /// conversation as seen has to reach all of them.

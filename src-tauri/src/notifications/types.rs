@@ -29,8 +29,8 @@ pub struct Notification {
     /// Unix seconds the row was marked read. ADR 0031 narrows this to the
     /// orphan-row fallback: a LIVE row's unread state is derived per-row
     /// against its own unit watermark, so `read_at` is meaningful only when
-    /// `pull_request_id IS NULL` (the source PR was pruned). `mark_read` /
-    /// `mark_all_read` write it for orphan rows only.
+    /// `pull_request_id IS NULL` (the source PR was pruned) or `unit_kind IS
+    /// NULL` (a legacy row).
     pub read_at: Option<i64>,
     /// Conversation unit this row points at (ADR 0031): `'thread'` |
     /// `'general'` | `NULL` (legacy / pre-0025 PR-level row).

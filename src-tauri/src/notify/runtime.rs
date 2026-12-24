@@ -30,7 +30,7 @@ use tauri::{AppHandle, Runtime};
 
 use crate::db::DbHandle;
 use crate::notifications::{store as inbox_store, NotificationInsert};
-use crate::notify::pending::PendingPayloadQueueHandle;
+use crate::notify::click::PAYLOAD_KEY;
 use crate::notify::sink::{NotificationSink, PermissionAsker};
 use crate::notify::types::{Notification, NotificationKind, NotificationSnapshot};
 use crate::settings::{AppSettings, NotificationPermissionState};
@@ -40,22 +40,11 @@ pub struct TauriNotificationSink<R: Runtime, A: PermissionAsker> {
     app: AppHandle<R>,
     db: DbHandle,
     asker: Arc<A>,
-    pending: PendingPayloadQueueHandle,
 }
 
 impl<R: Runtime, A: PermissionAsker> TauriNotificationSink<R, A> {
-    pub fn new(
-        app: AppHandle<R>,
-        db: DbHandle,
-        asker: Arc<A>,
-        pending: PendingPayloadQueueHandle,
-    ) -> Self {
-        Self {
-            app,
-            db,
-            asker,
-            pending,
-        }
+    pub fn new(app: AppHandle<R>, db: DbHandle, asker: Arc<A>) -> Self {
+        Self { app, db, asker }
     }
 }
 
@@ -64,16 +53,6 @@ impl<R: Runtime, A: PermissionAsker> NotificationSink for TauriNotificationSink<
         if !decide_dispatch(&self.db, self.asker.as_ref()) {
             return;
         }
-        // Enqueue the deep-link payload before the toast fires. The
-        // window-event hook in `lib.rs` drains the queue on the next
-        // `WindowEvent::Focused(true)` and emits `notification://open-pr`
-        // for each entry - the OS-native click-activates-app behaviour
-        // surfaces as a focus event on every desktop platform, and the
-        // `tauri-plugin-notification` v2.3.3 desktop API doesn't expose a
-        // per-notification action callback. See `notify::pending` for the
-        // TTL bound on stale-focus false positives.
-        self.pending.enqueue(notification.payload.clone());
-
         use tauri_plugin_notification::NotificationExt;
         if let Err(err) = self
             .app
@@ -81,6 +60,7 @@ impl<R: Runtime, A: PermissionAsker> NotificationSink for TauriNotificationSink<
             .builder()
             .title(notification.title.clone())
             .body(notification.body.clone())
+            .extra(PAYLOAD_KEY, &notification.payload)
             .show()
         {
             tracing::error!(%err, "notify: plugin show failed");

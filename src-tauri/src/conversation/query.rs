@@ -13,12 +13,68 @@
 //!   helpers the lazy hydrator uses to return the persisted state after a
 //!   round-trip.
 
-use rusqlite::{params, Connection, Row};
+use rusqlite::{params, Connection, OptionalExtension, Row};
 
 use crate::conversation::types::{
-    CommentBreakdown, ConversationStats, IssueComment, PullRequestReview, PullRequestThread,
-    ReviewsSummary, ThreadComment, ThreadHeadComment, ThreadState, TimelineEventRecord,
+    CommentBreakdown, ConversationStats, IssueComment, PullRequestReview, PullRequestSummary,
+    PullRequestThread, ReviewsSummary, ThreadComment, ThreadHeadComment, ThreadState,
+    TimelineEventRecord,
 };
+use crate::dashboard::types::{CiSummary, RepoRef};
+
+/// The PR itself, whatever its state, or `None` if there's no such PR.
+pub fn get_summary(
+    conn: &Connection,
+    pull_request_id: i64,
+) -> Result<Option<PullRequestSummary>, rusqlite::Error> {
+    conn.query_row(
+        "SELECT pr.number, pr.title, pr.state, pr.is_draft, pr.mergeable,
+                pr.review_decision, pr.author_login, u.avatar_url, pr.created_at,
+                pr.updated_at, pr.latest_status_change_at,
+                pr.ci_state, pr.ci_total, pr.ci_passing,
+                r.id, r.owner, r.name, a.host
+           FROM pull_requests pr
+           JOIN repos r ON r.id = pr.repo_id
+           JOIN accounts a ON a.id = r.account_id
+           LEFT JOIN users u ON u.login = pr.author_login
+          WHERE pr.id = ?1",
+        params![pull_request_id],
+        |row| {
+            let number: i64 = row.get(0)?;
+            let ci_state: Option<String> = row.get(11)?;
+            let ci_total: Option<i64> = row.get(12)?;
+            let ci_passing: Option<i64> = row.get(13)?;
+            let repo = RepoRef {
+                id: row.get(14)?,
+                owner: row.get(15)?,
+                name: row.get(16)?,
+            };
+            let host: String = row.get(17)?;
+            Ok(PullRequestSummary {
+                id: pull_request_id,
+                number,
+                title: row.get(1)?,
+                url: format!("https://{host}/{}/{}/pull/{number}", repo.owner, repo.name),
+                repo,
+                state: row.get(2)?,
+                is_draft: row.get(3)?,
+                mergeable: row.get(4)?,
+                review_decision: row.get(5)?,
+                author_login: row.get(6)?,
+                author_avatar_url: row.get(7)?,
+                created_at: row.get(8)?,
+                updated_at: row.get(9)?,
+                latest_status_change_at: row.get(10)?,
+                ci: ci_state.map(|state| CiSummary {
+                    state,
+                    total: ci_total.unwrap_or(0),
+                    passing: ci_passing.unwrap_or(0),
+                }),
+            })
+        },
+    )
+    .optional()
+}
 
 /// List per-thread state for a PR, joined to the head-comment snapshot. The
 /// `account_id` parameter resolves `is_involved` via an `EXISTS` against

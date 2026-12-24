@@ -84,7 +84,7 @@ PRism's in-app attention dots, the dock / taskbar badge, and the notifications i
 
 Only open PRs need you. Once one is merged or closed, its dot goes out and it sends no more notifications. A conversation that's already in the inbox stays unread until you've seen it.
 
-Native OS toasts are edge-with-re-arm (per-PR dedup). A single "Notify when a PR needs me" toggle under a master switch controls them, and both are on by default. Each toast also adds a row to the notifications inbox. The OS permission prompt is deferred until the first toast would fire, so users see the ask in context rather than at launch. An in-app "How signals work" page explains each signal and what triggers it.
+Native OS toasts are edge-with-re-arm (per-PR dedup). A single "Notify when a PR needs me" toggle under a master switch controls them, and both are on by default. Each toast also adds a row to the notifications inbox, where "Mark all as read" clears whatever the unread rows are about, dots included. The OS permission prompt is deferred until the first toast would fire, so users see the ask in context rather than at launch. An in-app "How signals work" page explains each signal and what triggers it.
 
 The badge counts PRs that need you across every account. macOS shows it on the dock icon, Windows as a taskbar overlay, and Linux on desktops that listen for the Unity launcher signal.
 

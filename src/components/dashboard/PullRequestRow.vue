@@ -517,9 +517,7 @@ function onSelectKey(event: KeyboardEvent): void {
             </PRismTooltip>
           </template>
         </div>
-      </div>
 
-      <div class="pr-row__accounts-col">
         <PRismTooltip v-if="showAccountMarker" :as-child="true">
           <span
             :class="[
@@ -582,11 +580,9 @@ function onSelectKey(event: KeyboardEvent): void {
 
       <PRismTooltip :text="timeCellTooltip" :as-child="true">
         <div :class="['pr-row__time', isStale && 'pr-row__time--stale']">
-          <PRismRelativeTime
-            :value="pullRequest.updated_at"
-            class="pr-row__time-value"
-            :disable-tooltip="true"
-          />
+          <span class="pr-row__time-value">
+            <PRismRelativeTime :value="pullRequest.updated_at" :disable-tooltip="true" />
+          </span>
           <span :class="['pr-row__time-since', sinceTone]">{{ sinceLabel }}</span>
         </div>
       </PRismTooltip>
@@ -748,10 +744,10 @@ function onSelectKey(event: KeyboardEvent): void {
 <style scoped>
 .pr-row {
   position: relative;
-  /* Columns: [select] [attention dot] [my-review icon] [#num] [title] [accounts] */
+  /* Columns: [select] [attention dot] [my-review icon] [#num] [title + accounts] */
   /* [threads] [reviewers] [ci] [time] [unravel] [github] [kebab] */
   display: grid;
-  grid-template-columns: 20px 10px 22px 54px 1fr 64px 144px 180px 80px 80px 24px 24px 28px;
+  grid-template-columns: 20px 10px 22px 54px 1fr 144px 180px 80px 80px 24px 24px 28px;
   align-items: center;
   gap: 14px;
   padding: 0 var(--s-6) 0 var(--s-3);
@@ -846,26 +842,15 @@ function onSelectKey(event: KeyboardEvent): void {
 }
 
 .pr-row__title-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   min-width: 0;
   container-type: inline-size;
   container-name: pr-row-title;
 }
 
-/* Narrow rows: drop the branch chip + its separator + the "N files" suffix.
- * The combined-tooltip on the +/- cluster still surfaces the file count, and
- * the author login keeps its ellipsis. Threshold tuned to the breakpoint
- * where the avatar + branch icon start crowding the +/- numbers. */
-@container pr-row-title (max-width: 300px) {
-  .pr-row__branch,
-  .pr-row__branch + .pr-row__sep {
-    display: none;
-  }
-  .pr-row__lines-files {
-    display: none;
-  }
-}
-
 .pr-row__title-row {
+  grid-column: 1;
   display: flex;
   align-items: center;
   gap: var(--s-2);
@@ -883,25 +868,18 @@ function onSelectKey(event: KeyboardEvent): void {
   flex: 0 1 auto;
 }
 
-/* Account marker. Sits in its own grid column right before the threads bar
- * in unified scope, hinting at which account(s) saw the PR. Right-aligned
- * within the column with a small gutter so the marker's right edge meets
- * the threads bar's left edge consistently across every row, regardless of
- * title length or density. Single-relation rows render at reduced opacity
- * so the marker reads as a scope hint without competing with the title or
- * the reviewer stack. */
-.pr-row__accounts-col {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  min-width: 0;
-  padding-right: var(--s-2);
-}
-
+/* Account marker. Sits at the end of the title's cell, right before the
+ * threads bar in unified scope, hinting at which account(s) saw the PR. Its
+ * right edge is the same in every row, regardless of title length or density.
+ * Single-relation rows render at reduced opacity so the marker reads as a
+ * scope hint without competing with the title or the reviewer stack. */
 .pr-row__accounts {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
   display: inline-flex;
   align-items: center;
-  flex: 0 0 auto;
+  margin-left: var(--s-2);
 }
 
 .pr-row__accounts--single {
@@ -951,6 +929,7 @@ function onSelectKey(event: KeyboardEvent): void {
 }
 
 .pr-row__meta-row {
+  grid-column: 1;
   display: flex;
   align-items: center;
   flex-wrap: nowrap;
@@ -968,13 +947,16 @@ function onSelectKey(event: KeyboardEvent): void {
   display: none;
 }
 
+/* Gives up its room before the author does, down to its icon: its tooltip has
+ * the whole name, and the author has no tooltip. The factor is this high
+ * because a fraction of a pixel is enough to cut a letter off the author. */
 .pr-row__branch {
   color: var(--text-mute);
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  min-width: 0;
-  flex: 0 1 auto;
+  min-width: var(--s-3);
+  flex: 0 99999 auto;
 }
 
 .pr-row__branch > svg {
@@ -1034,17 +1016,13 @@ function onSelectKey(event: KeyboardEvent): void {
   text-wrap: nowrap;
 }
 
-.pr-row__threads {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
+/* Containers, so that what's inside can fit itself to the column. */
+.pr-row__threads,
 .pr-row__reviewers {
   display: flex;
   align-items: center;
-  gap: 4px;
   min-width: 0;
+  container-type: inline-size;
 }
 
 .pr-row__ci {
@@ -1068,6 +1046,7 @@ function onSelectKey(event: KeyboardEvent): void {
   color: var(--text-mute);
   font-variant-numeric: tabular-nums;
   line-height: var(--lh-tight);
+  white-space: nowrap;
 }
 
 .pr-row__time-value {
@@ -1169,6 +1148,40 @@ function onSelectKey(event: KeyboardEvent): void {
 .pr-row__kebab[data-state="open"] {
   background: var(--bg-3);
   color: var(--text);
+}
+
+/* The title gets what the other columns leave, so they shrink with the list. */
+@container pr-list (max-width: 1399px) {
+  .pr-row {
+    grid-template-columns: 20px 10px 22px 54px 1fr 64px 64px 72px 80px 24px 24px 28px;
+  }
+}
+
+/* `GroupHeader` has the same query, to keep its buttons above the row's. */
+@container pr-list (max-width: 999px) {
+  .pr-row {
+    grid-template-columns: 20px 10px 22px 50px 1fr 48px 56px 66px 80px 24px 24px 28px;
+    gap: var(--s-2);
+    padding-right: var(--s-3);
+  }
+
+  .pr-row__num {
+    padding-left: 0;
+  }
+}
+
+/* Narrow title cells: drop the account marker + the branch chip + its
+ * separator + the "N files" suffix. The combined-tooltip on the +/- cluster
+ * still surfaces the file count, and the author login keeps its ellipsis.
+ * Threshold tuned to the breakpoint where the avatar + branch icon start
+ * crowding the +/- numbers. */
+@container pr-row-title (max-width: 300px) {
+  .pr-row__accounts,
+  .pr-row__branch,
+  .pr-row__branch + .pr-row__sep,
+  .pr-row__lines-files {
+    display: none;
+  }
 }
 </style>
 

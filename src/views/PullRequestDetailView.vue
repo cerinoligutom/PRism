@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 
 import PullRequestConversation from "@/components/conversation/PullRequestConversation.vue";
 import PullRequestExternalLinks from "@/components/PullRequestExternalLinks.vue";
+import { usePullRequestSummary } from "@/composables/usePullRequestSummary";
 import {
   useDashboardStore,
   type DashboardView as DashboardViewName,
@@ -44,18 +45,15 @@ const viewParam = computed<DashboardViewName>(() => {
 
 const viewLabel = computed<string>(() => VIEW_LABELS[viewParam.value]);
 
-const row = computed(
-  () =>
-    dashboard.pullRequests.find((pr) => pr.id === props.pullRequestId) ?? null,
-);
+const summary = usePullRequestSummary(() => props.pullRequestId);
 
 const headerCrumb = computed<string>(() => {
-  const r = row.value;
-  if (r === null) return `${viewLabel.value} / #${props.pullRequestId}`;
-  return `${viewLabel.value} / ${r.repo.owner}/${r.repo.name} / #${r.number}`;
+  const pr = summary.value;
+  if (pr === null) return viewLabel.value;
+  return `${viewLabel.value} / ${pr.repo.owner}/${pr.repo.name} / #${pr.number}`;
 });
 
-const headerTitle = computed<string>(() => row.value?.title ?? "");
+const headerTitle = computed<string>(() => summary.value?.title ?? "");
 
 function goBack(): void {
   // Prefer history.back() when the user navigated here from inside the app,
@@ -69,14 +67,8 @@ function goBack(): void {
 }
 
 onMounted(async () => {
-  // Cold-load guard: the conversation tabs (and the drawer's header) read the
-  // dashboard row by id; without this the status-timeline tab falls back to
-  // the M3-E "Timeline unavailable" placeholder until the user navigates back
-  // and forward. Loading here makes deep-link entry produce the same view as
-  // an in-app navigation.
-  //
-  // We also align `dashboard.view` to the route's `:view` param so the
-  // resulting `pullRequests` list contains the row whose id we're rendering.
+  // Nothing has loaded the list yet when this page is the first one to open,
+  // e.g. from a link. The sidebar's counts come with it, and Back goes to it.
   // `setView` is a no-op when the view already matches and triggers a single
   // load otherwise; the explicit `load()` covers the same-view branch.
   if (dashboard.view !== viewParam.value) {
@@ -114,11 +106,11 @@ onMounted(async () => {
         <h1 v-if="headerTitle !== ''" class="pr-detail__title">{{ headerTitle }}</h1>
       </div>
       <PullRequestExternalLinks
-        v-if="row !== null"
-        :owner="row.repo.owner"
-        :repo="row.repo.name"
-        :number="row.number"
-        :url="row.url"
+        v-if="summary !== null"
+        :owner="summary.repo.owner"
+        :repo="summary.repo.name"
+        :number="summary.number"
+        :url="summary.url"
       />
     </header>
     <div class="pr-detail__body">

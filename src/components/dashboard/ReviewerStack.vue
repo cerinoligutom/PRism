@@ -272,6 +272,18 @@ const reviewerByLogin = computed<ReadonlyMap<string, ReviewerEntry>>(() => {
   min-width: 1.4em;
   text-align: center;
 }
+
+/* No room for both. The avatars stay, as their dots and their tooltip say what
+ * the counts do. */
+@container (max-width: 120px) {
+  .reviewer-stack__summary {
+    display: none;
+  }
+
+  .reviewer-stack--empty {
+    font-size: var(--fs-9);
+  }
+}
 </style>
 
 <!--
