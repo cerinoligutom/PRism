@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{Ask, PullRequestKey, Timestamp};
+use super::{Ask, PullRequestKey};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct ActivityItem {
@@ -14,8 +14,6 @@ pub struct ActivityItem {
     pub title: String,
     /// As it was when it came up.
     pub ask: Ask,
-    /// When PRism noticed it.
-    pub noticed_at: Timestamp,
     pub state: ActivityState,
 }
 

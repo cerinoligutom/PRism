@@ -29,6 +29,7 @@ import { useRowFocus } from "@/composables/useRowFocus";
 import { useArchiveStore } from "@/stores/archive";
 import { useInboxStore } from "@/stores/inbox";
 import { useSyncStore } from "@/stores/sync";
+import { useToastStore } from "@/stores/toast";
 import { useKeyboardShortcuts } from "./useKeyboardShortcuts";
 
 const KEY_A: PullRequestKey = { account_id: 1, id: "PR_a" };
@@ -353,6 +354,54 @@ describe("useKeyboardShortcuts", () => {
       "PR_c",
     ]);
     expect(wrapper.exists()).toBe(true);
+  });
+
+  it("undoes the newest toast with an action with Cmd/Ctrl+Z", async () => {
+    await setup();
+    const toast = useToastStore();
+    const older = vi.fn();
+    const newer = vi.fn();
+    toast.show("Older", { duration: 0, action: { label: "Undo", run: older } });
+    toast.show("Plain", { duration: 0 });
+    toast.show("Newer", { duration: 0, action: { label: "Undo", run: newer } });
+
+    const first = keydown(window, "z", { metaKey: true });
+    expect(first.defaultPrevented).toBe(true);
+    expect(newer).toHaveBeenCalledOnce();
+    expect(older).not.toHaveBeenCalled();
+    expect(toast.toasts.some((item) => item.message === "Newer")).toBe(false);
+
+    const second = keydown(window, "z", { ctrlKey: true });
+    expect(second.defaultPrevented).toBe(true);
+    expect(older).toHaveBeenCalledOnce();
+    expect(toast.toasts.some((item) => item.message === "Older")).toBe(false);
+
+    const none = keydown(window, "z", { metaKey: true });
+    expect(none.defaultPrevented).toBe(false);
+  });
+
+  it("does nothing without a toast that has an action", async () => {
+    await setup();
+    const toast = useToastStore();
+    toast.show("Plain", { duration: 0 });
+    const event = keydown(window, "z", { metaKey: true });
+    expect(event.defaultPrevented).toBe(false);
+    expect(toast.toasts).toHaveLength(1);
+  });
+
+  it("leaves undo in a text field to the field", async () => {
+    await setup();
+    const toast = useToastStore();
+    const run = vi.fn();
+    toast.show("With action", { duration: 0, action: { label: "Undo", run } });
+    const input = document.querySelector<HTMLElement>("[data-search-input]");
+    if (input === null) throw new Error("missing search");
+    input.focus();
+    const event = keydown(input, "z", { metaKey: true });
+    expect(event.defaultPrevented).toBe(false);
+    expect(run).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(input);
+    expect(toast.toasts).toHaveLength(1);
   });
 
   it("moves focus to the next row when d removes the current row", async () => {

@@ -15,6 +15,7 @@ const shortcuts: readonly { readonly keys: readonly string[]; readonly label: st
   { keys: ["u"], label: "Open on Unravel" },
   { keys: ["d"], label: "Mark the first conversation as done" },
   { keys: ["e"], label: "Archive or take out of the archive" },
+  { keys: [`${modifier} Z`], label: "Undo" },
   { keys: ["/", `${modifier} K`], label: "Search or filter" },
   { keys: [`${modifier} ,`], label: "Open settings" },
   { keys: ["Esc"], label: "Leave the search field or close the pane" },

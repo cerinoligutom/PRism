@@ -225,9 +225,9 @@ function checksFailedSegments(ask: Ask): AskSegment[] {
   return segments;
 }
 
-function baseBranch(context: AskContext): string {
+function baseBranchSegment(context: AskContext): AskSegment {
   const branch = context.baseBranch?.trim() ?? "";
-  return branch.length > 0 ? branch : "the base branch";
+  return branch.length > 0 ? code(branch) : text("the base branch");
 }
 
 function blockedSegments(ask: Ask): AskSegment[] {
@@ -269,9 +269,9 @@ function lineSegments(ask: Ask, context: AskContext): AskSegment[] {
     case "checks_failed":
       return checksFailedSegments(ask);
     case "conflicts":
-      return [strong("Conflicts with"), code(baseBranch(context))];
+      return [strong("Conflicts with"), baseBranchSegment(context)];
     case "behind":
-      return [strong("Out of date with"), code(baseBranch(context))];
+      return [strong("Out of date with"), baseBranchSegment(context)];
     case "blocked":
       return blockedSegments(ask);
     case "ready":

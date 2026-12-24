@@ -125,13 +125,24 @@ describe("archive store", () => {
     await expect(result).resolves.toBe(true);
     expect(backendMock.unarchive).toHaveBeenCalledWith([KEY_1]);
     const shown = toast.toasts[0];
-    expect(shown?.message).toBe("Taken out of the archive");
+    expect(shown?.message).toBe("Took acme/web #1 out of the archive");
     expect(shown?.action?.label).toBe("Undo");
 
     shown?.action?.run();
     await settle();
     expect(backendMock.archive).toHaveBeenCalledWith([KEY_1]);
     expect(store.rows.map((item) => item.key.id)).toEqual(["one", "two"]);
+  });
+
+  it("counts several pull requests", async () => {
+    const store = useArchiveStore();
+    const toast = useToastStore();
+    store.rows = [row("one", 20), row("two", 10)];
+    await store.takeOut([
+      { account_id: 1, id: "one" },
+      { account_id: 1, id: "two" },
+    ]);
+    expect(toast.toasts.at(-1)?.message).toBe("Took 2 pull requests out of the archive");
   });
 
   it("puts the row back when taking it out fails", async () => {

@@ -9,14 +9,17 @@ import PRismAvatar from "@/components/ui/PRismAvatar.vue";
 import { askLine } from "@/lib/asks";
 import { formatClock } from "@/lib/format";
 import { keyText } from "@/lib/keys";
+import { pullRequestName } from "@/lib/names";
 
 const props = withDefaults(
   defineProps<{
     item: ActivityItem;
     now: number;
     open?: boolean;
+    firstInRun?: boolean;
+    lastInRun?: boolean;
   }>(),
-  { open: false },
+  { open: false, firstInRun: true, lastInRun: true },
 );
 
 const emit = defineEmits<{
@@ -26,8 +29,9 @@ const emit = defineEmits<{
 const line = computed(() =>
   askLine(props.item.ask, { now: props.now }),
 );
-const clock = computed(() => formatClock(props.item.noticed_at));
-const iso = computed(() => new Date(props.item.noticed_at * 1000).toISOString());
+const clock = computed(() => formatClock(props.item.ask.at));
+const iso = computed(() => new Date(props.item.ask.at * 1000).toISOString());
+const inRun = computed(() => !props.firstInRun || !props.lastInRun);
 const toneClass = computed(() => {
   if (line.value.tone === "danger") return "item--danger";
   if (line.value.tone === "success") return "item--ok";
@@ -40,7 +44,7 @@ const itemLabel = computed(() => {
       : props.item.state === "new"
         ? "New"
         : "Seen";
-  return `${line.value.label}, ${props.item.owner}/${props.item.repo} #${props.item.number} ${props.item.title}, ${state}`;
+  return `${line.value.label}, ${pullRequestName(props.item)} ${props.item.title}, ${state}`;
 });
 </script>
 
@@ -48,7 +52,16 @@ const itemLabel = computed(() => {
   <button
     type="button"
     class="item"
-    :class="[`item--${props.item.state}`, toneClass, { 'item--open': props.open }]"
+    :class="[
+      `item--${props.item.state}`,
+      toneClass,
+      {
+        'item--open': props.open,
+        'item--in-run': inRun,
+        'item--run-first': props.firstInRun,
+        'item--run-last': props.lastInRun,
+      },
+    ]"
     :data-row-key="keyText(props.item.pull_request)"
     :data-row-url="props.item.ask.url"
     :data-row-ask="props.item.ask.key"
@@ -71,15 +84,15 @@ const itemLabel = computed(() => {
         <span class="item__ask">
           <AskText :segments="line.segments" :muted="props.item.state === 'over'" />
         </span>
-      </div>
-      <div class="item__pr">
-        <b>{{ props.item.owner }}/{{ props.item.repo }}</b>
-        <span class="mono">#{{ props.item.number }}</span>
-        <span class="item__pr-title">{{ props.item.title }}</span>
         <span v-if="props.item.state === 'over'" class="item__over">
           <Check class="icon icon--xs" aria-hidden="true" />
           No longer needs you
         </span>
+      </div>
+      <div v-if="props.lastInRun" class="item__pr">
+        <b>{{ props.item.owner }}/{{ props.item.repo }}</b>
+        <span class="mono">#{{ props.item.number }}</span>
+        <span class="item__pr-title">{{ props.item.title }}</span>
       </div>
     </div>
     <time class="item__time" :datetime="iso">{{ clock }}</time>
@@ -185,6 +198,7 @@ const itemLabel = computed(() => {
 }
 
 .item__ask {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -220,8 +234,25 @@ const itemLabel = computed(() => {
 .item__over {
   display: inline-flex;
   align-items: center;
+  flex: none;
   gap: 4px;
-  margin-left: 8px;
-  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.item--in-run .item__line {
+  line-height: 20px;
+}
+
+.item--in-run .item__time {
+  line-height: 20px;
+}
+
+.item--in-run:not(.item--run-first) {
+  padding-top: 2px;
+}
+
+.item--in-run:not(.item--run-last) {
+  padding-bottom: 2px;
+  border-bottom: 0;
 }
 </style>

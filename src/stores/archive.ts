@@ -4,6 +4,7 @@ import { computed, ref, shallowRef } from "vue";
 import { backend } from "@/api";
 import type { PullRequestKey, Row } from "@/api/types";
 import { keyText, sameKey } from "@/lib/keys";
+import { pullRequestsText } from "@/lib/names";
 import { useToastStore } from "@/stores/toast";
 
 interface TakenOutRow {
@@ -70,6 +71,7 @@ export const useArchiveStore = defineStore("archive", () => {
   async function takeOut(keys: readonly PullRequestKey[]): Promise<boolean> {
     if (keys.length === 0) return true;
     const before = rows.value;
+    const message = `Took ${pullRequestsText(keys, before)} out of the archive`;
     const removed: Array<{ key: string; entry: TakenOutRow }> = [];
     const remaining: Row[] = [];
     rows.value.forEach((row, index) => {
@@ -92,7 +94,7 @@ export const useArchiveStore = defineStore("archive", () => {
       toast.show("Couldn't take it out of the archive.", { variant: "danger" });
       return false;
     }
-    toast.show("Taken out of the archive", {
+    toast.show(message, {
       action: {
         label: "Undo",
         run: () => {

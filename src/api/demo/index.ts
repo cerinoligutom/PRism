@@ -121,14 +121,13 @@ function activityItems(state: DemoState): ActivityItem[] {
         number: row.number,
         title: row.title,
         ask: structuredClone(ask),
-        noticed_at: ask.at,
         state: over ? "over" : ask.is_new ? "new" : "seen",
       });
     }
   };
   for (const row of state.rows) addRow(row, false);
   for (const row of state.archived) addRow(row, true);
-  items.sort((a, b) => b.noticed_at - a.noticed_at);
+  items.sort((a, b) => b.ask.at - a.ask.at);
   return items.slice(0, 500);
 }
 

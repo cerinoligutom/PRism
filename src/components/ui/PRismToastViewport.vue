@@ -1,37 +1,60 @@
 <script setup lang="ts">
+import { ref, watch } from "vue";
 import { X } from "@lucide/vue";
-import { useToastStore, type Toast, type ToastVariant } from "@/stores/toast";
+import { useToastStore, type ToastVariant } from "@/stores/toast";
 
 const store = useToastStore();
+const hovered = ref(false);
+const focused = ref(false);
+
+watch([hovered, focused], ([isHovered, isFocused]) => {
+  if (isHovered || isFocused) store.pause();
+  else store.resume();
+});
+
+// A toast that goes away under the pointer or with the focus in it may send no
+// event for leaving it, and the others would stay forever.
+watch(
+  () => store.toasts.length,
+  (count, before) => {
+    if (count >= before) return;
+    hovered.value = false;
+    focused.value = false;
+  },
+);
 
 function variantClass(variant: ToastVariant): string {
   return `toast-item--${variant}`;
-}
-
-function runAction(toast: Toast): void {
-  if (toast.action === undefined) return;
-  store.dismiss(toast.id);
-  toast.action.run();
 }
 </script>
 
 <template>
   <Teleport to="body">
     <div class="toast-viewport" role="region" aria-label="Notifications">
-      <TransitionGroup name="toast" tag="div" class="toast-stack">
+      <TransitionGroup
+        name="toast"
+        tag="div"
+        class="toast-stack"
+        role="status"
+        aria-live="polite"
+        aria-atomic="false"
+        @pointerover="hovered = true"
+        @pointerleave="hovered = false"
+        @focusin="focused = true"
+        @focusout="focused = false"
+      >
         <div
           v-for="toast in store.toasts"
           :key="toast.id"
           class="toast-item"
           :class="variantClass(toast.variant)"
-          role="status"
         >
           <span class="toast-item__text">{{ toast.message }}</span>
           <button
             v-if="toast.action"
             type="button"
             class="toast-item__action"
-            @click="runAction(toast)"
+            @click="store.runAction(toast.id)"
           >
             {{ toast.action.label }}
           </button>

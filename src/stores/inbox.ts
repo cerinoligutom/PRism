@@ -3,6 +3,7 @@ import { computed, ref, shallowRef } from "vue";
 
 import { backend } from "@/api";
 import type { Inbox, PullRequestKey, Row } from "@/api/types";
+import { pullRequestsText } from "@/lib/names";
 import { useToastStore } from "@/stores/toast";
 
 function emptyInbox(): Inbox {
@@ -75,13 +76,14 @@ export const useInboxStore = defineStore("inbox", () => {
 
   async function markDone(key: PullRequestKey, asks: readonly string[]): Promise<boolean> {
     if (asks.length === 0) return true;
+    const message = `Marked as done in ${pullRequestsText([key], inbox.value.rows)}`;
     try {
       await backend.markDone(key, asks);
     } catch {
       toast.show("Couldn't mark it as done.", { variant: "danger" });
       return false;
     }
-    toast.show("Marked as done", {
+    toast.show(message, {
       action: {
         label: "Undo",
         run: () => {
@@ -105,13 +107,14 @@ export const useInboxStore = defineStore("inbox", () => {
 
   async function archive(keys: readonly PullRequestKey[]): Promise<boolean> {
     if (keys.length === 0) return true;
+    const message = `Archived ${pullRequestsText(keys, inbox.value.rows)}`;
     try {
       await backend.archive(keys);
     } catch {
       toast.show("Couldn't archive.", { variant: "danger" });
       return false;
     }
-    toast.show("Archived", {
+    toast.show(message, {
       action: {
         label: "Undo",
         run: () => {

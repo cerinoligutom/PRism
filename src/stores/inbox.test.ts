@@ -201,6 +201,21 @@ describe("inbox store", () => {
     expect(backendMock.undoDone).toHaveBeenCalledWith(KEY, ["ask-1"]);
   });
 
+  it("names the pull request in the done and archive toasts", async () => {
+    const store = useInboxStore();
+    const toast = useToastStore();
+    backendMock.getInbox.mockResolvedValue(
+      inbox({ rows: [replyRow(), replyRow({ key: KEY_2, number: 2 })] }),
+    );
+    await store.refresh();
+    expect(await store.markDone(KEY, ["ask-1"])).toBe(true);
+    expect(toast.toasts.at(-1)?.message).toBe("Marked as done in acme/web #1");
+    expect(await store.archive([KEY])).toBe(true);
+    expect(toast.toasts.at(-1)?.message).toBe("Archived acme/web #1");
+    expect(await store.archive([KEY, KEY_2])).toBe(true);
+    expect(toast.toasts.at(-1)?.message).toBe("Archived 2 pull requests");
+  });
+
   it("shows a danger toast when markDone, undoDone or archive fails", async () => {
     const store = useInboxStore();
     const toast = useToastStore();

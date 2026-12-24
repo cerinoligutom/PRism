@@ -43,7 +43,6 @@ struct ActivityRow {
     number: i64,
     title: String,
     snapshot: String,
-    noticed_at: Timestamp,
     seen_at: Option<Timestamp>,
     done_at: Option<Timestamp>,
     cleared_at: Option<Timestamp>,
@@ -270,8 +269,9 @@ impl Store {
         Ok(())
     }
 
-    /// Newest first. `New`: neither seen nor over, and `signals.includes(kind)`.
-    /// `Over`: done or cleared. Else `Seen`.
+    /// Newest first by when it happened, then by the newest row. `New`: neither
+    /// seen nor over, and `signals.includes(kind)`. `Over`: done or cleared.
+    /// Else `Seen`.
     pub fn activity(
         &self,
         signals: &Signals,
@@ -280,11 +280,11 @@ impl Store {
         let conn = self.lock();
         let mut stmt = conn.prepare(
             "SELECT a.account_id, a.pull_request_id, p.owner, p.repo, p.number, p.title,
-                    a.snapshot, a.noticed_at, a.seen_at, a.done_at, a.cleared_at
+                    a.snapshot, a.seen_at, a.done_at, a.cleared_at
                FROM asks a
                JOIN pull_requests p
                  ON p.account_id = a.account_id AND p.id = a.pull_request_id
-              ORDER BY a.noticed_at DESC, a.rowid DESC
+              ORDER BY json_extract(a.snapshot, '$.at') DESC, a.rowid DESC
               LIMIT ?1",
         )?;
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
@@ -297,10 +297,9 @@ impl Store {
                 number: row.get(4)?,
                 title: row.get(5)?,
                 snapshot: row.get(6)?,
-                noticed_at: row.get(7)?,
-                seen_at: row.get(8)?,
-                done_at: row.get(9)?,
-                cleared_at: row.get(10)?,
+                seen_at: row.get(7)?,
+                done_at: row.get(8)?,
+                cleared_at: row.get(9)?,
             })
         })?;
         let mut items = Vec::new();
@@ -327,7 +326,6 @@ impl Store {
                 number: row.number,
                 title: row.title,
                 ask,
-                noticed_at: row.noticed_at,
                 state,
             });
         }

@@ -34,9 +34,7 @@ fn record_asks_raises_once_and_the_second_call_writes_nothing() {
     let activity = store.activity(&Signals::default(), 10).unwrap();
     assert_eq!(activity.len(), 2);
     assert_eq!(activity[0].ask, semantics_ask);
-    assert_eq!(activity[0].noticed_at, 10);
     assert_eq!(activity[1].ask, first_ask);
-    assert_eq!(activity[1].noticed_at, 10);
 }
 
 #[test]
@@ -66,7 +64,14 @@ fn a_stored_snapshot_and_noticed_at_never_change() {
 
     let activity = store.activity(&Signals::default(), 10).unwrap();
     assert_eq!(activity[0].ask, original);
-    assert_eq!(activity[0].noticed_at, 10);
+    let noticed_at: Timestamp = raw(&store)
+        .query_row(
+            "SELECT noticed_at FROM asks WHERE pull_request_id = 'PR_1'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(noticed_at, 10);
 }
 
 #[test]
@@ -115,7 +120,6 @@ fn a_cleared_ask_that_comes_back_keeps_its_marks_and_is_not_raised_again() {
     let back = store.activity(&Signals::default(), 10).unwrap();
     assert_eq!(back[0].state, ActivityState::Seen);
     assert_eq!(back[0].ask, mention);
-    assert_eq!(back[0].noticed_at, 10);
     let cleared_at: Option<Timestamp> = raw(&store)
         .query_row(
             "SELECT cleared_at FROM asks WHERE pull_request_id = 'PR_1' AND \"key\" = 'mention'",
@@ -338,7 +342,6 @@ fn activity_lists_newest_first_with_new_seen_and_over() {
     assert_eq!(items[0].state, ActivityState::New);
     assert_eq!(items[0].owner, "acme");
     assert_eq!(items[0].title, "Second title");
-    assert_eq!(items[0].noticed_at, 30);
     assert_eq!(items[1].ask, ask_b);
     assert_eq!(items[1].state, ActivityState::Seen);
     assert_eq!(items[2].ask, ask_a);
@@ -380,5 +383,49 @@ fn activity_includes_cleared_asks_as_over() {
     let items = store.activity(&Signals::default(), 10).unwrap();
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].state, ActivityState::Over);
-    assert_eq!(items[0].noticed_at, 10);
+}
+
+#[test]
+fn activity_sorts_by_ask_at_then_newest_row_and_limit_keeps_the_newest() {
+    let store = Store::in_memory();
+    let ada = account(&store, "ada");
+    let k = setup_pull_request(&store, ada.id, "PR_1", "First");
+    let mut older = ask("a", AskKind::Mention);
+    older.at = 100;
+    let mut newest = ask("b", AskKind::Mention);
+    newest.at = 300;
+    let mut tie_first = ask("c", AskKind::Mention);
+    tie_first.at = 200;
+    let mut tie_second = ask("d", AskKind::Mention);
+    tie_second.at = 200;
+
+    store
+        .record_asks(&[row(k.clone(), vec![newest.clone()])], &HashSet::new(), 10)
+        .unwrap();
+    store
+        .record_asks(
+            &[row(k, vec![newest, tie_first, tie_second, older])],
+            &HashSet::new(),
+            20,
+        )
+        .unwrap();
+
+    let items = store.activity(&Signals::default(), 10).unwrap();
+    assert_eq!(
+        items
+            .iter()
+            .map(|item| item.ask.key.as_str())
+            .collect::<Vec<_>>(),
+        ["b", "d", "c", "a"]
+    );
+    let limited = store.activity(&Signals::default(), 2).unwrap();
+    assert_eq!(
+        limited
+            .iter()
+            .map(|item| item.ask.key.as_str())
+            .collect::<Vec<_>>(),
+        ["b", "d"]
+    );
+    assert_eq!(limited[0].ask.at, 300);
+    assert_eq!(limited[1].ask.at, 200);
 }

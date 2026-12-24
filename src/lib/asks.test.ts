@@ -163,9 +163,18 @@ describe("askLine reviews and checks", () => {
     const behind = line({ kind: "behind" });
     expect(behind.icon).toBe("arrow-down-to-line");
     expect(behind.label).toBe("Out of date with main");
+    const unknown = askLine(makeTestAsk({ kind: "conflicts" }), { now: NOW });
+    expect(unknown.label).toBe("Conflicts with the base branch");
+    expect(unknown.segments).toEqual([
+      { kind: "strong", text: "Conflicts with" },
+      { kind: "text", text: "the base branch" },
+    ]);
     expect(
-      askLine(makeTestAsk({ kind: "conflicts" }), { now: NOW }).label,
-    ).toBe("Conflicts with the base branch");
+      askLine(makeTestAsk({ kind: "behind" }), { now: NOW }).segments,
+    ).toEqual([
+      { kind: "strong", text: "Out of date with" },
+      { kind: "text", text: "the base branch" },
+    ]);
   });
 
   it("handles blocked branches with open thread counts", () => {

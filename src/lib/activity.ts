@@ -3,10 +3,15 @@ import { keyText } from "@/lib/keys";
 
 export type ActivityFilter = "all" | "needs_you";
 
+export interface ActivityRun {
+  readonly key: string;
+  readonly items: readonly ActivityItem[];
+}
+
 export interface ActivityDayGroup {
   readonly key: string;
   readonly label: string;
-  readonly items: readonly ActivityItem[];
+  readonly runs: readonly ActivityRun[];
 }
 
 const DAY_MS = 86_400_000;
@@ -39,26 +44,50 @@ export function dayLabel(unixSeconds: number, nowSeconds: number): string {
 }
 
 export function sortActivity(items: readonly ActivityItem[]): ActivityItem[] {
-  return items.slice().sort((a, b) => b.noticed_at - a.noticed_at);
+  return items.slice().sort((a, b) => b.ask.at - a.ask.at);
+}
+
+function samePullRequest(a: ActivityItem, b: ActivityItem): boolean {
+  return (
+    a.pull_request.account_id === b.pull_request.account_id &&
+    a.pull_request.id === b.pull_request.id
+  );
+}
+
+interface MutableRun {
+  key: string;
+  items: ActivityItem[];
+}
+
+interface MutableDayGroup {
+  key: string;
+  label: string;
+  runs: MutableRun[];
 }
 
 export function groupActivity(
   items: readonly ActivityItem[],
   nowSeconds: number,
 ): ActivityDayGroup[] {
-  const groups: Array<{ key: string; label: string; items: ActivityItem[] }> = [];
+  const groups: MutableDayGroup[] = [];
   for (const item of items) {
-    const key = activityDayKey(item.noticed_at);
-    const current = groups[groups.length - 1];
-    if (current !== undefined && current.key === key) {
-      current.items.push(item);
+    const key = activityDayKey(item.ask.at);
+    let group = groups[groups.length - 1];
+    if (group === undefined || group.key !== key) {
+      group = {
+        key,
+        label: dayLabel(item.ask.at, nowSeconds),
+        runs: [],
+      };
+      groups.push(group);
+    }
+    const lastRun = group.runs[group.runs.length - 1];
+    const first = lastRun?.items[0];
+    if (lastRun !== undefined && first !== undefined && samePullRequest(first, item)) {
+      lastRun.items.push(item);
       continue;
     }
-    groups.push({
-      key,
-      label: dayLabel(item.noticed_at, nowSeconds),
-      items: [item],
-    });
+    group.runs.push({ key: activityItemKey(item), items: [item] });
   }
   return groups;
 }
@@ -97,5 +126,5 @@ export function msUntilNextMidnight(nowMs: number): number {
 }
 
 export function activityItemKey(item: ActivityItem): string {
-  return `${keyText(item.pull_request)}:${item.ask.key}:${item.noticed_at}`;
+  return `${keyText(item.pull_request)}:${item.ask.key}`;
 }

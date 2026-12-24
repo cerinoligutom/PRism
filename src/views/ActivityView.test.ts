@@ -35,9 +35,10 @@ function item(
   state: ActivityItem["state"],
   key: string,
   kind: ActivityItem["ask"]["kind"] = "mention",
+  prId = `PR_${key}`,
 ): ActivityItem {
   return {
-    pull_request: { account_id: 1, id: `PR_${key}` },
+    pull_request: { account_id: 1, id: prId },
     owner: "acme",
     repo: "web",
     number: 482,
@@ -48,7 +49,6 @@ function item(
       at,
       excerpt: "Can you check this?",
     }),
-    noticed_at: at,
     state,
   };
 }
@@ -121,6 +121,24 @@ describe("ActivityView", () => {
     expect(router.currentRoute.value.query.ask).toBe("a");
     await nextTick();
     expect(wrapper.get(`[data-row-key="1:PR_a"]`).classes()).toContain("item--open");
+  });
+
+  it("names a pull request once under the last entry of its run", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const { wrapper } = await setup([
+      item(now - 60, "over", "a", "reply", "PR_482"),
+      item(now - 120, "seen", "b", "mention", "PR_482"),
+    ]);
+    const rows = wrapper.findAll(".item");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]?.find(".item__pr").exists()).toBe(false);
+    expect(rows[0]?.classes()).toContain("item--in-run");
+    expect(rows[0]?.classes()).not.toContain("item--run-last");
+    expect(rows[0]?.find(".item__line .item__over").exists()).toBe(true);
+    expect(rows[1]?.find(".item__pr").exists()).toBe(true);
+    expect(rows[1]?.classes()).toContain("item--run-last");
+    const html = rows[0]?.html() ?? "";
+    expect(html.indexOf("No longer needs you")).toBeLessThan(html.indexOf("<time"));
   });
 
   it("filters out what is over and remembers the choice", async () => {

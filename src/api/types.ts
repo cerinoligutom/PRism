@@ -332,11 +332,7 @@ export type ActivityItem = { pull_request: PullRequestKey, owner: string, repo: 
 /**
  * As it was when it came up.
  */
-ask: Ask, 
-/**
- * When PRism noticed it.
- */
-noticed_at: number, state: ActivityState, };
+ask: Ask, state: ActivityState, };
 
 export type ActivityState = "new" | "seen" | "over";
 

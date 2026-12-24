@@ -105,14 +105,18 @@ onBeforeUnmount(() => {
       :aria-label="group.label"
     >
       <div class="day">{{ group.label }}</div>
-      <ActivityRow
-        v-for="item in group.items"
-        :key="activityItemKey(item)"
-        :item="item"
-        :now="now"
-        :open="isOpen(item)"
-        @open="openItem(item)"
-      />
+      <template v-for="run in group.runs" :key="run.key">
+        <ActivityRow
+          v-for="(item, index) in run.items"
+          :key="activityItemKey(item)"
+          :item="item"
+          :now="now"
+          :open="isOpen(item)"
+          :first-in-run="index === 0"
+          :last-in-run="index === run.items.length - 1"
+          @open="openItem(item)"
+        />
+      </template>
     </section>
   </ListPage>
 </template>

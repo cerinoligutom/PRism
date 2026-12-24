@@ -372,7 +372,16 @@ describe("demo behaviour", () => {
     const activity = await backend.getActivity();
     expect(activity.length).toBeGreaterThan(0);
     expect(activity.length).toBeLessThanOrEqual(500);
-    expect(activity[0]?.noticed_at).toBeGreaterThanOrEqual(activity.at(-1)?.noticed_at ?? 0);
+    expect(activity[0]?.ask.at).toBeGreaterThanOrEqual(activity.at(-1)?.ask.at ?? 0);
+    const hasRun = activity.some((item, index) => {
+      const previous = activity[index - 1];
+      return (
+        previous !== undefined &&
+        previous.pull_request.account_id === item.pull_request.account_id &&
+        previous.pull_request.id === item.pull_request.id
+      );
+    });
+    expect(hasRun).toBe(true);
     expect(await backend.pageReady()).toBeNull();
   });
 });

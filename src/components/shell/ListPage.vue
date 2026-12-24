@@ -75,7 +75,7 @@ const searchModel = computed<string>({
 
 <style scoped>
 .list {
-  --stat-columns: 92px 76px 62px 108px;
+  --stat-columns: 84px 94px 62px 108px;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -156,6 +156,6 @@ const searchModel = computed<string>({
 }
 
 :root[data-density="compact"] .list {
-  --stat-columns: 72px 76px 62px 168px;
+  --stat-columns: 72px 94px 62px 150px;
 }
 </style>

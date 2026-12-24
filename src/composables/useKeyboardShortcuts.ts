@@ -293,6 +293,14 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
     return false;
   }
 
+  function handleUndoKey(event: KeyboardEvent): boolean {
+    if (!isPlatformChord(event) || event.altKey || event.shiftKey) return false;
+    if (event.key !== "z" && event.key !== "Z") return false;
+    if (!toast.runLatestAction()) return false;
+    event.preventDefault();
+    return true;
+  }
+
   function handleEnterKey(event: KeyboardEvent): boolean {
     if (event.key !== "Enter") return false;
     const active = document.activeElement;
@@ -352,6 +360,7 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
     if (handleSettingsKey(event)) return;
     if (isTypingTarget(event.target)) return;
     if (handleSearchKey(event)) return;
+    if (handleUndoKey(event)) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (handleEscapeKey(event)) return;
     if (handleMoveKey(event)) return;

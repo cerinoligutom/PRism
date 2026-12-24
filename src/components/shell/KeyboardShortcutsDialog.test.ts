@@ -35,6 +35,7 @@ describe("KeyboardShortcutsDialog", () => {
       "Open on Unravel",
       "Mark the first conversation as done",
       "Archive or take out of the archive",
+      "Undo",
       "Search or filter",
       "Open settings",
       "Leave the search field or close the pane",
@@ -44,6 +45,11 @@ describe("KeyboardShortcutsDialog", () => {
       expect(text).toContain(label);
     }
     expect(text).toContain("F5");
+    const labels = Array.from(dialog?.querySelectorAll(".shortcuts-dialog__label") ?? [])
+      .map((label) => label.textContent ?? "");
+    expect(labels.indexOf("Undo")).toBe(
+      labels.indexOf("Archive or take out of the archive") + 1,
+    );
     const close = Array.from(document.body.querySelectorAll("button")).find(
       (button) => button.textContent?.trim() === "Close",
     );

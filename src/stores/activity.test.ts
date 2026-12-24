@@ -45,7 +45,6 @@ function item(
     number: 12,
     title: "Fix it",
     ask: makeTestAsk({ key, at }),
-    noticed_at: at,
     state,
   };
 }
@@ -86,7 +85,7 @@ describe("activity store", () => {
     first.resolve([item(10, "new", "a"), item(20, "seen", "b")]);
     await settle();
     expect(backendMock.getActivity).toHaveBeenCalledTimes(2);
-    expect(store.items[0]?.noticed_at).toBe(20);
+    expect(store.items[0]?.ask.at).toBe(20);
     expect(store.loaded).toBe(true);
     second.resolve([item(30, "new", "b")]);
     await settle();
