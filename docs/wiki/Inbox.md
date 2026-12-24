@@ -84,6 +84,20 @@ What's off still shows in the inbox, without a dot. So does a review you haven't
 
 ## Archive
 
-A pull request that was merged or closed leaves the lists. After 30 days without an update it moves to the archive, and 60 days later PRism deletes it. The number of days is a setting.
+A pull request that was merged or closed leaves the lists. After 30 days without an update it moves to the archive, and 60 days later PRism deletes it. The number of days is a setting. With "Never" it isn't archived, and PRism deletes it a year after its last update.
 
 You can archive an open pull request yourself. It stays there until you take it out.
+
+## Keyboard
+
+| Key | What it does |
+| --- | --- |
+| `j` and `k`, or the arrows | Move through the list |
+| `Enter` and `Esc` | Open and close the pull request next to the list |
+| `o` | Open it on GitHub |
+| `d` | Mark its first conversation as done |
+| `e` | Archive it |
+| Cmd+Z, on Windows and Linux Ctrl+Z | Take back the last `d` or `e`, as long as its message is on screen |
+| `/` | Search or filter |
+
+`?` lists all of them.

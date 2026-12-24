@@ -40,7 +40,7 @@ The first part is the same on every platform and needs one platform only. The se
 - [ ] Turn the network off and sync. PRism keeps showing the last copy and says it's offline with the time that copy is from; it tries again with growing pauses. Turn the network back on; the next sync clears the message.
 - [ ] Let GitHub be unreachable because of a GitHub problem (**outage**). PRism says GitHub is having a problem and keeps the last copy.
 - [ ] Use up GitHub's rate limit, or use the `limited` demo state. PRism says GitHub is limiting requests and waits until the reset time; **Settings -> Sync** shows each account's points left and reset time.
-- [ ] Revoke the sign-in on GitHub. The line at the bottom of the sidebar says **Sign in again**, the banner names the account, and other accounts carry on syncing.
+- [ ] Revoke the sign-in on GitHub. The line at the bottom of the sidebar says **Signed out** and leads to the accounts, the banner names the account, and other accounts carry on syncing.
 - [ ] Lock or break the system keychain, or use the `keychain` demo state. PRism says it can't read its saved sign-ins and resumes once the keychain is unlocked.
 - [ ] Use the `unexpected` demo state. PRism says something went wrong while syncing and tries again soon.
 - [ ] Make a pull request unreadable to the account, or use the `unreadable` demo state. PRism names the pull request it can't read, shows the rest, and offers **Review access on GitHub**.
@@ -56,8 +56,9 @@ The first part is the same on every platform and needs one platform only. The se
 - [ ] Open a pull request you started a review on and haven't submitted. It has no dot, because you started it yourself.
 - [ ] Review your own pull request, push a fix, or merge it. What it asked for leaves the list when the pull request changes.
 - [ ] Archive an open pull request. It leaves the inbox and appears in **Archive**; take it out again and it returns.
+- [ ] Archive two pull requests with `e`. Each gets a message that names it. Cmd+Z (Ctrl+Z on Windows and Linux) brings back the last one. The messages stay while the pointer rests on them, and go away a few seconds after it leaves, also when you closed one of them with the mouse.
 - [ ] Under **Activity**, check **Everything** and **Still needs you**, and choose **Mark all as seen**. The page lists what needed you, day by day; marking all as seen clears the dots and the number on the app icon for what was listed.
-- [ ] Let a merged or closed pull request stay untouched past the archive period in **Settings -> Sync**. It moves to **Archive**; with the period set to 0 it stays in the list.
+- [ ] Let a merged or closed pull request stay untouched past the period under **Settings -> Sync -> Archive merged and closed pull requests**. It's in none of the lists, and moves to **Archive** then; with **Never** it doesn't.
 
 ### Notifications for each kind of event
 

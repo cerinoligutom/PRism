@@ -17,6 +17,8 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - Search with words and filters such as `is:failing`, `author:ada` or `-label:dependencies`, in the inbox and in every list. A search can be saved as a view.
 - The settings have a switch for each kind of event that gets a dot, a notification and a place in the number on the app icon.
 - The first start takes over the accounts, settings and tracked repositories of version 1. Everything else is fetched again.
+- Archiving a pull request or marking a conversation as done shows a message that names the pull request. "Undo" in it, or Cmd/Ctrl+Z, takes it back.
+- `?` lists the keyboard shortcuts.
 - The window comes back where it was, and in the same size.
 
 ### Changed
