@@ -10,7 +10,10 @@ const backendMock = vi.hoisted(() => ({
   on: vi.fn<() => () => void>(),
 }));
 
+const push = vi.hoisted(() => vi.fn<(path: string) => Promise<void>>());
+
 vi.mock("@/api", () => ({ backend: backendMock }));
+vi.mock("vue-router", () => ({ useRouter: () => ({ push }) }));
 
 import { useSyncStore } from "@/stores/sync";
 import SyncStatus from "./SyncStatus.vue";
@@ -64,7 +67,7 @@ describe("SyncStatus", () => {
   });
 
   it("shows a problem in a few words", () => {
-    expect(setup([status({ problem: "signed_out" })]).text()).toBe("Sign in again");
+    expect(setup([status({ problem: "signed_out" })]).text()).toBe("Signed out");
     expect(setup([status({ problem: "offline" })]).text()).toBe("Offline");
     expect(setup([status({ problem: "rate_limited" })]).text()).toBe("Rate limited");
   });
@@ -77,5 +80,13 @@ describe("SyncStatus", () => {
     const wrapper = setup([status()]);
     await wrapper.get("button").trigger("click");
     expect(backendMock.syncNow).toHaveBeenCalledOnce();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("leads to the accounts when one is signed out, because a sync can't help", async () => {
+    const wrapper = setup([status({ problem: "signed_out" })]);
+    await wrapper.get("button").trigger("click");
+    expect(push).toHaveBeenCalledWith("/settings/accounts");
+    expect(backendMock.syncNow).not.toHaveBeenCalled();
   });
 });

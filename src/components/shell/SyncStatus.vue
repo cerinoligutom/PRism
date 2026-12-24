@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { useRouter } from "vue-router";
 import { RefreshCw } from "@lucide/vue";
 
 import type { SyncProblem } from "@/api/types";
@@ -9,9 +10,10 @@ import { useSyncStore } from "@/stores/sync";
 
 const sync = useSyncStore();
 const now = useNowEverySecond();
+const router = useRouter();
 
 const PROBLEM_WORDS: Record<SyncProblem, string> = {
-  signed_out: "Sign in again",
+  signed_out: "Signed out",
   offline: "Offline",
   outage: "GitHub is down",
   rate_limited: "Rate limited",
@@ -49,6 +51,11 @@ const busy = computed<boolean>(() => {
   if (sync.statuses.some((status) => status.progress !== null)) return true;
   return sync.statuses.some((status) => status.phase === "syncing");
 });
+
+function onClick(): void {
+  if (sync.mainProblem?.problem === "signed_out") void router.push("/settings/accounts");
+  else void sync.syncNow();
+}
 </script>
 
 <template>
@@ -56,7 +63,7 @@ const busy = computed<boolean>(() => {
     type="button"
     class="sync"
     :class="{ 'sync--busy': busy }"
-    @click="sync.syncNow()"
+    @click="onClick"
   >
     <RefreshCw class="sync__icon icon icon--sm" aria-hidden="true" />
     <span class="sync__text">{{ label }}</span>
