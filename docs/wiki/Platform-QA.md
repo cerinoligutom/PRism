@@ -179,6 +179,7 @@ Tested on Windows 10 and Windows 11. Requires the WebView2 runtime; install it i
 
 - [ ] With **Theme** set to **System**, change the Windows app mode in Settings -> Personalisation -> Colours. PRism changes with it without a restart.
 - [ ] Set **Theme** to **Light** and then **Dark**. Each overrides the system app mode and is kept after a restart.
+- [ ] Turn on a contrast theme in Settings -> Accessibility -> Contrast themes. PRism takes over its colours, and the bars, dots, switches, the current page and the focused row stay visible.
 
 ### Scaling
 
@@ -221,6 +222,10 @@ Tested on the latest Ubuntu LTS and one rolling distribution such as Arch or Fed
 - [ ] Resize and move the window, quit PRism and open it again. It returns at the same size and position.
 - [ ] Try to shrink the window below 980 by 640 pixels. It doesn't get smaller.
 - [ ] Check the window controls and tiling shortcuts. Controls sit where GNOME or KDE expects them, and Super + arrows or Meta + arrows tile the window normally.
+
+### Keyboard
+
+- [ ] Click a pull request, close it with Esc and press `j` and `k`. The row with the focus has a ring around it and shows its buttons.
 
 ### Theme
 

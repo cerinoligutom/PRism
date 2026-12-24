@@ -134,7 +134,8 @@
   width: 100%;
 }
 .input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--focus-ring); }
-.input:focus-visible { outline: none; }
+/* Contrast themes have no shadow, but they do colour the outline. */
+.input:focus-visible { outline: 2px solid transparent; }
 .input::placeholder { color: var(--text-faint); }
 
 /* ------ Toggle (switch) ------ */
@@ -303,3 +304,56 @@ kbd {
   cursor: pointer;
 }
 .text-button:hover { color: var(--text); text-decoration: underline; }
+
+/* ------ Contrast themes of Windows ------ */
+@media (forced-colors: active) {
+  /* What says something with its shape or its fill. */
+  .btn.btn-primary,
+  .btn.btn-danger,
+  .sidebar__new,
+  .toggle,
+  .meter i,
+  .progress__bar,
+  .mark,
+  .ask-mark,
+  .face__mark,
+  .tip-swatch,
+  .key,
+  .swatch,
+  .hue,
+  .row__dot,
+  .item__dot,
+  .group-head__dot,
+  .group-head__block,
+  .row--open::before,
+  .item--open::before,
+  .ask-card::before,
+  .detail::after,
+  .page__divider::after {
+    forced-color-adjust: none;
+  }
+
+  /* What's chosen, with everything in it. */
+  .sidebar__link--active,
+  .segmented button.active,
+  .chip.active,
+  .jump a.on,
+  .prism-select__item[data-highlighted] {
+    forced-color-adjust: none;
+    --bg-1: Highlight;
+    --bg-2: Highlight;
+    --bg-3: Highlight;
+    --bg-4: Highlight;
+    --text-strong: HighlightText;
+    --text: HighlightText;
+    --text-mute: HighlightText;
+    --text-faint: HighlightText;
+    --accent: HighlightText;
+    --accent-strong: HighlightText;
+    --accent-fg: Highlight;
+    --danger: HighlightText;
+  }
+
+  .chip.active { background: Highlight; }
+  .progress { outline: 1px solid; }
+}

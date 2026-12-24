@@ -200,7 +200,7 @@ watch(
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: var(--accent);
+  background: oklch(var(--accent-l) var(--accent-c) var(--accent-h));
   border: 3px solid var(--text-strong);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
   top: -4px;

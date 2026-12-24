@@ -178,6 +178,43 @@
   --shadow-3: 0 12px 32px rgba(0, 0, 0, 0.12);
 }
 
+/* ------ Contrast themes of Windows ------ *
+ * Windows paints text, borders and backgrounds itself there. What PRism draws
+ * opts out of that (see the end of primitives.css) and takes the colours of the
+ * theme from here. */
+@media (forced-colors: active) {
+  :root,
+  :root[data-theme="light"] {
+    --bg-0: Canvas;
+    --bg-1: Canvas;
+    --bg-2: Canvas;
+    --bg-3: Canvas;
+    --bg-4: Canvas;
+    --bg-5: GrayText;
+
+    --text-strong: CanvasText;
+    --text: CanvasText;
+    --text-mute: CanvasText;
+    --text-faint: CanvasText;
+    --text-disabled: GrayText;
+
+    --accent: Highlight;
+    --accent-strong: Highlight;
+    --accent-fg: HighlightText;
+
+    --success: CanvasText;
+    --danger: Highlight;
+    --warning: CanvasText;
+    --info: CanvasText;
+    --merged: CanvasText;
+
+    --settled: CanvasText;
+    --neutral: CanvasText;
+    --thread-open: LinkText;
+    --warning-mark: LinkText;
+  }
+}
+
 /* html is the rem anchor. Pinned to 16px so the rem scale is fully under
  * our control rather than tied to the user-agent's resolved "medium" value.
  * Every --fs-* token is rem-based against this. */
