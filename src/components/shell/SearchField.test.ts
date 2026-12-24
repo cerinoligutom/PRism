@@ -48,6 +48,8 @@ describe("SearchField", () => {
     await clear.trigger("click");
     expect(wrapper.emitted("update:modelValue")?.[0]).toEqual([""]);
     expect(document.activeElement).toBe(input.element);
+    expect(wrapper.find("kbd").exists()).toBe(false);
+    await input.trigger("blur");
     expect(wrapper.get("kbd").text()).toBe("/");
     wrapper.unmount();
   });

@@ -12,6 +12,8 @@ pub struct ActivityItem {
     pub repo: String,
     pub number: i64,
     pub title: String,
+    /// The branch it would merge into, taken from the stored facts.
+    pub base_branch: String,
     /// As it was when it came up.
     pub ask: Ask,
     pub state: ActivityState,

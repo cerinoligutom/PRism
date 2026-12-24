@@ -29,7 +29,10 @@ const emit = defineEmits<{
 }>();
 
 const line = computed(() =>
-  askLine(props.item.ask, { now: props.now }),
+  askLine(props.item.ask, {
+    baseBranch: props.item.base_branch,
+    now: props.now,
+  }),
 );
 const clock = computed(() => formatClock(props.item.ask.at));
 const iso = computed(() => new Date(props.item.ask.at * 1000).toISOString());
@@ -169,12 +172,6 @@ const itemLabel = computed(() => {
   flex: none;
 }
 
-.item__avatar :deep(.avatar) {
-  width: 16px;
-  height: 16px;
-  font-size: 8px;
-}
-
 .item__ask {
   flex: 1 1 auto;
   min-width: 0;
@@ -235,5 +232,17 @@ const itemLabel = computed(() => {
 .item--in-run:not(.item--run-last) {
   padding-bottom: 2px;
   border-bottom: 0;
+}
+
+:root[data-density="compact"] .item {
+  padding-block: 5px 6px;
+}
+
+:root[data-density="compact"] .item--in-run:not(.item--run-first) {
+  padding-top: 0;
+}
+
+:root[data-density="compact"] .item--in-run:not(.item--run-last) {
+  padding-bottom: 0;
 }
 </style>

@@ -13,7 +13,6 @@ export function useListViewRoute() {
   const settings = useSettingsStore();
 
   const isViewRoute = computed(() => route.name === "view");
-  const isListRoute = computed(() => route.name === "list");
 
   const view = computed<View | null>(() => {
     if (!isViewRoute.value) return null;
@@ -95,7 +94,6 @@ export function useListViewRoute() {
   return {
     route,
     isViewRoute,
-    isListRoute,
     view,
     viewMissing,
     list,

@@ -24,6 +24,7 @@ const emit = defineEmits<{
 
 const inputEl = ref<HTMLInputElement | null>(null);
 const local = ref(props.modelValue);
+const focused = ref(false);
 
 watch(
   () => props.modelValue,
@@ -71,6 +72,8 @@ defineExpose({ focus, blur });
       :aria-label="props.placeholder"
       autocomplete="off"
       spellcheck="false"
+      @focus="focused = true"
+      @blur="focused = false"
       @input="onInput"
     />
     <span v-if="hasText" class="search__clear">
@@ -78,7 +81,11 @@ defineExpose({ focus, blur });
         <X class="icon icon--sm" aria-hidden="true" />
       </PRismIconButton>
     </span>
-    <kbd v-else-if="props.hint !== undefined" class="search__hint" aria-hidden="true">
+    <kbd
+      v-else-if="!focused && props.hint !== undefined"
+      class="search__hint"
+      aria-hidden="true"
+    >
       {{ props.hint }}
     </kbd>
   </div>

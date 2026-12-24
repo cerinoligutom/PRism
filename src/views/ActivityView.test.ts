@@ -43,6 +43,7 @@ function item(
     repo: "web",
     number: 482,
     title: "Cache GraphQL answers",
+    base_branch: "main",
     ask: makeTestAsk({
       key,
       kind,
@@ -157,7 +158,23 @@ describe("ActivityView", () => {
     expect(window.localStorage.getItem("prism:activity:filter")).toBe("needs_you");
   });
 
-  it("marks all as seen only when something is new", async () => {
+  it("puts Mark all as seen in front of the filter", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const { wrapper } = await setup([
+      item(now - 60, "new", "a", "reply"),
+    ]);
+    const markAll = wrapper
+      .findAll("button")
+      .find((button) => button.text().includes("Mark all as seen"));
+    const filter = wrapper.get('[aria-label="Activity filter"]');
+    if (markAll === undefined) throw new Error("missing Mark all as seen");
+    expect(
+      markAll.element.compareDocumentPosition(filter.element) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
+  });
+
+  it("marks all as seen only when something is new and focuses the active filter", async () => {
     const now = Math.floor(Date.now() / 1000);
     const { wrapper } = await setup([
       item(now - 60, "new", "a", "reply"),
@@ -167,12 +184,16 @@ describe("ActivityView", () => {
       button.text().includes("Mark all as seen"),
     );
     expect(markAll).toBeDefined();
+    (markAll?.element as HTMLElement | undefined)?.focus();
     await markAll?.trigger("click");
     await flushPromises();
+    await nextTick();
     expect(backendMock.markAllSeen).toHaveBeenCalledOnce();
     expect(
       wrapper.findAll("button").some((button) => button.text().includes("Mark all as seen")),
     ).toBe(false);
+    const active = wrapper.get('[role="radio"][aria-checked="true"]');
+    expect(document.activeElement).toBe(active.element);
   });
 
   it("opens the focused line with Enter", async () => {

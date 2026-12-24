@@ -61,10 +61,6 @@ const props = withDefaults(defineProps<Props>(), { summary: "" });
   min-width: 0;
 }
 
-.page-head__tools :deep(.btn) {
-  flex: none;
-}
-
 @container (width < 780px) {
   .page-head__summary {
     display: none;
@@ -73,6 +69,7 @@ const props = withDefaults(defineProps<Props>(), { summary: "" });
   /* The search keeps at least 200px beside the 28px view options and their 6px gap. */
   .page-head__tools {
     flex: 1 0 234px;
+    justify-content: flex-end;
   }
 }
 </style>

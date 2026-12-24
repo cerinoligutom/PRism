@@ -42,6 +42,7 @@ struct ActivityRow {
     repo: String,
     number: i64,
     title: String,
+    base_branch: String,
     snapshot: String,
     seen_at: Option<Timestamp>,
     done_at: Option<Timestamp>,
@@ -280,6 +281,7 @@ impl Store {
         let conn = self.lock();
         let mut stmt = conn.prepare(
             "SELECT a.account_id, a.pull_request_id, p.owner, p.repo, p.number, p.title,
+                    COALESCE(json_extract(p.facts, '$.base_branch'), ''),
                     a.snapshot, a.seen_at, a.done_at, a.cleared_at
                FROM asks a
                JOIN pull_requests p
@@ -296,10 +298,11 @@ impl Store {
                 repo: row.get(3)?,
                 number: row.get(4)?,
                 title: row.get(5)?,
-                snapshot: row.get(6)?,
-                seen_at: row.get(7)?,
-                done_at: row.get(8)?,
-                cleared_at: row.get(9)?,
+                base_branch: row.get(6)?,
+                snapshot: row.get(7)?,
+                seen_at: row.get(8)?,
+                done_at: row.get(9)?,
+                cleared_at: row.get(10)?,
             })
         })?;
         let mut items = Vec::new();
@@ -325,6 +328,7 @@ impl Store {
                 repo: row.repo,
                 number: row.number,
                 title: row.title,
+                base_branch: row.base_branch,
                 ask,
                 state,
             });

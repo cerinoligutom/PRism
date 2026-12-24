@@ -429,3 +429,46 @@ fn activity_sorts_by_ask_at_then_newest_row_and_limit_keeps_the_newest() {
     assert_eq!(limited[0].ask.at, 300);
     assert_eq!(limited[1].ask.at, 200);
 }
+
+#[test]
+fn activity_reads_the_base_branch_from_the_stored_facts() {
+    let store = Store::in_memory();
+    let ada = account(&store, "ada");
+    let mut pr = pull_request("PR_1", 1);
+    pr.base_branch = "release".into();
+    store.save_fetched(ada.id, &[fetched(pr)], 100).unwrap();
+    let k = key(ada.id, "PR_1");
+    store
+        .record_asks(
+            &[row(k, vec![ask("a", AskKind::Mention)])],
+            &HashSet::new(),
+            10,
+        )
+        .unwrap();
+
+    let items = store.activity(&Signals::default(), 10).unwrap();
+    assert_eq!(items[0].base_branch, "release");
+}
+
+#[test]
+fn activity_leaves_the_base_branch_empty_without_facts() {
+    let store = Store::in_memory();
+    let ada = account(&store, "ada");
+    let k = setup_pull_request(&store, ada.id, "PR_1", "First");
+    raw(&store)
+        .execute(
+            "UPDATE pull_requests SET facts = NULL WHERE id = 'PR_1'",
+            [],
+        )
+        .unwrap();
+    store
+        .record_asks(
+            &[row(k, vec![ask("a", AskKind::Mention)])],
+            &HashSet::new(),
+            10,
+        )
+        .unwrap();
+
+    let items = store.activity(&Signals::default(), 10).unwrap();
+    assert_eq!(items[0].base_branch, "");
+}

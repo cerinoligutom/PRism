@@ -330,6 +330,10 @@ last_comment_at: number | null, };
 
 export type ActivityItem = { pull_request: PullRequestKey, owner: string, repo: string, number: number, title: string, 
 /**
+ * The branch it would merge into, taken from the stored facts.
+ */
+base_branch: string, 
+/**
  * As it was when it came up.
  */
 ask: Ask, state: ActivityState, };

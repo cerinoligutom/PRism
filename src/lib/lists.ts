@@ -31,6 +31,28 @@ export const GROUP_LABELS: Record<Group, string> = {
   repository: "Repository",
 };
 
+export interface ListState {
+  readonly query: string;
+  readonly sort: Sort;
+  readonly group: Group;
+}
+
+/** The search, sort and grouping a list has when it's untouched. */
+export const DEFAULT_LIST_STATE: ListState = {
+  query: "",
+  sort: "updated",
+  group: "none",
+};
+
+/** Whether the search, sort or grouping has changed from what a view or list has. */
+export function listStateDiffers(a: ListState, b: ListState): boolean {
+  return (
+    a.query.trim() !== b.query.trim() ||
+    a.sort !== b.sort ||
+    a.group !== b.group
+  );
+}
+
 export function listName(list: ListName): string {
   return LIST_NAMES[list];
 }

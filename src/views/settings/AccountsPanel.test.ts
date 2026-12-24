@@ -220,6 +220,23 @@ describe("AccountsPanel", () => {
     expect(backendMock.signIn).toHaveBeenCalledTimes(2);
   });
 
+  it("goes to the link of the page once an account is gone", async () => {
+    backendMock.removeAccount.mockResolvedValue(undefined);
+    const link = document.createElement("a");
+    link.href = "/settings/accounts";
+    link.setAttribute("aria-current", "page");
+    document.body.prepend(link);
+    const { accounts } = await setup([status()], [ADA, BEN]);
+    buttonWithText("Remove")?.focus();
+    buttonWithText("Remove")?.click();
+    await flushPromises();
+    footerButtons()[1]?.click();
+    await flushPromises();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(accounts.accounts.map((account) => account.login)).toEqual(["ben"]);
+    expect(document.activeElement).toBe(link);
+  });
+
   it("keeps the remove dialog open with the reason when removal fails", async () => {
     backendMock.removeAccount.mockRejectedValueOnce({ kind: "network" });
     const { wrapper, accounts } = await setup();

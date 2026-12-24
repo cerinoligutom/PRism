@@ -40,7 +40,7 @@ describe("ListEmpty", () => {
     expect(wrapper.get(".empty__title").text()).toBe(
       "Getting your pull requests from GitHub",
     );
-    expect(wrapper.text()).toContain("12 of 30");
+    expect(wrapper.get(".empty__progress-text").text()).toBe("12 of 30 pull requests");
     const bar = wrapper.get('[role="progressbar"]');
     expect(bar.attributes("aria-valuenow")).toBe("12");
     expect(bar.attributes("aria-valuemax")).toBe("30");

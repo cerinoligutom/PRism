@@ -56,7 +56,7 @@ const chooseRepositories = computed(
   >
     <template v-if="props.state.progress !== null">
       <p class="empty__progress-text">
-        {{ props.state.progress.done }} of {{ props.state.progress.total }}
+        {{ props.state.progress.done }} of {{ props.state.progress.total }} pull requests
       </p>
       <PRismProgress
         class="empty__bar"
@@ -93,8 +93,8 @@ const chooseRepositories = computed(
 
 <style scoped>
 .empty__progress-text {
-  font-family: var(--font-mono);
   font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
   color: var(--text-faint);
 }
 

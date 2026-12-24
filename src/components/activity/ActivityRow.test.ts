@@ -13,6 +13,7 @@ function item(overrides: Partial<ActivityItem> = {}): ActivityItem {
     repo: "web",
     number: 482,
     title: "Cache GraphQL answers",
+    base_branch: "main",
     ask: makeTestAsk({ key: "reply:0", at: 950_000 }),
     state: "seen",
     ...overrides,
@@ -99,5 +100,28 @@ describe("ActivityRow", () => {
     });
     expect(wrapper.get(".item__number").text()).toBe("#482");
     expect(wrapper.find(".mono").exists()).toBe(false);
+  });
+
+  it("names the base branch in a conflict and an out of date ask", () => {
+    const conflicts = mount(ActivityRow, {
+      props: {
+        item: item({
+          base_branch: "release",
+          ask: makeTestAsk({ key: "conflict", kind: "conflicts", at: 950_000 }),
+        }),
+        now: 1_000_000,
+      },
+    });
+    expect(conflicts.text()).toContain("Conflicts with release");
+    const behind = mount(ActivityRow, {
+      props: {
+        item: item({
+          base_branch: "main",
+          ask: makeTestAsk({ key: "behind", kind: "behind", at: 950_000 }),
+        }),
+        now: 1_000_000,
+      },
+    });
+    expect(behind.text()).toContain("Out of date with main");
   });
 });

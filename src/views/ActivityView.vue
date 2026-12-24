@@ -49,6 +49,18 @@ function onFilterChange(value: string): void {
   if (value === "all" || value === "needs_you") activity.setFilter(value);
 }
 
+function focusActiveFilter(): void {
+  document
+    .querySelector<HTMLElement>(
+      '[aria-label="Activity filter"] [role="radio"][aria-checked="true"]',
+    )
+    ?.focus();
+}
+
+async function markAllSeen(): Promise<void> {
+  if (await activity.markAllSeen()) focusActiveFilter();
+}
+
 function openItem(item: ActivityItem): void {
   void open(item.pull_request, item.ask.key);
 }
@@ -86,16 +98,16 @@ onBeforeUnmount(() => {
     :empty="empty !== null"
   >
     <template #actions>
+      <PRismButton v-if="hasNew" variant="ghost" @click="markAllSeen">
+        <Check class="icon icon--sm" aria-hidden="true" />
+        Mark all as seen
+      </PRismButton>
       <PRismSegmented
         :model-value="activity.filter"
         :options="filterOptions"
         aria-label="Activity filter"
         @update:model-value="onFilterChange"
       />
-      <PRismButton v-if="hasNew" variant="ghost" @click="activity.markAllSeen()">
-        <Check class="icon icon--sm" aria-hidden="true" />
-        Mark all as seen
-      </PRismButton>
     </template>
 
     <template #empty>

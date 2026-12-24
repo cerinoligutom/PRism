@@ -120,6 +120,7 @@ function activityItems(state: DemoState): ActivityItem[] {
         repo: row.repo,
         number: row.number,
         title: row.title,
+        base_branch: row.base_branch,
         ask: structuredClone(ask),
         state: over ? "over" : ask.is_new ? "new" : "seen",
       });

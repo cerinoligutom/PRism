@@ -28,7 +28,6 @@ import { useSyncStore } from "@/stores/sync";
 const {
   route,
   isViewRoute,
-  isListRoute,
   view,
   viewMissing,
   list,
@@ -148,8 +147,6 @@ const emptyState = computed<ListEmptyState | null>(() => {
         <ListViewControls
           :view="view"
           :list="list"
-          :is-view="isViewRoute"
-          :is-list="isListRoute"
           :query="queryValue"
           :sort="sortValue"
           :group="groupValue"

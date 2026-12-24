@@ -3,15 +3,18 @@ import { describe, expect, it } from "vitest";
 import type { ListName, Row } from "@/api/types";
 import {
   asListName,
+  DEFAULT_LIST_STATE,
   filterRows,
   GROUP_LABELS,
   groupRows,
   inList,
   LIST_NAMES,
   listName,
+  listStateDiffers,
   SIDEBAR_LISTS,
   SORT_LABELS,
   sortRows,
+  type ListState,
 } from "./lists";
 import { makeTestRow } from "./testFixtures";
 
@@ -160,4 +163,22 @@ describe("groupRows", () => {
     expect(groups[1]?.rows.map((item) => item.key.id)).toEqual(["a", "c"]);
   });
 
+});
+
+describe("listStateDiffers", () => {
+  const base: ListState = { query: "is:failing", sort: "updated", group: "none" };
+  it.each([
+    ["no change", { ...base }, false],
+    ["the same search with spaces", { ...base, query: "  is:failing  " }, false],
+    ["a different search", { ...base, query: "is:draft" }, true],
+    ["a different sort", { ...base, sort: "newest" as const }, true],
+    ["a different grouping", { ...base, group: "repository" as const }, true],
+  ] as const)("reports %s", (_name, next, differs) => {
+    expect(listStateDiffers(base, next)).toBe(differs);
+  });
+
+  it("treats the defaults as unchanged, including a blank search", () => {
+    expect(listStateDiffers(DEFAULT_LIST_STATE, { ...DEFAULT_LIST_STATE })).toBe(false);
+    expect(listStateDiffers(DEFAULT_LIST_STATE, { ...DEFAULT_LIST_STATE, query: "   " })).toBe(false);
+  });
 });

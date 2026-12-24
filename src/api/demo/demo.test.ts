@@ -382,6 +382,7 @@ describe("demo behaviour", () => {
       );
     });
     expect(hasRun).toBe(true);
+    expect(activity.some((item) => item.base_branch === "main")).toBe(true);
     expect(await backend.pageReady()).toBeNull();
   });
 });

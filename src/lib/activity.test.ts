@@ -26,6 +26,7 @@ function item(
     repo: "web",
     number: 12,
     title: "Fix it",
+    base_branch: "main",
     ask: makeTestAsk({ key, at }),
     state,
   };

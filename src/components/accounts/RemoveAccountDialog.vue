@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 
 import type { Account } from "@/api/types";
 import PRismConfirmDialog from "@/components/ui/PRismConfirmDialog.vue";
 import { accountErrorInfo } from "@/lib/accountErrors";
+import { activePageLink } from "@/lib/focus";
 import { detectOs, keychainName } from "@/lib/platform";
 import { useAccountsStore } from "@/stores/accounts";
 
@@ -41,6 +42,8 @@ async function confirm(): Promise<void> {
   if (result.ok) {
     open.value = false;
     emit("removed", account.id);
+    await nextTick();
+    activePageLink()?.focus();
     return;
   }
   const info = accountErrorInfo(result.error);

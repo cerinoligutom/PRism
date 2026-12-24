@@ -41,7 +41,9 @@ watch(name, () => {
   error.value = "";
 });
 
+/** It can still be clicked while it fades out, and must not submit twice. */
 function submit(): void {
+  if (!open.value) return;
   const trimmed = name.value.trim();
   if (trimmed.length === 0 && props.emptyError !== undefined) {
     error.value = props.emptyError;

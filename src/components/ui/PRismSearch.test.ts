@@ -1,3 +1,4 @@
+import { nextTick } from "vue";
 import { afterEach, describe, expect, it } from "vitest";
 import { mount, type VueWrapper } from "@vue/test-utils";
 
@@ -71,6 +72,9 @@ describe("PRismSearch", () => {
     expect((input.element as HTMLInputElement).value).toBe("");
     expect(document.activeElement).toBe(input.element);
     expect(wrapper.find('button[aria-label="Clear the search"]').exists()).toBe(false);
+    expect(wrapper.find("kbd").exists()).toBe(false);
+    (input.element as HTMLInputElement).blur();
+    await nextTick();
     expect(wrapper.get("kbd").text()).toBe("/");
   });
 
@@ -81,5 +85,17 @@ describe("PRismSearch", () => {
     expect(document.activeElement).toBe(input.element);
     wrapper.vm.blur();
     expect(document.activeElement).not.toBe(input.element);
+  });
+
+  it("hides the hint while the field has the focus", async () => {
+    const wrapper = mountSearch({ hint: "/" });
+    const input = wrapper.get("input");
+    expect(wrapper.get("kbd").text()).toBe("/");
+    (input.element as HTMLInputElement).focus();
+    await nextTick();
+    expect(wrapper.find("kbd").exists()).toBe(false);
+    (input.element as HTMLInputElement).blur();
+    await nextTick();
+    expect(wrapper.get("kbd").text()).toBe("/");
   });
 });

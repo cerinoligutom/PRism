@@ -1,23 +1,32 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { useRouter } from "vue-router";
+import { Pencil, Trash2 } from "@lucide/vue";
 
 import type { Group, ListName, Sort, View } from "@/api/types";
 import FilterChips from "@/components/lists/FilterChips.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismConfirmDialog from "@/components/ui/PRismConfirmDialog.vue";
+import PRismIconButton from "@/components/ui/PRismIconButton.vue";
 import PRismNameDialog from "@/components/ui/PRismNameDialog.vue";
 import PRismSelect from "@/components/ui/PRismSelect.vue";
-import { GROUP_LABELS, listName, SORT_LABELS } from "@/lib/lists";
+import { activePageLink } from "@/lib/focus";
+import {
+  DEFAULT_LIST_STATE,
+  GROUP_LABELS,
+  listName,
+  listStateDiffers,
+  SIDEBAR_LISTS,
+  SORT_LABELS,
+} from "@/lib/lists";
 import { isSort } from "@/lib/query";
 import { useSettingsStore } from "@/stores/settings";
 import { useToastStore } from "@/stores/toast";
 
 const props = defineProps<{
+  /** The saved view that's open, or null on a list. */
   view: View | null;
   list: ListName;
-  isView: boolean;
-  isList: boolean;
   query: string;
   sort: Sort;
   group: Group;
@@ -36,6 +45,7 @@ const toast = useToastStore();
 const saveDialogOpen = ref(false);
 const renameDialogOpen = ref(false);
 const deleteDialogOpen = ref(false);
+const viewActions = ref<HTMLElement | null>(null);
 
 const sortOptions = Object.entries(SORT_LABELS).map(([value, label]) => ({
   value,
@@ -45,6 +55,10 @@ const groupOptions = Object.entries(GROUP_LABELS).map(([value, label]) => ({
   value,
   label,
 }));
+
+const differs = computed<boolean>(() =>
+  listStateDiffers(props.view ?? DEFAULT_LIST_STATE, props),
+);
 
 function onSortChange(value: string): void {
   if (isSort(value)) emit("sort", value);
@@ -70,7 +84,11 @@ async function saveAsView(name: string): Promise<void> {
   const saved = await settings.save({
     views: [...settings.settings.views.map((item) => ({ ...item })), entry],
   });
-  if (saved) toast.show("View saved", { variant: "success" });
+  if (!saved) return;
+  toast.show("View saved", { variant: "success" });
+  await router.push(`/view/${entry.id}`);
+  await nextTick();
+  activePageLink()?.focus();
 }
 
 async function updateView(
@@ -94,24 +112,36 @@ async function updateCurrentView(): Promise<void> {
     sort: props.sort,
     group: props.group,
   });
-  if (saved) toast.show("View updated", { variant: "success" });
+  if (!saved) return;
+  toast.show("View updated", { variant: "success" });
+  viewActions.value?.querySelector("button")?.focus();
 }
 
+/** Leaves the view first, so that its page never says that it doesn't exist. */
 async function deleteView(): Promise<void> {
   const target = props.view;
   if (target === null) return;
   deleteDialogOpen.value = false;
+  const inSidebar = SIDEBAR_LISTS.some((list) => list === target.list);
+  await router.push(inSidebar ? `/list/${target.list}` : "/");
+  await nextTick();
+  activePageLink()?.focus();
   const views = settings.settings.views
     .filter((item) => item.id !== target.id)
     .map((item) => ({ ...item }));
-  const saved = await settings.save({ views });
-  if (saved) await router.push(`/list/${target.list}`);
+  if (await settings.save({ views })) toast.show("View deleted", { variant: "success" });
 }
 </script>
 
 <template>
   <FilterChips :query="props.query" @update:query="(value) => emit('query', value)" />
   <div class="list__toolbar-right">
+    <template v-if="differs">
+      <PRismButton v-if="props.view !== null" size="sm" @click="updateCurrentView">
+        Update view
+      </PRismButton>
+      <PRismButton v-else size="sm" @click="saveDialogOpen = true">Save as view</PRismButton>
+    </template>
     <label class="list__control">
       <span class="list__control-label">Sort</span>
       <PRismSelect
@@ -132,16 +162,28 @@ async function deleteView(): Promise<void> {
         @update:model-value="onGroupChange"
       />
     </label>
-    <template v-if="props.isView && props.view !== null">
-      <PRismButton size="sm" @click="renameDialogOpen = true">Rename</PRismButton>
-      <PRismButton size="sm" @click="updateCurrentView">Update</PRismButton>
-      <PRismButton size="sm" variant="danger" @click="deleteDialogOpen = true">
-        Delete
-      </PRismButton>
-    </template>
-    <PRismButton v-else-if="props.isList" size="sm" @click="saveDialogOpen = true">
-      Save as view
-    </PRismButton>
+    <div
+      v-if="props.view !== null"
+      ref="viewActions"
+      class="list__toolbar-icons"
+    >
+      <PRismIconButton
+        label="Rename view"
+        size="sm"
+        quiet
+        @click="renameDialogOpen = true"
+      >
+        <Pencil class="icon icon--sm" aria-hidden="true" />
+      </PRismIconButton>
+      <PRismIconButton
+        label="Delete view"
+        size="sm"
+        quiet
+        @click="deleteDialogOpen = true"
+      >
+        <Trash2 class="icon icon--sm" aria-hidden="true" />
+      </PRismIconButton>
+    </div>
   </div>
 
   <PRismNameDialog
@@ -165,14 +207,12 @@ async function deleteView(): Promise<void> {
   />
   <PRismConfirmDialog
     v-model:open="deleteDialogOpen"
-    title="Delete view?"
+    :title="`Delete ${props.view?.name ?? 'this view'}?`"
     confirm-label="Delete"
     variant="danger"
     @confirm="deleteView"
   >
-    <template #description>
-      Delete {{ props.view?.name ?? "this view" }}? Its search and order will be lost.
-    </template>
+    <template #description>Its search and order will be lost.</template>
   </PRismConfirmDialog>
 </template>
 
@@ -181,6 +221,12 @@ async function deleteView(): Promise<void> {
   margin-left: auto;
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.list__toolbar-icons {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
 }
@@ -194,5 +240,11 @@ async function deleteView(): Promise<void> {
 .list__control-label {
   font-size: var(--fs-10);
   color: var(--text-faint);
+}
+
+@container list (width < 780px) {
+  .list__control-label {
+    display: none;
+  }
 }
 </style>

@@ -20,6 +20,8 @@ import { useAppearanceStore } from "@/stores/appearance";
 import { useInboxStore } from "@/stores/inbox";
 import { useSettingsStore } from "@/stores/settings";
 import { useSyncStore } from "@/stores/sync";
+import { useToastStore } from "@/stores/toast";
+import AppSidebar from "@/components/shell/AppSidebar.vue";
 import PRismSelect from "@/components/ui/PRismSelect.vue";
 import ListView from "./ListView.vue";
 
@@ -140,7 +142,11 @@ function dialogInput(): HTMLInputElement {
   return found;
 }
 
-async function setup(path = "/list/authored", rows = makeRows()) {
+async function setup(
+  path = "/list/authored",
+  rows = makeRows(),
+  options: { sidebar?: boolean; views?: View[] } = {},
+) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const accounts = useAccountsStore();
@@ -150,7 +156,7 @@ async function setup(path = "/list/authored", rows = makeRows()) {
   inbox.inbox = inboxValue;
   inbox.loaded = true;
   const settingsStore = useSettingsStore();
-  settingsStore.settings = settings();
+  settingsStore.settings = settings(options.views);
   settingsStore.loaded = true;
   useAppearanceStore().density = "comfortable";
   useSyncStore().statuses = [];
@@ -164,7 +170,15 @@ async function setup(path = "/list/authored", rows = makeRows()) {
   });
   await router.push(path);
   await router.isReady();
-  const wrapper = mount(ListView, {
+  const Host = defineComponent({
+    setup() {
+      return () =>
+        options.sidebar === true
+          ? h("div", [h(AppSidebar), h(ListView)])
+          : h(ListView);
+    },
+  });
+  const wrapper = mount(Host, {
     attachTo: document.body,
     global: { plugins: [pinia, router] },
   });
@@ -191,7 +205,7 @@ describe("ListView", () => {
     backendMock.saveSettings.mockImplementation(async (value) => value);
   });
 
-  it("shows the list name, its rows, sort and group and Save as view", async () => {
+  it("shows the list name, its rows, sort and group without Save as view", async () => {
     const { wrapper } = await setup();
     expect(wrapper.get(".page-head__title").text()).toBe("Authored by me");
     expect(wrapper.find(".page-head__summary").exists()).toBe(false);
@@ -204,7 +218,128 @@ describe("ListView", () => {
     expect(wrapper.findAll("button.chip")).toHaveLength(5);
     expect(selectControl(wrapper, "Sort pull requests").exists()).toBe(true);
     expect(selectControl(wrapper, "Group pull requests").exists()).toBe(true);
-    expect(wrapper.findAll("button").some((button) => button.text() === "Save as view")).toBe(true);
+    expect(wrapper.findAll("button").some((button) => button.text() === "Save as view")).toBe(false);
+    wrapper.unmount();
+  });
+
+  it.each([
+    ["/list/authored", false],
+    ["/list/authored?q=draft", true],
+    ["/list/authored?sort=newest", true],
+    ["/list/authored?group=repository", true],
+    ["/list/authored?q=%20%20", false],
+  ] as const)("shows Save as view on %s only when the state differs: %s", async (path, shown) => {
+    const { wrapper } = await setup(path);
+    const save = wrapper.findAll("button").find((button) => button.text() === "Save as view");
+    expect(save !== undefined).toBe(shown);
+    if (shown && save !== undefined) {
+      const right = wrapper.get(".list__toolbar-right").element;
+      const children = Array.from(right.children);
+      const action = children.findIndex((child) => child === save.element);
+      const sort = children.findIndex(
+        (child) => child.querySelector('[aria-label="Sort pull requests"]') !== null,
+      );
+      expect(action).toBeGreaterThanOrEqual(0);
+      expect(action).toBeLessThan(sort);
+    }
+    wrapper.unmount();
+  });
+
+  it.each([
+    ["/view/v1", false],
+    ["/view/v1?q=draft", true],
+    ["/view/v1?sort=oldest", true],
+    ["/view/v1?group=repository", true],
+    ["/view/v1?q=%20is:failing%20", false],
+  ] as const)("shows Update view on %s only when the state differs: %s", async (path, shown) => {
+    const { wrapper } = await setup(path);
+    const update = wrapper.findAll("button").find((button) => button.text() === "Update view");
+    expect(update !== undefined).toBe(shown);
+    expect(wrapper.find('button[aria-label="Rename view"]').exists()).toBe(true);
+    expect(wrapper.find('button[aria-label="Delete view"]').exists()).toBe(true);
+    if (shown && update !== undefined) {
+      const right = wrapper.get(".list__toolbar-right").element;
+      const children = Array.from(right.children);
+      const action = children.findIndex((child) => child === update.element);
+      const sort = children.findIndex(
+        (child) => child.querySelector('[aria-label="Sort pull requests"]') !== null,
+      );
+      expect(action).toBeGreaterThanOrEqual(0);
+      expect(action).toBeLessThan(sort);
+    }
+    wrapper.unmount();
+  });
+
+  it("shows and hides Save as view as each list difference comes and goes", async () => {
+    const { wrapper } = await setup();
+    const hasSave = () =>
+      wrapper.findAll("button").some((button) => button.text() === "Save as view");
+    expect(hasSave()).toBe(false);
+
+    const search = wrapper.get("[data-search-input]");
+    await search.setValue("draft");
+    await settle();
+    await nextTick();
+    expect(hasSave()).toBe(true);
+    await search.setValue("");
+    await settle();
+    await nextTick();
+    expect(hasSave()).toBe(false);
+
+    selectControl(wrapper, "Sort pull requests").vm.$emit("update:modelValue", "newest");
+    await settle();
+    await nextTick();
+    expect(hasSave()).toBe(true);
+    selectControl(wrapper, "Sort pull requests").vm.$emit("update:modelValue", "updated");
+    await settle();
+    await nextTick();
+    expect(hasSave()).toBe(false);
+
+    selectControl(wrapper, "Group pull requests").vm.$emit("update:modelValue", "repository");
+    await settle();
+    await nextTick();
+    expect(hasSave()).toBe(true);
+    selectControl(wrapper, "Group pull requests").vm.$emit("update:modelValue", "none");
+    await settle();
+    await nextTick();
+    expect(hasSave()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("shows and hides Update view as each view difference comes and goes", async () => {
+    const { wrapper } = await setup("/view/v1");
+    const hasUpdate = () =>
+      wrapper.findAll("button").some((button) => button.text() === "Update view");
+    expect(hasUpdate()).toBe(false);
+
+    const search = wrapper.get("[data-search-input]");
+    await search.setValue("is:failing draft");
+    await settle();
+    await nextTick();
+    expect(hasUpdate()).toBe(true);
+    // The view saves the trimmed search, so spaces around its own query are no change.
+    await search.setValue("  is:failing  ");
+    await settle();
+    await nextTick();
+    expect(hasUpdate()).toBe(false);
+
+    selectControl(wrapper, "Sort pull requests").vm.$emit("update:modelValue", "oldest");
+    await settle();
+    await nextTick();
+    expect(hasUpdate()).toBe(true);
+    selectControl(wrapper, "Sort pull requests").vm.$emit("update:modelValue", "updated");
+    await settle();
+    await nextTick();
+    expect(hasUpdate()).toBe(false);
+
+    selectControl(wrapper, "Group pull requests").vm.$emit("update:modelValue", "repository");
+    await settle();
+    await nextTick();
+    expect(hasUpdate()).toBe(true);
+    selectControl(wrapper, "Group pull requests").vm.$emit("update:modelValue", "none");
+    await settle();
+    await nextTick();
+    expect(hasUpdate()).toBe(false);
     wrapper.unmount();
   });
 
@@ -333,10 +468,13 @@ describe("ListView", () => {
     wrapper.unmount();
   });
 
-  it("saves the current list as a view", async () => {
+  it("saves the current list as a view, opens it and focuses its sidebar link", async () => {
     const { wrapper, router, settingsStore } = await setup(
       "/list/authored?sort=newest&group=repository&q=failing",
+      makeRows(),
+      { sidebar: true },
     );
+    const toast = useToastStore();
     const save = wrapper.findAll("button").find((button) => button.text() === "Save as view");
     await save?.trigger("click");
     await nextTick();
@@ -348,40 +486,56 @@ describe("ListView", () => {
     dialogButton("Save").click();
     await settle();
     await nextTick();
+    await settle();
     const views = settingsStore.settings.views;
     expect(views).toHaveLength(2);
-    expect(views[1]).toMatchObject({
+    const savedView = views[1];
+    if (savedView === undefined) throw new Error("missing saved view");
+    expect(savedView).toMatchObject({
       name: "My failing view",
       list: "authored",
       query: "failing",
       sort: "newest",
       group: "repository",
     });
-    expect(router.currentRoute.value.path).toBe("/list/authored");
+    expect(router.currentRoute.value.path).toBe(`/view/${savedView.id}`);
+    const link = wrapper.get(`a[href="/view/${savedView.id}"]`);
+    expect(link.attributes("aria-current")).toBe("page");
+    expect(document.activeElement).toBe(link.element);
+    expect(toast.toasts[0]).toMatchObject({ message: "View saved", variant: "success" });
     wrapper.unmount();
   });
 
-  it("renames, updates and deletes a saved view", async () => {
-    const { wrapper, router, settingsStore } = await setup("/view/v1");
+  it("updates a saved view and moves the focus to Rename view", async () => {
+    const { wrapper, settingsStore } = await setup("/view/v1");
     expect(wrapper.get(".page-head__title").text()).toBe("Failing");
     expect(wrapper.findAll("[data-row-title]").map((item) => item.text())).toEqual([
       "Failing review request",
       "Failing web pull request",
     ]);
-    expect(wrapper.text()).toContain("Update");
-    expect(wrapper.text()).toContain("Delete");
 
     selectControl(wrapper, "Sort pull requests").vm.$emit("update:modelValue", "oldest");
     await settle();
     await nextTick();
-    const update = wrapper.findAll("button").find((button) => button.text() === "Update");
-    await update?.trigger("click");
+    const update = wrapper.findAll("button").find((button) => button.text() === "Update view");
+    if (update === undefined) throw new Error("missing Update view");
+    (update.element as HTMLElement).focus();
+    await update.trigger("click");
     await settle();
     await nextTick();
     expect(settingsStore.settings.views[0]?.sort).toBe("oldest");
+    expect(
+      wrapper.findAll("button").some((button) => button.text() === "Update view"),
+    ).toBe(false);
+    expect(document.activeElement).toBe(
+      wrapper.get('button[aria-label="Rename view"]').element,
+    );
+    wrapper.unmount();
+  });
 
-    const rename = wrapper.findAll("button").find((button) => button.text() === "Rename");
-    await rename?.trigger("click");
+  it("renames a saved view from the rename icon", async () => {
+    const { wrapper, settingsStore } = await setup("/view/v1");
+    await wrapper.get('button[aria-label="Rename view"]').trigger("click");
     await nextTick();
     await settle();
     const input = dialogInput();
@@ -393,16 +547,71 @@ describe("ListView", () => {
     await nextTick();
     expect(settingsStore.settings.views[0]?.name).toBe("Still failing");
     expect(wrapper.get(".page-head__title").text()).toBe("Still failing");
+    wrapper.unmount();
+  });
 
-    const remove = wrapper.findAll("button").find((button) => button.text() === "Delete");
-    await remove?.trigger("click");
+  it("deletes a view of a sidebar list and focuses its active sidebar link", async () => {
+    const { wrapper, router, settingsStore } = await setup("/view/v1", makeRows(), {
+      sidebar: true,
+      views: [{ ...VIEW, list: "authored" }],
+    });
+    const toast = useToastStore();
+    await wrapper.get('button[aria-label="Delete view"]').trigger("click");
+    await nextTick();
+    await settle();
+    const dialog = document.body.querySelector('[role="dialog"]');
+    expect(dialog?.textContent).toContain("Delete Failing?");
+    expect(dialog?.textContent).toContain("Its search and order will be lost.");
+    expect(dialog?.textContent).not.toContain("Delete view?");
+    dialogButton("Delete").click();
+    await settle();
+    await nextTick();
+    await settle();
+    expect(settingsStore.settings.views).toEqual([]);
+    expect(router.currentRoute.value.path).toBe("/list/authored");
+    const link = wrapper.get('a[href="/list/authored"]');
+    expect(link.attributes("aria-current")).toBe("page");
+    expect(document.activeElement).toBe(link.element);
+    expect(toast.toasts[0]).toMatchObject({ message: "View deleted", variant: "success" });
+    wrapper.unmount();
+  });
+
+  it("goes back to the button when a deletion is cancelled", async () => {
+    const { wrapper, router, settingsStore } = await setup("/view/v1", makeRows(), {
+      sidebar: true,
+    });
+    const button = wrapper.get('button[aria-label="Delete view"]');
+    (button.element as HTMLElement).focus();
+    await button.trigger("click");
+    await nextTick();
+    await settle();
+    dialogButton("Cancel").click();
+    await settle();
+    await nextTick();
+    await settle();
+    expect(settingsStore.settings.views).toHaveLength(1);
+    expect(router.currentRoute.value.path).toBe("/view/v1");
+    expect(document.activeElement).toBe(button.element);
+    wrapper.unmount();
+  });
+
+  it("deletes a view of All pull requests and goes to the inbox", async () => {
+    const { wrapper, router, settingsStore } = await setup("/view/v1", makeRows(), {
+      sidebar: true,
+      views: [{ ...VIEW, list: "all" }],
+    });
+    await wrapper.get('button[aria-label="Delete view"]').trigger("click");
     await nextTick();
     await settle();
     dialogButton("Delete").click();
     await settle();
     await nextTick();
+    await settle();
     expect(settingsStore.settings.views).toEqual([]);
-    expect(router.currentRoute.value.path).toBe("/list/all");
+    expect(router.currentRoute.value.path).toBe("/");
+    const link = wrapper.get('a[href="/"]');
+    expect(link.attributes("aria-current")).toBe("page");
+    expect(document.activeElement).toBe(link.element);
     wrapper.unmount();
   });
 

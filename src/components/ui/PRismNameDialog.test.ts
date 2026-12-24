@@ -111,6 +111,15 @@ describe("PRismNameDialog", () => {
     expect(wrapper.emitted("submit")?.[0]).toEqual(["Quick"]);
   });
 
+  it("submits once when somebody clicks again while it closes", async () => {
+    wrapper = await openDialog();
+    const save = bodyButton("Save");
+    save.click();
+    await wrapper.setProps({ open: false });
+    save.click();
+    expect(wrapper.emitted("submit")).toHaveLength(1);
+  });
+
   it("closes from Cancel without submitting", async () => {
     wrapper = await openDialog();
     bodyButton("Cancel").click();

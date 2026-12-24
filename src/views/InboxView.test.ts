@@ -257,7 +257,7 @@ describe("InboxView", () => {
       statuses: [status({ last_synced_at: null, progress: { done: 12, total: 30 } })],
     });
     expect(wrapper.text()).toContain("Getting your pull requests from GitHub");
-    expect(wrapper.text()).toContain("12 of 30");
+    expect(wrapper.get(".empty__progress-text").text()).toBe("12 of 30 pull requests");
     expect(wrapper.get('[role="progressbar"]').attributes("aria-valuenow")).toBe("12");
     wrapper.unmount();
   });
