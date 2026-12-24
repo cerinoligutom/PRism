@@ -1,7 +1,36 @@
 import { mount } from "@vue/test-utils";
+import { createMemoryHistory, createRouter } from "vue-router";
 import { describe, expect, it } from "vitest";
 
+import type { EmptyList } from "./ListEmpty.vue";
 import ListEmpty from "./ListEmpty.vue";
+
+async function mountNone(list: EmptyList) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: "/", component: { template: "<div />" } },
+      { path: "/settings/repositories", component: { template: "<div />" } },
+    ],
+  });
+  await router.push("/");
+  await router.isReady();
+  return mount(ListEmpty, {
+    props: { state: { kind: "none", list } },
+    global: { plugins: [router] },
+  });
+}
+
+const NONE_TEXTS: readonly [EmptyList, string][] = [
+  ["inbox", "The ones you write, review or are mentioned in show up here."],
+  ["authored", "The ones you write show up here."],
+  ["review_requested", "The ones you or your teams are asked to review show up here."],
+  ["assigned", "The ones assigned to you show up here."],
+  ["involved", "The ones you write, review or are mentioned in show up here."],
+  ["tracked", "The open ones of the repositories you track show up here."],
+  ["all", "The ones you write, review or are mentioned in show up here."],
+  ["view", "The ones that fit this view show up here."],
+];
 
 describe("ListEmpty", () => {
   it("shows first sync loading with progress", () => {
@@ -28,12 +57,18 @@ describe("ListEmpty", () => {
     expect(wrapper.find('[role="progressbar"]').exists()).toBe(false);
   });
 
-  it("shows the empty inbox copy", () => {
-    const wrapper = mount(ListEmpty, { props: { state: { kind: "none" } } });
-    expect(wrapper.text()).toContain("No open pull requests");
-    expect(wrapper.text()).toContain(
-      "The ones you write, review or are mentioned in show up here.",
-    );
+  it.each(NONE_TEXTS)("explains an empty %s list", async (list, text) => {
+    const wrapper = await mountNone(list);
+    expect(wrapper.get(".empty__title").text()).toBe("No open pull requests");
+    expect(wrapper.get(".empty__text").text()).toBe(text);
+  });
+
+  it("offers to choose repositories when Tracked is empty", async () => {
+    const wrapper = await mountNone("tracked");
+    const link = wrapper.get("a");
+    expect(link.text()).toBe("Choose repositories");
+    expect(link.attributes("href")).toBe("/settings/repositories");
+    expect(wrapper.findAll("button")).toHaveLength(0);
   });
 
   it("says nothing needs you and points at the lists", () => {

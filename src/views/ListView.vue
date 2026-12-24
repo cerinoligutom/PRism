@@ -3,10 +3,11 @@ import { computed } from "vue";
 
 import type { PullRequestKey, Row } from "@/api/types";
 import ListViewControls from "@/components/lists/ListViewControls.vue";
-import ListEmpty, { type ListEmptyState } from "@/components/shell/ListEmpty.vue";
+import ListEmpty, { type EmptyList, type ListEmptyState } from "@/components/shell/ListEmpty.vue";
 import ListGroup from "@/components/shell/ListGroup.vue";
 import ListPage from "@/components/shell/ListPage.vue";
-import PageWithPane from "@/components/shell/PageWithPane.vue";
+import PRismButton from "@/components/ui/PRismButton.vue";
+import PRismEmpty from "@/components/ui/PRismEmpty.vue";
 import { useFoldedRepositories } from "@/composables/useFoldedSections";
 import { useListViewRoute } from "@/composables/useListViewRoute";
 import { loadingEmptyState } from "@/lib/emptyState";
@@ -105,28 +106,36 @@ function onGroupToggle(key: string | null): void {
   if (key !== null) toggleRepository(key);
 }
 
+const emptyList = computed<EmptyList>(() =>
+  isViewRoute.value && view.value !== null ? "view" : list.value,
+);
+const hasCustomQuery = computed(() => {
+  if (queryValue.value.trim().length === 0) return false;
+  const viewQuery = isViewRoute.value ? (view.value?.query ?? "") : "";
+  return queryValue.value !== viewQuery;
+});
+
 const emptyState = computed<ListEmptyState | null>(() => {
   if (displayedRows.value.length > 0) return null;
   if (rows.value.length === 0) {
     const loading = loadingEmptyState(sync.statuses, inbox.current);
     if (loading !== null) return loading;
-    return { kind: "none" };
+    return { kind: "none", list: emptyList.value };
   }
-  if (queryValue.value.trim().length > 0) return { kind: "search" };
-  return { kind: "none" };
+  if (hasCustomQuery.value) return { kind: "search" };
+  return { kind: "none", list: emptyList.value };
 });
-
-
 </script>
 
 <template>
-  <PageWithPane v-if="viewMissing" :rows="pageRows">
-    <main class="list list--missing">
-      <div class="list__missing">
-        <h2 class="list__missing-title">This view doesn't exist any more.</h2>
-      </div>
-    </main>
-  </PageWithPane>
+  <ListPage v-if="viewMissing" :title="pageTitle" :rows="pageRows" empty>
+    <template #actions><span></span></template>
+    <template #empty>
+      <PRismEmpty title="This view doesn't exist any more">
+        <PRismButton to="/">Go to the inbox</PRismButton>
+      </PRismEmpty>
+    </template>
+  </ListPage>
   <template v-else>
     <ListPage
       :title="pageTitle"
@@ -183,28 +192,3 @@ const emptyState = computed<ListEmptyState | null>(() => {
 
   </template>
 </template>
-
-<style scoped>
-.list--missing {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  background: var(--bg-1);
-}
-
-.list__missing {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 32px 20px;
-  text-align: center;
-}
-
-.list__missing-title {
-  font-size: var(--fs-16);
-  font-weight: 600;
-  color: var(--text-strong);
-}
-</style>

@@ -138,7 +138,7 @@ const emptyState = computed<ListEmptyState | null>(() => {
   if (rows.value.length === 0) {
     const loading = loadingEmptyState(sync.statuses, inbox.current);
     if (loading !== null) return loading;
-    return { kind: "none" };
+    return { kind: "none", list: "inbox" };
   }
   if (searching.value && filteredRows.value.length === 0) return { kind: "search" };
   return { kind: "other-lists" };
@@ -174,7 +174,7 @@ function clearSearch(): void {
       />
     </template>
 
-    <p v-if="friendly" class="list__friendly">Nothing needs you right now.</p>
+    <p v-if="friendly" class="list__friendly">Nothing needs you right now</p>
     <InboxSection
       v-for="group in shownGroups"
       :key="group.section"

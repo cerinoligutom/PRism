@@ -257,4 +257,16 @@ describe("ActivityView", () => {
     await flushPromises();
     expect(wrapper.text()).toContain("Nothing needs you now");
   });
+
+  it("makes each day a heading", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const { wrapper } = await setup([
+      item(now - 60, "new", "a", "reply"),
+      item(now - 86_400, "seen", "b", "mention"),
+    ]);
+    expect(wrapper.findAll(".activity-day h2").map((heading) => heading.text())).toEqual([
+      "Today",
+      "Yesterday",
+    ]);
+  });
 });

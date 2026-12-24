@@ -4,25 +4,18 @@ import { computed, ref } from "vue";
 import type { PullRequestKey, Row } from "@/api/types";
 import InboxAsk from "@/components/inbox/InboxAsk.vue";
 import InboxRowActions from "@/components/inbox/InboxRowActions.vue";
-import ChecksSignal from "@/components/signals/ChecksSignal.vue";
-import ReviewersSignal from "@/components/signals/ReviewersSignal.vue";
-import ThreadsSignal from "@/components/signals/ThreadsSignal.vue";
+import RowSignals from "@/components/inbox/RowSignals.vue";
 import WaitingLine from "@/components/signals/WaitingLine.vue";
 import PRismLabel from "@/components/ui/PRismLabel.vue";
 import PRismMark from "@/components/ui/PRismMark.vue";
 import PRismTipText from "@/components/ui/PRismTipText.vue";
 import PRismTitle from "@/components/ui/PRismTitle.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
-import {
-  formatExactTime,
-  formatNumber,
-  formatRelativeAgo,
-  formatStatusTime,
-} from "@/lib/format";
+import { formatExactTime, formatNumber, formatRelativeAgo } from "@/lib/format";
 import { keyText } from "@/lib/keys";
 import { unravelUrl } from "@/lib/links";
 import { DELETED_ACCOUNT } from "@/lib/names";
-import { checksStarting, standing, standingText, type Standing } from "@/lib/signals";
+import { standing, standingText, type Standing } from "@/lib/signals";
 import { plainTitle } from "@/lib/title";
 
 const props = withDefaults(
@@ -55,7 +48,6 @@ const standingExact = computed<string | null>(() =>
   state.value.at === null ? null : formatExactTime(state.value.at),
 );
 const authorLogin = computed(() => props.row.author?.login ?? DELETED_ACCOUNT);
-const startingChecks = computed(() => checksStarting(props.row));
 
 const shownAsks = computed(() => props.row.asks.slice(0, props.compact ? 1 : 2));
 const moreCount = computed(() => Math.max(0, props.row.asks.length - shownAsks.value.length));
@@ -77,12 +69,6 @@ const titleLabel = computed(() => {
 const archivedTimeText = computed(
   () => `archived ${formatRelativeAgo(props.row.archived_at, props.now)}`,
 );
-const statusTimeText = computed<string>(() => {
-  if (props.archived) return archivedTimeText.value;
-  return state.value.at === null
-    ? ""
-    : formatStatusTime(props.row.status, state.value.at, props.now);
-});
 const archivedTooltip = computed(() =>
   formatExactTime(props.row.archived_at ?? props.row.updated_at),
 );
@@ -136,7 +122,7 @@ function onFocusOut(event: FocusEvent): void {
 <template>
   <article
     class="row"
-    :class="{ 'row--new': props.row.is_new, 'row--open': props.open }"
+    :class="{ 'row--new': props.row.is_new, 'row--open': props.open, 'row--active': active }"
     :data-row-key="keyText(props.row.key)"
     :data-row-url="props.row.url"
     @mouseenter="hovered = true"
@@ -213,32 +199,13 @@ function onFocusOut(event: FocusEvent): void {
       </div>
     </div>
 
-    <div class="row__signals">
-      <span><ThreadsSignal :threads="props.row.threads" :active="active" /></span>
-      <span><ReviewersSignal :reviewers="props.row.reviewers" :now="props.now" :active="active" /></span>
-      <span>
-        <ChecksSignal
-          :checks="props.row.checks"
-          :starting="startingChecks"
-          :active="active"
-        />
-      </span>
-      <PRismTooltip v-if="!props.archived" :disabled="!active" :as-child="true">
-        <span class="status" :class="`status--${state.tone}`" aria-hidden="true">
-          <b>{{ state.word }}</b>{{ " " }}
-          <span class="status__time">{{ statusTimeText }}</span>
-        </span>
-        <template #content>
-          <PRismTipText :text="standingLabel" :note="standingExact" />
-        </template>
-      </PRismTooltip>
-      <span v-else class="status" :class="`status--${state.tone}`">
-        <b>{{ state.word }}</b>{{ " " }}
-        <PRismTooltip :text="archivedTooltip" :disabled="!active" :as-child="true">
-          <span class="status__time">{{ statusTimeText }}</span>
-        </PRismTooltip>
-      </span>
-    </div>
+    <RowSignals
+      :row="props.row"
+      :now="props.now"
+      :state="state"
+      :active="active"
+      :archived="props.archived"
+    />
 
     <div v-if="showLines" class="row__asks" :class="{ 'row__asks--compact': props.compact }">
       <InboxAsk
@@ -353,6 +320,10 @@ function onFocusOut(event: FocusEvent): void {
   height: 21px;
 }
 
+.row--active .row__title {
+  padding-right: 88px;
+}
+
 .row__title-link {
   flex: 0 1 auto;
   min-width: 0;
@@ -458,36 +429,6 @@ function onFocusOut(event: FocusEvent): void {
   align-self: start;
 }
 
-.row__signals > span:not(.status) {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  height: 20px;
-}
-
-.status {
-  display: flex;
-  flex-direction: column;
-  height: 32px;
-  font-size: var(--fs-11);
-  line-height: 16px;
-  color: var(--text-mute);
-  white-space: nowrap;
-}
-
-.status b { font-weight: 500; }
-
-.status__time {
-  font-size: var(--fs-10);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-faint);
-}
-
-.status--stop b { color: var(--danger); }
-.status--go b { color: var(--success); }
-.status--moving b { color: var(--warning); }
-.status--merged b { color: var(--merged); }
-
 .row__asks {
   display: flex;
   flex-direction: column;
@@ -588,14 +529,6 @@ function onFocusOut(event: FocusEvent): void {
     height: 18px;
   }
 
-  .row__signals > span:not(.status) {
-    height: 18px;
-  }
-
-  .row__signals .status {
-    display: none;
-  }
-
   .row__asks {
     margin-top: 3px;
   }
@@ -632,6 +565,8 @@ function onFocusOut(event: FocusEvent): void {
 
 :root[data-density="compact"] .row__title { flex: 0 1 auto; height: 20px; }
 
+:root[data-density="compact"] .row--active .row__title { padding-right: 0; }
+
 :root[data-density="compact"] .row__title-link { font-size: var(--fs-12); }
 
 :root[data-density="compact"] .row__meta {
@@ -653,13 +588,6 @@ function onFocusOut(event: FocusEvent): void {
 }
 
 :root[data-density="compact"] .row__asks { margin-top: 0; }
-
-:root[data-density="compact"] .status {
-  flex-direction: row;
-  gap: 6px;
-  align-items: baseline;
-  height: auto;
-}
 
 @container list (width < 780px) {
   :root[data-density="compact"] .row {

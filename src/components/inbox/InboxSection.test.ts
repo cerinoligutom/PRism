@@ -85,13 +85,12 @@ describe("InboxSection", () => {
       group: group([row("fresh", 1), row("other", 2)]),
     });
     expect(wrapper.get("h2").text()).toContain("Waiting for review or checks");
-    expect(wrapper.get(".list-group__count").text()).toBe("2");
+    expect(wrapper.get(".group-head__count").text()).toBe("2");
     expect(
       wrapper.find('button[aria-label="About Waiting for review or checks"]').exists(),
     ).toBe(true);
-    expect(wrapper.find(".list-group__columns").exists()).toBe(false);
     expect(wrapper.findAll("ul.list-rows > li")).toHaveLength(2);
-    expect(wrapper.get(".list-group__toggle").attributes("aria-expanded")).toBe("true");
+    expect(wrapper.get(".group-head__toggle").attributes("aria-expanded")).toBe("true");
   });
 
   it("does not show the need you or failing sums in the inbox", async () => {
@@ -104,8 +103,8 @@ describe("InboxSection", () => {
       checks: { state: "failed", total: 4, passed: 2, failed: 2, running: 0 },
     });
     const { wrapper } = await mountSection({ group: group([failing]) });
-    expect(wrapper.find(".list-group__you").exists()).toBe(false);
-    expect(wrapper.find(".list-group__failing").exists()).toBe(false);
+    expect(wrapper.find(".group-head__you").exists()).toBe(false);
+    expect(wrapper.find(".group-head__failing").exists()).toBe(false);
   });
 
   it("folds old rows behind Show, unless they are new", async () => {
@@ -116,13 +115,16 @@ describe("InboxSection", () => {
       wrapper.findAll("[data-row-key]").map((item) => item.attributes("data-row-key")),
     ).toEqual(["1:fresh", "1:old-new"]);
     const older = wrapper.get(".inbox-section__older");
-    expect(older.text()).toContain("1 more without an update in 30 days.");
+    expect(older.text()).toContain("1 more without an update in 30 days");
     const show = older.get("button");
-    expect(show.classes()).toEqual(expect.arrayContaining(["btn", "btn-ghost", "btn-sm"]));
+    expect(show.classes()).toContain("text-button");
     expect(show.text()).toBe("Show");
     await show.trigger("click");
     expect(wrapper.findAll("[data-row-key]")).toHaveLength(3);
-    expect(wrapper.find(".inbox-section__older").exists()).toBe(false);
+    expect(wrapper.get(".inbox-section__older").text()).toBe("Show fewer");
+    await wrapper.get(".inbox-section__older button").trigger("click");
+    expect(wrapper.findAll("[data-row-key]")).toHaveLength(2);
+    expect(wrapper.get(".inbox-section__older button").text()).toBe("Show");
   });
 
   it("toggles folding and hides the body when folded", async () => {
@@ -131,8 +133,8 @@ describe("InboxSection", () => {
       folded: true,
     });
     expect(wrapper.find("ul.list-rows").exists()).toBe(false);
-    expect(wrapper.get(".list-group__toggle").attributes("aria-expanded")).toBe("false");
-    await wrapper.get(".list-group__toggle").trigger("click");
+    expect(wrapper.get(".group-head__toggle").attributes("aria-expanded")).toBe("false");
+    await wrapper.get(".group-head__toggle").trigger("click");
     expect(wrapper.emitted("toggle")?.[0]).toEqual(["waiting"]);
   });
 
@@ -140,7 +142,7 @@ describe("InboxSection", () => {
     const { wrapper } = await mountSection({
       group: group([row("fresh", 1), row("old", 40)]),
     });
-    expect(wrapper.get(".list-group__count").text()).toBe("2");
+    expect(wrapper.get(".group-head__count").text()).toBe("2");
     await wrapper.get('[data-open-all="github"]').trigger("click");
     await settle();
     expect(backendMock.openUrl.mock.calls.map((call) => call[0])).toEqual([

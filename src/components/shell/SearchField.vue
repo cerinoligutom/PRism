@@ -45,11 +45,13 @@ defineExpose({ focus, blur });
 <style scoped>
 .search-field {
   width: 240px;
+  min-width: 0;
 }
 
 @container list (width < 780px) {
   .search-field {
-    width: 100%;
+    flex: 1 1 auto;
+    width: auto;
   }
 }
 </style>

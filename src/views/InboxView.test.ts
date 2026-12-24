@@ -236,7 +236,6 @@ describe("InboxView", () => {
     expect(wrapper.get(".empties").text()).toBe(
       "Empty: Needs your review, Needs action, Ready to merge, Needs your teams' review, Your drafts and Merging",
     );
-    expect(wrapper.find(".list-group__columns").exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -244,7 +243,7 @@ describe("InboxView", () => {
     const waiting = makeRows()[1];
     if (waiting === undefined) return;
     const { wrapper } = await setup({ rows: [waiting] });
-    expect(wrapper.get(".list__friendly").text()).toBe("Nothing needs you right now.");
+    expect(wrapper.get(".list__friendly").text()).toBe("Nothing needs you right now");
     expect(wrapper.get(".empties").text()).toBe(
       "Empty: Needs your reply, Needs your review, Needs action, Ready to merge, Needs your teams' review, Your drafts and Merging",
     );
@@ -286,12 +285,12 @@ describe("InboxView", () => {
     const { wrapper } = await setup({ rows });
     expect(wrapper.text()).not.toContain("Old PR");
     expect(wrapper.get(".inbox-section__older").text()).toContain(
-      "1 more without an update in 30 days.",
+      "1 more without an update in 30 days",
     );
     await wrapper.get(".inbox-section__older button").trigger("click");
     expect(wrapper.text()).toContain("Old PR");
 
-    const toggles = wrapper.findAll(".list-group__toggle");
+    const toggles = wrapper.findAll(".group-head__toggle");
     const waitingToggle = toggles.find((button) => button.text().includes("Waiting for review"));
     await waitingToggle?.trigger("click");
     await nextTick();

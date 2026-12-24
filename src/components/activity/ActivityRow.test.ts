@@ -2,6 +2,7 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 
 import type { ActivityItem } from "@/api/types";
+import AskMark from "@/components/ui/AskMark.vue";
 import { makeTestAsk } from "@/lib/testFixtures";
 import ActivityRow from "./ActivityRow.vue";
 
@@ -73,5 +74,30 @@ describe("ActivityRow", () => {
     expect(html.indexOf("No longer needs you")).toBeLessThan(html.indexOf("<time"));
     expect(over.text()).toContain("No longer needs you");
     expect(wrapper.attributes("aria-label")).toContain("No longer needs you");
+  });
+
+  it("shows the new, seen and over asks with the ask mark", () => {
+    const fresh = mount(ActivityRow, {
+      props: { item: item({ state: "new" }), now: 1_000_000 },
+    });
+    const seen = mount(ActivityRow, {
+      props: { item: item({ state: "seen" }), now: 1_000_000 },
+    });
+    const over = mount(ActivityRow, {
+      props: { item: item({ state: "over" }), now: 1_000_000 },
+    });
+    expect(fresh.findComponent(AskMark).props()).toMatchObject({ look: "new", size: 18 });
+    expect(seen.findComponent(AskMark).props("look")).toBe("seen");
+    expect(over.findComponent(AskMark).props("look")).toBe("over");
+    expect(fresh.classes()).not.toContain("item--danger");
+    expect(fresh.classes()).not.toContain("item--ok");
+  });
+
+  it("writes the pull request number in the normal font", () => {
+    const wrapper = mount(ActivityRow, {
+      props: { item: item(), now: 1_000_000 },
+    });
+    expect(wrapper.get(".item__number").text()).toBe("#482");
+    expect(wrapper.find(".mono").exists()).toBe(false);
   });
 });

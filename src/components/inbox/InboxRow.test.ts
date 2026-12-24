@@ -348,10 +348,11 @@ describe("InboxRow", () => {
     await wrapper.get("article").trigger("mouseenter");
     const buttons = wrapper.findAll(".row__action");
     expect(buttons.map((button) => button.attributes("aria-label"))).toEqual([
+      "Archive",
       "Open on Unravel",
       "Open on GitHub",
-      "Archive",
     ]);
+    expect(wrapper.get("article").classes()).toContain("row--active");
     const activeTooltips = wrapper
       .findAllComponents(PRismTooltip)
       .filter((item) => item.props("disabled") === false);
@@ -389,6 +390,7 @@ describe("InboxRow", () => {
     const wrapper = mountRow(archivedRow, { archived: true });
     expect(wrapper.find(".row__asks").exists()).toBe(false);
     expect(wrapper.get(".status").text()).toContain("Merged");
+    expect(wrapper.get(".status").classes()).toContain("status--archived");
     expect(wrapper.get(".status__time").text()).toBe("archived 2d ago");
     expect(wrapper.get(".row__opened-narrow").text()).toContain("archived 2d ago");
     expect(wrapper.get(".status").attributes("aria-hidden")).toBeUndefined();

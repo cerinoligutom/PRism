@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { Check } from "@lucide/vue";
 
 import ActivityRow from "@/components/activity/ActivityRow.vue";
+import GroupHead from "@/components/shell/GroupHead.vue";
 import ListPage from "@/components/shell/ListPage.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismEmpty from "@/components/ui/PRismEmpty.vue";
@@ -107,7 +108,7 @@ onBeforeUnmount(() => {
       class="activity-day"
       :aria-label="group.label"
     >
-      <div class="day">{{ group.label }}</div>
+      <GroupHead :title="group.label" />
       <template v-for="run in group.runs" :key="run.key">
         <ActivityRow
           v-for="(item, index) in run.items"
@@ -123,21 +124,3 @@ onBeforeUnmount(() => {
     </section>
   </ListPage>
 </template>
-
-<style scoped>
-.day {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  height: 34px;
-  display: flex;
-  align-items: center;
-  padding: 0 16px 0 20px;
-  font-size: var(--fs-12);
-  font-weight: 600;
-  color: var(--text-strong);
-  background: color-mix(in oklab, var(--bg-2) 94%, transparent);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--border-1);
-}
-</style>

@@ -1,7 +1,11 @@
 <script lang="ts">
+import type { ListName } from "@/api/types";
+
+export type EmptyList = "inbox" | ListName | "view";
+
 export type ListEmptyState =
   | { readonly kind: "loading"; readonly progress: { readonly done: number; readonly total: number } | null }
-  | { readonly kind: "none" }
+  | { readonly kind: "none"; readonly list: EmptyList }
   | { readonly kind: "other-lists" }
   | { readonly kind: "archive"; readonly afterDays: number }
   | { readonly kind: "search" };
@@ -14,6 +18,17 @@ import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismEmpty from "@/components/ui/PRismEmpty.vue";
 import PRismProgress from "@/components/ui/PRismProgress.vue";
 
+const NONE_TEXT: Record<EmptyList, string> = {
+  inbox: "The ones you write, review or are mentioned in show up here.",
+  authored: "The ones you write show up here.",
+  review_requested: "The ones you or your teams are asked to review show up here.",
+  assigned: "The ones assigned to you show up here.",
+  involved: "The ones you write, review or are mentioned in show up here.",
+  tracked: "The open ones of the repositories you track show up here.",
+  all: "The ones you write, review or are mentioned in show up here.",
+  view: "The ones that fit this view show up here.",
+};
+
 const props = defineProps<{ state: ListEmptyState }>();
 
 const emit = defineEmits<{ "clear-search": [] }>();
@@ -24,6 +39,14 @@ const archiveText = computed<string>(() => {
   const days = props.state.afterDays;
   return `Pull requests that were merged or closed move here after ${days} ${days === 1 ? "day" : "days"} without an update.`;
 });
+
+const noneText = computed<string>(() =>
+  props.state.kind === "none" ? NONE_TEXT[props.state.list] : "",
+);
+
+const chooseRepositories = computed(
+  () => props.state.kind === "none" && props.state.list === "tracked",
+);
 </script>
 
 <template>
@@ -47,8 +70,12 @@ const archiveText = computed<string>(() => {
   <PRismEmpty
     v-else-if="props.state.kind === 'none'"
     title="No open pull requests"
-    text="The ones you write, review or are mentioned in show up here."
-  />
+    :text="noneText"
+  >
+    <PRismButton v-if="chooseRepositories" to="/settings/repositories">
+      Choose repositories
+    </PRismButton>
+  </PRismEmpty>
   <PRismEmpty
     v-else-if="props.state.kind === 'other-lists'"
     title="Nothing needs you right now"

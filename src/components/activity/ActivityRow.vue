@@ -3,7 +3,7 @@ import { computed } from "vue";
 import { Check } from "@lucide/vue";
 
 import type { ActivityItem } from "@/api/types";
-import AskIcon from "@/components/ui/AskIcon.vue";
+import AskMark from "@/components/ui/AskMark.vue";
 import AskText from "@/components/ui/AskText.vue";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
 import PRismTitle from "@/components/ui/PRismTitle.vue";
@@ -34,11 +34,6 @@ const line = computed(() =>
 const clock = computed(() => formatClock(props.item.ask.at));
 const iso = computed(() => new Date(props.item.ask.at * 1000).toISOString());
 const inRun = computed(() => !props.firstInRun || !props.lastInRun);
-const toneClass = computed(() => {
-  if (line.value.tone === "danger") return "item--danger";
-  if (line.value.tone === "success") return "item--ok";
-  return "";
-});
 const itemLabel = computed(() => {
   const state =
     props.item.state === "over"
@@ -56,7 +51,6 @@ const itemLabel = computed(() => {
     class="item"
     :class="[
       `item--${props.item.state}`,
-      toneClass,
       {
         'item--open': props.open,
         'item--in-run': inRun,
@@ -72,7 +66,7 @@ const itemLabel = computed(() => {
     @click="emit('open')"
   >
     <span class="item__dot" aria-hidden="true"></span>
-    <AskIcon :name="line.icon" class="item__icon" />
+    <AskMark class="item__mark" :icon="line.icon" :look="props.item.state" />
     <div class="item__body">
       <div class="item__line">
         <span v-if="line.person !== null" class="item__avatar">
@@ -93,7 +87,7 @@ const itemLabel = computed(() => {
       </div>
       <div v-if="props.lastInRun" class="item__pr">
         <b>{{ props.item.owner }}/{{ props.item.repo }}</b>
-        <span class="mono">#{{ props.item.number }}</span>
+        <span class="item__number">#{{ props.item.number }}</span>
         <PRismTitle :title="props.item.title" />
       </div>
     </div>
@@ -150,25 +144,8 @@ const itemLabel = computed(() => {
   background: var(--accent);
 }
 
-.item__icon {
-  margin-top: 3px;
-  color: var(--text-faint);
-}
-
-.item--new .item__icon {
-  color: var(--accent);
-}
-
-.item--danger .item__icon {
-  color: var(--danger);
-}
-
-.item--ok .item__icon {
-  color: var(--success);
-}
-
-.item--over .item__icon {
-  color: var(--text-disabled);
+.item__mark {
+  margin-top: 1px;
 }
 
 .item__body {
@@ -207,6 +184,7 @@ const itemLabel = computed(() => {
 
 .item__pr {
   font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
   color: var(--text-faint);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -218,16 +196,18 @@ const itemLabel = computed(() => {
   color: var(--text-mute);
 }
 
-.item__pr .mono {
+.item__number {
   margin-left: 4px;
   margin-right: 6px;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
 }
 
 .item__time {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: var(--fs-10);
+  font-variant-numeric: tabular-nums;
   line-height: 22px;
   color: var(--text-faint);
 }

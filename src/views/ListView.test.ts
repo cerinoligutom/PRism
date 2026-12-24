@@ -195,8 +195,8 @@ describe("ListView", () => {
     const { wrapper } = await setup();
     expect(wrapper.get(".page-head__title").text()).toBe("Authored by me");
     expect(wrapper.find(".page-head__summary").exists()).toBe(false);
-    expect(wrapper.get(".list-group__title").text()).toBe("All pull requests");
-    expect(wrapper.get(".list-group__count").text()).toBe("2");
+    expect(wrapper.get(".group-head__title").text()).toBe("Pull requests");
+    expect(wrapper.get(".group-head__count").text()).toBe("2");
     expect(wrapper.findAll("[data-row-title]").map((item) => item.text())).toEqual([
       "Draft pull request",
       "Failing web pull request",
@@ -250,11 +250,11 @@ describe("ListView", () => {
     await settle();
     expect(router.currentRoute.value.query.group).toBe("repository");
     const groups = wrapper.findAll("section.list-group");
-    expect(groups.map((item) => item.get(".list-group__name").text())).toEqual([
+    expect(groups.map((item) => item.get(".group-head__name").text())).toEqual([
       "acme/api",
       "acme/web",
     ]);
-    expect(groups.map((item) => item.get(".list-group__count").text())).toEqual(["1", "1"]);
+    expect(groups.map((item) => item.get(".group-head__count").text())).toEqual(["1", "1"]);
 
     router.back();
     await settle();
@@ -268,12 +268,12 @@ describe("ListView", () => {
     const { wrapper } = await setup("/list/authored?group=repository");
     const webGroup = wrapper
       .findAll("section.list-group")
-      .find((item) => item.get(".list-group__name").text() === "acme/web");
+      .find((item) => item.get(".group-head__name").text() === "acme/web");
     if (webGroup === undefined) throw new Error("missing acme/web group");
-    expect(webGroup.get(".list-group__toggle").attributes("aria-expanded")).toBe("true");
-    await webGroup.get(".list-group__toggle").trigger("click");
+    expect(webGroup.get(".group-head__toggle").attributes("aria-expanded")).toBe("true");
+    await webGroup.get(".group-head__toggle").trigger("click");
     await nextTick();
-    expect(webGroup.get(".list-group__toggle").attributes("aria-expanded")).toBe("false");
+    expect(webGroup.get(".group-head__toggle").attributes("aria-expanded")).toBe("false");
     expect(wrapper.findAll("[data-row-title]").map((item) => item.text())).toEqual([
       "Draft pull request",
     ]);
@@ -284,10 +284,10 @@ describe("ListView", () => {
 
     const second = await setup("/list/review_requested?group=repository");
     const remembered = second.wrapper.get("section.list-group");
-    expect(remembered.get(".list-group__name").text()).toBe("acme/web");
-    expect(remembered.get(".list-group__toggle").attributes("aria-expanded")).toBe("false");
+    expect(remembered.get(".group-head__name").text()).toBe("acme/web");
+    expect(remembered.get(".group-head__toggle").attributes("aria-expanded")).toBe("false");
     expect(second.wrapper.findAll("[data-row-title]")).toHaveLength(0);
-    await remembered.get(".list-group__toggle").trigger("click");
+    await remembered.get(".group-head__toggle").trigger("click");
     await nextTick();
     expect(second.wrapper.findAll("[data-row-title]").map((item) => item.text())).toEqual([
       "Failing review request",
@@ -296,24 +296,21 @@ describe("ListView", () => {
     second.wrapper.unmount();
   });
 
-  it("shows Open all in every group, keeps the grouped summary and no column names", async () => {
+  it("shows Open all in every group and keeps the grouped summary", async () => {
     const { wrapper } = await setup("/list/authored?group=repository");
     const groups = wrapper.findAll("section.list-group");
     expect(groups).toHaveLength(2);
-    expect(wrapper.findAll(".list-group__columns")).toHaveLength(0);
     expect(wrapper.get(".page-head__summary").text()).toBe("2 pull requests");
     expect(wrapper.findAll("[data-open-all]")).toHaveLength(4);
     wrapper.unmount();
   });
 
-  it("gives a list without groups the title All pull requests and no summary", async () => {
+  it("gives a list without groups the title Pull requests and no summary", async () => {
     const { wrapper } = await setup("/list/authored");
     expect(wrapper.findAll("[data-row-group]")).toHaveLength(1);
-    expect(wrapper.get(".list-group__title").text()).toBe("All pull requests");
-    expect(wrapper.get(".list-group__count").text()).toBe("2");
-    expect(wrapper.find(".list-group__columns").exists()).toBe(false);
-    expect(wrapper.find(".list-group__placeholder").exists()).toBe(false);
-    expect(wrapper.find(".list-group__toggle").exists()).toBe(false);
+    expect(wrapper.get(".group-head__title").text()).toBe("Pull requests");
+    expect(wrapper.get(".group-head__count").text()).toBe("2");
+    expect(wrapper.find(".group-head__toggle").exists()).toBe(false);
     expect(wrapper.find(".page-head__summary").exists()).toBe(false);
     wrapper.unmount();
   });
@@ -424,14 +421,63 @@ describe("ListView", () => {
     wrapper.unmount();
   });
 
-  it("shows only the message when a saved view no longer exists", async () => {
-    const { wrapper } = await setup("/view/missing");
-    expect(wrapper.text()).toContain("This view doesn't exist any more.");
-    expect(wrapper.find(".page-head").exists()).toBe(false);
+  it("offers the way to the inbox when a saved view no longer exists", async () => {
+    const { wrapper, router } = await setup("/view/missing");
+    expect(wrapper.get(".page-head__title").text()).toBe("View");
     expect(wrapper.find(".page-head__summary").exists()).toBe(false);
+    expect(wrapper.text()).toContain("This view doesn't exist any more");
+    expect(wrapper.text()).not.toContain("This view doesn't exist any more.");
     expect(wrapper.find("[data-search-input]").exists()).toBe(false);
     expect(wrapper.find(".list__toolbar").exists()).toBe(false);
-    expect(wrapper.findAll("button")).toHaveLength(0);
+    const link = wrapper.get("a");
+    expect(link.text()).toBe("Go to the inbox");
+    expect(link.attributes("href")).toBe("/");
+    await link.trigger("click");
+    await settle();
+    await nextTick();
+    expect(router.currentRoute.value.path).toBe("/");
+    wrapper.unmount();
+  });
+
+  it.each([
+    ["authored", "The ones you write show up here."],
+    ["review_requested", "The ones you or your teams are asked to review show up here."],
+    ["assigned", "The ones assigned to you show up here."],
+    ["involved", "The ones you write, review or are mentioned in show up here."],
+    ["tracked", "The open ones of the repositories you track show up here."],
+    ["all", "The ones you write, review or are mentioned in show up here."],
+  ] as const)("explains why the %s list is empty", async (name, text) => {
+    const { wrapper } = await setup(`/list/${name}`, []);
+    expect(wrapper.text()).toContain(text);
+    expect(wrapper.text()).not.toContain("Nothing matches");
+    wrapper.unmount();
+  });
+
+  it("explains an empty saved view without saying nothing matches", async () => {
+    const passing = makeTestRow({
+      key: { account_id: 1, id: "passing" },
+      title: "Passing pull request",
+      owner: "acme",
+      repo: "api",
+      number: 11,
+      status: "draft",
+      checks: { state: "passed", total: 3, passed: 3, failed: 0, running: 0 },
+      lists: {
+        authored: true,
+        review_requested: false,
+        assigned: false,
+        involved: true,
+        tracked: false,
+      },
+    });
+    const { wrapper } = await setup("/view/v1", [passing]);
+    expect(wrapper.text()).toContain("The ones that fit this view show up here.");
+    expect(wrapper.text()).not.toContain("Nothing matches");
+
+    await wrapper.get("[data-search-input]").setValue("nothing like this");
+    await settle();
+    await nextTick();
+    expect(wrapper.text()).toContain("Nothing matches");
     wrapper.unmount();
   });
 

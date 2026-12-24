@@ -99,16 +99,14 @@ describe("ListGroup", () => {
     expect(section.attributes("data-row-group")).toBeDefined();
     expect(section.attributes("aria-labelledby")).toBe(heading.attributes("id"));
     expect(heading.text()).toContain("Waiting");
-    expect(wrapper.get(".list-group__count").text()).toBe("2");
-    expect(wrapper.get(".list-group__new").text()).toBe("2 new");
-    expect(wrapper.find(".list-group__dot").exists()).toBe(true);
+    expect(wrapper.get(".group-head__count").text()).toBe("2");
+    expect(wrapper.get(".group-head__new").text()).toBe("2 new");
+    expect(wrapper.find(".group-head__dot").exists()).toBe(true);
     expect(
       wrapper.find('button[aria-label="About Waiting"]').exists(),
     ).toBe(true);
-    expect(wrapper.find(".list-group__columns").exists()).toBe(false);
-    expect(wrapper.find(".list-group__placeholder").exists()).toBe(false);
     expect(wrapper.findAll("[data-open-all]")).toHaveLength(2);
-    const toggle = wrapper.get(".list-group__toggle");
+    const toggle = wrapper.get(".group-head__toggle");
     expect(toggle.attributes("aria-expanded")).toBe("true");
     expect(wrapper.find(`[id="${toggle.attributes("aria-controls")}"]`).exists()).toBe(true);
   });
@@ -119,8 +117,8 @@ describe("ListGroup", () => {
       title: "Waiting",
       count: 7,
     });
-    expect(wrapper.get(".list-group__count").text()).toBe("7");
-    expect(wrapper.find(".list-group__new").exists()).toBe(false);
+    expect(wrapper.get(".group-head__count").text()).toBe("7");
+    expect(wrapper.find(".group-head__new").exists()).toBe(false);
   });
 
   it("counts new rows when no fresh prop is given", async () => {
@@ -128,18 +126,16 @@ describe("ListGroup", () => {
       rows: [makeRow("a", { is_new: true }), makeRow("b", { is_new: false })],
       title: "acme/web",
     });
-    expect(wrapper.get(".list-group__new").text()).toBe("1 new");
+    expect(wrapper.get(".group-head__new").text()).toBe("1 new");
   });
 
-  it("gives a list without groups the title All pull requests and folds nothing", async () => {
+  it("gives a list without groups the title Pull requests and folds nothing", async () => {
     const wrapper = await mountGroup({});
-    expect(wrapper.get("h2").text()).toBe("All pull requests");
+    expect(wrapper.get("h2").text()).toBe("Pull requests");
     const section = wrapper.get("section");
     expect(section.attributes("aria-labelledby")).toBe(wrapper.get("h2").attributes("id"));
-    expect(wrapper.find(".list-group__toggle").exists()).toBe(false);
-    expect(wrapper.get(".list-group__title").findAll("svg")).toHaveLength(0);
-    expect(wrapper.find(".list-group__placeholder").exists()).toBe(false);
-    expect(wrapper.find(".list-group__columns").exists()).toBe(false);
+    expect(wrapper.find(".group-head__toggle").exists()).toBe(false);
+    expect(wrapper.get(".group-head__title").findAll("svg")).toHaveLength(0);
     expect(wrapper.findAll("[data-row-key]")).toHaveLength(2);
   });
 
@@ -158,10 +154,10 @@ describe("ListGroup", () => {
       makeRow("four", { checks: noChecks }),
     ];
     const wrapper = await mountGroup({ title: "acme/web", rows });
-    expect(wrapper.get(".list-group__you").text()).toBe("2 need you");
-    expect(wrapper.get(".list-group__you").find(".list-group__block").exists()).toBe(true);
-    expect(wrapper.get(".list-group__failing").text()).toBe("2 failing");
-    const disc = wrapper.get(".list-group__failing").findComponent(PRismMark);
+    expect(wrapper.get(".group-head__you").text()).toBe("2 need you");
+    expect(wrapper.get(".group-head__you").find(".group-head__block").exists()).toBe(true);
+    expect(wrapper.get(".group-head__failing").text()).toBe("2 failing");
+    const disc = wrapper.get(".group-head__failing").findComponent(PRismMark);
     expect(disc.props("kind")).toBe("stop");
     expect(disc.props("size")).toBe(12);
 
@@ -174,15 +170,15 @@ describe("ListGroup", () => {
         }),
       ],
     });
-    expect(singular.get(".list-group__you").text()).toBe("1 needs you");
-    expect(singular.get(".list-group__failing").text()).toBe("1 failing");
+    expect(singular.get(".group-head__you").text()).toBe("1 needs you");
+    expect(singular.get(".group-head__failing").text()).toBe("1 failing");
 
     const none = await mountGroup({
       title: "acme/web",
       rows: [makeRow("one", { asks: [], checks: noChecks })],
     });
-    expect(none.find(".list-group__you").exists()).toBe(false);
-    expect(none.find(".list-group__failing").exists()).toBe(false);
+    expect(none.find(".group-head__you").exists()).toBe(false);
+    expect(none.find(".group-head__failing").exists()).toBe(false);
   });
 
   it("hides the sums when asked, as in the inbox", async () => {
@@ -196,8 +192,8 @@ describe("ListGroup", () => {
         }),
       ],
     });
-    expect(wrapper.find(".list-group__you").exists()).toBe(false);
-    expect(wrapper.find(".list-group__failing").exists()).toBe(false);
+    expect(wrapper.find(".group-head__you").exists()).toBe(false);
+    expect(wrapper.find(".group-head__failing").exists()).toBe(false);
   });
 
   it("shows no sums in the archive, where nothing needs anyone", async () => {
@@ -210,20 +206,20 @@ describe("ListGroup", () => {
         }),
       ],
     });
-    expect(wrapper.find(".list-group__you").exists()).toBe(false);
-    expect(wrapper.find(".list-group__failing").exists()).toBe(false);
+    expect(wrapper.find(".group-head__you").exists()).toBe(false);
+    expect(wrapper.find(".group-head__failing").exists()).toBe(false);
   });
 
   it("shows no toggle and no chevron when folded is not given", async () => {
     const wrapper = await mountGroup({ title: "acme/web" });
-    expect(wrapper.find(".list-group__toggle").exists()).toBe(false);
-    expect(wrapper.get(".list-group__title").findAll("svg")).toHaveLength(0);
+    expect(wrapper.find(".group-head__toggle").exists()).toBe(false);
+    expect(wrapper.get(".group-head__title").findAll("svg")).toHaveLength(0);
     expect(wrapper.findAll("[data-row-key]")).toHaveLength(2);
   });
 
   it("folds with a toggle that emits toggle", async () => {
     const wrapper = await mountGroup({ title: "acme/web", folded: false });
-    const toggle = wrapper.get(".list-group__toggle");
+    const toggle = wrapper.get(".group-head__toggle");
     expect(toggle.attributes("aria-expanded")).toBe("true");
     expect(toggle.find("svg").exists()).toBe(true);
     await toggle.trigger("click");
@@ -248,7 +244,22 @@ describe("ListGroup", () => {
     });
     expect(folded.find("ul.list-rows").exists()).toBe(false);
     expect(folded.find(".extra").exists()).toBe(false);
-    expect(folded.get(".list-group__new").text()).toBe("1 new");
-    expect(folded.get(".list-group__toggle").attributes("aria-expanded")).toBe("false");
+    expect(folded.get(".group-head__new").text()).toBe("1 new");
+    expect(folded.get(".group-head__toggle").attributes("aria-expanded")).toBe("false");
+  });
+
+  it("folds from its title, and not from the info button or Open all", async () => {
+    const wrapper = await mountGroup({
+      title: "acme/web",
+      folded: false,
+      explanation: "Why this group.",
+    });
+    const emitted = () => wrapper.emitted("toggle")?.length ?? 0;
+    await wrapper.get(".group-head__toggle").trigger("click");
+    expect(emitted()).toBe(1);
+
+    await wrapper.get('button[aria-label="About acme/web"]').trigger("click");
+    await wrapper.get('[data-open-all="github"]').trigger("click");
+    expect(emitted()).toBe(1);
   });
 });

@@ -3,7 +3,6 @@ import { computed, ref } from "vue";
 
 import type { Row, Section } from "@/api/types";
 import ListGroup from "@/components/shell/ListGroup.vue";
-import PRismButton from "@/components/ui/PRismButton.vue";
 import { splitOlderRows, type SectionGroup } from "@/lib/sections";
 
 const props = defineProps<{
@@ -27,7 +26,7 @@ const displayedRows = computed<readonly Row[]>(() =>
 );
 const fresh = computed(() => props.group.rows.filter((row) => row.is_new).length);
 const olderLabel = computed(
-  () => `${split.value.older.length} more without an update in ${props.recentDays} ${props.recentDays === 1 ? "day" : "days"}.`,
+  () => `${split.value.older.length} more without an update in ${props.recentDays} ${props.recentDays === 1 ? "day" : "days"}`,
 );
 </script>
 
@@ -46,8 +45,11 @@ const olderLabel = computed(
     @toggle="emit('toggle', props.group.section)"
   >
     <div v-if="split.older.length > 0 && !showOlder" class="inbox-section__older">
-      {{ olderLabel }}
-      <PRismButton variant="ghost" size="sm" @click="showOlder = true">Show</PRismButton>
+      <span>{{ olderLabel }}</span>
+      <button type="button" class="text-button" @click="showOlder = true">Show</button>
+    </div>
+    <div v-else-if="split.older.length > 0" class="inbox-section__older">
+      <button type="button" class="text-button" @click="showOlder = false">Show fewer</button>
     </div>
   </ListGroup>
 </template>
@@ -56,7 +58,8 @@ const olderLabel = computed(
 .inbox-section__older {
   display: flex;
   align-items: center;
-  padding: 6px 16px 6px 58px;
+  gap: 8px;
+  padding: 6px 16px 6px 56px;
   font-size: var(--fs-11);
   font-variant-numeric: tabular-nums;
   line-height: 24px;

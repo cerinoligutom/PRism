@@ -26,24 +26,6 @@ const emit = defineEmits<{
 <template>
   <div class="row__actions" @click.stop @auxclick.middle.stop>
     <PRismIconButton
-      label="Open on Unravel"
-      size="sm"
-      quiet
-      class="row__action"
-      @click="emit('open-url', props.unravel)"
-    >
-      <UnravelIcon class="icon icon--sm icon--filled" />
-    </PRismIconButton>
-    <PRismIconButton
-      label="Open on GitHub"
-      size="sm"
-      quiet
-      class="row__action"
-      @click="emit('open-url', props.url)"
-    >
-      <GitHubIcon class="icon icon--sm icon--filled" />
-    </PRismIconButton>
-    <PRismIconButton
       v-if="props.archived"
       label="Take out of the archive"
       size="sm"
@@ -63,13 +45,31 @@ const emit = defineEmits<{
     >
       <Archive class="icon icon--sm" aria-hidden="true" />
     </PRismIconButton>
+    <PRismIconButton
+      label="Open on Unravel"
+      size="sm"
+      quiet
+      class="row__action"
+      @click="emit('open-url', props.unravel)"
+    >
+      <UnravelIcon class="icon icon--sm icon--filled" />
+    </PRismIconButton>
+    <PRismIconButton
+      label="Open on GitHub"
+      size="sm"
+      quiet
+      class="row__action"
+      @click="emit('open-url', props.url)"
+    >
+      <GitHubIcon class="icon icon--sm icon--filled" />
+    </PRismIconButton>
   </div>
 </template>
 
 <style scoped>
 .row__actions {
   position: absolute;
-  top: 6px;
+  top: 8px;
   right: calc(
     16px + var(--slot-threads) + var(--slot-reviewers) + var(--slot-checks) + var(--slot-status) +
       4 * var(--slot-gap)
@@ -77,34 +77,23 @@ const emit = defineEmits<{
   z-index: 1;
   display: flex;
   gap: 2px;
-  padding: 1px;
-  border-radius: var(--r-2);
-  border: 1px solid var(--border-1);
-  background: var(--bg-1);
-  box-shadow: var(--shadow-1);
-}
-
-.row__actions :deep(.row__action) {
-  border-radius: var(--r-1);
+  height: 24px;
 }
 
 @container list (width < 780px) {
   .row__actions {
-    top: 7px;
     right: 16px;
-    padding: 0;
-    border: 0;
-    box-shadow: 0 0 0 1px var(--border-1), var(--shadow-1);
   }
 }
 
 :root[data-density="compact"] .row__actions {
-  top: 1px;
+  top: 3px;
+  padding-left: 10px;
+  background: var(--surface);
 }
 
 @container list (width < 780px) {
   :root[data-density="compact"] .row__actions {
-    top: 3px;
     right: calc(
       16px + var(--slot-threads) + var(--slot-reviewers) + var(--slot-checks) + 3 * var(--slot-gap)
     );

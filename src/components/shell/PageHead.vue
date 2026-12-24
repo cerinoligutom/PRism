@@ -36,7 +36,10 @@ const props = withDefaults(defineProps<Props>(), { summary: "" });
   font-weight: 600;
   color: var(--text-strong);
   white-space: nowrap;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .page-head__summary {
@@ -58,13 +61,18 @@ const props = withDefaults(defineProps<Props>(), { summary: "" });
   min-width: 0;
 }
 
+.page-head__tools :deep(.btn) {
+  flex: none;
+}
+
 @container (width < 780px) {
   .page-head__summary {
     display: none;
   }
 
+  /* The search keeps at least 200px beside the 28px view options and their 6px gap. */
   .page-head__tools {
-    flex: 1 1 auto;
+    flex: 1 0 234px;
   }
 }
 </style>

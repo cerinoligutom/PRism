@@ -89,6 +89,7 @@ function onAuxClick(event: MouseEvent): void {
   gap: 7px;
   height: 25px;
   margin-left: -6px;
+  margin-right: -6px;
   padding: 0 6px;
   border-radius: var(--r-2);
   min-width: 0;

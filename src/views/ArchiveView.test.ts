@@ -296,10 +296,9 @@ describe("ArchiveView", () => {
   it("has a head and its buttons open the archived pull requests", async () => {
     const { wrapper } = await setup();
     expect(wrapper.findAll("[data-row-group]")).toHaveLength(1);
-    expect(wrapper.get(".list-group__title").text()).toBe("All pull requests");
-    expect(wrapper.get(".list-group__count").text()).toBe("2");
-    expect(wrapper.find(".list-group__columns").exists()).toBe(false);
-    expect(wrapper.find(".list-group__toggle").exists()).toBe(false);
+    expect(wrapper.get(".group-head__title").text()).toBe("Pull requests");
+    expect(wrapper.get(".group-head__count").text()).toBe("2");
+    expect(wrapper.find(".group-head__toggle").exists()).toBe(false);
     expect(wrapper.get('[data-open-all="github"]').attributes("aria-label")).toBe(
       "Open all 2 on GitHub",
     );
