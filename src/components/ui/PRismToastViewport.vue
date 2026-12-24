@@ -1,10 +1,17 @@
 <script setup lang="ts">
-import { useToastStore, type ToastVariant } from "@/stores/toast";
+import { X } from "@lucide/vue";
+import { useToastStore, type Toast, type ToastVariant } from "@/stores/toast";
 
 const store = useToastStore();
 
-function variantClass(v: ToastVariant): string {
-  return `toast-item--${v}`;
+function variantClass(variant: ToastVariant): string {
+  return `toast-item--${variant}`;
+}
+
+function runAction(toast: Toast): void {
+  if (toast.action === undefined) return;
+  store.dismiss(toast.id);
+  toast.action.run();
 }
 </script>
 
@@ -12,26 +19,37 @@ function variantClass(v: ToastVariant): string {
   <Teleport to="body">
     <div class="toast-viewport" role="region" aria-label="Notifications">
       <TransitionGroup name="toast" tag="div" class="toast-stack">
-        <button
+        <div
           v-for="toast in store.toasts"
           :key="toast.id"
-          type="button"
           class="toast-item"
           :class="variantClass(toast.variant)"
-          :aria-label="`Dismiss notification: ${toast.message}`"
-          @click="store.dismiss(toast.id)"
+          role="status"
         >
           <span class="toast-item__text">{{ toast.message }}</span>
-        </button>
+          <button
+            v-if="toast.action"
+            type="button"
+            class="toast-item__action"
+            @click="runAction(toast)"
+          >
+            {{ toast.action.label }}
+          </button>
+          <button
+            type="button"
+            class="toast-item__close"
+            :aria-label="`Dismiss notification: ${toast.message}`"
+            @click="store.dismiss(toast.id)"
+          >
+            <X class="toast-item__close-icon" aria-hidden="true" />
+          </button>
+        </div>
       </TransitionGroup>
     </div>
   </Teleport>
 </template>
 
 <style>
-/* Viewport is unscoped so callers can target / adjust without piercing
- * `:deep`. The button styles use design tokens so theme + accent swaps
- * propagate without local overrides. */
 .toast-viewport {
   position: fixed;
   bottom: 44px;
@@ -53,7 +71,8 @@ function variantClass(v: ToastVariant): string {
   pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  padding: 10px 16px;
+  gap: 10px;
+  padding: 10px 10px 10px 16px;
   border-radius: var(--r-3);
   font-size: var(--fs-12);
   font-weight: 500;
@@ -61,26 +80,54 @@ function variantClass(v: ToastVariant): string {
   color: var(--text-strong);
   border: 1px solid var(--border-2);
   box-shadow: 0 8px 24px oklch(0 0 0 / 0.22);
-  cursor: pointer;
   max-width: 480px;
-  text-align: center;
   font-family: inherit;
   transition: transform 0.12s, box-shadow 0.12s;
-}
-
-.toast-item:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 12px 28px oklch(0 0 0 / 0.28);
-}
-
-.toast-item:focus-visible {
-  outline: none;
-  box-shadow: 0 8px 24px oklch(0 0 0 / 0.22), 0 0 0 2px var(--focus-ring);
 }
 
 .toast-item__text {
   white-space: pre-line;
   line-height: 1.4;
+}
+
+.toast-item__action {
+  border: 0;
+  border-radius: var(--r-2);
+  padding: 4px 9px;
+  background: color-mix(in oklab, currentColor 16%, transparent);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.toast-item__action:hover {
+  background: color-mix(in oklab, currentColor 26%, transparent);
+}
+
+.toast-item__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-2);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.toast-item__close:hover {
+  opacity: 1;
+  background: color-mix(in oklab, currentColor 14%, transparent);
+}
+
+.toast-item__close-icon {
+  width: 14px;
+  height: 14px;
 }
 
 .toast-item--success {
@@ -107,8 +154,6 @@ function variantClass(v: ToastVariant): string {
   border-color: color-mix(in oklch, var(--danger) 30%, transparent);
 }
 
-/* Stack entry / exit animation. New items slide up from the bottom; dismissed
- * items fade out in place so the click-to-dismiss feedback is immediate. */
 .toast-enter-active,
 .toast-leave-active {
   transition: opacity 0.18s, transform 0.18s;
@@ -126,5 +171,13 @@ function variantClass(v: ToastVariant): string {
 
 .toast-move {
   transition: transform 0.2s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-enter-active,
+  .toast-leave-active,
+  .toast-move {
+    transition: none;
+  }
 }
 </style>

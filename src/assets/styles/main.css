@@ -6,7 +6,6 @@
 
 @import "./tokens.css";
 @import "./primitives.css";
-@import "./pr-status.css";
 
 /* Map design tokens to Tailwind v4 `@theme` so utilities like `bg-surface`,
  * `text-fg-mute`, `text-accent` resolve against the OKLCH-backed CSS vars
@@ -61,9 +60,8 @@
 
 /* Row density data-attribute → CSS var consumed by .pr-row in primitives.css.
  * Components that want to respect density can use `height: var(--row-h)`. */
-:root[data-density="tight"]       { --row-h: var(--row-h-tight); }
+:root[data-density="compact"]     { --row-h: var(--row-h-tight); }
 :root[data-density="comfortable"] { --row-h: var(--row-h-comfortable); }
-:root[data-density="roomy"]       { --row-h: var(--row-h-roomy); }
 :root:not([data-density])         { --row-h: var(--row-h-comfortable); }
 
 /* App-level page rules. The window itself is provided by Tauri's native

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import DOMPurify, { type Config as DOMPurifyConfig } from "dompurify";
 import { bundledLanguages, type BundledLanguage } from "shiki";
 
+import { backend } from "@/api";
 import { loadHighlighter } from "@/lib/highlighter";
 
 /**
@@ -235,7 +235,7 @@ async function onClick(event: MouseEvent): Promise<void> {
   event.preventDefault();
   if (!/^(https?|mailto):/.test(href)) return;
   try {
-    await openUrl(href);
+    await backend.openUrl(href);
   } catch (err) {
     // eslint-disable-next-line no-console
     console.warn("failed to open markdown link", err);

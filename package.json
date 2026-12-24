@@ -18,17 +18,16 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
     "typecheck": "vue-tsc --noEmit",
-    "lint": "echo 'lint wiring lands in a follow-up PR' && exit 0",
     "bump-version": "node scripts/bump-version.ts",
     "check-version": "node scripts/bump-version.ts --check",
-    "stamp-changelog": "node scripts/stamp-changelog.ts"
+    "stamp-changelog": "node scripts/stamp-changelog.ts",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@fontsource/mona-sans": "5.3.1",
+    "@lucide/vue": "1.96.0",
     "@tauri-apps/api": "2.13.0",
-    "@tauri-apps/plugin-deep-link": "2.6.3",
-    "@tauri-apps/plugin-notification": "2.8.1",
-    "@tauri-apps/plugin-opener": "2.7.3",
     "@vueuse/core": "15.1.0",
     "dompurify": "3.5.1",
     "marked": "18.4.2",
@@ -43,9 +42,12 @@
     "@tauri-apps/cli": "2.13.1",
     "@types/node": "26.6.12",
     "@vitejs/plugin-vue": "6.1.1",
+    "@vue/test-utils": "2.6.0",
+    "happy-dom": "21.0.4",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "vite": "8.4.4",
+    "vitest": "5.1.2",
     "vue-tsc": "3.4.2"
   }
 }

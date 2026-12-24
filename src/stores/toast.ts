@@ -1,17 +1,12 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 
-/**
- * Reusable transient toast system. Toasts render in a bottom-right viewport
- * mounted once in `App.vue` (see `PRismToastViewport.vue`); any component
- * can call `useToastStore().show(...)` to enqueue one. Toasts auto-dismiss
- * after their configured `duration` and are also click-to-dismiss.
- *
- * Variants map to the four design-token colour roles (`success`, `info`,
- * `warning`, `danger`) so callers don't reinvent styling per surface. The
- * default is `info` so a bare `show("…")` works without ceremony.
- */
 export type ToastVariant = "success" | "info" | "warning" | "danger";
+
+export interface ToastAction {
+  readonly label: string;
+  readonly run: () => void;
+}
 
 export interface Toast {
   readonly id: string;
@@ -19,28 +14,20 @@ export interface Toast {
   readonly variant: ToastVariant;
   /** Milliseconds before auto-dismiss. `0` = sticky (manual dismiss only). */
   readonly duration: number;
+  readonly action?: ToastAction;
 }
 
 export interface ToastOptions {
   readonly variant?: ToastVariant;
   readonly duration?: number;
+  readonly action?: ToastAction;
 }
 
 const DEFAULT_DURATION_MS = 3000;
-
-/**
- * Soft cap on the visible stack. A 5th toast bumps the oldest out so the
- * stack can't blanket the viewport during a fast burst (e.g. an org-level
- * "Track all" toggle that fans out per-repo writes). Tune if a real surface
- * needs more.
- */
 const MAX_VISIBLE = 4;
 
 export const useToastStore = defineStore("toast", () => {
   const toasts = ref<readonly Toast[]>([]);
-
-  // Per-toast auto-dismiss timers. Kept outside the reactive ref because the
-  // timer ids are plumbing - mutating them shouldn't trigger renders.
   const timers = new Map<string, number>();
 
   function makeId(): string {
@@ -55,11 +42,6 @@ export const useToastStore = defineStore("toast", () => {
     }
   }
 
-  /**
-   * Enqueue a toast. Returns the toast id so callers can dismiss it
-   * programmatically (e.g. a long-running operation that wants to clear its
-   * own progress toast on completion).
-   */
   function show(message: string, options: ToastOptions = {}): string {
     const id = makeId();
     const toast: Toast = {
@@ -67,8 +49,9 @@ export const useToastStore = defineStore("toast", () => {
       message,
       variant: options.variant ?? "info",
       duration: options.duration ?? DEFAULT_DURATION_MS,
+      ...(options.action === undefined ? {} : { action: options.action }),
     };
-    let next = toasts.value.slice();
+    const next = toasts.value.slice();
     while (next.length >= MAX_VISIBLE) {
       const dropped = next.shift();
       if (dropped !== undefined) clearTimer(dropped.id);
@@ -84,7 +67,7 @@ export const useToastStore = defineStore("toast", () => {
 
   function dismiss(id: string): void {
     clearTimer(id);
-    toasts.value = toasts.value.filter((t) => t.id !== id);
+    toasts.value = toasts.value.filter((toast) => toast.id !== id);
   }
 
   function clear(): void {

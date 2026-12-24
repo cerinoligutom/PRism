@@ -1,0 +1,243 @@
+import type { Row, Sort } from "@/api/types";
+import { nowSeconds } from "./format";
+
+const STALE_SECONDS = 7 * 24 * 60 * 60;
+
+type SearchKey = "author" | "repo" | "label" | "reviewer" | "is";
+
+const IS_VALUES: ReadonlySet<string> = new Set([
+  "new",
+  "draft",
+  "approved",
+  "changes",
+  "queued",
+  "failing",
+  "running",
+  "conflicts",
+  "unresolved",
+  "unassigned",
+  "stale",
+]);
+
+interface RawToken {
+  readonly raw: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+type Token =
+  | { readonly kind: "plain"; readonly value: string; readonly negated: boolean }
+  | {
+      readonly kind: SearchKey;
+      readonly value: string;
+      readonly negated: boolean;
+    };
+
+function scanTokens(input: string): RawToken[] {
+  const tokens: RawToken[] = [];
+  let index = 0;
+  while (index < input.length) {
+    while (index < input.length && /\s/.test(input[index] ?? "")) index += 1;
+    if (index >= input.length) break;
+    const start = index;
+    let quoted = false;
+    while (index < input.length) {
+      const char = input[index] ?? "";
+      if (char === '"') {
+        quoted = !quoted;
+        index += 1;
+        continue;
+      }
+      if (!quoted && /\s/.test(char)) break;
+      index += 1;
+    }
+    tokens.push({ raw: input.slice(start, index), start, end: index });
+  }
+  return tokens;
+}
+
+function unquote(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    return trimmed.slice(1, -1);
+  }
+  return trimmed.replace(/"/g, "");
+}
+
+function normalise(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function parseToken(rawToken: string): Token | null {
+  let body = rawToken;
+  let negated = false;
+  if (body.startsWith("-") && body.length > 1) {
+    negated = true;
+    body = body.slice(1);
+  }
+  const colon = body.indexOf(":");
+  if (colon > 0) {
+    const key = body.slice(0, colon).toLowerCase();
+    const rawValue = body.slice(colon + 1);
+    const value = unquote(rawValue);
+    const searchKey = asSearchKey(key);
+    if (searchKey !== null && value.length > 0) {
+      if (searchKey === "is" && !IS_VALUES.has(value.toLowerCase())) {
+        return { kind: "plain", value: unquote(body), negated };
+      }
+      return { kind: searchKey, value, negated };
+    }
+  }
+  return { kind: "plain", value: unquote(body), negated };
+}
+
+function asSearchKey(key: string): SearchKey | null {
+  switch (key) {
+    case "author":
+    case "repo":
+    case "label":
+    case "reviewer":
+    case "is":
+      return key;
+    default:
+      return null;
+  }
+}
+
+function rowFields(row: Row): string[] {
+  const repository = `${row.owner}/${row.repo}`;
+  return [
+    normalise(row.title),
+    normalise(repository),
+    normalise(row.author?.login ?? ""),
+    normalise(row.head_branch),
+    normalise(`#${row.number}`),
+  ];
+}
+
+function matchesPlain(fields: readonly string[], value: string): boolean {
+  const needle = normalise(value);
+  if (needle.length === 0) return true;
+  return fields.some((field) => field.includes(needle));
+}
+
+function matchesRepo(row: Row, value: string): boolean {
+  const needle = normalise(value);
+  if (needle.includes("/")) {
+    return normalise(`${row.owner}/${row.repo}`) === needle;
+  }
+  return normalise(row.repo) === needle;
+}
+
+function matchesIs(row: Row, value: string, now: number): boolean {
+  switch (value.toLowerCase()) {
+    case "new":
+      return row.is_new;
+    case "draft":
+      return row.status === "draft";
+    case "approved":
+      return row.status === "approved";
+    case "changes":
+      return row.status === "changes_requested";
+    case "queued":
+      return row.status === "queued" || row.queue !== null;
+    case "failing":
+      return row.checks.state === "failed" || row.checks.failed > 0;
+    case "running":
+      return row.checks.state === "running" || row.checks.running > 0;
+    case "conflicts":
+      return row.has_conflicts;
+    case "unresolved":
+      return row.threads.needs_you + row.threads.open > 0;
+    case "unassigned":
+      return row.reviewers.length === 0;
+    case "stale":
+      return now - row.updated_at >= STALE_SECONDS;
+    default:
+      return false;
+  }
+}
+
+function matchesToken(row: Row, token: Token, fields: readonly string[], now: number): boolean {
+  switch (token.kind) {
+    case "plain":
+      return matchesPlain(fields, token.value);
+    case "author":
+      return normalise(row.author?.login ?? "").includes(normalise(token.value));
+    case "repo":
+      return matchesRepo(row, token.value);
+    case "label": {
+      const needle = normalise(token.value);
+      return row.labels.some((label) => normalise(label.name) === needle);
+    }
+    case "reviewer": {
+      const needle = normalise(token.value);
+      return row.reviewers.some((state) =>
+        normalise(state.reviewer.name).includes(needle),
+      );
+    }
+    case "is":
+      return matchesIs(row, token.value, now);
+    default:
+      return false;
+  }
+}
+
+/** Parse the search field into a predicate over rows. */
+export function parseQuery(text: string, now: number = nowSeconds()): (row: Row) => boolean {
+  const tokens: Token[] = [];
+  for (const raw of scanTokens(text)) {
+    const token = parseToken(raw.raw);
+    if (token !== null) tokens.push(token);
+  }
+  return (row: Row) => {
+    if (tokens.length === 0) return true;
+    const fields = rowFields(row);
+    for (const token of tokens) {
+      const hit = matchesToken(row, token, fields, now);
+      if (token.negated ? hit : !hit) return false;
+    }
+    return true;
+  };
+}
+
+/** Sort value guard used by saved views and route queries. */
+export function isSort(value: string): value is Sort {
+  return value === "updated" || value === "newest" || value === "oldest" || value === "longest";
+}
+
+function canonicalToken(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+export function hasToken(text: string, token: string): boolean {
+  const target = canonicalToken(token);
+  return scanTokens(text).some((item) => canonicalToken(item.raw) === target);
+}
+
+export function addToken(text: string, token: string): string {
+  if (hasToken(text, token)) return text.trim();
+  const trimmed = text.trim();
+  return trimmed.length === 0 ? token : `${trimmed} ${token}`;
+}
+
+export function removeToken(text: string, token: string): string {
+  const target = canonicalToken(token);
+  const spans = scanTokens(text).filter((item) => canonicalToken(item.raw) === target);
+  if (spans.length === 0) return text.trim();
+  let result = "";
+  let cursor = 0;
+  for (const span of spans) {
+    result += text.slice(cursor, span.start);
+    cursor = span.end;
+  }
+  result += text.slice(cursor);
+  return result.replace(/\s+/g, " ").trim();
+}
+
+export function toggleToken(text: string, token: string): string {
+  return hasToken(text, token) ? removeToken(text, token) : addToken(text, token);
+}

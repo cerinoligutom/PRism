@@ -1,0 +1,534 @@
+import type { Backend, BackendEvents } from "../backend";
+import type {
+  Account,
+  AccountError,
+  ActivityItem,
+  AppInfo,
+  AskKind,
+  CommandError,
+  Inbox,
+  NotificationPermission,
+  OpenPullRequest,
+  PullRequestDetail,
+  PullRequestKey,
+  Repository,
+  Row,
+  Section,
+  Settings,
+  SignInPrompt,
+  SignInTarget,
+  SyncStatus,
+  Update,
+} from "../types";
+import { buildDetail } from "./details";
+import { DemoEvents } from "./events";
+import {
+  askId,
+  checkedSettings,
+  createDemoState,
+  makeAccount,
+  parseScenario,
+  signalsInclude,
+  waitingStatus,
+  type DemoState,
+  type ScenarioName,
+} from "./scenarios";
+
+const CONVERSATION_KINDS: ReadonlySet<AskKind> = new Set([
+  "mention",
+  "reply",
+  "thread",
+  "comment",
+  "follow_up",
+]);
+
+function liveNow(): number {
+  return Math.floor(Date.now() / 1000);
+}
+
+function tick(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function rejectCommand(error: CommandError): Promise<never> {
+  return Promise.reject(error);
+}
+
+function rejectAccount(error: AccountError): Promise<never> {
+  return Promise.reject(error);
+}
+
+function sameKey(a: PullRequestKey, b: PullRequestKey): boolean {
+  return a.account_id === b.account_id && a.id === b.id;
+}
+
+function keyText(key: PullRequestKey): string {
+  return `${key.account_id}:${key.id}`;
+}
+
+function findRow(state: DemoState, key: PullRequestKey): Row | null {
+  return (
+    state.rows.find((row) => sameKey(row.key, key)) ??
+    state.archived.find((row) => sameKey(row.key, key)) ??
+    null
+  );
+}
+
+function syncMarks(state: DemoState): void {
+  for (const row of [...state.rows, ...state.archived]) {
+    for (const ask of row.asks) {
+      const id = askId(row.key, ask.key);
+      ask.is_new =
+        state.unseen.has(id) &&
+        !state.seen.has(id) &&
+        signalsInclude(state.settings.signals, ask.kind);
+    }
+    row.is_new = row.asks.some((ask) => ask.is_new);
+  }
+}
+
+function newCount(state: DemoState): number {
+  return state.rows.filter((row) => row.is_new && !row.is_duplicate).length;
+}
+
+function sortedInboxRows(state: DemoState): Row[] {
+  return state.rows
+    .slice()
+    .sort((a, b) => b.updated_at - a.updated_at)
+    .map((row) => structuredClone(row));
+}
+
+function sortedArchiveRows(state: DemoState): Row[] {
+  return state.archived
+    .slice()
+    .sort((a, b) => (b.archived_at ?? 0) - (a.archived_at ?? 0))
+    .map((row) => structuredClone(row));
+}
+
+interface RemovedAsk {
+  readonly ask: Row["asks"][number];
+  readonly index: number;
+  readonly wasNew: boolean;
+}
+
+function activityItems(state: DemoState): ActivityItem[] {
+  const items: ActivityItem[] = [];
+  const addRow = (row: Row, over: boolean): void => {
+    for (const ask of row.asks) {
+      items.push({
+        pull_request: structuredClone(row.key),
+        owner: row.owner,
+        repo: row.repo,
+        number: row.number,
+        title: row.title,
+        ask: structuredClone(ask),
+        noticed_at: ask.at,
+        state: over ? "over" : ask.is_new ? "new" : "seen",
+      });
+    }
+  };
+  for (const row of state.rows) addRow(row, false);
+  for (const row of state.archived) addRow(row, true);
+  items.sort((a, b) => b.noticed_at - a.noticed_at);
+  return items.slice(0, 500);
+}
+
+function detectOs(): string {
+  if (typeof navigator === "undefined") return "macos";
+  const platform = `${navigator.platform} ${navigator.userAgent}`.toLowerCase();
+  if (platform.includes("mac")) return "macos";
+  if (platform.includes("win")) return "windows";
+  return "linux";
+}
+
+export function createDemoBackend(scenarioOverride?: string | null): Backend {
+  const queryScenario =
+    typeof window === "undefined"
+      ? null
+      : new URLSearchParams(window.location.search).get("demo");
+  const scenario: ScenarioName =
+    parseScenario(scenarioOverride ?? queryScenario);
+  const state = createDemoState(scenario, liveNow());
+  const events = new DemoEvents();
+  const removedAsks = new Map<string, RemovedAsk>();
+  const sectionBeforeDone = new Map<string, Section | null>();
+  let signInSession: { cancelled: boolean } | null = null;
+
+  function commitInbox(): void {
+    state.revision += 1;
+    events.emitInbox(state.revision);
+  }
+
+  function emitSync(): void {
+    events.emitSync(structuredClone(state.statuses));
+  }
+
+  async function signIn(
+    target: SignInTarget,
+    onPrompt: (prompt: SignInPrompt) => void,
+  ): Promise<Account> {
+    const session = { cancelled: false };
+    if (signInSession !== null) signInSession.cancelled = true;
+    signInSession = session;
+    onPrompt({
+      user_code: "PRSM-2345",
+      verification_uri: "https://github.com/login/device",
+    });
+    await tick();
+    if (signInSession === session) signInSession = null;
+    if (session.cancelled) return rejectAccount({ kind: "cancelled" });
+    if (target.kind === "existing") {
+      const existing = state.accounts.find((account) => account.id === target.account_id);
+      if (existing === undefined) return rejectAccount({ kind: "not_found" });
+      const now = liveNow();
+      state.statuses = state.statuses.map((entry) =>
+        entry.account_id === existing.id
+          ? {
+              ...entry,
+              problem: null,
+              last_synced_at: now,
+              next_sync_at: now + (state.settings.sync_seconds || 60),
+            }
+          : entry,
+      );
+      emitSync();
+      return structuredClone(existing);
+    }
+    const wantedLabel = target.label.trim();
+    const login = wantedLabel.length === 0
+      ? `account-${state.nextAccountId}`
+      : wantedLabel.toLowerCase().replace(/[^a-z0-9-]+/g, "-");
+    if (state.accounts.some((account) => account.login === login)) {
+      return rejectAccount({
+        kind: "already_connected",
+        login,
+        label: wantedLabel.length === 0 ? login : wantedLabel,
+      });
+    }
+    const id = state.nextAccountId;
+    state.nextAccountId += 1;
+    const account = makeAccount(id, login, wantedLabel.length === 0 ? login : wantedLabel);
+    state.accounts.push(account);
+    state.statuses.push(waitingStatus(id, liveNow()));
+    commitInbox();
+    emitSync();
+    return structuredClone(account);
+  }
+
+  async function removeAccount(accountId: number): Promise<void> {
+    const index = state.accounts.findIndex((account) => account.id === accountId);
+    if (index < 0) return rejectAccount({ kind: "not_found" });
+    state.accounts.splice(index, 1);
+    state.rows = state.rows.filter((row) => row.key.account_id !== accountId);
+    state.archived = state.archived.filter((row) => row.key.account_id !== accountId);
+    state.statuses = state.statuses.filter((entry) => entry.account_id !== accountId);
+    commitInbox();
+    emitSync();
+  }
+
+  async function renameAccount(accountId: number, label: string): Promise<Account> {
+    const account = state.accounts.find((entry) => entry.id === accountId);
+    if (account === undefined) return rejectAccount({ kind: "not_found" });
+    const trimmed = label.trim();
+    account.label = trimmed.length === 0 ? account.login : trimmed;
+    return structuredClone(account);
+  }
+
+  async function trackRepository(
+    accountId: number,
+    owner: string,
+    name: string,
+    tracked: boolean,
+  ): Promise<void> {
+    if (!state.accounts.some((account) => account.id === accountId)) {
+      return rejectAccount({ kind: "not_found" });
+    }
+    let repository = state.repositories.find(
+      (entry) => entry.owner === owner && entry.name === name,
+    );
+    if (repository === undefined) {
+      repository = { owner, name, is_private: false, is_tracked: tracked };
+      state.repositories.push(repository);
+    } else {
+      repository.is_tracked = tracked;
+    }
+    for (const row of state.rows) {
+      if (
+        row.key.account_id === accountId &&
+        row.owner === owner &&
+        row.repo === name
+      ) {
+        row.lists.tracked = tracked;
+      }
+    }
+    commitInbox();
+  }
+
+  async function markDone(key: PullRequestKey, asks: readonly string[]): Promise<void> {
+    const row = findRow(state, key);
+    if (row === null) return rejectCommand({ kind: "not_found" });
+    let changed = false;
+    for (const askKey of asks) {
+      const index = row.asks.findIndex(
+        (ask) => ask.key === askKey && CONVERSATION_KINDS.has(ask.kind),
+      );
+      if (index < 0) continue;
+      const removed = row.asks.splice(index, 1)[0];
+      if (removed === undefined) continue;
+      const id = askId(row.key, removed.key);
+      state.seen.add(id);
+      removedAsks.set(id, { ask: removed, index, wasNew: removed.is_new });
+      changed = true;
+    }
+    if (changed && row.section === "needs_reply" && row.asks.length === 0) {
+      sectionBeforeDone.set(keyText(row.key), row.section);
+      row.section = row.is_yours ? "waiting" : null;
+    }
+    if (changed) {
+      syncMarks(state);
+      commitInbox();
+    }
+  }
+
+  async function undoDone(key: PullRequestKey, asks: readonly string[]): Promise<void> {
+    const row = findRow(state, key);
+    if (row === null) return rejectCommand({ kind: "not_found" });
+    let changed = false;
+    for (const askKey of asks) {
+      const id = askId(row.key, askKey);
+      const entry = removedAsks.get(id);
+      if (entry === undefined) continue;
+      removedAsks.delete(id);
+      const position = Math.min(entry.index, row.asks.length);
+      row.asks.splice(position, 0, entry.ask);
+      if (entry.wasNew) state.seen.delete(id);
+      changed = true;
+    }
+    if (changed) {
+      const previous = sectionBeforeDone.get(keyText(row.key));
+      if (previous !== undefined) {
+        row.section = previous;
+        sectionBeforeDone.delete(keyText(row.key));
+      }
+      syncMarks(state);
+      commitInbox();
+    }
+  }
+
+  async function archive(keys: readonly PullRequestKey[]): Promise<void> {
+    let changed = false;
+    const now = liveNow();
+    for (const key of keys) {
+      const index = state.rows.findIndex((row) => sameKey(row.key, key));
+      if (index < 0) continue;
+      const [removed] = state.rows.splice(index, 1);
+      if (removed === undefined) continue;
+      removed.archived_at = now;
+      state.archived.unshift(removed);
+      changed = true;
+    }
+    if (changed) {
+      syncMarks(state);
+      commitInbox();
+    }
+  }
+
+  async function unarchive(keys: readonly PullRequestKey[]): Promise<void> {
+    let changed = false;
+    for (const key of keys) {
+      const index = state.archived.findIndex((row) => sameKey(row.key, key));
+      if (index < 0) continue;
+      const [restored] = state.archived.splice(index, 1);
+      if (restored === undefined) continue;
+      restored.archived_at = null;
+      state.rows.push(restored);
+      changed = true;
+    }
+    if (changed) {
+      syncMarks(state);
+      commitInbox();
+    }
+  }
+
+  const backend: Backend = {
+    async getInbox(): Promise<Inbox> {
+      syncMarks(state);
+      return {
+        revision: state.revision,
+        rows: sortedInboxRows(state),
+        new_count: newCount(state),
+      };
+    },
+
+    async getPullRequest(key): Promise<PullRequestDetail> {
+      const row = findRow(state, key);
+      if (row === null) return rejectCommand({ kind: "not_found" });
+      syncMarks(state);
+      return buildDetail(structuredClone(row), liveNow());
+    },
+
+    async refreshPullRequest(key): Promise<void> {
+      const row = findRow(state, key);
+      if (row === null) return rejectCommand({ kind: "not_found" });
+      row.updated_at = liveNow();
+      syncMarks(state);
+      commitInbox();
+    },
+
+    async findPullRequest(owner, repo, number): Promise<PullRequestKey | null> {
+      const needle = `${owner}/${repo}`.toLowerCase();
+      const found = [...state.rows, ...state.archived].find(
+        (row) =>
+          `${row.owner}/${row.repo}`.toLowerCase() === needle && row.number === number,
+      );
+      return found === undefined ? null : structuredClone(found.key);
+    },
+
+    async takeOpenRequest(): Promise<OpenPullRequest | null> {
+      const pending = state.pendingOpen;
+      state.pendingOpen = null;
+      return pending === null ? null : structuredClone(pending);
+    },
+
+    async markSeen(key, asks): Promise<void> {
+      const row = findRow(state, key);
+      if (row === null) return rejectCommand({ kind: "not_found" });
+      for (const askKey of asks) state.seen.add(askId(key, askKey));
+      syncMarks(state);
+      commitInbox();
+    },
+
+    async markAllSeen(): Promise<void> {
+      for (const row of [...state.rows, ...state.archived]) {
+        for (const ask of row.asks) state.seen.add(askId(row.key, ask.key));
+      }
+      syncMarks(state);
+      commitInbox();
+    },
+
+    markDone,
+    undoDone,
+
+    archive,
+    unarchive,
+
+    async getArchive(): Promise<Row[]> {
+      syncMarks(state);
+      return sortedArchiveRows(state);
+    },
+
+    async getActivity(): Promise<ActivityItem[]> {
+      syncMarks(state);
+      return structuredClone(activityItems(state));
+    },
+
+    async getSettings(): Promise<Settings> {
+      return structuredClone(state.settings);
+    },
+
+    async saveSettings(settings): Promise<Settings> {
+      state.settings = checkedSettings(structuredClone(settings));
+      syncMarks(state);
+      commitInbox();
+      return structuredClone(state.settings);
+    },
+
+    async listAccounts(): Promise<Account[]> {
+      return structuredClone(state.accounts);
+    },
+
+    signIn,
+    async cancelSignIn(): Promise<void> {
+      if (signInSession !== null) signInSession.cancelled = true;
+    },
+    renameAccount,
+    removeAccount,
+    async githubAccessUrl(): Promise<string> {
+      return "https://github.com/settings/applications";
+    },
+
+    async listRepositories(accountId): Promise<Repository[]> {
+      if (!state.accounts.some((account) => account.id === accountId)) {
+        return rejectAccount({ kind: "not_found" });
+      }
+      return structuredClone(state.repositories);
+    },
+
+    async refreshRepositories(accountId): Promise<Repository[]> {
+      if (!state.accounts.some((account) => account.id === accountId)) {
+        return rejectAccount({ kind: "not_found" });
+      }
+      return structuredClone(state.repositories);
+    },
+
+    trackRepository,
+
+    async getSyncStatus(): Promise<SyncStatus[]> {
+      return structuredClone(state.statuses);
+    },
+
+    async syncNow(): Promise<void> {
+      if (state.statuses.length === 0) return;
+      state.statuses = state.statuses.map((entry) => ({
+        ...entry,
+        phase: "syncing",
+      }));
+      emitSync();
+      await tick();
+      const now = liveNow();
+      state.statuses = state.statuses.map((entry) => ({
+        ...entry,
+        phase: "waiting",
+        last_synced_at: now,
+        next_sync_at: now + (state.settings.sync_seconds || 60),
+        progress: null,
+        problem: null,
+        unreadable: [],
+      }));
+      emitSync();
+      commitInbox();
+    },
+
+    async getAppInfo(): Promise<AppInfo> {
+      return {
+        version: "0.1.0",
+        commit: "demo",
+        built_at: "2026-01-01T00:00:00Z",
+        os: detectOs(),
+        arch: "arm64",
+      };
+    },
+
+    async getNotificationPermission(): Promise<NotificationPermission> {
+      return state.notificationPermission;
+    },
+
+    async askNotificationPermission(): Promise<NotificationPermission> {
+      state.notificationPermission = "granted";
+      return state.notificationPermission;
+    },
+
+    async checkForUpdate(): Promise<Update | null> {
+      return null;
+    },
+
+    async installUpdate(): Promise<void> {
+      return undefined;
+    },
+
+    async openUrl(url): Promise<void> {
+      if (typeof window !== "undefined" && typeof window.open === "function") {
+        window.open(url, "_blank", "noopener");
+      }
+    },
+
+    on<Name extends keyof BackendEvents>(
+      name: Name,
+      handler: (payload: BackendEvents[Name]) => void,
+    ): () => void {
+      return events.on(name, handler);
+    },
+  };
+
+  return backend;
+}
