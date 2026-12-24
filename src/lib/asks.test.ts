@@ -30,7 +30,6 @@ describe("askLine conversations", () => {
       line: 142,
       excerpt: "Can you check this?",
     });
-    expect(result.icon).toBe("at-sign");
     expect(result.person?.login).toBe("ben-okafor");
     expect(result.segments).toContainEqual({ kind: "strong", text: "ben-okafor" });
     expect(result.segments).toContainEqual({
@@ -102,7 +101,6 @@ describe("askLine reviews and checks", () => {
     expect(line({ kind: "review_requested" }).label).toBe(
       "ben-okafor asked you to review",
     );
-    expect(line({ kind: "review_requested" }).icon).toBe("eye");
     expect(line({ kind: "review_requested", person: null }).label).toBe(
       "You were asked to review",
     );
@@ -111,21 +109,18 @@ describe("askLine reviews and checks", () => {
   it("handles review again with commits or nothing pushed", () => {
     const commits = line({ kind: "review_again", count: 3 });
     expect(commits.label).toContain("3 commits since your review");
-    expect(commits.icon).toBe("eye");
     const none = line({ kind: "review_again", count: 0 });
     expect(none.label).toContain("nothing was pushed since your review");
   });
 
   it("handles unsubmitted reviews without a person or avatar", () => {
     const result = line({ kind: "unsubmitted_review", person: makeTestPerson("ada") });
-    expect(result.icon).toBe("pencil");
     expect(result.person).toBeNull();
     expect(result.label).toBe("You haven't submitted your review");
   });
 
   it("handles team review requests with names", () => {
     const result = line({ kind: "team_review", names: ["acme/platform"] });
-    expect(result.icon).toBe("users");
     expect(result.label).toBe("ben-okafor asked acme/platform to review");
   });
 
@@ -153,7 +148,6 @@ describe("askLine reviews and checks", () => {
     expect(result.label).toBe(
       'ben-okafor requested changes "Please fix this", and "3 commits since"',
     );
-    expect(result.icon).toBe("hand");
   });
 
   it("names the failed checks", () => {
@@ -163,7 +157,6 @@ describe("askLine reviews and checks", () => {
       count: 2,
       names: ["integration (postgres)", "lint"],
     });
-    expect(result.icon).toBe("circle-x");
     expect(result.person).toBeNull();
     expect(result.segments[0]).toEqual({ kind: "strong", text: "2 checks failed" });
     expect(result.label).toContain("integration (postgres), lint");
@@ -171,11 +164,9 @@ describe("askLine reviews and checks", () => {
 
   it("uses the base branch for conflicts and behind", () => {
     const conflicts = line({ kind: "conflicts" });
-    expect(conflicts.icon).toBe("triangle-alert");
     expect(conflicts.label).toBe("Conflicts with main");
     expect(line({ kind: "conflicts", person: null }).label).toBe("Conflicts with main");
     const behind = line({ kind: "behind" });
-    expect(behind.icon).toBe("arrow-down-to-line");
     expect(behind.label).toBe("Out of date with main");
     const unknown = askLine(makeTestAsk({ kind: "conflicts" }), { now: NOW });
     expect(unknown.label).toBe("Conflicts with the base branch");
@@ -193,7 +184,6 @@ describe("askLine reviews and checks", () => {
 
   it("handles blocked branches with open thread counts", () => {
     const plural = line({ kind: "blocked", count: 2 });
-    expect(plural.icon).toBe("lock");
     expect(plural.label).toBe('A branch rule blocks the merge "2 threads are still open"');
     expect(line({ kind: "blocked", count: 1 }).label).toContain("1 thread is still open");
   });
@@ -205,7 +195,6 @@ describe("askLine reviews and checks", () => {
       names: ["ada", "ben-okafor"],
       excerpt: "Nice",
     });
-    expect(approved.icon).toBe("circle-check");
     expect(approved.label).toBe('Approved by ada and ben-okafor "Nice"');
     const noApproval = line({ kind: "ready", names: [], person: null });
     expect(noApproval.label).toBe('Ready to merge "no approval needed"');

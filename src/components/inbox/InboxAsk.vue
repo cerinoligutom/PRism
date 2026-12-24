@@ -60,7 +60,7 @@ function onAuxClick(event: MouseEvent): void {
   >
     <AskMark
       class="ask__mark"
-      :icon="line.icon"
+      :kind="props.ask.kind"
       :look="props.ask.is_new ? 'new' : 'seen'"
     />
     <PRismAvatar

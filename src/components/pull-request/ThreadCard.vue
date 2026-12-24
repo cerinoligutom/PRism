@@ -3,7 +3,6 @@ import { computed, ref } from "vue";
 
 import type { Ask, CommentDetail, ThreadDetail } from "@/api/types";
 import PRismAge from "@/components/ui/PRismAge.vue";
-import { askLine } from "@/lib/asks";
 import { formatNumber } from "@/lib/format";
 import { isOld } from "@/lib/signals";
 import {
@@ -47,9 +46,6 @@ const lastCommentId = computed<string | null>(() => {
 const stateText = computed<string>(() =>
   props.ask === null ? "" : askEventText(props.ask, props.now),
 );
-const askIcon = computed(() =>
-  props.ask === null ? undefined : askLine(props.ask, { now: props.now }).icon,
-);
 const askLook = computed<"new" | "seen">(() =>
   props.ask?.is_new === true ? "new" : "seen",
 );
@@ -79,7 +75,7 @@ function markDone(): void {
     class="thread"
     :edge="ask !== null"
     :head="ask !== null"
-    :icon="askIcon"
+    :kind="ask?.kind"
     :look="askLook"
     :title="pathLine"
     path

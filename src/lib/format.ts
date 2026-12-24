@@ -48,6 +48,38 @@ export function formatStatusTime(
   return `for ${short}`;
 }
 
+/** Compact duration: 2d 4h, 12d, 3mo, 2y 7mo, 5y, 3h, 4m, 38s. */
+export function formatDuration(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  if (total >= YEAR) {
+    const years = Math.floor(total / YEAR);
+    const months = Math.min(11, Math.floor((total % YEAR) / MONTH));
+    return months > 0 ? `${years}y ${months}mo` : `${years}y`;
+  }
+  if (total >= 60 * DAY) return `${Math.floor(total / MONTH)}mo`;
+  if (total >= WEEK) return `${Math.floor(total / DAY)}d`;
+  const days = Math.floor(total / DAY);
+  const hours = Math.floor((total % DAY) / HOUR);
+  const minutes = Math.floor((total % HOUR) / MINUTE);
+  const rest = total % MINUTE;
+  if (days > 0) return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
+  if (hours > 0) return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
+  if (minutes > 0) return rest > 0 ? `${minutes}m ${rest}s` : `${minutes}m`;
+  return `${rest}s`;
+}
+
+export interface DurationParts {
+  readonly main: string;
+  /** The smaller unit behind it, such as the "4h" of "2d 4h". */
+  readonly rest: string | null;
+}
+
+/** The same in its two units, to show the second one smaller. */
+export function durationParts(seconds: number): DurationParts {
+  const [main = "", rest = null] = formatDuration(seconds).split(" ");
+  return { main, rest };
+}
+
 const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
 
 /** A whole number with commas, such as `1,290`. */

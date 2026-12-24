@@ -180,7 +180,6 @@ function onFocusOut(event: FocusEvent): void {
             :key="`${label.name}:${index}`"
             :name="label.name"
             :color="label.color"
-            quiet
           />
         </span>
       </div>

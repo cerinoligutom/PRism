@@ -198,6 +198,19 @@
   color: var(--accent-strong);
 }
 
+/* ------ Tones: what a colour says ------ *
+ * --tone       an icon, a bar or a dot
+ * --tone-text  text, and what's filled behind text
+ * --tone-on    on top of the filled one
+ * --tone-bg    a tint behind text */
+.tone--talk { --tone: var(--accent); --tone-text: var(--accent-strong); --tone-on: var(--accent-fg); --tone-bg: color-mix(in oklab, var(--accent) 16%, transparent); }
+.tone--review { --tone: var(--info); --tone-text: var(--info); --tone-on: var(--bg-1); --tone-bg: var(--info-bg); }
+.tone--go { --tone: var(--success); --tone-text: var(--success); --tone-on: var(--bg-1); --tone-bg: var(--success-bg); }
+.tone--stop { --tone: var(--danger); --tone-text: var(--danger); --tone-on: var(--bg-1); --tone-bg: var(--danger-bg); }
+.tone--moving { --tone: var(--warning-mark); --tone-text: var(--warning); --tone-on: var(--bg-1); --tone-bg: var(--warning-bg); }
+.tone--merged { --tone: var(--merged); --tone-text: var(--merged); --tone-on: var(--bg-1); --tone-bg: var(--merged-bg); }
+.tone--quiet { --tone: var(--neutral); --tone-text: var(--text-faint); --tone-on: var(--bg-1); --tone-bg: var(--bg-4); }
+
 /* ------ Links in the sidebar and in the settings ------ */
 .sidebar__link {
   display: flex;
@@ -319,6 +332,11 @@ kbd {
   .meter i,
   .progress__bar,
   .mark,
+  .state,
+  .standing--solid,
+  .check-sign,
+  .section-icon,
+  .lines__blocks i,
   .ask-mark,
   .face__mark,
   .tip-swatch,

@@ -1,15 +1,5 @@
 import type { Stats } from "@/api/types";
-import {
-  DAY,
-  formatExactTime,
-  formatNumber,
-  formatRelativeAgo,
-  HOUR,
-  MINUTE,
-  MONTH,
-  WEEK,
-  YEAR,
-} from "./format";
+import { formatDuration, formatExactTime, formatNumber, formatRelativeAgo, WEEK } from "./format";
 
 export interface DurationCell {
   readonly id: "oldest" | "answer" | "first_review";
@@ -25,26 +15,6 @@ export interface ActivitySummary {
   readonly botText: string;
   readonly tooltip: string;
   readonly participants: Stats["participants"];
-}
-
-/** Compact duration: 2d 4h, 12d, 3mo, 2y 7mo, 5y, 3h, 4m, 38s. */
-export function formatDuration(seconds: number): string {
-  const total = Math.max(0, Math.floor(seconds));
-  if (total >= YEAR) {
-    const years = Math.floor(total / YEAR);
-    const months = Math.min(11, Math.floor((total % YEAR) / MONTH));
-    return months > 0 ? `${years}y ${months}mo` : `${years}y`;
-  }
-  if (total >= 60 * DAY) return `${Math.floor(total / MONTH)}mo`;
-  if (total >= WEEK) return `${Math.floor(total / DAY)}d`;
-  const days = Math.floor(total / DAY);
-  const hours = Math.floor((total % DAY) / HOUR);
-  const minutes = Math.floor((total % HOUR) / MINUTE);
-  const rest = total % MINUTE;
-  if (days > 0) return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
-  if (hours > 0) return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`;
-  if (minutes > 0) return rest > 0 ? `${minutes}m ${rest}s` : `${minutes}m`;
-  return `${rest}s`;
 }
 
 function plural(count: number, singular: string): string {

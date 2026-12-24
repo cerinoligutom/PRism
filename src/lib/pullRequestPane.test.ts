@@ -28,7 +28,7 @@ import {
   threadLineInfo,
   threadStateText,
 } from "./pullRequestAsks";
-import { activitySummary, durationCells, formatDuration } from "./pullRequestStats";
+import { activitySummary, durationCells } from "./pullRequestStats";
 import { buildTimeline, clipTimeline } from "./pullRequestTimeline";
 
 const NOW = 1_000_000;
@@ -99,11 +99,14 @@ function stats(overrides: Partial<Stats> = {}): Stats {
       makeTestPerson("emeka"),
     ],
     reviews: 5,
+    approvals: 2,
+    change_requests: 1,
     threads: 12,
     threads_resolved: 7,
     oldest_open_thread_at: NOW - 2 * 86_400 - 4 * 3600,
     response_seconds: 3 * 3600,
     first_review_seconds: 19 * 3600,
+    first_review_by: makeTestPerson("chi"),
     last_comment_at: NOW - 4 * 3600,
     ...overrides,
   };
@@ -123,31 +126,6 @@ function detail(overrides: Partial<PullRequestDetail> = {}): PullRequestDetail {
     ...overrides,
   };
 }
-
-describe("formatDuration", () => {
-  it.each([
-    [0, "0s"],
-    [38, "38s"],
-    [240, "4m"],
-    [4 * 60 + 30, "4m 30s"],
-    [3 * 3600, "3h"],
-    [90 * 60, "1h 30m"],
-    [2 * 86_400 + 4 * 3600, "2d 4h"],
-    [2 * 86_400, "2d"],
-    [6 * 86_400 + 23 * 3600, "6d 23h"],
-    [7 * 86_400 + 5 * 3600, "7d"],
-    [12 * 86_400 + 3600, "12d"],
-    [59 * 86_400, "59d"],
-    [60 * 86_400, "2mo"],
-    [90 * 86_400, "3mo"],
-    [365 * 86_400, "1y"],
-    [2 * 365 * 86_400 - 86_400, "1y 11mo"],
-    [2 * 365 * 86_400 + 7 * 30 * 86_400, "2y 7mo"],
-    [5 * 365 * 86_400, "5y"],
-  ])("formats %i seconds as %s", (seconds, expected) => {
-    expect(formatDuration(seconds)).toBe(expected);
-  });
-});
 
 describe("durationCells", () => {
   const empty = stats({

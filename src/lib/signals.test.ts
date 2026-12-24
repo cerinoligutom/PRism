@@ -4,22 +4,29 @@ import type { CheckCounts, ReviewerState, Row } from "@/api/types";
 import { segmentsText } from "./asks";
 import { DAY, HOUR, WEEK } from "./format";
 import {
+  approvalsCount,
   checkParts,
+  checksCount,
   checksLabel,
   checksStarting,
   checksWords,
   isOld,
   orderReviewers,
+  paneStandings,
   reviewerSentence,
   reviewersLabel,
   reviewsWords,
   standing,
   standings,
   standingText,
+  stateKind,
+  stateTime,
+  threadsCount,
   threadsLabel,
   threadsLength,
   threadParts,
   waitingText,
+  type Count,
   type Standing,
 } from "./signals";
 import { makeTestAsk, makeTestPerson, makeTestReviewerState, makeTestRow, makeTestWaiting } from "./testFixtures";
@@ -44,12 +51,12 @@ describe("standing", () => {
     [
       "merged",
       { state: "merged", status: "merged", status_since: NOW - 5 * DAY },
-      { mark: "merged", word: "Merged", tone: "merged", at: NOW - 5 * DAY, label: "Merged 5d ago", gap: null },
+      { kind: "merged", mark: "merged", word: "Merged", tone: "merged", at: NOW - 5 * DAY, label: "Merged 5d ago", gap: null },
     ],
     [
       "closed",
       { state: "closed", status: "closed", status_since: NOW - 3 * DAY },
-      { mark: "closed", word: "Closed", tone: "quiet", at: NOW - 3 * DAY, label: "Closed 3d ago", gap: null },
+      { kind: "closed", mark: "closed", word: "Closed", tone: "stop", at: NOW - 3 * DAY, label: "Closed 3d ago", gap: null },
     ],
     [
       "queued",
@@ -59,22 +66,23 @@ describe("standing", () => {
         status_since: NOW - 30 * 60,
         queue: { position: 2, entered_at: NOW - 600, estimated_seconds: null },
       },
-      { mark: "queued", word: "Queued, 2nd", tone: "moving", at: NOW - 1800, label: "Queued for 30m", gap: null },
+      { kind: "queued", mark: "queued", word: "Queued, 2nd", tone: "moving", at: NOW - 1800, label: "Queued for 30m", gap: null },
     ],
     [
       "queued without a position",
       { state: "open", status: "queued", status_since: NOW - 30 * 60, queue: null },
-      { mark: "queued", word: "Queued", tone: "moving", at: NOW - 1800, label: "Queued for 30m", gap: null },
+      { kind: "queued", mark: "queued", word: "Queued", tone: "moving", at: NOW - 1800, label: "Queued for 30m", gap: null },
     ],
     [
       "draft",
       { state: "open", status: "draft", status_since: NOW - 40 * 60 },
-      { mark: "draft", word: "Draft", tone: "quiet", at: NOW - 2400, label: "Draft for 40m", gap: null },
+      { kind: "draft", mark: "draft", word: "Draft", tone: "quiet", at: NOW - 2400, label: "Draft for 40m", gap: null },
     ],
     [
       "changes requested",
       { state: "open", status: "changes_requested", status_since: NOW - 4 * HOUR },
       {
+        kind: "changes_requested",
         mark: "stop",
         word: "Changes requested",
         tone: "stop",
@@ -91,7 +99,7 @@ describe("standing", () => {
         status_since: NOW - 5 * HOUR,
         asks: [makeTestAsk({ kind: "ready", at: NOW - 20 * 60 })],
       },
-      { mark: "go", word: "Ready to merge", tone: "go", at: NOW - 1200, label: "Ready to merge for 20m", gap: null },
+      { kind: "ready_to_merge", mark: "go", word: "Ready to merge", tone: "go", at: NOW - 1200, label: "Ready to merge for 20m", gap: null },
     ],
     [
       "approved with nothing missing",
@@ -101,27 +109,68 @@ describe("standing", () => {
         status_since: NOW - 2 * HOUR,
         checks: CHECKS.passed,
       },
-      { mark: "go", word: "Approved", tone: "go", at: NOW - 2 * HOUR, label: "Approved for 2h", gap: null },
+      { kind: "approved", mark: "go", word: "Approved", tone: "go", at: NOW - 2 * HOUR, label: "Approved for 2h", gap: null },
     ],
     [
       "approved just now",
       { state: "open", status: "approved", status_since: NOW - 20, checks: CHECKS.passed },
-      { mark: "go", word: "Approved", tone: "go", at: NOW - 20, label: "Approved just now", gap: null },
+      { kind: "approved", mark: "go", word: "Approved", tone: "go", at: NOW - 20, label: "Approved just now", gap: null },
     ],
     [
       "in review",
-      { state: "open", status: "in_review", status_since: NOW - 5 * HOUR },
-      { mark: "review", word: "In review", tone: "quiet", at: NOW - 5 * HOUR, label: "In review for 5h", gap: null },
+      {
+        state: "open",
+        status: "in_review",
+        status_since: NOW - 5 * HOUR,
+        reviewers: [makeTestReviewerState("ada", "commented"), makeTestReviewerState("chi", "pending")],
+      },
+      { kind: "in_review", mark: "review", word: "In review", tone: "review", at: NOW - 5 * HOUR, label: "In review for 5h", gap: null },
     ],
     [
-      "open and nobody was asked but a bot",
+      "in review once a review was dismissed",
+      {
+        state: "open",
+        status: "in_review",
+        status_since: NOW - 5 * HOUR,
+        reviewers: [makeTestReviewerState("ada", "dismissed")],
+      },
+      { kind: "in_review", mark: "review", word: "In review", tone: "review", at: NOW - 5 * HOUR, label: "In review for 5h", gap: null },
+    ],
+    [
+      "ready for review while nobody has reviewed it",
+      {
+        state: "open",
+        status: "in_review",
+        status_since: NOW - 5 * HOUR,
+        reviewers: [makeTestReviewerState("ada", "pending")],
+      },
+      {
+        kind: "ready_for_review",
+        mark: "review",
+        word: "Ready for review",
+        tone: "review",
+        at: NOW - 5 * HOUR,
+        label: "Ready for review for 5h",
+        gap: null,
+      },
+    ],
+    [
+      "ready for review when only a bot has reviewed it",
       {
         state: "open",
         status: "in_review",
         status_since: NOW - 5 * HOUR,
         reviewers: [makeTestReviewerState("bot", "commented", { kind: "bot" })],
       },
-      { mark: "review", word: "Open", tone: "quiet", at: NOW - 5 * HOUR, label: "Open for 5h", gap: null },
+      {
+        kind: "ready_for_review",
+        mark: "review",
+        word: "Ready for review",
+        tone: "review",
+        at: NOW - 5 * HOUR,
+        label: "Ready for review for 5h",
+        gap: null,
+      },
     ],
   ] satisfies Array<[string, Partial<Row>, Standing]>)("row that is %s", (_name, row, expected) => {
     expect(standing(makeTestRow(row), NOW)).toEqual(expected);
@@ -369,6 +418,110 @@ describe("standings", () => {
       asks: [makeTestAsk({ kind: "conflicts" })],
     });
     expect(standings(row, NOW).map((item) => item.mark)).toEqual(["conflicts", "stop"]);
+  });
+});
+
+describe("stateKind", () => {
+  it.each([
+    [{ state: "open", status: "in_review" }, "open"],
+    [{ state: "open", status: "approved" }, "open"],
+    [{ state: "open", status: "changes_requested" }, "open"],
+    [{ state: "open", status: "draft" }, "draft"],
+    [{ state: "open", status: "queued" }, "queued"],
+    [{ state: "merged", status: "merged" }, "merged"],
+    [{ state: "closed", status: "closed" }, "closed"],
+  ] as const)("reads %j as %s", (row, expected) => {
+    expect(stateKind(row)).toBe(expected);
+  });
+});
+
+describe("stateTime", () => {
+  it.each([
+    ["open", { state: "open", status: "approved" }, null],
+    ["queued", { state: "open", status: "queued" }, null],
+    ["a draft", { state: "open", status: "draft" }, "for 2d"],
+    ["merged", { state: "merged", status: "merged" }, "2d ago"],
+    ["closed", { state: "closed", status: "closed" }, "2d ago"],
+  ] satisfies Array<[string, Partial<Row>, string | null]>)("for %s", (_name, row, expected) => {
+    expect(stateTime(makeTestRow({ ...row, status_since: NOW - 2 * DAY }), NOW)).toBe(expected);
+  });
+});
+
+describe("paneStandings", () => {
+  const conflicts = {
+    has_conflicts: true,
+    base_branch: "main",
+    asks: [makeTestAsk({ kind: "conflicts", at: NOW - 2 * DAY })],
+  } satisfies Partial<Row>;
+
+  function words(overrides: Partial<Row>): readonly string[] {
+    return paneStandings(makeTestRow({ status_since: NOW - 3 * HOUR, ...overrides }), NOW).map((item) => item.word);
+  }
+
+  it.each(["merged", "closed"] as const)("leaves a %s one to its state", (over) => {
+    expect(words({ state: over, status: over, ...conflicts })).toEqual([]);
+  });
+
+  it("leaves a draft to its state, and names its conflicts", () => {
+    expect(words({ status: "draft" })).toEqual([]);
+    expect(words({ status: "draft", ...conflicts })).toEqual(["Conflicts"]);
+  });
+
+  it("gives the place in the merge queue", () => {
+    const queue = { position: 2, entered_at: NOW - 600, estimated_seconds: null };
+    expect(words({ status: "queued", queue })).toEqual(["2nd in the queue"]);
+    expect(words({ status: "queued", queue: null })).toEqual([]);
+  });
+
+  it("puts conflicts in front of how it would stand without them", () => {
+    expect(words({ status: "approved" })).toEqual(["Approved"]);
+    expect(words({ status: "approved", ...conflicts })).toEqual(["Conflicts", "Approved"]);
+  });
+});
+
+describe("counts", () => {
+  it.each([
+    [{ needs_you: 0, open: 0, resolved: 0 }, null],
+    [{ needs_you: 1, open: 2, resolved: 3 }, { done: 3, total: 6, tone: "talk" }],
+    [{ needs_you: 0, open: 2, resolved: 3 }, { done: 3, total: 5, tone: null }],
+    [{ needs_you: 0, open: 0, resolved: 3 }, { done: 3, total: 3, tone: "go" }],
+  ] as const)("counts the threads %j", (threads, expected) => {
+    expect(threadsCount(threads)).toEqual(expected);
+  });
+
+  it.each([
+    ["nobody", [], null],
+    ["only a bot", [makeTestReviewerState("bot", "approved", { kind: "bot" })], null],
+    ["nobody has answered", [makeTestReviewerState("ada", "pending")], { done: 0, total: 1, tone: null }],
+    [
+      "one of two approved, and a bot",
+      [
+        makeTestReviewerState("ada", "approved"),
+        makeTestReviewerState("chi", "commented"),
+        makeTestReviewerState("bot", "approved", { kind: "bot" }),
+      ],
+      { done: 1, total: 2, tone: null },
+    ],
+    [
+      "one wants changes",
+      [makeTestReviewerState("ada", "approved"), makeTestReviewerState("chi", "changes_requested")],
+      { done: 1, total: 2, tone: "stop" },
+    ],
+    ["everybody approved", [makeTestReviewerState("ada", "approved")], { done: 1, total: 1, tone: "go" }],
+  ] satisfies Array<[string, readonly ReviewerState[], Count | null]>)(
+    "counts the approvals when %s",
+    (_name, reviewers, expected) => {
+      expect(approvalsCount(reviewers)).toEqual(expected);
+    },
+  );
+
+  it.each([
+    [CHECKS.none, null],
+    [CHECKS.running, { done: 8, total: 14, tone: null }],
+    [CHECKS.failed, { done: 29, total: 31, tone: "stop" }],
+    [CHECKS.passed, { done: 12, total: 12, tone: "go" }],
+  ] as const)("counts the checks %j", (checks, expected) => {
+    expect(checksCount(checks)).toEqual(expected);
   });
 });
 

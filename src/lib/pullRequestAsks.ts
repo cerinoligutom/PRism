@@ -9,8 +9,7 @@ import type {
   StreamEntry,
   ThreadDetail,
 } from "@/api/types";
-import { formatDuration } from "./pullRequestStats";
-import { formatRelativeAgo, formatShortTime } from "./format";
+import { formatDuration, formatRelativeAgo, formatShortTime } from "./format";
 import { excerptFromHtml } from "./htmlText";
 
 const CONVERSATION_KINDS: ReadonlySet<AskKind> = new Set([

@@ -22,6 +22,7 @@ describe("section copy", () => {
     expect(SECTION_INFO.needs_reply).toEqual({
       name: "Needs your reply",
       explanation: "Someone is waiting for your answer in a conversation.",
+      tone: "talk",
     });
     expect(SECTION_INFO.needs_review.explanation).toBe(
       "You were asked to review, or you haven't submitted your review.",

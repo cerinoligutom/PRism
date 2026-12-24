@@ -4,7 +4,6 @@ import { nextTick } from "vue";
 
 import type { Row } from "@/api/types";
 import PRismAge from "@/components/ui/PRismAge.vue";
-import PRismLabel from "@/components/ui/PRismLabel.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { formatExactTime } from "@/lib/format";
 import { unravelUrl } from "@/lib/links";
@@ -106,7 +105,6 @@ describe("InboxRow", () => {
       "Cache GraphQL answers by cursor pair, new",
     );
     expect(wrapper.get(".row__labels").text()).toContain("performance");
-    expect(wrapper.findComponent(PRismLabel).props("quiet")).toBe(true);
     const meta = wrapper.get(".row__meta").text();
     expect(meta).toContain("acme/web");
     expect(meta).toContain("#482");

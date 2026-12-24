@@ -2,6 +2,49 @@ import type { CheckCounts, ReviewerState, Row, ThreadCounts, Waiting } from "@/a
 import { joinNames, strong, text, type AskSegment } from "./asks";
 import { formatNumber, formatStatusTime, WEEK } from "./format";
 import { HIDDEN_REVIEWER } from "./names";
+import type { Tone } from "./tones";
+
+/** The state on GitHub, and the only thing the icon in front of a title says. */
+export type StateKind = "open" | "draft" | "queued" | "merged" | "closed";
+
+export interface StateInfo {
+  readonly word: string;
+  readonly tone: Tone;
+}
+
+export const STATE_INFO: Record<StateKind, StateInfo> = {
+  open: { word: "Open", tone: "go" },
+  draft: { word: "Draft", tone: "quiet" },
+  queued: { word: "Queued", tone: "moving" },
+  merged: { word: "Merged", tone: "merged" },
+  closed: { word: "Closed", tone: "stop" },
+};
+
+/** What's going on with it, in the label below the title. */
+export type StandingKind =
+  | "draft"
+  | "ready_for_review"
+  | "in_review"
+  | "changes_requested"
+  | "conflicts"
+  | "approved"
+  | "ready_to_merge"
+  | "queued"
+  | "merged"
+  | "closed";
+
+export const STANDING_TONE: Record<StandingKind, Tone> = {
+  draft: "quiet",
+  ready_for_review: "review",
+  in_review: "review",
+  changes_requested: "stop",
+  conflicts: "stop",
+  approved: "go",
+  ready_to_merge: "go",
+  queued: "moving",
+  merged: "merged",
+  closed: "stop",
+};
 
 export type MarkKind =
   | "stop"
@@ -13,15 +56,25 @@ export type MarkKind =
   | "review"
   | "draft"
   | "closed";
-export type Tone = "stop" | "go" | "moving" | "merged" | "quiet";
 
 export interface Standing {
+  readonly kind: StandingKind;
   readonly mark: MarkKind;
   readonly word: string;
   readonly tone: Tone;
   readonly at: number | null;
+  /** The word and the time as a sentence, such as "Conflicts with main for 2d". */
   readonly label: string;
+  /** What an approved one is still missing. */
   readonly gap: string | null;
+}
+
+/** How much of it is done. */
+export interface Count {
+  readonly done: number;
+  readonly total: number;
+  /** Null while it's neither done nor in the way. */
+  readonly tone: Tone | null;
 }
 
 export type PartKind =
@@ -79,9 +132,10 @@ function conflictsStanding(row: Row, now: number): Standing {
   const at = row.asks.find((ask) => ask.kind === "conflicts")?.at ?? null;
   const time = at === null ? "" : ` ${formatStatusTime(row.status, at, now)}`;
   return {
+    kind: "conflicts",
     mark: "conflicts",
     word: "Conflicts",
-    tone: "stop",
+    tone: STANDING_TONE.conflicts,
     at,
     label: `Conflicts with ${row.base_branch}${time}`,
     gap: null,
@@ -96,39 +150,53 @@ function peopleIn(reviewers: readonly ReviewerState[]): readonly ReviewerState[]
 function standingWith(row: Row, now: number, ignoreConflicts: boolean): Standing {
   const time = formatStatusTime(row.status, row.status_since, now);
   const make = (
+    kind: StandingKind,
     mark: MarkKind,
     word: string,
-    tone: Tone,
-    at: number | null,
     label: string,
+    at: number = row.status_since,
     left: string | null = null,
-  ): Standing => ({ mark, word, tone, at, label, gap: left });
-  if (row.status === "merged") return make("merged", "Merged", "merged", row.status_since, `Merged ${time}`);
-  if (row.status === "closed") return make("closed", "Closed", "quiet", row.status_since, `Closed ${time}`);
+  ): Standing => ({ kind, mark, word, tone: STANDING_TONE[kind], at, label, gap: left });
+  if (row.status === "merged") return make("merged", "merged", "Merged", `Merged ${time}`);
+  if (row.status === "closed") return make("closed", "closed", "Closed", `Closed ${time}`);
   if (row.status === "queued") {
     const word = row.queue === null ? "Queued" : `Queued, ${ordinal(row.queue.position)}`;
-    return make("queued", word, "moving", row.status_since, `Queued ${time}`);
+    return make("queued", "queued", word, `Queued ${time}`);
   }
-  if (row.status === "draft") return make("draft", "Draft", "quiet", row.status_since, `Draft ${time}`);
+  if (row.status === "draft") return make("draft", "draft", "Draft", `Draft ${time}`);
   if (row.has_conflicts && !ignoreConflicts) return conflictsStanding(row, now);
   if (row.status === "changes_requested") {
-    return make("stop", "Changes requested", "stop", row.status_since, `Changes requested ${time}`);
+    return make("changes_requested", "stop", "Changes requested", `Changes requested ${time}`);
   }
   const ready = row.asks.find((ask) => ask.kind === "ready");
   if (ready !== undefined) {
     const readyTime = formatStatusTime(row.status, ready.at, now);
-    return make("go", "Ready to merge", "go", ready.at, `Ready to merge ${readyTime}`);
+    return make("ready_to_merge", "go", "Ready to merge", `Ready to merge ${readyTime}`, ready.at);
   }
   if (row.status === "approved") {
     const left = gap(row);
-    const mark: MarkKind = left === null ? "go" : "almost";
-    return make(mark, "Approved", "go", row.status_since, `Approved ${time}`, left);
+    return make("approved", left === null ? "go" : "almost", "Approved", `Approved ${time}`, row.status_since, left);
   }
-  const word = peopleIn(row.reviewers).length > 0 ? "In review" : "Open";
-  return make("review", word, "quiet", row.status_since, `${word} ${time}`);
+  const reviewed = peopleIn(row.reviewers).some((state) => state.progress !== "pending");
+  return reviewed
+    ? make("in_review", "review", "In review", `In review ${time}`)
+    : make("ready_for_review", "review", "Ready for review", `Ready for review ${time}`);
 }
 
-/** The mark of a row. */
+/** The state on GitHub. */
+export function stateKind(row: Pick<Row, "state" | "status">): StateKind {
+  if (row.state !== "open") return row.state;
+  return row.status === "draft" || row.status === "queued" ? row.status : "open";
+}
+
+/** What follows the state of an opened pull request: "for 2d" for a draft, "3h ago" once it's over. */
+export function stateTime(row: Row, now: number): string | null {
+  const kind = stateKind(row);
+  if (kind === "open" || kind === "queued") return null;
+  return formatStatusTime(row.status, row.status_since, now);
+}
+
+/** The label of a row. */
 export function standing(row: Row, now: number): Standing {
   return standingWith(row, now, false);
 }
@@ -139,6 +207,22 @@ export function standings(row: Row, now: number): readonly Standing[] {
   const own = standingWith(row, now, true);
   const conflicts = conflictsStanding(row, now);
   return row.status === "draft" || row.status === "queued" ? [own, conflicts] : [conflicts, own];
+}
+
+/**
+ * What stands beside the state of an opened pull request, without repeating it:
+ * nothing for one that's over, and the place of one in the merge queue.
+ */
+export function paneStandings(row: Row, now: number): readonly Standing[] {
+  const kind = stateKind(row);
+  if (kind === "merged" || kind === "closed") return [];
+  const conflicts = row.has_conflicts ? [conflictsStanding(row, now)] : [];
+  if (kind === "draft") return conflicts;
+  const own = standingWith(row, now, true);
+  if (kind === "open") return [...conflicts, own];
+  return row.queue === null
+    ? conflicts
+    : [{ ...own, word: `${ordinal(row.queue.position)} in the queue` }, ...conflicts];
 }
 
 /** The label, and the gap behind a comma. */
@@ -153,6 +237,14 @@ export function threadParts(threads: ThreadCounts): readonly Part[] {
   if (threads.open > 0) parts.push({ kind: "open", count: threads.open });
   if (threads.resolved > 0) parts.push({ kind: "resolved", count: threads.resolved });
   return parts;
+}
+
+/** Resolved ones out of all. Null without any. */
+export function threadsCount(threads: ThreadCounts): Count | null {
+  const total = threads.needs_you + threads.open + threads.resolved;
+  if (total === 0) return null;
+  const tone = threads.needs_you > 0 ? "talk" : threads.open > 0 ? null : "go";
+  return { done: threads.resolved, total, tone };
 }
 
 export function threadsLabel(threads: ThreadCounts): string {
@@ -200,6 +292,15 @@ export function reviewersLabel(reviewers: readonly ReviewerState[]): string {
   return `Reviewers: ${parts.join(", ")}`;
 }
 
+/** Approvals out of everybody who was asked or has reviewed, without the bots. Null without any. */
+export function approvalsCount(reviewers: readonly ReviewerState[]): Count | null {
+  const people = peopleIn(reviewers);
+  if (people.length === 0) return null;
+  const done = people.filter((state) => state.progress === "approved").length;
+  const stopped = people.some((state) => state.progress === "changes_requested");
+  return { done, total: people.length, tone: stopped ? "stop" : done === people.length ? "go" : null };
+}
+
 /** "1 of 3 approved", with the first number as `strong`. */
 export function reviewsWords(reviewers: readonly ReviewerState[]): readonly AskSegment[] {
   const people = peopleIn(reviewers);
@@ -240,6 +341,13 @@ export function checkParts(checks: CheckCounts): readonly Part[] {
   const left = Math.max(0, checks.total - checks.passed - checks.failed);
   if (left > 0) parts.push({ kind: "left", count: left });
   return parts;
+}
+
+/** Passed ones out of all. Null without any. */
+export function checksCount(checks: CheckCounts): Count | null {
+  if (checks.state === "none") return null;
+  const tone = checks.state === "failed" ? "stop" : checks.state === "passed" ? "go" : null;
+  return { done: checks.passed, total: checks.total, tone };
 }
 
 export function checksLabel(checks: CheckCounts, starting = false): string {

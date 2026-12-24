@@ -10,7 +10,6 @@ import type {
 } from "@/api/types";
 import PRismAge from "@/components/ui/PRismAge.vue";
 import PRismMarkdown from "@/components/ui/PRismMarkdown.vue";
-import { askLine } from "@/lib/asks";
 import { formatNumber, formatRelativeAgo } from "@/lib/format";
 import { DELETED_ACCOUNT } from "@/lib/names";
 import { isOld } from "@/lib/signals";
@@ -39,7 +38,6 @@ const emit = defineEmits<{
 }>();
 
 const stateText = computed<string>(() => askEventText(props.ask, props.now));
-const askIcon = computed(() => askLine(props.ask, { now: props.now }).icon);
 const askLook = computed<"new" | "seen">(() => (props.ask.is_new ? "new" : "seen"));
 const askOld = computed<boolean>(() => isOld(props.ask.at, props.now));
 const askVerb = computed<string>(() => askEventVerb(props.ask));
@@ -60,7 +58,7 @@ const fallbackAuthor = computed<string>(() => props.ask.person?.login ?? DELETED
 <template>
   <AskCard
     class="thread"
-    :icon="askIcon"
+    :kind="ask.kind"
     :look="askLook"
     title="Discussion"
     aria-label="Discussion"

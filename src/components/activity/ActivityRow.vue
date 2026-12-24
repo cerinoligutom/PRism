@@ -69,7 +69,7 @@ const itemLabel = computed(() => {
     @click="emit('open')"
   >
     <span class="item__dot" aria-hidden="true"></span>
-    <AskMark class="item__mark" :icon="line.icon" :look="props.item.state" />
+    <AskMark class="item__mark" :kind="props.item.ask.kind" :look="props.item.state" />
     <div class="item__body">
       <div class="item__line">
         <span v-if="line.person !== null" class="item__avatar">

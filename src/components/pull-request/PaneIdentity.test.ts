@@ -71,7 +71,7 @@ describe("PaneIdentity", () => {
     const pills = wrapper.findAll(".pill");
     expect(pills.map((pill) => pill.text())).toEqual([
       "Conflicts with main for 2d",
-      "In review for 5h",
+      "Ready for review for 5h",
     ]);
     expect(pills[1]?.classes()).not.toContain("pill--stop");
     expect(pills[1]?.findComponent(PRismMark).props("kind")).toBe("review");
