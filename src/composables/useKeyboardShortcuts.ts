@@ -128,6 +128,29 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
     return row === null ? null : infoFromElement(row);
   }
 
+  function currentPageRow(): HTMLElement | null {
+    const focused = focusedRowElement();
+    if (focused !== null && focused.closest(".detail") === null) {
+      const key = keyForElement(focused);
+      if (key === null) return null;
+      return findRowElement(key, askForElement(focused)) ?? focused;
+    }
+    const key = paneKey();
+    if (key === null) return null;
+    return findRowElement(key, current.value?.ask ?? null);
+  }
+
+  function openGroupFromCurrentRow(target: "github" | "unravel"): boolean {
+    const row = currentPageRow();
+    const group = row?.closest<HTMLElement>("[data-row-group]") ?? null;
+    const button = group?.querySelector<HTMLElement>(
+      `[data-open-all="${target}"]`,
+    );
+    if (button === null || button === undefined) return false;
+    button.click();
+    return true;
+  }
+
   function currentIndexIn(titles: readonly HTMLElement[]): number {
     const active = document.activeElement;
     if (active instanceof HTMLElement) {
@@ -306,23 +329,27 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
   }
 
   function handleRowKey(event: KeyboardEvent): boolean {
-    const key = event.key;
-    if (key === "o" || key === "O") {
+    const key = event.key.toLowerCase();
+    if (key === "o" || key === "u") {
+      if (event.shiftKey) {
+        if (!openGroupFromCurrentRow(key === "o" ? "github" : "unravel")) return false;
+        event.preventDefault();
+        return true;
+      }
       const info = currentRow();
-      if (info?.url == null) return false;
-      event.preventDefault();
-      void openUrlSafe(info.url);
-      return true;
-    }
-    if (key === "u" || key === "U") {
-      const info = currentRow();
+      if (key === "o") {
+        if (info?.url == null) return false;
+        event.preventDefault();
+        void openUrlSafe(info.url);
+        return true;
+      }
       const link = info?.url == null ? null : parsePullRequestUrl(info.url);
       if (link === null) return false;
       event.preventDefault();
       void openUrlSafe(unravelUrl(link));
       return true;
     }
-    if (key === "d" || key === "D") {
+    if (key === "d") {
       const info = currentRow();
       if (info === null) return false;
       const row = inbox.rows.find((item) => sameKey(item.key, info.key));
@@ -332,7 +359,7 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
       void inbox.markDone(info.key, [ask]);
       return true;
     }
-    if (key === "e" || key === "E") {
+    if (key === "e") {
       const info = currentRow();
       if (info === null) return false;
       const known =

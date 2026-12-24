@@ -4,9 +4,10 @@ import { computed } from "vue";
 import type { PullRequestKey, Row } from "@/api/types";
 import ListViewControls from "@/components/lists/ListViewControls.vue";
 import ListEmpty, { type ListEmptyState } from "@/components/shell/ListEmpty.vue";
+import ListGroup from "@/components/shell/ListGroup.vue";
 import ListPage from "@/components/shell/ListPage.vue";
-import ListRows from "@/components/shell/ListRows.vue";
 import PageWithPane from "@/components/shell/PageWithPane.vue";
+import { useFoldedRepositories } from "@/composables/useFoldedSections";
 import { useListViewRoute } from "@/composables/useListViewRoute";
 import { loadingEmptyState } from "@/lib/emptyState";
 import { useNowSeconds } from "@/composables/useNowSeconds";
@@ -46,6 +47,7 @@ const appearance = useAppearanceStore();
 const sync = useSyncStore();
 const now = useNowSeconds();
 const { current } = useOpenPullRequest();
+const { isFolded, toggle: toggleRepository } = useFoldedRepositories();
 
 const rows = computed<readonly Row[]>(() => accounts.filterRows(inbox.rows));
 const filteredSorted = computed<Row[]>(() => {
@@ -97,6 +99,10 @@ const openKey = computed(() => (current.value === null ? null : keyText(current.
 const summaryText = computed(
   () => `${displayedRows.value.length} ${displayedRows.value.length === 1 ? "pull request" : "pull requests"}`,
 );
+
+function onGroupToggle(key: string | null): void {
+  if (key !== null) toggleRepository(key);
+}
 
 const emptyState = computed<ListEmptyState | null>(() => {
   if (displayedRows.value.length > 0) return null;
@@ -152,31 +158,27 @@ const emptyState = computed<ListEmptyState | null>(() => {
       </template>
 
       <template v-if="groupValue === 'none'">
-        <ListRows
+        <ListGroup
           :rows="displayedRows"
           :now="now"
           :compact="compact"
           :open-key="openKey"
+          :show-columns="true"
         />
       </template>
       <template v-else>
-        <section
+        <ListGroup
           v-for="(group, index) in groups"
           :key="group.key ?? index"
-          class="repo-group"
-          :aria-labelledby="`repo-group-${index}`"
-        >
-          <h2 :id="`repo-group-${index}`" class="repo-group__head">
-            {{ group.label }}
-            <span class="repo-group__count">{{ group.rows.length }}</span>
-          </h2>
-          <ListRows
-            :rows="group.rows"
-            :now="now"
-            :compact="compact"
-            :open-key="openKey"
-          />
-        </section>
+          :rows="group.rows"
+          :now="now"
+          :compact="compact"
+          :open-key="openKey"
+          :show-columns="index === 0"
+          :title="group.label ?? undefined"
+          :folded="group.key !== null ? isFolded(group.key) : undefined"
+          @toggle="onGroupToggle(group.key)"
+        />
       </template>
     </ListPage>
 
@@ -205,40 +207,5 @@ const emptyState = computed<ListEmptyState | null>(() => {
   font-size: var(--fs-16);
   font-weight: 600;
   color: var(--text-strong);
-}
-
-.repo-group__head {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  height: 34px;
-  margin: 0;
-  padding: 0 16px 0 12px;
-  background: color-mix(in oklab, var(--bg-2) 94%, transparent);
-  backdrop-filter: blur(8px);
-  border-bottom: 1px solid var(--border-1);
-  font-size: var(--fs-12);
-  font-weight: 600;
-  color: var(--text-strong);
-}
-
-.repo-group + .repo-group .repo-group__head {
-  border-top: 1px solid var(--border-1);
-  margin-top: -1px;
-}
-
-.repo-group__count {
-  font-family: var(--font-mono);
-  font-size: var(--fs-10);
-  font-weight: 500;
-  line-height: 1;
-  color: var(--text-faint);
-}
-
-:root[data-density="compact"] .repo-group__head {
-  height: 30px;
 }
 </style>

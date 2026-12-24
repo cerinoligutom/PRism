@@ -33,6 +33,8 @@ describe("KeyboardShortcutsDialog", () => {
       "Open the pane",
       "Open on GitHub",
       "Open on Unravel",
+      "Open all in the group on GitHub",
+      "Open all in the group on Unravel",
       "Mark the first conversation as done",
       "Archive or take out of the archive",
       "Undo",
@@ -49,6 +51,12 @@ describe("KeyboardShortcutsDialog", () => {
       .map((label) => label.textContent ?? "");
     expect(labels.indexOf("Undo")).toBe(
       labels.indexOf("Archive or take out of the archive") + 1,
+    );
+    expect(labels.indexOf("Open all in the group on GitHub")).toBe(
+      labels.indexOf("Open on Unravel") + 1,
+    );
+    expect(labels.indexOf("Open all in the group on Unravel")).toBe(
+      labels.indexOf("Open all in the group on GitHub") + 1,
     );
     const close = Array.from(document.body.querySelectorAll("button")).find(
       (button) => button.textContent?.trim() === "Close",

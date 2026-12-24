@@ -4,8 +4,8 @@ import { useRoute, useRouter } from "vue-router";
 
 import type { Row } from "@/api/types";
 import ListEmpty, { type ListEmptyState } from "@/components/shell/ListEmpty.vue";
+import ListGroup from "@/components/shell/ListGroup.vue";
 import ListPage from "@/components/shell/ListPage.vue";
-import ListRows from "@/components/shell/ListRows.vue";
 import { useNowSeconds } from "@/composables/useNowSeconds";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
 import { keyText } from "@/lib/keys";
@@ -93,11 +93,12 @@ onBeforeUnmount(() => {
         @clear-search="clearSearch"
       />
     </template>
-    <ListRows
+    <ListGroup
       :rows="displayedRows"
       :now="now"
       :compact="compact"
       :open-key="openKey"
+      :show-columns="true"
       archived
     />
   </ListPage>

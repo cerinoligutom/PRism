@@ -154,7 +154,7 @@ async function setup(options: {
 }
 
 function sectionTitleFor(wrapper: ReturnType<typeof mount>, title: string): string | null {
-  for (const section of wrapper.findAll("section.section")) {
+  for (const section of wrapper.findAll("section[data-row-group]")) {
     if (section.text().includes(title)) {
       return section.get("h2").text();
     }
@@ -222,7 +222,9 @@ describe("InboxView", () => {
     const { wrapper } = await setup();
     expect(wrapper.get(".list__title").text()).toBe("Inbox");
     expect(wrapper.get(".list__summary").text()).toBe("1 needs you, 1 waits for others");
-    const headings = wrapper.findAll("section.section > header h2").map((heading) => heading.text());
+    const headings = wrapper
+      .findAll("section[data-row-group] > header h2")
+      .map((heading) => heading.text());
     expect(headings.some((text) => text.includes("Needs your reply"))).toBe(true);
     expect(headings.some((text) => text.includes("Waiting for review or checks"))).toBe(true);
     expect(wrapper.findAll("[data-row-title]").map((item) => item.text())).toEqual([
@@ -234,7 +236,7 @@ describe("InboxView", () => {
     expect(wrapper.get(".empties").text()).toBe(
       "Empty: Needs your review, Needs action, Ready to merge, Needs your teams' review, Your drafts and Merging",
     );
-    expect(wrapper.findAll(".section__columns")).toHaveLength(1);
+    expect(wrapper.findAll(".list-group__columns").map((item) => item.text() !== "")).toEqual([true, false]);
     wrapper.unmount();
   });
 
@@ -283,13 +285,13 @@ describe("InboxView", () => {
     );
     const { wrapper } = await setup({ rows });
     expect(wrapper.text()).not.toContain("Old PR");
-    expect(wrapper.get(".section__older").text()).toContain(
+    expect(wrapper.get(".inbox-section__older").text()).toContain(
       "1 more without an update in 30 days.",
     );
-    await wrapper.get(".section__older button").trigger("click");
+    await wrapper.get(".inbox-section__older button").trigger("click");
     expect(wrapper.text()).toContain("Old PR");
 
-    const toggles = wrapper.findAll(".section__toggle");
+    const toggles = wrapper.findAll(".list-group__toggle");
     const waitingToggle = toggles.find((button) => button.text().includes("Waiting for review"));
     await waitingToggle?.trigger("click");
     await nextTick();

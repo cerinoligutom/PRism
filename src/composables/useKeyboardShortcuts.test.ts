@@ -26,6 +26,7 @@ const backendMock = vi.hoisted(() => ({
 vi.mock("@/api", () => ({ backend: backendMock }));
 
 import { useRowFocus } from "@/composables/useRowFocus";
+import OpenAll from "@/components/shell/OpenAll.vue";
 import { useArchiveStore } from "@/stores/archive";
 import { useInboxStore } from "@/stores/inbox";
 import { useSyncStore } from "@/stores/sync";
@@ -36,14 +37,14 @@ const KEY_A: PullRequestKey = { account_id: 1, id: "PR_a" };
 const KEY_B: PullRequestKey = { account_id: 1, id: "PR_b" };
 const KEY_C: PullRequestKey = { account_id: 1, id: "PR_c" };
 
-function row(key: PullRequestKey, number: number, title: string): Row {
+function row(key: PullRequestKey, number: number, title: string, repo = "web"): Row {
   return makeTestRow({
     key,
     title,
     owner: "acme",
-    repo: "web",
+    repo,
     number,
-    url: `https://github.com/acme/web/pull/${number}`,
+    url: `https://github.com/acme/${repo}/pull/${number}`,
     asks: [makeTestAsk({ key: `done-${number}`, kind: "reply" })],
   });
 }
@@ -120,8 +121,15 @@ async function setup(
           state.shortcutsOpened += 1;
         },
       });
-      return () =>
-        h("div", [
+      return () => {
+        const groups = new Map<string, Row[]>();
+        for (const item of rows.value) {
+          const label = `${item.owner}/${item.repo}`;
+          const bucket = groups.get(label);
+          if (bucket === undefined) groups.set(label, [item]);
+          else bucket.push(item);
+        }
+        return h("div", [
           h("div", { ref: container }, [
             h("input", {
               "data-search-input": "",
@@ -129,22 +137,34 @@ async function setup(
                 state.searchFocused += 1;
               },
             }),
-            ...rows.value.map((item) =>
+            ...Array.from(groups.entries()).map(([label, items]) =>
               h(
-                "article",
+                "section",
                 {
-                  "data-row-key": keyText(item.key),
-                  "data-row-url": item.url,
+                  key: label,
+                  "data-row-group": "",
                 },
                 [
-                  h(
-                    "a",
-                    {
-                      "data-row-title": "",
-                      href: item.url,
-                      onClick: (event: Event) => event.preventDefault(),
-                    },
-                    item.title,
+                  h(OpenAll, { rows: items }),
+                  ...items.map((item) =>
+                    h(
+                      "article",
+                      {
+                        "data-row-key": keyText(item.key),
+                        "data-row-url": item.url,
+                      },
+                      [
+                        h(
+                          "a",
+                          {
+                            "data-row-title": "",
+                            href: item.url,
+                            onClick: (event: Event) => event.preventDefault(),
+                          },
+                          item.title,
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -167,6 +187,7 @@ async function setup(
               })()
             : null,
         ]);
+      };
     },
   });
   const wrapper = mount(Host, {
@@ -309,6 +330,92 @@ describe("useKeyboardShortcuts", () => {
     expect(backendMock.openUrl).toHaveBeenCalledWith(
       "https://www.unravel.sh/acme/web/pull/1",
     );
+  });
+
+  it("opens every pull request in the focused row's group on GitHub and Unravel", async () => {
+    await setup("/", [
+      row(KEY_A, 1, "First row", "web"),
+      row(KEY_B, 2, "Second row", "web"),
+      row(KEY_C, 3, "Third row", "api"),
+    ]);
+    (await titleOf(KEY_B)).focus();
+    keydown(window, "O", { shiftKey: true });
+    await settle();
+    expect(backendMock.openUrl.mock.calls.map((call) => call[0])).toEqual([
+      "https://github.com/acme/web/pull/1",
+      "https://github.com/acme/web/pull/2",
+    ]);
+
+    backendMock.openUrl.mockClear();
+    keydown(window, "U", { shiftKey: true });
+    await settle();
+    expect(backendMock.openUrl.mock.calls.map((call) => call[0])).toEqual([
+      "https://www.unravel.sh/acme/web/pull/1",
+      "https://www.unravel.sh/acme/web/pull/2",
+    ]);
+  });
+
+  it("opens the group of the row open in the pane", async () => {
+    await setup("/?pr=1:PR_c", [
+      row(KEY_A, 1, "First row", "web"),
+      row(KEY_B, 2, "Second row", "web"),
+      row(KEY_C, 3, "Third row", "api"),
+    ]);
+    const pane = document.querySelector<HTMLElement>("[data-pane-scroll]");
+    if (pane === null) throw new Error("missing pane");
+    pane.focus();
+    keydown(window, "O", { shiftKey: true });
+    await settle();
+    expect(backendMock.openUrl.mock.calls.map((call) => call[0])).toEqual([
+      "https://github.com/acme/api/pull/3",
+    ]);
+  });
+
+  it("decides by shiftKey, so caps lock with Shift opens the group and O without Shift opens one", async () => {
+    await setup("/", [row(KEY_A, 1, "First row"), row(KEY_B, 2, "Second row")]);
+    (await titleOf(KEY_A)).focus();
+    keydown(window, "o", { shiftKey: true });
+    await settle();
+    expect(backendMock.openUrl.mock.calls.map((call) => call[0])).toEqual([
+      "https://github.com/acme/web/pull/1",
+      "https://github.com/acme/web/pull/2",
+    ]);
+
+    backendMock.openUrl.mockClear();
+    const single = keydown(window, "O");
+    await settle();
+    expect(single.defaultPrevented).toBe(true);
+    expect(backendMock.openUrl.mock.calls.map((call) => call[0])).toEqual([
+      "https://github.com/acme/web/pull/1",
+    ]);
+  });
+
+  it("does nothing with Shift+O and Shift+U where there is no group", async () => {
+    await setup("/", [row(KEY_A, 1, "First row"), row(KEY_B, 2, "Second row")]);
+    for (const group of document.querySelectorAll("[data-row-group]")) {
+      group.removeAttribute("data-row-group");
+    }
+    (await titleOf(KEY_A)).focus();
+    const github = keydown(window, "O", { shiftKey: true });
+    const unravel = keydown(window, "U", { shiftKey: true });
+    await settle();
+    expect(github.defaultPrevented).toBe(false);
+    expect(unravel.defaultPrevented).toBe(false);
+    expect(backendMock.openUrl).not.toHaveBeenCalled();
+  });
+
+  it("opens the group once while Shift+O is held", async () => {
+    await setup("/", [row(KEY_A, 1, "First row"), row(KEY_B, 2, "Second row")]);
+    (await titleOf(KEY_A)).focus();
+    keydown(window, "O", { shiftKey: true });
+    for (let count = 0; count < 5; count += 1) {
+      keydown(window, "O", { shiftKey: true, repeat: true });
+      await settle();
+    }
+    expect(backendMock.openUrl.mock.calls.map((call) => call[0])).toEqual([
+      "https://github.com/acme/web/pull/1",
+      "https://github.com/acme/web/pull/2",
+    ]);
   });
 
   it("marks the first conversation done with d from the row or pane", async () => {

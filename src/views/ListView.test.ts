@@ -247,16 +247,70 @@ describe("ListView", () => {
     group.vm.$emit("update:modelValue", "repository");
     await settle();
     expect(router.currentRoute.value.query.group).toBe("repository");
-    expect(wrapper.findAll(".repo-group__head").map((item) => item.text())).toEqual([
-      "acme/api 1",
-      "acme/web 1",
+    const groups = wrapper.findAll("section.list-group");
+    expect(groups.map((item) => item.get(".list-group__name").text())).toEqual([
+      "acme/api",
+      "acme/web",
     ]);
+    expect(groups.map((item) => item.get(".list-group__count").text())).toEqual(["1", "1"]);
 
     router.back();
     await settle();
     await nextTick();
     expect(router.currentRoute.value.query.group).toBe("none");
     expect(router.currentRoute.value.query.sort).toBe("newest");
+    wrapper.unmount();
+  });
+
+  it("folds repositories and remembers them for every list", async () => {
+    const { wrapper } = await setup("/list/authored?group=repository");
+    const webGroup = wrapper
+      .findAll("section.list-group")
+      .find((item) => item.get(".list-group__name").text() === "acme/web");
+    if (webGroup === undefined) throw new Error("missing acme/web group");
+    expect(webGroup.get(".list-group__toggle").attributes("aria-expanded")).toBe("true");
+    await webGroup.get(".list-group__toggle").trigger("click");
+    await nextTick();
+    expect(webGroup.get(".list-group__toggle").attributes("aria-expanded")).toBe("false");
+    expect(wrapper.findAll("[data-row-title]").map((item) => item.text())).toEqual([
+      "Draft pull request",
+    ]);
+    expect(JSON.parse(window.localStorage.getItem("prism:lists:folded") ?? "[]")).toEqual([
+      "acme/web",
+    ]);
+    wrapper.unmount();
+
+    const second = await setup("/list/review_requested?group=repository");
+    const remembered = second.wrapper.get("section.list-group");
+    expect(remembered.get(".list-group__name").text()).toBe("acme/web");
+    expect(remembered.get(".list-group__toggle").attributes("aria-expanded")).toBe("false");
+    expect(second.wrapper.findAll("[data-row-title]")).toHaveLength(0);
+    await remembered.get(".list-group__toggle").trigger("click");
+    await nextTick();
+    expect(second.wrapper.findAll("[data-row-title]").map((item) => item.text())).toEqual([
+      "Failing review request",
+    ]);
+    expect(JSON.parse(window.localStorage.getItem("prism:lists:folded") ?? "[]")).toEqual([]);
+    second.wrapper.unmount();
+  });
+
+  it("shows the column names in the first group only and Open all in every group", async () => {
+    const { wrapper } = await setup("/list/authored?group=repository");
+    const groups = wrapper.findAll("section.list-group");
+    expect(groups).toHaveLength(2);
+    expect(groups[0]?.get(".list-group__columns").text()).toContain("Threads");
+    expect(groups[1]?.get(".list-group__columns").text()).toBe("");
+    expect(wrapper.findAll("[data-open-all]")).toHaveLength(4);
+    wrapper.unmount();
+  });
+
+  it("gives a list without groups a head with the column names", async () => {
+    const { wrapper } = await setup("/list/authored");
+    expect(wrapper.findAll("[data-row-group]")).toHaveLength(1);
+    expect(wrapper.get(".list-group__placeholder").text()).toBe("Pull request");
+    expect(wrapper.get(".list-group__columns").text()).toContain("Threads");
+    expect(wrapper.find(".list-group h2").exists()).toBe(false);
+    expect(wrapper.find(".list-group__toggle").exists()).toBe(false);
     wrapper.unmount();
   });
 

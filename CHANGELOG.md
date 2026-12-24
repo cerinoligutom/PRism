@@ -19,6 +19,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - The first start takes over the accounts, settings and tracked repositories of version 1. Everything else is fetched again.
 - Archiving a pull request or marking a conversation as done shows a message that names the pull request. "Undo" in it, or Cmd/Ctrl+Z, takes it back.
 - `?` lists the keyboard shortcuts.
+- "Open all" is on every group: the sections of the inbox, the repositories of a list, a list without groups, and the archive. The new keys Shift+O and Shift+U do the same for the group you're in.
 - The window comes back where it was, and in the same size.
 
 ### Changed
@@ -33,7 +34,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 
 ### Removed
 
-- Selecting several pull requests, and "Open all" for a group. With the keyboard, `e` archives one after the other.
+- Selecting several pull requests. With the keyboard, `e` archives one after the other.
 - The page "How signals work". Each section of the inbox explains itself next to its name.
 - Installing an update when you quit. The settings install it right away.
 

@@ -87,6 +87,7 @@ function row(
     owner: "acme",
     repo: "web",
     number: archivedDaysAgo,
+    url: `https://github.com/acme/web/pull/${archivedDaysAgo}`,
     state,
     status: state,
     archived_at: NOW - archivedDaysAgo * DAY,
@@ -288,6 +289,32 @@ describe("ArchiveView", () => {
     await nextTick();
     expect(router.currentRoute.value.query.pr).toBe("1:new");
     expect(wrapper.get(".pane-title").text()).toBe("Fresh closed work");
+    wrapper.unmount();
+  });
+
+  it("has a head and its buttons open the archived pull requests", async () => {
+    const { wrapper } = await setup();
+    expect(wrapper.findAll("[data-row-group]")).toHaveLength(1);
+    expect(wrapper.get(".list-group__placeholder").text()).toBe("Pull request");
+    expect(wrapper.get(".list-group__columns").text()).toContain("Threads");
+    expect(wrapper.get('[data-open-all="github"]').attributes("aria-label")).toBe(
+      "Open all 2 on GitHub",
+    );
+
+    await wrapper.get('[data-open-all="github"]').trigger("click");
+    await settle();
+    expect(backendMock.openUrl.mock.calls.map((call) => call[0])).toEqual([
+      "https://github.com/acme/web/pull/1",
+      "https://github.com/acme/web/pull/4",
+    ]);
+
+    backendMock.openUrl.mockClear();
+    await wrapper.get('[data-open-all="unravel"]').trigger("click");
+    await settle();
+    expect(backendMock.openUrl.mock.calls.map((call) => call[0])).toEqual([
+      "https://www.unravel.sh/acme/web/pull/1",
+      "https://www.unravel.sh/acme/web/pull/4",
+    ]);
     wrapper.unmount();
   });
 });
