@@ -44,6 +44,17 @@ impl Store {
         Ok(())
     }
 
+    /// When something last changed on GitHub in what the inbox has.
+    pub fn last_updated(&self, account: AccountId) -> Result<Option<Timestamp>, StoreError> {
+        let conn = self.lock();
+        let at = conn.query_row(
+            "SELECT MAX(updated_at) FROM pull_requests WHERE account_id = ?1",
+            [account],
+            |row| row.get(0),
+        )?;
+        Ok(at)
+    }
+
     /// When the stored ones last changed, by id.
     pub fn history_versions(
         &self,

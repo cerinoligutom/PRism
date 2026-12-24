@@ -7,7 +7,7 @@ use crate::model::{
 };
 use crate::store::Reach;
 use crate::sync::Sync;
-use crate::testing::past_pull_request;
+use crate::testing::{past_pull_request, pull_request};
 
 use super::tasks::{add_fake, build_sync, fakes_map};
 use super::{Call, Event, Fake, Fault, Harness, Step, wait_for};
@@ -291,6 +291,28 @@ async fn fresh_requests_ask_for_nothing_and_send_nothing() {
     }
     assert_eq!(fake.calls().len(), calls);
     assert!(history_events(&h).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_change_in_the_inbox_is_looked_for_before_the_five_minutes_are_over() {
+    let (h, fake, sync) = setup("ada");
+    let since = h.base - 1_000;
+    fake.put_past(Whose::Yours, past_doc("PR_1", h.base - 500, true));
+    start(&sync).await;
+    sync.load_history(since);
+    wait_for(|| stored_ids(&h).len() == 1).await;
+    wait_history_done(&sync).await;
+
+    h.advance(100).await;
+    let account_id = h.store.accounts().unwrap()[0].id;
+    let merged_at = h.base + 90;
+    fake.put_past(Whose::Yours, past_doc("PR_2", merged_at, true));
+    let mut merged = pull_request("PR_2", "ada");
+    merged.updated_at = merged_at;
+    h.save(account_id, merged);
+    sync.load_history(since);
+
+    wait_for(|| stored_ids(&h).len() == 2).await;
 }
 
 #[tokio::test(start_paused = true)]

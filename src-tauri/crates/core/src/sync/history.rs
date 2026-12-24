@@ -17,6 +17,8 @@ use crate::sync::support::{self, on_store, without_panicking};
 use crate::sync::{GitHub, Shared};
 
 const FRESH_SECONDS: Timestamp = 300;
+/// GitHub's search lists a change a little later, and clocks differ.
+const SETTLING_SECONDS: Timestamp = 60;
 const CLOCK_SKEW_SECONDS: Timestamp = 3_600;
 const BATCH_SIZE: usize = 25;
 const BATCHES_AT_ONCE: usize = 3;
@@ -181,11 +183,15 @@ async fn load(
     cancel: &CancellationToken,
 ) -> LoadEnd {
     let started_at = (shared.clock)();
-    let (old_reach, versions) = match reach_and_versions(shared, account_id).await {
-        Ok(answer) => answer,
+    let Stored {
+        reach: old_reach,
+        versions,
+        last_updated,
+    } = match stored(shared, account_id).await {
+        Ok(stored) => stored,
         Err(_) => return LoadEnd::Failed(LoadFailure::unexpected(None)),
     };
-    if is_fresh(old_reach, since, started_at) {
+    if is_fresh(old_reach, since, last_updated, started_at) {
         return LoadEnd::Done;
     }
     shared.update_history(account_id, |status| {
@@ -230,24 +236,40 @@ async fn load(
     .await
 }
 
-fn is_fresh(reach: Option<Reach>, since: Timestamp, now: Timestamp) -> bool {
+/// Nothing to look for: the last look was a moment ago, and the inbox knows of
+/// no change since.
+fn is_fresh(
+    reach: Option<Reach>,
+    since: Timestamp,
+    last_updated: Option<Timestamp>,
+    now: Timestamp,
+) -> bool {
     let Some(reach) = reach else {
         return false;
     };
     reach.known_since <= since
         && reach.refreshed_at <= now
         && now.saturating_sub(reach.refreshed_at) < FRESH_SECONDS
+        && last_updated.is_none_or(|at| at < reach.refreshed_at - SETTLING_SECONDS)
 }
 
-async fn reach_and_versions(
+struct Stored {
+    reach: Option<Reach>,
+    versions: HashMap<String, Timestamp>,
+    last_updated: Option<Timestamp>,
+}
+
+async fn stored(
     shared: &Shared,
     account_id: AccountId,
-) -> Result<(Option<Reach>, HashMap<String, Timestamp>), crate::store::StoreError> {
+) -> Result<Stored, crate::store::StoreError> {
     let store = Arc::clone(&shared.store);
     on_store(move || {
-        let reach = store.history_reach(account_id)?;
-        let versions = store.history_versions(account_id)?;
-        Ok((reach, versions))
+        Ok(Stored {
+            reach: store.history_reach(account_id)?,
+            versions: store.history_versions(account_id)?,
+            last_updated: store.last_updated(account_id)?,
+        })
     })
     .await
 }
@@ -274,38 +296,28 @@ fn low_budget_failure(github: &Arc<dyn GitHub>) -> Option<LoadFailure> {
     None
 }
 
-fn search_request(
-    whose: Whose,
-    from: Timestamp,
-    until: Option<Timestamp>,
-    recent: bool,
-) -> SearchRequest {
-    SearchRequest {
-        whose,
-        from,
-        until,
-        recent,
-    }
-}
-
 fn search_requests(reach: Option<Reach>, since: Timestamp) -> Vec<SearchRequest> {
-    let Some(reach) = reach else {
-        return vec![
-            search_request(Whose::Yours, since, None, false),
-            search_request(Whose::Reviewed, since, None, false),
-        ];
-    };
-    let recent_from = reach.refreshed_at - CLOCK_SKEW_SECONDS;
-    let mut requests = vec![
-        search_request(Whose::Yours, recent_from, None, true),
-        search_request(Whose::Reviewed, recent_from, None, true),
-    ];
-    if since < reach.known_since {
-        for whose in [Whose::Yours, Whose::Reviewed] {
-            requests.push(search_request(whose, since, Some(reach.known_since), false));
+    let mut spans = Vec::new();
+    match reach {
+        None => spans.push((since, None, false)),
+        Some(reach) => {
+            spans.push((reach.refreshed_at - CLOCK_SKEW_SECONDS, None, true));
+            if since < reach.known_since {
+                spans.push((since, Some(reach.known_since), false));
+            }
         }
     }
-    requests
+    spans
+        .into_iter()
+        .flat_map(|(from, until, recent)| {
+            [Whose::Yours, Whose::Reviewed].map(|whose| SearchRequest {
+                whose,
+                from,
+                until,
+                recent,
+            })
+        })
+        .collect()
 }
 
 async fn run_searches(
@@ -672,19 +684,12 @@ impl Loader {
     }
 
     async fn finish(&mut self) -> Result<(), LoadFailure> {
-        let reach = match self.old_reach {
-            Some(old) => Reach {
-                known_since: if self.since < old.known_since {
-                    self.since
-                } else {
-                    old.known_since
-                },
-                refreshed_at: self.started_at,
-            },
-            None => Reach {
-                known_since: self.since,
-                refreshed_at: self.started_at,
-            },
+        let known_since = self
+            .old_reach
+            .map_or(self.since, |old| old.known_since.min(self.since));
+        let reach = Reach {
+            known_since,
+            refreshed_at: self.started_at,
         };
         self.save_reach(reach).await?;
         let shared = &self.shared;
