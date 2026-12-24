@@ -195,3 +195,33 @@ fn a_queued_pull_request_waits_only_for_the_queue() {
     assert_eq!(row.waiting[0].done, 2);
     assert_eq!(row.section, Some(Section::Merging));
 }
+
+#[test]
+fn waits_for_checks_while_a_new_head_has_no_checks_yet() {
+    for merge_state in [
+        MergeState::Clean,
+        MergeState::Unstable,
+        MergeState::Behind,
+        MergeState::Blocked,
+    ] {
+        let mut pr = ready_base();
+        pr.merge_state = merge_state;
+        pr.checks = no_checks();
+        pr.observed.head_since = Some(1000);
+        pr.observed.awaits_checks = true;
+
+        let row = run_row(&pr, &Marks::new());
+
+        assert!(!has_ask(&row, AskKind::Ready), "{merge_state:?}");
+        assert!(!has_ask(&row, AskKind::Behind), "{merge_state:?}");
+        assert!(!has_ask(&row, AskKind::Blocked), "{merge_state:?}");
+        assert_eq!(row.section, Some(Section::Waiting), "{merge_state:?}");
+        assert_eq!(row.waiting.len(), 1, "{merge_state:?}");
+        let waiting = &row.waiting[0];
+        assert_eq!(waiting.kind, WaitingKind::Checks, "{merge_state:?}");
+        assert_eq!(waiting.done, 0, "{merge_state:?}");
+        assert_eq!(waiting.total, 0, "{merge_state:?}");
+        assert_eq!(waiting.since, Some(1000), "{merge_state:?}");
+        assert!(waiting.reviewers.is_empty(), "{merge_state:?}");
+    }
+}

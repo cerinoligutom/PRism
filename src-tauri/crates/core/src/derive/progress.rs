@@ -66,7 +66,7 @@ fn yours_asks_and_waiting(
     add_unsubmitted(pr, context, circumstances, &mut asks);
     let cleared = Cleared {
         people: cleared_by_people(pr, standing),
-        checks: matches!(pr.checks.state, CheckState::None | CheckState::Passed),
+        checks: checks_cleared(pr),
         git: pr.mergeable == Mergeable::Yes,
     };
     if let Some(queue) = &pr.queue {
@@ -363,6 +363,14 @@ pub(crate) fn cleared_by_people(pr: &PullRequest, standing: &[usize]) -> bool {
     }
 }
 
+fn checks_cleared(pr: &PullRequest) -> bool {
+    match pr.checks.state {
+        CheckState::Passed => true,
+        CheckState::None => !pr.observed.awaits_checks,
+        CheckState::Running | CheckState::Failed => false,
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Cleared {
     people: bool,
@@ -537,6 +545,16 @@ fn add_review_waiting(pr: &PullRequest, standing: &[usize], waiting: &mut Vec<Wa
 }
 
 fn add_checks_waiting(pr: &PullRequest, waiting: &mut Vec<Waiting>) {
+    if pr.observed.awaits_checks {
+        waiting.push(Waiting {
+            kind: WaitingKind::Checks,
+            since: pr.observed.head_since,
+            reviewers: Vec::new(),
+            done: 0,
+            total: 0,
+        });
+        return;
+    }
     if pr.checks.state != CheckState::Running {
         return;
     }

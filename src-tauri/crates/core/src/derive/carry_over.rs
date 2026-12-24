@@ -2,11 +2,17 @@
 
 use std::collections::BTreeMap;
 
-use crate::model::{MergeState, Mergeable, PullRequest, Timestamp};
+use crate::model::{CheckState, MergeState, Mergeable, PullRequest, Timestamp};
+
+const AWAITS_CHECKS_SECONDS: Timestamp = 120;
 
 pub(crate) fn carry_over(previous: Option<&PullRequest>, next: &mut PullRequest, now: Timestamp) {
     let resolved = carry_resolved(previous, next, now);
     next.observed.resolved = resolved;
+    let head_since = carry_head_since(previous, next, now);
+    next.observed.head_since = Some(head_since);
+    next.observed.awaits_checks = next.checks.state == CheckState::None
+        && now.saturating_sub(head_since) < AWAITS_CHECKS_SECONDS;
 
     if let Some(previous) = previous
         && previous.head_sha == next.head_sha
@@ -26,6 +32,17 @@ pub(crate) fn carry_over(previous: Option<&PullRequest>, next: &mut PullRequest,
     } else {
         None
     };
+}
+
+fn carry_head_since(
+    previous: Option<&PullRequest>,
+    next: &PullRequest,
+    now: Timestamp,
+) -> Timestamp {
+    previous
+        .filter(|previous| previous.head_sha == next.head_sha)
+        .and_then(|previous| previous.observed.head_since)
+        .unwrap_or_else(|| now.min(next.updated_at))
 }
 
 fn carry_resolved(

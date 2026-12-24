@@ -1,6 +1,6 @@
 //! Putting the whole row together, and ordering its asks.
 
-use std::cmp::Ordering;
+use std::cmp::Reverse;
 use std::collections::HashSet;
 
 use crate::model::{
@@ -8,26 +8,22 @@ use crate::model::{
     ThreadCounts, Timestamp, Viewer, Waiting,
 };
 
-use crate::derive::conversations::{self, StreamAnalysis, ThreadAnalysis};
+use crate::derive::conversations::{self, Conversation};
 use crate::derive::people::{self, Opinion};
 use crate::derive::progress;
 use crate::derive::status;
 use crate::derive::{Circumstances, Context};
 
 pub(crate) struct Analysis {
-    pub is_yours: bool,
-    pub is_authored: bool,
-    pub is_asked: bool,
-    pub is_assigned: bool,
-    pub taking_part: bool,
+    pub identity: Identity,
     pub opinions: Vec<Opinion>,
     pub waiting: Vec<Waiting>,
     pub asks: Vec<Ask>,
     pub section: Option<Section>,
     pub status: Status,
     pub status_since: Timestamp,
-    pub threads: Vec<ThreadAnalysis>,
-    pub stream: StreamAnalysis,
+    pub threads: Vec<Conversation>,
+    pub stream: Conversation,
     pub thread_counts: ThreadCounts,
     pub is_new: bool,
 }
@@ -48,14 +44,18 @@ pub(crate) fn analyse(
             pr,
             circumstances,
             identity.is_yours,
-            identity.taking_part,
             &opinions,
             &standing,
         )
     });
     let (asks, waiting, threads, stream) = match active {
         Some(active) => (active.asks, active.waiting, active.threads, active.stream),
-        None => (Vec::new(), Vec::new(), inactive_threads(pr), empty_stream()),
+        None => (
+            Vec::new(),
+            Vec::new(),
+            inactive_threads(pr),
+            empty_conversation(),
+        ),
     };
     let thread_counts = count_threads(pr, &threads);
     let section = if is_active {
@@ -65,11 +65,7 @@ pub(crate) fn analyse(
     };
     let is_new = asks.iter().any(|ask| ask.is_new);
     Analysis {
-        is_yours: identity.is_yours,
-        is_authored: identity.is_authored,
-        is_asked: identity.is_asked,
-        is_assigned: identity.is_assigned,
-        taking_part: identity.taking_part,
+        identity,
         opinions,
         waiting,
         asks,
@@ -83,12 +79,12 @@ pub(crate) fn analyse(
     }
 }
 
-struct Identity {
-    is_yours: bool,
-    is_authored: bool,
-    is_asked: bool,
-    is_assigned: bool,
-    taking_part: bool,
+pub(crate) struct Identity {
+    pub is_yours: bool,
+    pub is_authored: bool,
+    pub is_asked: bool,
+    pub is_assigned: bool,
+    pub taking_part: bool,
 }
 
 impl Identity {
@@ -106,8 +102,8 @@ impl Identity {
 struct Active {
     asks: Vec<Ask>,
     waiting: Vec<Waiting>,
-    threads: Vec<ThreadAnalysis>,
-    stream: StreamAnalysis,
+    threads: Vec<Conversation>,
+    stream: Conversation,
 }
 
 fn analyse_active(
@@ -115,7 +111,6 @@ fn analyse_active(
     pr: &PullRequest,
     circumstances: &Circumstances<'_>,
     is_yours: bool,
-    taking_part: bool,
     opinions: &[Opinion],
     standing: &[usize],
 ) -> Active {
@@ -132,8 +127,7 @@ fn analyse_active(
         }
         threads.push(analysis);
     }
-    let stream =
-        conversations::analyse_stream(pr, context, marks, is_yours, taking_part, deliberate_at);
+    let stream = conversations::analyse_stream(pr, context, marks, is_yours, deliberate_at);
     if let Some(ask) = &stream.ask {
         asks.push(ask.clone());
     }
@@ -161,24 +155,24 @@ fn analyse_active(
     }
 }
 
-fn empty_stream() -> StreamAnalysis {
-    StreamAnalysis {
+fn empty_conversation() -> Conversation {
+    Conversation {
         ask: None,
         new_entry_keys: HashSet::new(),
     }
 }
 
-fn inactive_threads(pr: &PullRequest) -> Vec<ThreadAnalysis> {
+fn inactive_threads(pr: &PullRequest) -> Vec<Conversation> {
     pr.threads
         .iter()
-        .map(|_| ThreadAnalysis {
+        .map(|_| Conversation {
             ask: None,
             new_entry_keys: HashSet::new(),
         })
         .collect()
 }
 
-fn count_threads(pr: &PullRequest, analyses: &[ThreadAnalysis]) -> ThreadCounts {
+fn count_threads(pr: &PullRequest, analyses: &[Conversation]) -> ThreadCounts {
     let mut counts = ThreadCounts::default();
     for (thread, analysis) in pr.threads.iter().zip(analyses) {
         if analysis.ask.is_some() {
@@ -201,10 +195,10 @@ pub(crate) fn build(
     let lists = people::lists(
         pr,
         circumstances.found,
-        analysis.is_authored,
-        analysis.is_asked,
-        analysis.is_assigned,
-        analysis.taking_part,
+        analysis.identity.is_authored,
+        analysis.identity.is_asked,
+        analysis.identity.is_assigned,
+        analysis.identity.taking_part,
     );
     let reviewers = people::reviewers(pr, &analysis.opinions, context.viewer);
     let comments = comment_count(pr);
@@ -220,7 +214,7 @@ pub(crate) fn build(
         url: pr.url.clone(),
         title: pr.title.clone(),
         author: pr.author.clone(),
-        is_yours: analysis.is_yours,
+        is_yours: analysis.identity.is_yours,
         section: analysis.section,
         asks: analysis.asks.clone(),
         is_new: analysis.is_new,
@@ -272,60 +266,31 @@ fn check_counts(pr: &PullRequest) -> CheckCounts {
     }
 }
 
-fn ask_group(kind: AskKind) -> u8 {
+fn ask_place(kind: AskKind) -> (u8, u8) {
     match kind {
-        AskKind::ReviewAgain | AskKind::ReviewRequested | AskKind::UnsubmittedReview => 1,
-        AskKind::ChangesRequested
-        | AskKind::ChecksFailed
-        | AskKind::Conflicts
-        | AskKind::Blocked
-        | AskKind::Behind => 2,
-        AskKind::Mention | AskKind::Reply | AskKind::Thread | AskKind::Comment => 3,
-        AskKind::TeamReview | AskKind::Ready | AskKind::FollowUp => 4,
-    }
-}
-
-fn ask_kind_rank(kind: AskKind) -> u8 {
-    match kind {
-        AskKind::ReviewAgain => 0,
-        AskKind::ReviewRequested => 1,
-        AskKind::UnsubmittedReview => 2,
-        AskKind::ChangesRequested => 0,
-        AskKind::ChecksFailed => 1,
-        AskKind::Conflicts => 2,
-        AskKind::Blocked => 3,
-        AskKind::Behind => 4,
-        AskKind::TeamReview => 0,
-        AskKind::Ready => 1,
-        AskKind::FollowUp => 2,
-        AskKind::Mention | AskKind::Reply | AskKind::Thread | AskKind::Comment => 0,
+        AskKind::ReviewAgain => (1, 0),
+        AskKind::ReviewRequested => (1, 1),
+        AskKind::UnsubmittedReview => (1, 2),
+        AskKind::ChangesRequested => (2, 0),
+        AskKind::ChecksFailed => (2, 1),
+        AskKind::Conflicts => (2, 2),
+        AskKind::Blocked => (2, 3),
+        AskKind::Behind => (2, 4),
+        AskKind::Mention => (3, 0),
+        AskKind::Reply | AskKind::Thread | AskKind::Comment => (3, 1),
+        AskKind::TeamReview => (4, 0),
+        AskKind::Ready => (4, 1),
+        AskKind::FollowUp => (4, 2),
     }
 }
 
 pub(crate) fn sort_asks(asks: &mut [Ask]) {
     asks.sort_by(|a, b| {
-        let group_a = ask_group(a.kind);
-        let group_b = ask_group(b.kind);
-        group_a
-            .cmp(&group_b)
-            .then_with(|| {
-                if group_a == 3 {
-                    Ordering::Equal
-                } else {
-                    ask_kind_rank(a.kind).cmp(&ask_kind_rank(b.kind))
-                }
-            })
-            .then_with(|| {
-                if group_a == 3 {
-                    let mention_a = a.kind == AskKind::Mention;
-                    let mention_b = b.kind == AskKind::Mention;
-                    mention_b.cmp(&mention_a)
-                } else {
-                    Ordering::Equal
-                }
-            })
-            .then_with(|| b.is_new.cmp(&a.is_new))
-            .then_with(|| b.at.cmp(&a.at))
-            .then_with(|| a.key.cmp(&b.key))
+        (ask_place(a.kind), !a.is_new, Reverse(a.at), a.key.as_str()).cmp(&(
+            ask_place(b.kind),
+            !b.is_new,
+            Reverse(b.at),
+            b.key.as_str(),
+        ))
     });
 }

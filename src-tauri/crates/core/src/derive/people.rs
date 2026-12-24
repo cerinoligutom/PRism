@@ -48,19 +48,32 @@ pub(crate) fn is_yours(pr: &PullRequest, viewer: &Viewer) -> bool {
 }
 
 pub(crate) fn taking_part(pr: &PullRequest, viewer: &Viewer) -> bool {
-    pr.threads.iter().any(|thread| {
-        thread
-            .comments
-            .iter()
-            .any(|c| is_viewer_opt(&c.author, viewer))
-    }) || pr
-        .comments
-        .iter()
-        .any(|comment| is_viewer_opt(&comment.author, viewer))
-        || pr
-            .reviews
-            .iter()
-            .any(|review| is_submitted(review) && is_viewer_opt(&review.author, viewer))
+    last_participation_at(pr, viewer).is_some()
+}
+
+pub(crate) fn last_participation_at(pr: &PullRequest, viewer: &Viewer) -> Option<Timestamp> {
+    let mut latest: Option<Timestamp> = None;
+    let mut consider = |at: Timestamp| {
+        latest = Some(latest.map_or(at, |best| best.max(at)));
+    };
+    for thread in &pr.threads {
+        for comment in &thread.comments {
+            if is_viewer_opt(&comment.author, viewer) {
+                consider(comment.at);
+            }
+        }
+    }
+    for comment in &pr.comments {
+        if is_viewer_opt(&comment.author, viewer) {
+            consider(comment.at);
+        }
+    }
+    for review in &pr.reviews {
+        if is_submitted(review) && is_viewer_opt(&review.author, viewer) {
+            consider(review.at);
+        }
+    }
+    latest
 }
 
 pub(crate) fn is_submitted(review: &Review) -> bool {

@@ -6,7 +6,7 @@ use crate::model::{
     Ask, AskKind, Comment, Marks, Person, PullRequest, ReviewState, Thread, Timestamp, Viewer,
 };
 
-use crate::derive::people::{is_submitted, is_viewer_opt};
+use crate::derive::people::{is_viewer_opt, last_participation_at};
 use crate::derive::{Context, excerpt_opt, new_ask};
 
 #[derive(Debug, Clone)]
@@ -22,13 +22,7 @@ struct Entry {
 }
 
 #[derive(Debug)]
-pub(crate) struct ThreadAnalysis {
-    pub ask: Option<Ask>,
-    pub new_entry_keys: HashSet<String>,
-}
-
-#[derive(Debug)]
-pub(crate) struct StreamAnalysis {
+pub(crate) struct Conversation {
     pub ask: Option<Ask>,
     pub new_entry_keys: HashSet<String>,
 }
@@ -220,7 +214,7 @@ pub(crate) fn analyse_thread(
     marks: &Marks,
     is_yours: bool,
     deliberate_at: Option<Timestamp>,
-) -> ThreadAnalysis {
+) -> Conversation {
     let entries = thread_entries(thread);
     let resolved = if thread.is_resolved {
         match pr.observed.resolved.get(&thread.id) {
@@ -257,7 +251,7 @@ pub(crate) fn analyse_thread(
         ask
     });
     let new_entry_keys = new_keys(&entries, &relevant, marks, &ask);
-    ThreadAnalysis {
+    Conversation {
         ask,
         new_entry_keys,
     }
@@ -267,39 +261,13 @@ fn is_bot(author: &Option<Person>) -> bool {
     author.as_ref().is_some_and(|person| person.is_bot)
 }
 
-fn last_participation_at(pr: &PullRequest, viewer: &Viewer) -> Option<Timestamp> {
-    let mut latest: Option<Timestamp> = None;
-    let mut consider = |at: Timestamp| {
-        latest = Some(latest.map_or(at, |best| best.max(at)));
-    };
-    for thread in &pr.threads {
-        for comment in &thread.comments {
-            if is_viewer_opt(&comment.author, viewer) {
-                consider(comment.at);
-            }
-        }
-    }
-    for comment in &pr.comments {
-        if is_viewer_opt(&comment.author, viewer) {
-            consider(comment.at);
-        }
-    }
-    for review in &pr.reviews {
-        if is_submitted(review) && is_viewer_opt(&review.author, viewer) {
-            consider(review.at);
-        }
-    }
-    latest
-}
-
 pub(crate) fn analyse_stream(
     pr: &PullRequest,
     context: &Context<'_>,
     marks: &Marks,
     is_yours: bool,
-    taking_part: bool,
     deliberate_at: Option<Timestamp>,
-) -> StreamAnalysis {
+) -> Conversation {
     let entries = stream_entries(pr);
     let unhandled = unhandled_flags(
         &entries,
@@ -311,10 +279,10 @@ pub(crate) fn analyse_stream(
     let (relevant, ask) = if is_yours {
         yours_stream(&entries, &unhandled, context, marks)
     } else {
-        theirs_stream(pr, &entries, &unhandled, context, marks, taking_part)
+        theirs_stream(pr, &entries, &unhandled, context, marks)
     };
     let new_entry_keys = new_keys(&entries, &relevant, marks, &ask);
-    StreamAnalysis {
+    Conversation {
         ask,
         new_entry_keys,
     }
@@ -353,13 +321,9 @@ fn theirs_stream(
     unhandled: &[bool],
     context: &Context<'_>,
     marks: &Marks,
-    taking_part: bool,
 ) -> (Vec<bool>, Option<Ask>) {
     if let Some(result) = mention_stream(entries, unhandled, context, marks) {
         return result;
-    }
-    if !taking_part {
-        return no_stream_ask(entries.len());
     }
     let Some(participated_at) = last_participation_at(pr, context.viewer) else {
         return no_stream_ask(entries.len());
