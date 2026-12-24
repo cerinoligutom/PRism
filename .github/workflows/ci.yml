@@ -4,6 +4,9 @@ name: CI
 #
 # Rust tests run on Linux, macOS and Windows because the platforms differ.
 # Lint, frontend, secret scan and PR title checks run on ubuntu-latest only.
+#
+# The branch protection of main asks for these jobs by name. After renaming one
+# here, no pull request can be merged until the name is changed there too.
 
 on:
   pull_request:
@@ -29,7 +32,7 @@ env:
 
 jobs:
   pr-title:
-    name: PR title - Conventional Commit
+    name: PR title — Conventional Commit
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
@@ -68,7 +71,7 @@ jobs:
           requireScope: false
 
   frontend:
-    name: Frontend - typecheck, test and build
+    name: Frontend — typecheck + build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -101,7 +104,7 @@ jobs:
         run: pnpm build
 
   rust-lint:
-    name: Rust - fmt and clippy
+    name: Rust — fmt + clippy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -135,7 +138,7 @@ jobs:
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings
 
   rust-test:
-    name: Rust - test (${{ matrix.os }})
+    name: Rust — check + test (${{ matrix.os }})
     strategy:
       # One runner failing shouldn't hide the other platforms.
       fail-fast: false
