@@ -69,6 +69,7 @@ The first part is the same on every platform and needs one platform only. The se
 - [ ] Turn one switch off and trigger that kind again. It still shows in the inbox, without a dot, without a notification, and without changing the number on the app icon.
 - [ ] Turn **Desktop notifications** off and trigger a kind that is on. The dot and the number on the app icon still update, and no notification appears.
 - [ ] Choose a notification. PRism focuses and opens that pull request at the place the notification was about, and the dot goes away.
+- [ ] Do the same while the settings are open. The pull request opens next to the inbox.
 - [ ] Switch to PRism without choosing a notification. No pull request opens.
 - [ ] Check that the number on the app icon matches the number of pull requests with something new, updates as soon as you mark something seen or done, and disappears at zero.
 
