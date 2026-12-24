@@ -35,6 +35,10 @@ const props = withDefaults(
 </template>
 
 <style scoped>
+.ask-text {
+  font-variant-numeric: tabular-nums;
+}
+
 .ask-text b {
   font-weight: 600;
   color: var(--text-strong);

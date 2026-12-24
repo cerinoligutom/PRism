@@ -72,6 +72,7 @@ html, body, #app {
 /* Tauri's webview shows a default browser focus outline that clashes with
  * our focus colour. Reset and let the shared rule take over. */
 :focus { outline: none; }
+:where(:focus-visible) { border-radius: var(--r-1); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 @media (prefers-reduced-motion: reduce) {

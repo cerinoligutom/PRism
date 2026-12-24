@@ -62,6 +62,7 @@ const iconComponent = computed<Component>(
 .callout__body {
   flex: 1;
   min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .callout__actions {

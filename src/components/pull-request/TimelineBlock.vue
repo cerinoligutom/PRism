@@ -150,7 +150,6 @@ function commitText(event: Event): string {
 
 .event {
   display: grid;
-  font-variant-numeric: tabular-nums;
   grid-template-columns: 20px minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
@@ -161,6 +160,7 @@ function commitText(event: Event): string {
   background: none;
   font: inherit;
   font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
   color: var(--text-mute);
   text-align: left;
 }

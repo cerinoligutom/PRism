@@ -477,6 +477,7 @@ function onFocusOut(event: FocusEvent): void {
   background: none;
   font-family: var(--font-sans);
   font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
   color: var(--text-faint);
   text-align: left;
   cursor: pointer;
@@ -493,6 +494,7 @@ function onFocusOut(event: FocusEvent): void {
   background: none;
   font-family: var(--font-sans);
   font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
   color: var(--text-faint);
   white-space: nowrap;
   cursor: pointer;

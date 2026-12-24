@@ -48,6 +48,7 @@ const text = computed(() => waitingText(props.row));
   min-width: 0;
   padding-left: 1px;
   font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
   color: var(--text-faint);
 }
 

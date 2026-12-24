@@ -193,6 +193,7 @@ async function reviewAccess(): Promise<void> {
   gap: 10px;
   margin-top: 5px;
   font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
   color: var(--text-faint);
 }
 

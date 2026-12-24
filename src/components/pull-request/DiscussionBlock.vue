@@ -114,7 +114,6 @@ function toggleGroup(key: string): void {
 
 .stream-group__line {
   display: grid;
-  font-variant-numeric: tabular-nums;
   grid-template-columns: 22px minmax(0, 1fr) auto;
   gap: 9px;
   align-items: center;
@@ -124,6 +123,7 @@ function toggleGroup(key: string): void {
   background: none;
   font: inherit;
   font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
   color: var(--text-faint);
   text-align: left;
   cursor: pointer;

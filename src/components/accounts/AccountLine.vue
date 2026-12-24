@@ -91,6 +91,7 @@ const statusText = computed<string>(() =>
 
 .account-line__line {
   font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
   color: var(--text-faint);
   display: flex;
   align-items: center;

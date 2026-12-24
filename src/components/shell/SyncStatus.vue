@@ -113,6 +113,7 @@ function onClick(): void {
 }
 
 .sync__text {
+  font-variant-numeric: tabular-nums;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

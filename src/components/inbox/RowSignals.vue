@@ -99,6 +99,7 @@ const archivedTooltip = computed(() =>
   flex-direction: column;
   padding-top: 1px;
   font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
   line-height: 16px;
   color: var(--text-mute);
   white-space: nowrap;

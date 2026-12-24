@@ -45,6 +45,7 @@ const props = withDefaults(defineProps<Props>(), { summary: "" });
 .page-head__summary {
   color: var(--text-faint);
   font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

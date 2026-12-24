@@ -273,6 +273,7 @@ watch(
   height: 30px;
   padding: 0 14px;
   font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
   color: var(--text-strong);
   background: var(--bg-1);
@@ -295,6 +296,7 @@ watch(
 .options__more {
   padding: 10px 14px;
   font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
   color: var(--text-faint);
 }
 

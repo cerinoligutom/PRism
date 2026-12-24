@@ -89,6 +89,7 @@ const open = ref(props.defaultOpen);
   gap: 4px;
   width: calc(100% + 18px);
   margin-left: -18px;
+  outline-offset: 0;
 }
 
 .block__head--toggle .section__count {
