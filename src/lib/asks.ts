@@ -38,7 +38,7 @@ export interface AskLine {
   readonly segments: readonly AskSegment[];
   /** The same line as one plain sentence, for screen readers and titles. */
   readonly label: string;
-  /** Follows the time, for example "3 comments". */
+  /** Stands before the time, for example "3 comments". */
   readonly countLabel: string | null;
   readonly time: string;
   readonly at: number;

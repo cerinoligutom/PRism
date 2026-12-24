@@ -71,6 +71,7 @@ function onAuxClick(event: MouseEvent): void {
       :tooltip="null"
     />
     <AskText class="ask__text" :segments="line.segments" :active="props.active" />
+    <span v-if="line.countLabel !== null" class="ask__count">{{ line.countLabel }}</span>
     <PRismTooltip
       :text="formatExactTime(props.ask.at)"
       :disabled="!props.active"
@@ -78,7 +79,6 @@ function onAuxClick(event: MouseEvent): void {
     >
       <span class="ask__time">{{ line.time }}</span>
     </PRismTooltip>
-    <span v-if="line.countLabel !== null" class="ask__count">{{ line.countLabel }}</span>
   </button>
 </template>
 

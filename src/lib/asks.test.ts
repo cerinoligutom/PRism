@@ -88,7 +88,7 @@ describe("askLine conversations", () => {
     );
   });
 
-  it("adds a comment count after the time when count is over one", () => {
+  it("adds a comment count when count is over one", () => {
     const result = line({ kind: "mention", thread: "t1", comment: "c1", count: 3 });
     expect(result.countLabel).toBe("3 comments");
     expect(result.label).toBe("ben-okafor mentioned you, 3 comments");

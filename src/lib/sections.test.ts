@@ -11,7 +11,7 @@ import {
   splitOlderRows,
   summariseInbox,
 } from "./sections";
-import { makeTestRow } from "./testFixtures";
+import { makeTestAsk, makeTestRow } from "./testFixtures";
 
 const ALL_VISIBLE: SectionSetting[] = SECTION_ORDER.map((section) => ({
   section,
@@ -61,6 +61,29 @@ describe("groupSections", () => {
     expect(groups.every((group) => group.rows.every((row) => row.section !== null))).toBe(
       true,
     );
+  });
+
+  it("starts with what was asked of you last, whatever else happened since", () => {
+    const row = (id: string, updated_at: number, asked: readonly number[]) =>
+      makeTestRow({
+        key: { account_id: 1, id },
+        section: "needs_reply",
+        updated_at,
+        asks: asked.map((at) => makeTestAsk({ key: `${id}-${at}`, at })),
+      });
+    const [group] = groupSections(
+      [row("label changed", 900, [100]), row("two asks", 800, [50, 700]), row("reply", 600, [600])],
+      ALL_VISIBLE,
+    );
+    expect(group?.rows.map((item) => item.key.id)).toEqual(["two asks", "reply", "label changed"]);
+  });
+
+  it("goes by the last update where nothing is asked of you", () => {
+    const row = (id: string, updated_at: number) =>
+      makeTestRow({ key: { account_id: 1, id }, section: "waiting", updated_at });
+    const groups = groupSections([row("old", 100), row("new", 900)], ALL_VISIBLE);
+    const waiting = groups.find((group) => group.section === "waiting");
+    expect(waiting?.rows.map((item) => item.key.id)).toEqual(["new", "old"]);
   });
 
   it("follows visibility and order from the settings", () => {

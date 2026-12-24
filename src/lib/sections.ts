@@ -70,6 +70,11 @@ export function sectionExplanation(section: Section): string {
   return SECTION_INFO[section].explanation;
 }
 
+/** When the latest thing it asks of you came up. The row shows that time, `updated_at` it doesn't. */
+function lastAskedAt(row: Row): number {
+  return row.asks.length === 0 ? row.updated_at : Math.max(...row.asks.map((ask) => ask.at));
+}
+
 export interface SectionGroup {
   readonly section: Section;
   readonly name: string;
@@ -78,7 +83,8 @@ export interface SectionGroup {
 }
 
 /**
- * Rows grouped into the visible sections, in the order the settings give.
+ * Rows grouped into the visible sections, in the order the settings give. Each
+ * section starts with what was asked of you last.
  * Empty visible sections are kept so the page can name them at the end.
  */
 export function groupSections(
@@ -101,7 +107,9 @@ export function groupSections(
       section: setting.section,
       name: info.name,
       explanation: info.explanation,
-      rows: bySection.get(setting.section) ?? [],
+      rows: (bySection.get(setting.section) ?? []).sort(
+        (a, b) => lastAskedAt(b) - lastAskedAt(a),
+      ),
     });
   }
   return groups;

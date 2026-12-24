@@ -37,6 +37,8 @@ These are GitHub's inbox sections with "Needs your reply" added. PRism differs f
 
 The order of the sections on the page is up to you, and so is which ones are shown. Neither changes which section a pull request is in.
 
+Each section starts with the pull request that asked something of you last, and that time is on the row. Labels, bots and pushes change nothing about it. Where nothing is asked of you, such as in "Your drafts", the one updated last comes first.
+
 ## Conversations
 
 Each review thread is a conversation, and so is everything outside the threads: the description, the general comments and the review summaries.
