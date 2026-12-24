@@ -66,6 +66,8 @@ function expectedStats(row: Row, detail: PullRequestDetail): Stats {
   let reviewSummaries = 0;
   let botComments = 0;
   let reviews = 0;
+  let approvals = 0;
+  let changeRequests = 0;
   for (const thread of detail.threads) {
     for (const comment of thread.comments) {
       if (isPerson(comment.author)) threadComments += 1;
@@ -82,6 +84,8 @@ function expectedStats(row: Row, detail: PullRequestDetail): Stats {
     const hasSummary = entry.comment.html.trim() !== "";
     if (isPerson(entry.comment.author)) {
       reviews += 1;
+      if (entry.review === "approved") approvals += 1;
+      if (entry.review === "changes_requested") changeRequests += 1;
       if (hasSummary) reviewSummaries += 1;
     } else if (hasSummary) {
       botComments += 1;
@@ -157,11 +161,14 @@ function expectedStats(row: Row, detail: PullRequestDetail): Stats {
     bot_comments: botComments,
     participants: [],
     reviews,
+    approvals,
+    change_requests: changeRequests,
     threads: detail.threads.length,
     threads_resolved: detail.threads.filter((thread) => thread.state === "resolved").length,
     oldest_open_thread_at: oldest,
     response_seconds: responseSeconds,
     first_review_seconds: firstReviewSeconds,
+    first_review_by: firstReview?.comment.author ?? null,
     last_comment_at: latestPerson ?? latestBot,
   };
 }
@@ -266,11 +273,14 @@ describe("demo detail builder", () => {
       expect(detail.stats.review_summaries).toBe(expected.review_summaries);
       expect(detail.stats.bot_comments).toBe(expected.bot_comments);
       expect(detail.stats.reviews).toBe(expected.reviews);
+      expect(detail.stats.approvals).toBe(expected.approvals);
+      expect(detail.stats.change_requests).toBe(expected.change_requests);
       expect(detail.stats.threads).toBe(expected.threads);
       expect(detail.stats.threads_resolved).toBe(expected.threads_resolved);
       expect(detail.stats.oldest_open_thread_at).toBe(expected.oldest_open_thread_at);
       expect(detail.stats.response_seconds).toBe(expected.response_seconds);
       expect(detail.stats.first_review_seconds).toBe(expected.first_review_seconds);
+      expect(detail.stats.first_review_by).toEqual(expected.first_review_by);
       expect(detail.stats.last_comment_at).toBe(expected.last_comment_at);
       expect(detail.stats.participants.every((person) => !person.is_bot)).toBe(true);
       expect(detail.stats.participants.map((person) => person.login)).toEqual(

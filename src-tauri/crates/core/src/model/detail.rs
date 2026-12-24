@@ -88,6 +88,9 @@ pub struct Stats {
     pub participants: Vec<Person>,
     /// Submitted reviews by people, including deleted accounts.
     pub reviews: i64,
+    /// Those of them that approved it, and those that requested changes.
+    pub approvals: i64,
+    pub change_requests: i64,
     pub threads: i64,
     pub threads_resolved: i64,
     /// When the oldest thread that isn't resolved was started.
@@ -96,6 +99,8 @@ pub struct Stats {
     pub response_seconds: Option<i64>,
     /// From being ready for review until the first review by someone else.
     pub first_review_seconds: Option<i64>,
+    /// Who gave that review.
+    pub first_review_by: Option<Person>,
     /// The newest comment or submitted review by a person, or by a bot if no
     /// person wrote anything.
     pub last_comment_at: Option<Timestamp>,

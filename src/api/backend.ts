@@ -10,6 +10,7 @@ import type {
   Account,
   ActivityItem,
   AppInfo,
+  HistoryStatus,
   Inbox,
   OpenPullRequest,
   PullRequestDetail,
@@ -21,6 +22,8 @@ import type {
   SignInTarget,
   SyncStatus,
   Update,
+  WorkSpan,
+  WorkStats,
 } from "./types";
 
 export interface Backend {
@@ -82,6 +85,17 @@ export interface Backend {
   getSyncStatus(): Promise<SyncStatus[]>;
   syncNow(): Promise<void>;
 
+  /** Your own work in that time, in all accounts or in one. From what is stored. */
+  getWorkStats(accountId: number | null, span: WorkSpan): Promise<WorkStats>;
+  /**
+   * Loads what's missing of your past pull requests since then, for every
+   * account, and what changed in the others. Answers at once. `history-changed`
+   * follows while it loads.
+   */
+  loadHistory(since: number): Promise<void>;
+  /** One for each account. */
+  getHistoryStatus(): Promise<HistoryStatus[]>;
+
   getAppInfo(): Promise<AppInfo>;
   checkForUpdate(): Promise<Update | null>;
   /** Downloads and installs the update, then restarts PRism. */
@@ -104,6 +118,8 @@ export interface BackendEvents {
   /** Anything in the inbox, the archive or the activity changed. */
   "inbox-changed": { readonly revision: number };
   "sync-changed": readonly SyncStatus[];
+  /** More of your past pull requests is there, or loading them ended. */
+  "history-changed": readonly HistoryStatus[];
   /** Someone clicked a notification, or followed a `prism://` link. */
   "open-pull-request": OpenPullRequest;
   "update-available": Update;

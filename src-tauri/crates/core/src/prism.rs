@@ -17,8 +17,9 @@ use crate::github::auth::{AccountHandle, TokenSource};
 use crate::github::{GitHubClient, GitHubError};
 use crate::lock;
 use crate::model::{
-    Account, AccountError, AccountId, ActivityItem, CommandError, Inbox, PullRequestDetail,
-    PullRequestKey, Repository, Row, Settings, SignInPrompt, SignInTarget, SyncStatus,
+    Account, AccountError, AccountId, ActivityItem, CommandError, HistoryStatus, Inbox,
+    PullRequestDetail, PullRequestKey, Repository, Row, Settings, SignInPrompt, SignInTarget,
+    SyncStatus, Timestamp, WorkSpan, WorkStats,
 };
 use crate::names::{valid_owner, valid_repository_name};
 use crate::outlet::Outlet;
@@ -438,6 +439,23 @@ impl Prism {
 
     pub async fn sync_now(&self) {
         self.sync.sync_now();
+    }
+
+    /// Your own work in that time, from what is stored.
+    pub async fn get_work_stats(
+        &self,
+        _account_id: Option<AccountId>,
+        _span: WorkSpan,
+    ) -> Result<WorkStats, CommandError> {
+        Ok(WorkStats::default())
+    }
+
+    /// Loads what's missing of your past pull requests since then, for every
+    /// account.
+    pub async fn load_history(&self, _since: Timestamp) {}
+
+    pub async fn get_history_status(&self) -> Vec<HistoryStatus> {
+        Vec::new()
     }
 }
 

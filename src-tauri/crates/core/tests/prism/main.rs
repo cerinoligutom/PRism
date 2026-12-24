@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 use prism_core::auth::keychain::{KeychainBackend, MockFailure, MockKeychain};
 use prism_core::auth::oauth::OAuthClient;
 use prism_core::clock::Clock;
-use prism_core::model::{AccountError, Inbox, SignInTarget, SyncPhase, SyncProblem, SyncStatus};
+use prism_core::model::{
+    AccountError, HistoryStatus, Inbox, SignInTarget, SyncPhase, SyncProblem, SyncStatus,
+};
 use prism_core::outlet::{Notice, Outlet};
 use prism_core::prism::{GitHubAddresses, Parts, Prism};
 use serde_json::{Value, json};
@@ -35,6 +37,7 @@ fn rfc(ts: i64) -> String {
 struct Recorder {
     inbox: Mutex<Vec<(i64, i64)>>,
     sync: Mutex<Vec<Vec<SyncStatus>>>,
+    history: Mutex<Vec<Vec<HistoryStatus>>>,
     notices: Mutex<Vec<Notice>>,
 }
 
@@ -45,6 +48,10 @@ impl Outlet for Recorder {
 
     fn sync_changed(&self, statuses: &[SyncStatus]) {
         self.sync.lock().unwrap().push(statuses.to_vec());
+    }
+
+    fn history_changed(&self, statuses: &[HistoryStatus]) {
+        self.history.lock().unwrap().push(statuses.to_vec());
     }
 
     fn notify(&self, notices: &[Notice]) {

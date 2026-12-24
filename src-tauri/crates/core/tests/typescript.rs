@@ -68,6 +68,15 @@ fn types() -> String {
         StreamEntry,
         StreamKind,
         Stats,
+        // Your own work over time.
+        WorkSpan,
+        WorkStats,
+        WorkNumbers,
+        WorkPart,
+        WorkRepository,
+        WorkPerson,
+        WorkItem,
+        HistoryStatus,
         // The rest.
         ActivityItem,
         ActivityState,

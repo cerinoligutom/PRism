@@ -1,7 +1,7 @@
 //! What leaves the core without being asked for. The app puts the window, the
 //! app icon and the system's notifications behind it.
 
-use crate::model::{OpenPullRequest, SyncStatus};
+use crate::model::{HistoryStatus, OpenPullRequest, SyncStatus};
 
 /// Functions are called while a lock is held so that everything arrives in
 /// order. Implementations must return quickly and must not call back into the
@@ -12,6 +12,8 @@ pub trait Outlet: Send + Sync {
     fn inbox_changed(&self, revision: i64, new_count: i64);
     /// One for each account.
     fn sync_changed(&self, statuses: &[SyncStatus]);
+    /// More of your past pull requests is there. One for each account.
+    fn history_changed(&self, statuses: &[HistoryStatus]);
     /// Something new needs you, and the settings say to tell you.
     fn notify(&self, notices: &[Notice]);
 }

@@ -418,11 +418,14 @@ function emptyStats(): Stats {
     bot_comments: 0,
     participants: [],
     reviews: 0,
+    approvals: 0,
+    change_requests: 0,
     threads: 0,
     threads_resolved: 0,
     oldest_open_thread_at: null,
     response_seconds: null,
     first_review_seconds: null,
+    first_review_by: null,
     last_comment_at: null,
   };
 }
@@ -494,7 +497,7 @@ function responseSeconds(parts: DetailParts): number | null {
   return samples[Math.floor((samples.length - 1) / 2)] ?? null;
 }
 
-function firstReviewSeconds(row: Row, parts: DetailParts): number | null {
+function firstReview(row: Row, parts: DetailParts): CommentDetail | null {
   const author = row.author?.login.toLowerCase() ?? null;
   const reviews = parts.stream
     .filter(
@@ -507,15 +510,15 @@ function firstReviewSeconds(row: Row, parts: DetailParts): number | null {
         entry.comment.author.login.toLowerCase() !== author,
     )
     .sort((a, b) => a.comment.at - b.comment.at);
-  const first = reviews[0];
-  if (first === undefined) return null;
+  return reviews[0]?.comment ?? null;
+}
+
+function readyAt(row: Row, parts: DetailParts, at: number): number {
   let start = row.opened_at;
   for (const event of parts.events) {
-    if (event.kind === "marked_ready" && event.at <= first.comment.at && event.at > start) {
-      start = event.at;
-    }
+    if (event.kind === "marked_ready" && event.at <= at && event.at > start) start = event.at;
   }
-  return first.comment.at - start;
+  return start;
 }
 
 interface CommentTotals {
@@ -524,6 +527,8 @@ interface CommentTotals {
   readonly reviewSummaries: number;
   readonly botComments: number;
   readonly reviews: number;
+  readonly approvals: number;
+  readonly changeRequests: number;
 }
 
 function commentTotals(parts: DetailParts): CommentTotals {
@@ -532,6 +537,8 @@ function commentTotals(parts: DetailParts): CommentTotals {
   let reviewSummaries = 0;
   let botComments = 0;
   let reviews = 0;
+  let approvals = 0;
+  let changeRequests = 0;
   for (const thread of parts.threads) {
     for (const comment of thread.comments) {
       if (isPersonAuthor(comment.author)) threadComments += 1;
@@ -548,12 +555,22 @@ function commentTotals(parts: DetailParts): CommentTotals {
     const hasSummary = entry.comment.html.trim() !== "";
     if (isPersonAuthor(entry.comment.author)) {
       reviews += 1;
+      if (entry.review === "approved") approvals += 1;
+      if (entry.review === "changes_requested") changeRequests += 1;
       if (hasSummary) reviewSummaries += 1;
     } else if (hasSummary) {
       botComments += 1;
     }
   }
-  return { threadComments, generalComments, reviewSummaries, botComments, reviews };
+  return {
+    threadComments,
+    generalComments,
+    reviewSummaries,
+    botComments,
+    reviews,
+    approvals,
+    changeRequests,
+  };
 }
 
 function lastCommentTime(parts: DetailParts): number | null {
@@ -590,6 +607,7 @@ function oldestOpenThread(parts: DetailParts): number | null {
 
 export function computeStats(row: Row, parts: DetailParts): Stats {
   const totals = commentTotals(parts);
+  const first = firstReview(row, parts);
   return {
     thread_comments: totals.threadComments,
     general_comments: totals.generalComments,
@@ -597,11 +615,14 @@ export function computeStats(row: Row, parts: DetailParts): Stats {
     bot_comments: totals.botComments,
     participants: participantsFor(parts),
     reviews: totals.reviews,
+    approvals: totals.approvals,
+    change_requests: totals.changeRequests,
     threads: parts.threads.length,
     threads_resolved: parts.threads.filter((thread) => thread.state === "resolved").length,
     oldest_open_thread_at: oldestOpenThread(parts),
     response_seconds: responseSeconds(parts),
-    first_review_seconds: firstReviewSeconds(row, parts),
+    first_review_seconds: first === null ? null : first.at - readyAt(row, parts, first.at),
+    first_review_by: first?.author ?? null,
     last_comment_at: lastCommentTime(parts),
   };
 }

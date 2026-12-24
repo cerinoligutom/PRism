@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use crate::board::Board;
 use crate::clock::Clock;
 use crate::model::{
-    Account, AccountId, Ask, AskKind, Bodies, Comment, Fetched, Person, PullRequest,
+    Account, AccountId, Ask, AskKind, Bodies, Comment, Fetched, HistoryStatus, Person, PullRequest,
     PullRequestKey, Settings, State, SyncStatus, Timestamp,
 };
 use crate::outlet::{Notice, Outlet};
@@ -20,6 +20,7 @@ pub(super) enum Event {
     InboxChanged { revision: i64, new_count: i64 },
     Notify(Vec<Notice>),
     SyncChanged(Vec<SyncStatus>),
+    HistoryChanged(Vec<HistoryStatus>),
 }
 
 #[derive(Default)]
@@ -40,6 +41,13 @@ impl Outlet for RecordingOutlet {
             .lock()
             .unwrap()
             .push(Event::SyncChanged(statuses.to_vec()));
+    }
+
+    fn history_changed(&self, statuses: &[HistoryStatus]) {
+        self.events
+            .lock()
+            .unwrap()
+            .push(Event::HistoryChanged(statuses.to_vec()));
     }
 
     fn notify(&self, notices: &[Notice]) {

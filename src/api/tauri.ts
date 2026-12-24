@@ -6,6 +6,7 @@ import type {
   Account,
   ActivityItem,
   AppInfo,
+  HistoryStatus,
   Inbox,
   OpenPullRequest,
   PullRequestDetail,
@@ -17,6 +18,7 @@ import type {
   SignInTarget,
   SyncStatus,
   Update,
+  WorkStats,
 } from "./types";
 
 export function createTauriBackend(): Backend {
@@ -62,6 +64,11 @@ export function createTauriBackend(): Backend {
 
     getSyncStatus: () => invoke<SyncStatus[]>("get_sync_status"),
     syncNow: () => invoke<void>("sync_now"),
+
+    getWorkStats: (accountId, span) =>
+      invoke<WorkStats>("get_work_stats", { accountId, span }),
+    loadHistory: (since) => invoke<void>("load_history", { since }),
+    getHistoryStatus: () => invoke<HistoryStatus[]>("get_history_status"),
 
     getAppInfo: () => invoke<AppInfo>("get_app_info"),
     checkForUpdate: () => invoke<Update | null>("check_for_update"),

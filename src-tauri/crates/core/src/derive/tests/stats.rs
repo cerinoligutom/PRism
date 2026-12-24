@@ -53,6 +53,8 @@ fn counts_and_thread_totals() {
     assert_eq!(stats.general_comments, 2);
     assert_eq!(stats.review_summaries, 1);
     assert_eq!(stats.reviews, 3);
+    assert_eq!(stats.approvals, 1);
+    assert_eq!(stats.change_requests, 0);
     assert_eq!(stats.threads, 3);
     assert_eq!(stats.threads_resolved, 1);
     assert_eq!(stats.oldest_open_thread_at, Some(100));
@@ -261,7 +263,29 @@ fn response_seconds_ignores_bots_and_threads_started_by_bots() {
 }
 
 #[test]
-fn first_review_seconds_skips_bots_the_author_and_unsubmitted_reviews() {
+fn verdicts_count_every_submitted_review_by_a_person() {
+    let mut pr = mine("p");
+    pr.reviews
+        .push(review("r1", "ben", ReviewState::ChangesRequested, 100));
+    pr.reviews
+        .push(review("r2", "ben", ReviewState::ChangesRequested, 110));
+    pr.reviews
+        .push(review("r3", "ben", ReviewState::Approved, 120));
+    pr.reviews
+        .push(review("r4", "cara", ReviewState::Dismissed, 130));
+    pr.reviews
+        .push(bot_review("r5", "dependabot", ReviewState::Approved, 140));
+
+    let stats = stats_of(&pr);
+
+    assert_eq!(
+        (stats.reviews, stats.approvals, stats.change_requests),
+        (4, 1, 2)
+    );
+}
+
+#[test]
+fn the_first_review_skips_bots_the_author_and_unsubmitted_reviews() {
     let mut pr = theirs("p");
     pr.opened_at = 100;
     let mut bot_review = review("r1", "dependabot", ReviewState::Approved, 150);
@@ -284,12 +308,14 @@ fn first_review_seconds_skips_bots_the_author_and_unsubmitted_reviews() {
     pr.events.push(event(EventKind::MarkedReady, "ada", 250));
 
     assert_eq!(stats_of(&pr).first_review_seconds, Some(10));
+    assert_eq!(stats_of(&pr).first_review_by, Some(person("ben")));
 
     pr.events.clear();
     assert_eq!(stats_of(&pr).first_review_seconds, Some(100));
 
     pr.reviews.clear();
     assert_eq!(stats_of(&pr).first_review_seconds, None);
+    assert_eq!(stats_of(&pr).first_review_by, None);
 }
 
 #[test]
