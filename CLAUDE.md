@@ -76,6 +76,15 @@ All work is tied to a GitHub issue. The kanban board is at <https://github.com/u
 
 **Issue-first routine.** Before starting non-trivial work, check for an existing issue. If none exists, open one with `gh issue create` (set the milestone, `type:*` / `scope:*` / `priority:*` labels, and assignee) _before_ branching. Reference the number in the branch name, commits, and PR body (`Closes #N` / `Refs #N`). Setting labels and assignee at issue creation keeps project-board automation firing in the correct order; applying them later mis-sequences the workflows. Trivial typo, doc grammar, and single-line config fixes are exempt. See [CONTRIBUTING.md → Pull request workflow](CONTRIBUTING.md#pull-request-workflow) for the full submission steps.
 
+### The guide stays up to date
+
+The page Guide and the legend "What the icons mean" explain every icon, label, colour, count, section and stat, and each part of a row. **A change that adds, removes or alters one of these, or changes what it means, updates the guide in the same pull request.** An out-of-date guide is worse than none.
+
+- The texts are in `src/lib/guide.ts`, the sample row in `src/lib/guideSample.ts`, the page in `src/views/GuideView.vue` and `src/components/guide/`, the legend in `src/components/shell/LegendPopover.vue`.
+- The samples are the real components with the real functions. Never draw an icon or write down a label a second time there.
+- A new kind of state, label, ask, stat or colour fails the typecheck until it has a text. Nothing notices a sentence that's no longer true, so read the texts about whatever you changed, and look at `/guide` in `pnpm dev`.
+- The rules behind them are in [docs/wiki/Inbox.md](docs/wiki/Inbox.md) and [docs/wiki/Stats.md](docs/wiki/Stats.md). They follow the same rule.
+
 ### Wiki sync
 
 Wiki source lives in [`docs/wiki/`](docs/wiki/). When you edit anything there, update [CONTRIBUTING.md](CONTRIBUTING.md#wiki)'s sync block as needed and call out in the PR description that the wiki needs republishing.

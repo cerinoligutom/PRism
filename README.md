@@ -37,7 +37,10 @@ Each one also says what GitHub leaves out:
 
 - **Where you're needed.** Who is waiting for you, in which file and line, since when, and what they wrote.
 - **The conversation.** The threads that wait for you, in full and with the code they're about, next to the list.
-- **How it's going.** Open and resolved threads, the oldest open one, how fast answers come, reviewers, checks, and how long it has been in its status.
+- **How it's going.** Its state, reviewers and checks, open and resolved threads, how long it waited for a review, and how fast answers come.
+- **How you're doing.** What you merged and reviewed in the last week, month, quarter or year, how long it took, and how that compares with the time before.
+
+The guide in the app explains every icon, label and colour.
 
 PRism only reads. Commenting, reviewing and merging happen on GitHub, one click away.
 

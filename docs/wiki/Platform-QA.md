@@ -62,6 +62,16 @@ The first part is the same on every platform and needs one platform only. The se
 - [ ] Under **Activity**, check **Everything** and **Still needs you**, and choose **Mark all as seen**. The page lists what needed you, day by day; marking all as seen clears the dots and the number on the app icon for what was listed.
 - [ ] Let a merged or closed pull request stay untouched past the period under **Settings -> Sync -> Archive merged and closed pull requests**. It's in none of the lists, and moves to **Archive** then; with **Never** it doesn't.
 
+### Guide and stats
+
+- [ ] Open **Guide** at the foot of the sidebar. The numbers point at the parts of the sample row, in a wide and in a narrow window and in the compact density. Point at an explanation: its part gets an outline.
+- [ ] Choose **What the icons mean** above a list. Each icon looks the same as in the list, and **Open the guide** leads to the guide.
+- [ ] Open **Stats** for the first time with an account that has merged and reviewed pull requests. The page says how many past pull requests it has loaded, and the numbers fill up. Quit PRism in the middle and open the page again: it goes on where it stopped.
+- [ ] Choose **7 days**, **30 days**, **3 months** and **12 months**. The numbers match a search on GitHub such as `is:pr is:merged author:@me merged:>2026-01-01`.
+- [ ] Turn the network off and open **Stats**. The numbers are still there, and PRism says they may be out of date.
+- [ ] Merge a pull request of yours on GitHub. It's counted after the next sync.
+- [ ] Click a pull request in the list of the page. It opens next to it, or on GitHub if PRism no longer has it.
+
 ### Notifications for each kind of event
 
 - [ ] Under **Settings -> Inbox and notifications**, turn on each of **Conversations**, **Reviews**, **Team reviews**, **Changes requested**, **Problems** and **Ready to merge**.

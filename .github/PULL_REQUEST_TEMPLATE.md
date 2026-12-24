@@ -52,6 +52,7 @@ WHAT you verified and HOW. Be specific about the golden path and any edge cases.
 - [ ] Rust formatting and clippy pass
 - [ ] New tests added where appropriate; all tests pass
 - [ ] No secrets, no debug statements, no placeholder code
+- [ ] The guide (`src/lib/guide.ts`) still explains what's on screen: every icon, label, colour, count, section and stat this PR adds, removes or alters
 - [ ] Documentation updated (README / CONTRIBUTING / wiki source / code comments)
 - [ ] Wiki source in `docs/wiki/` updated and the PR description notes if a mirror push is needed
 - [ ] Self-review pass completed before requesting review

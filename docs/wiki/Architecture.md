@@ -33,7 +33,7 @@ Everything except the app and the window is in the crate `prism-core`, which doe
 
 The database holds two kinds of data, and they're treated differently.
 
-**Facts** come from GitHub and can always be fetched again. A pull request is stored as two JSON documents: a small one with everything `derive` needs, and a large one with the texts for the detail pane. When their shape changes, PRism raises the cache version and fetches them again, so the facts never need a migration.
+**Facts** come from GitHub and can always be fetched again. A pull request is stored as two JSON documents: a small one with everything `derive` needs, and a large one with the texts for the detail pane. The ones you opened or reviewed in the past have one small document each, only for the page Stats. When their shape changes, PRism raises the cache version and fetches them again, so the facts never need a migration.
 
 **Choices** are yours: accounts, settings, tracked repositories, what you've seen, marked as done or archived. They're in ordinary tables, and those are migrated with care.
 
@@ -65,6 +65,18 @@ What can go wrong, and what happens then:
 | One pull request can't be read | Keeps its last copy and tries again in the next round. |
 | PRism is closed in the middle of a round | Nothing is half-written. The next round picks up where it stopped. |
 
+### Past pull requests
+
+The page Stats needs pull requests that the inbox let go of long ago. A second loop per account loads them, beside the rounds and only when the page asks for a time:
+
+1. One search lists the pull requests you opened and one those you reviewed, by their last update. Whatever happened to a pull request in that time updated it then or later, so none is missing.
+2. They're fetched newest first, 25 in one request and three requests at once. After each step PRism saves them, and how far back it knows everything. When it stops in the middle, the next attempt goes on from there.
+3. From then on it fetches what was updated since the last look: at once when the inbox knows of a change, such as a merge, and otherwise at most every five minutes.
+
+It goes back 800 days at most, enough for 12 months and the 12 months before. It stops while less than a tenth of GitHub's allowance is left, because the inbox comes first.
+
+`derive/work.rs` counts them when the page asks, as a pure function like the rest of `derive`. [Stats](Stats) has the rules.
+
 ## The window
 
 The window is a Vue app. It asks for the inbox when it opens and whenever `inbox-changed` arrives, and everything it shows comes from the database, so it's there at once and works offline.
@@ -72,6 +84,8 @@ The window is a Vue app. It asks for the inbox when it opens and whenever `inbox
 It talks to the app through one interface, `src/api/backend.ts`. The types in `src/api/types.ts` are generated from the Rust ones, and a test fails when they're out of date. The same interface has a second implementation with made-up data, so `pnpm dev` runs in a normal browser without signing in.
 
 Searching, filtering, sorting and saved views work on the rows that are already there, so they're instant.
+
+The page Guide and "What the icons mean" explain what's on screen with the real components, fed by the real functions, so an icon or a colour there can't differ from the lists. Their sentences are in `src/lib/guide.ts`, one for each kind, and a new kind doesn't pass the typecheck without one. Whether a sentence is still true is up to whoever changes what it's about.
 
 GitHub's HTML is cleaned before it's shown, links open in the browser, and the window can't navigate away from PRism.
 
