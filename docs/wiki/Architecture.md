@@ -58,6 +58,7 @@ What can go wrong, and what happens then:
 | Problem | What PRism does |
 | --- | --- |
 | No connection, or GitHub is down | Keeps showing the last copy, says how old it is, and tries again with growing pauses. |
+| The computer slept or changed networks | Syncs within ten seconds of waking up. Each round starts on a new connection, so one that died in between does no harm. |
 | Rate limit | Waits as long as GitHub asks. Below 10% of the allowance it slows down by itself. |
 | The sign-in no longer works | Asks you to sign in again. Other accounts carry on. |
 | An organisation blocks PRism | Names the pull requests it can't read, and shows the rest. |

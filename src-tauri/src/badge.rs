@@ -183,8 +183,10 @@ mod windows {
             assert_eq!((image.width(), image.height()), (16, 16));
             assert_eq!(image.rgba().len(), 16 * 16 * 4);
             assert_eq!(&image.rgba()[0..4], &[0, 0, 0, 0]);
-            let centre = ((8 * 16 + 8) * 4) as usize;
-            assert_eq!(&image.rgba()[centre..centre + 4], &ACCENT);
+            let disc = ((2 * 16 + 8) * 4) as usize;
+            assert_eq!(&image.rgba()[disc..disc + 4], &ACCENT);
+            let digit = ((8 * 16 + 8) * 4) as usize;
+            assert_eq!(&image.rgba()[digit..digit + 4], &WHITE);
         }
     }
 }

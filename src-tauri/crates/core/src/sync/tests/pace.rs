@@ -177,10 +177,13 @@ fn other_problems_back_off_exponentially_with_their_caps() {
             .unwrap()
             - ANCHOR
     };
-    assert_eq!(wait(SyncProblem::Offline, 1), 30);
-    assert_eq!(wait(SyncProblem::Offline, 2), 60);
-    assert_eq!(wait(SyncProblem::Offline, 3), 120);
-    assert_eq!(wait(SyncProblem::Offline, 4), 120);
+    assert_eq!(wait(SyncProblem::Offline, 1), 5);
+    assert_eq!(wait(SyncProblem::Offline, 2), 10);
+    assert_eq!(wait(SyncProblem::Offline, 3), 20);
+    assert_eq!(wait(SyncProblem::Offline, 4), 40);
+    assert_eq!(wait(SyncProblem::Offline, 5), 80);
+    assert_eq!(wait(SyncProblem::Offline, 6), 120);
+    assert_eq!(wait(SyncProblem::Offline, 7), 120);
     assert_eq!(wait(SyncProblem::SignedOut, 1), 30);
     assert_eq!(wait(SyncProblem::SignedOut, 2), 60);
     assert_eq!(wait(SyncProblem::SignedOut, 3), 120);

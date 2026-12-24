@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::board::Board;
 use crate::clock::Clock;
@@ -218,11 +218,12 @@ pub(crate) fn viewer(login: &str) -> Person {
 }
 
 pub(crate) async fn wait_for(condition: impl Fn() -> bool) {
-    for _ in 0..100_000 {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
         if condition() {
             return;
         }
+        assert!(Instant::now() < deadline, "condition never became true");
         tokio::task::yield_now().await;
     }
-    panic!("condition never became true");
 }

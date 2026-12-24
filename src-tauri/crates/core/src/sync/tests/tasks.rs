@@ -619,8 +619,7 @@ async fn progress_is_shown_and_the_board_publishes_during_a_long_fetch() {
         }) {
             break;
         }
-        h.advance(1).await;
-        tokio::task::yield_now().await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
     }
     assert!(
         sync.statuses()
@@ -675,7 +674,7 @@ async fn settings_changed_with_sync_seconds_zero_does_not_start_after_a_failure(
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_clock_jump_forward_ends_a_pause_within_thirty_seconds() {
+async fn a_clock_jump_forward_ends_a_pause_within_ten_seconds() {
     let h = Harness::new();
     h.settings(Settings {
         sync_seconds: 60,
@@ -703,13 +702,13 @@ async fn a_clock_jump_forward_ends_a_pause_within_thirty_seconds() {
         tokio::task::yield_now().await;
     }
     h.jump_clock(3600);
-    h.advance(30).await;
+    h.advance(10).await;
     wait_for(|| fake.count(|call| matches!(call, Call::Discover(_))) >= 2).await;
     sync.stop(ada.id).await;
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_clock_jump_back_a_day_ends_a_pause_within_thirty_seconds() {
+async fn a_clock_jump_back_a_day_ends_a_pause_within_ten_seconds() {
     let h = Harness::new();
     h.settings(Settings {
         sync_seconds: 60,
@@ -737,7 +736,7 @@ async fn a_clock_jump_back_a_day_ends_a_pause_within_thirty_seconds() {
         tokio::task::yield_now().await;
     }
     h.jump_clock(-86_400);
-    h.advance(30).await;
+    h.advance(10).await;
     wait_for(|| fake.count(|call| matches!(call, Call::Discover(_))) >= 2).await;
     sync.stop(ada.id).await;
 }

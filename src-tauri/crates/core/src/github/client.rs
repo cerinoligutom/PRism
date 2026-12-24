@@ -17,6 +17,7 @@ use url::Url;
 
 use crate::clock::system_clock;
 use crate::github::auth::{AccountHandle, TokenSource};
+use crate::github::connection;
 use crate::github::error::{GitHubError, GraphqlError};
 use crate::github::rate_limit::RateBudget;
 
@@ -325,6 +326,7 @@ fn parse_retry_after_date(raw: &str) -> Option<Duration> {
 }
 
 /// Fluent builder for [`GitHubClient`].
+#[derive(Default)]
 pub struct GitHubClientBuilder {
     account: Option<AccountHandle>,
     token_source: Option<Arc<dyn TokenSource>>,
@@ -334,21 +336,6 @@ pub struct GitHubClientBuilder {
     base_graphql_url: Option<Url>,
     extra_headers: Vec<(HeaderName, HeaderValue)>,
     timeout: Option<Duration>,
-}
-
-impl Default for GitHubClientBuilder {
-    fn default() -> Self {
-        Self {
-            account: None,
-            token_source: None,
-            rate: None,
-            user_agent: None,
-            base_rest_url: None,
-            base_graphql_url: None,
-            extra_headers: Vec::new(),
-            timeout: Some(Duration::from_secs(30)),
-        }
-    }
 }
 
 impl GitHubClientBuilder {
@@ -411,7 +398,8 @@ impl GitHubClientBuilder {
             default_headers.insert(name, value);
         }
 
-        let mut builder = reqwest::Client::builder().default_headers(default_headers);
+        let mut builder =
+            connection::builder(connection::Durations::default()).default_headers(default_headers);
         if let Some(t) = self.timeout {
             builder = builder.timeout(t);
         }

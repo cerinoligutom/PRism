@@ -74,9 +74,9 @@ tauri-plugin-single-instance = { version = "2.4.2", features = ["deep-link"] }
 tauri = { version = "2", features = ["test"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "test-util"] }
 
+# Unwinding lets a bad sync round fail alone instead of ending PRism.
 [profile.release]
 codegen-units = 1
 lto = true
 opt-level = "s"
-# Unwinding lets a bad sync round fail alone instead of ending PRism.
 strip = true

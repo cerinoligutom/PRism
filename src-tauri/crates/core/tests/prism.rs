@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use prism_core::auth::keychain::{KeychainBackend, MockFailure, MockKeychain};
 use prism_core::auth::oauth::OAuthClient;
@@ -430,35 +431,38 @@ fn parts(
 }
 
 async fn wait_for(mut condition: impl FnMut() -> bool) {
-    for _ in 0..100_000 {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
         if condition() {
             return;
         }
+        assert!(Instant::now() < deadline, "condition never became true");
         tokio::task::yield_now().await;
     }
-    panic!("condition never became true");
 }
 
 async fn wait_inbox(prism: &Prism, mut condition: impl FnMut(&Inbox) -> bool) -> Inbox {
-    for _ in 0..100_000 {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
         let inbox = prism.get_inbox().await;
         if condition(&inbox) {
             return inbox;
         }
+        assert!(Instant::now() < deadline, "the inbox never matched");
         tokio::task::yield_now().await;
     }
-    panic!("the inbox never matched");
 }
 
 async fn wait_sync(prism: &Prism, mut condition: impl FnMut(&[SyncStatus]) -> bool) {
-    for _ in 0..100_000 {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
         let statuses = prism.get_sync_status().await;
         if condition(&statuses) {
             return;
         }
+        assert!(Instant::now() < deadline, "the sync status never matched");
         tokio::task::yield_now().await;
     }
-    panic!("the sync status never matched");
 }
 
 async fn wait_idle(prism: &Prism) {

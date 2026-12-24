@@ -16,6 +16,7 @@ use url::form_urlencoded;
 
 use crate::auth::tokens::Credential;
 use crate::github::client::DEFAULT_USER_AGENT;
+use crate::github::connection;
 
 /// Client ID of PRism's OAuth app on github.com. It names the app and isn't a
 /// secret. `docs/wiki/Releasing.md` covers registering the app.
@@ -30,8 +31,6 @@ const REQUIRED_SCOPES: [&str; 2] = ["repo", "read:org"];
 /// Asks for short-lived tokens with a refresh token, whichever way the OAuth
 /// app itself is configured.
 const OFFLINE_ACCESS_SCOPE: &str = "offline_access";
-
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Ceiling for the poll delay while GitHub can't be reached.
 const MAX_RETRY_DELAY: Duration = Duration::from_secs(60);
@@ -138,9 +137,8 @@ impl OAuthClient {
     }
 
     pub fn new(client_id: &str, web_url: &str, api_url: &str) -> Result<Self, String> {
-        let http = reqwest::Client::builder()
+        let http = connection::builder(connection::Durations::default())
             .user_agent(DEFAULT_USER_AGENT)
-            .timeout(REQUEST_TIMEOUT)
             .build()
             .map_err(|e| format!("build sign-in client: {e}"))?;
         Ok(Self {

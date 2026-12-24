@@ -27,6 +27,7 @@ The first part is the same on every platform and needs one platform only. The se
 - [ ] Connect an account that's already connected. PRism refuses and names the account.
 - [ ] Choose **Sign in again** with the browser signed in to the second account. PRism refuses and names both accounts, and the account keeps syncing.
 - [ ] Leave PRism syncing past 8 hours, including after the computer has been asleep. It keeps syncing without asking anyone to sign in.
+- [ ] Let the computer sleep for a few minutes and wake it. PRism syncs within ten seconds of being back online, and doesn't say that GitHub is having a problem.
 - [ ] Revoke PRism on GitHub (**Settings -> Accounts -> Review access on GitHub**). The next sync shows **Sign in again**; signing in again resumes sync.
 - [ ] With the restricted organisation's app approval missing, its private pull request stays hidden while everything else syncs. After an owner approves PRism, the pull request appears.
 - [ ] Under **Settings -> Accounts**, choose **Add an account**, leave the name empty and continue. The account shows its login as its name. Repeat with a name, and choose **Rename**; the new name shows. Choose **Remove**; the dialog names the account and says it forgets its pull requests, what you've seen, done and archived, and the sign-in in the keychain, and that nothing changes on GitHub. Confirm, and the account disappears.

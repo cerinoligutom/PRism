@@ -57,7 +57,7 @@ impl Fault {
     pub(crate) async fn error(self) -> GitHubError {
         if matches!(self, Fault::Network) {
             let client = reqwest::Client::builder()
-                .timeout(Duration::from_secs(1))
+                .connect_timeout(Duration::from_millis(100))
                 .build()
                 .unwrap();
             let error = client

@@ -8,6 +8,7 @@ const RATE_LIMIT_MINIMUM: i64 = 60;
 const RATE_LIMIT_FALLBACK: i64 = 300;
 const LOW_BUDGET_FLOOR: i64 = 300;
 const FOCUS_STALE: Timestamp = 30;
+const OFFLINE_FIRST: i64 = 5;
 const PROBLEM_FIRST: i64 = 30;
 const OFFLINE_MAXIMUM: i64 = 120;
 const OTHER_MAXIMUM: i64 = 900;
@@ -134,14 +135,14 @@ fn rate_limit_wait(
 }
 
 fn problem_wait(problem: SyncProblem, streak: u32) -> i64 {
-    let cap = if problem == SyncProblem::Offline {
-        OFFLINE_MAXIMUM
+    let (first, cap) = if problem == SyncProblem::Offline {
+        (OFFLINE_FIRST, OFFLINE_MAXIMUM)
     } else {
-        OTHER_MAXIMUM
+        (PROBLEM_FIRST, OTHER_MAXIMUM)
     };
     let exponent = streak.saturating_sub(1).min(6);
     let factor = 1i64 << exponent;
-    PROBLEM_FIRST.saturating_mul(factor).min(cap)
+    first.saturating_mul(factor).min(cap)
 }
 
 pub(crate) fn focus_is_stale(last_round_ended: Timestamp, now: Timestamp) -> bool {

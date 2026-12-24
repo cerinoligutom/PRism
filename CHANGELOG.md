@@ -39,4 +39,6 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 
 ### Fixed
 
+- After the computer wakes up or changes networks, PRism syncs again within seconds.
+
 ### Security

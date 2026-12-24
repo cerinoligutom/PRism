@@ -3,6 +3,7 @@
 pub mod auth;
 pub mod check;
 pub mod client;
+pub(crate) mod connection;
 pub mod discover;
 pub mod error;
 pub mod fetch;

@@ -145,7 +145,7 @@ mod tests {
     use super::*;
     use crate::auth::keychain::{KeychainError, MockKeychain};
     use serde_json::json;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
     use wiremock::matchers::{body_string_contains, method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -298,7 +298,8 @@ mod tests {
             tokio::time::timeout(Duration::from_millis(20), renew(&source, "gho_old")).await;
         assert!(gave_up.is_err(), "the caller should have timed out");
 
-        for _ in 0..100 {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while Instant::now() < deadline {
             if stored(&source).is_some_and(|(access, _)| access == "gho_new") {
                 return;
             }

@@ -14,7 +14,7 @@ use crate::sync::round::{self, RoundContext, RoundOutcome, RoundProblem};
 use crate::sync::support::{on_store, without_panicking};
 use crate::sync::{Command, Shared};
 
-const MAX_WAIT_SLICE_SECONDS: u64 = 30;
+const MAX_WAIT_SLICE_SECONDS: u64 = 10;
 
 pub(crate) async fn run(
     shared: Arc<Shared>,

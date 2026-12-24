@@ -3153,6 +3153,7 @@ dependencies = [
  "bytes",
  "dbus-secret-service-keyring-store",
  "futures-util",
+ "h2",
  "http",
  "keyring-core",
  "reqwest",
