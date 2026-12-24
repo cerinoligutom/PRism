@@ -91,7 +91,9 @@ const archivedTooltip = computed(() =>
   height: 20px;
 }
 
-/* Its two lines share their baselines with the title and the line below it. */
+/* Its two lines share their baselines with the title and the line below it.
+ * The second one keeps its place without a time, so that the marks beside it
+ * stand at the same height in every row. */
 .status {
   display: flex;
   flex-direction: column;
@@ -108,6 +110,7 @@ const archivedTooltip = computed(() =>
 }
 
 .status__time {
+  min-height: 16px;
   font-size: var(--fs-10);
   font-variant-numeric: tabular-nums;
   color: var(--text-faint);
@@ -136,6 +139,8 @@ const archivedTooltip = computed(() =>
 }
 
 :root[data-density="compact"] .status b { line-height: 16px; }
+
+:root[data-density="compact"] .status__time { min-height: 0; }
 
 :root[data-density="compact"] .status--archived b::after { content: ","; }
 </style>

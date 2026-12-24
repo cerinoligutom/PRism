@@ -185,6 +185,8 @@ body {
   color: var(--text);
   background: var(--bg-1);
   font-feature-settings: "ss01", "cv11";
+  /* WebKit cuts off the ellipsis of a text it shortens right behind a ligature. */
+  font-variant-ligatures: no-common-ligatures;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-size: 0.875rem;

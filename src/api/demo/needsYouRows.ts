@@ -181,6 +181,7 @@ function reviewRows(now: number, accountId: number): RowSeed[] {
       ],
       checks: { state: "passed", total: 12, passed: 12, failed: 0, running: 0 },
       labels: [FRONTEND],
+      hasConflicts: true,
       headBranch: "settings/form-components",
       asks: [
         {
