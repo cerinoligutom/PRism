@@ -27,11 +27,13 @@ Anything else someone else wrote isn't in the inbox. You find it under "Involves
 
 A pull request is yours when you wrote it, or when a bot wrote it and it's assigned to you. If you were also asked to review the bot's work, it counts as someone else's until you have.
 
-These are GitHub's inbox sections with "Needs your reply" added. PRism differs from GitHub in three places:
+These are GitHub's inbox sections with "Needs your reply" added. PRism differs from GitHub in five places:
 
 - "Ready to merge" means it can be merged now. GitHub also lists approved pull requests that have checks running or a branch rule in the way.
 - When you ask someone to review again after they requested changes, it's their turn, so the pull request moves from "Needs action" to "Waiting for review or checks".
 - In a repository where you can't merge, an approved pull request is waiting for a maintainer.
+- A check counts by its latest run. GitHub shows a pull request as failed when a run was cancelled, even if a newer one passed. A run that was skipped doesn't replace one that ran.
+- After a push, checks have two minutes to start. Until then a pull request without checks is waiting for them, and not ready to merge.
 
 The order of the sections on the page is up to you, and so is which ones are shown. Neither changes which section a pull request is in.
 

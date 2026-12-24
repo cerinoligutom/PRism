@@ -311,6 +311,12 @@ pub struct Observed {
     pub resolved: BTreeMap<String, Timestamp>,
     /// When PRism first saw the conflicts.
     pub conflicting_since: Option<Timestamp>,
+    /// When PRism first saw the head commit, or when the pull request was last
+    /// updated if that was earlier.
+    pub head_since: Option<Timestamp>,
+    /// There are no checks, but the head commit is so new that they may not
+    /// have started yet.
+    pub awaits_checks: bool,
 }
 
 /// How PRism came across a pull request, where the pull request itself doesn't
