@@ -189,7 +189,9 @@ describe("WorkList", () => {
       .findAllComponents(PRismTooltip)
       .map((tip) => tip.props("text"));
     expect(rowTooltips).toContain(formatExactTime(NOW - 3600));
-    expect(rowTooltips).toContain("First try");
+    expect(rowTooltips).toContain("Reviewed, and nobody requested changes");
+    expect(rowTooltips).toContain("Someone requested changes before it was merged");
+    expect(rowTooltips).toContain("Merged without a review by someone else");
 
     await radios[1]?.trigger("click");
     await nextTick();
@@ -203,6 +205,14 @@ describe("WorkList", () => {
     expect(reviewedRows[0]?.text()).toContain("Approved");
     expect(reviewedRows[1]?.text()).toContain("Changes requested");
     expect(reviewedRows[2]?.text()).toContain("Commented");
+    const reviewedTooltips = wrapper
+      .findAllComponents(PRismTooltip)
+      .map((tip) => tip.props("text"));
+    expect(reviewedTooltips).toContain("You approved it");
+    expect(reviewedTooltips).toContain("You requested changes");
+    expect(reviewedTooltips).toContain(
+      "You commented without approving or requesting changes",
+    );
   });
 
   it("shows 20 rows and 20 more, starting again on a new kind or range", async () => {
@@ -221,6 +231,7 @@ describe("WorkList", () => {
     expect(more.text()).toBe("Show 20 more");
     await more.trigger("click");
     expect(wrapper.findAll(".work-list__row")).toHaveLength(40);
+    expect(wrapper.get(".work-list__footer button").text()).toBe("Show 5 more");
     await wrapper.get(".work-list__footer button").trigger("click");
     expect(wrapper.findAll(".work-list__row")).toHaveLength(45);
     expect(wrapper.find(".work-list__footer").exists()).toBe(false);
@@ -228,6 +239,7 @@ describe("WorkList", () => {
     await wrapper.findAll('[role="radio"]')[1]?.trigger("click");
     await nextTick();
     expect(wrapper.findAll(".work-list__row")).toHaveLength(20);
+    expect(wrapper.get(".work-list__footer button").text()).toBe("Show 5 more");
     await wrapper.get(".work-list__footer button").trigger("click");
     expect(wrapper.findAll(".work-list__row")).toHaveLength(25);
     await wrapper.findAll('[role="radio"]')[0]?.trigger("click");

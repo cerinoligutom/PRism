@@ -135,6 +135,25 @@ describe("WorkChart", () => {
     expect(facts.text().replace(/\s+/g, " ")).toContain("6 changes requested");
     expect(facts.text().replace(/\s+/g, " ")).toContain("7 commented");
     expect(facts.text().replace(/\s+/g, " ")).toContain("63 comments on code");
+    const lastFact = facts.findAll(".stats-chart__fact").at(-1);
+    expect(lastFact?.find("svg").exists()).toBe(true);
+    expect(lastFact?.classes()).not.toContain("tone--go");
+  });
+
+  it("formats the numbers of the lines", () => {
+    const parts = emptyParts(SPAN);
+    const first = parts[0];
+    if (first !== undefined) parts[0] = { ...first, merged: 3000 };
+    const stats = makeStats(parts);
+    const wrapper = mount(WorkChart, {
+      props: { kind: "merged", stats, range: "month", span: SPAN, now: NOW },
+    });
+    expect(wrapper.findAll(".stats-chart__ticks span").map((tick) => tick.text())).toEqual([
+      "0",
+      "1,000",
+      "2,000",
+      "3,000",
+    ]);
   });
 
   it("says there is nothing when everything is 0", () => {

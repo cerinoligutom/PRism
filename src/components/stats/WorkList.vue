@@ -38,6 +38,7 @@ interface VerdictInfo {
   readonly icon: Component | null;
   readonly tone: Tone | null;
   readonly word: string;
+  readonly tooltip: string;
 }
 
 const props = defineProps<{
@@ -69,28 +70,67 @@ function stateKind(item: WorkItem): StateKind {
 
 function verdictFor(item: WorkItem): VerdictInfo {
   if (kind.value === "merged") {
-    if (item.verdict === "approved") return { icon: Check, tone: "go", word: "First try" };
-    if (item.verdict === null) return { icon: null, tone: null, word: "Not reviewed" };
-    return { icon: RotateCcw, tone: "stop", word: "After changes" };
+    if (item.verdict === "approved") {
+      return {
+        icon: Check,
+        tone: "go",
+        word: "First try",
+        tooltip: "Reviewed, and nobody requested changes",
+      };
+    }
+    if (item.verdict === null) {
+      return {
+        icon: null,
+        tone: null,
+        word: "Not reviewed",
+        tooltip: "Merged without a review by someone else",
+      };
+    }
+    return {
+      icon: RotateCcw,
+      tone: "stop",
+      word: "After changes",
+      tooltip: "Someone requested changes before it was merged",
+    };
   }
-  if (item.verdict === "approved") return { icon: Check, tone: "go", word: "Approved" };
+  if (item.verdict === "approved") {
+    return { icon: Check, tone: "go", word: "Approved", tooltip: "You approved it" };
+  }
   if (item.verdict === "changes_requested") {
-    return { icon: X, tone: "stop", word: "Changes requested" };
+    return {
+      icon: X,
+      tone: "stop",
+      word: "Changes requested",
+      tooltip: "You requested changes",
+    };
   }
   if (
     item.verdict === "commented" ||
     item.verdict === "dismissed" ||
     item.verdict === "unsubmitted"
   ) {
-    return { icon: MessageSquare, tone: "review", word: "Commented" };
+    return {
+      icon: MessageSquare,
+      tone: "review",
+      word: "Commented",
+      tooltip: "You commented without approving or requesting changes",
+    };
   }
-  return { icon: null, tone: null, word: "Not reviewed" };
+  return {
+    icon: null,
+    tone: null,
+    word: "Not reviewed",
+    tooltip: "No verdict recorded",
+  };
 }
 
 const rows = computed(() =>
   items.value.map((item) => ({ item, verdict: verdictFor(item) })),
 );
 const visibleRows = computed(() => rows.value.slice(0, limit.value));
+const showMoreLabel = computed(
+  () => `Show ${Math.min(20, rows.value.length - limit.value)} more`,
+);
 
 const kindHead = computed(() => (kind.value === "merged" ? "Review" : "Your verdict"));
 const durationHead = computed(() =>
@@ -215,7 +255,7 @@ watch(current, async (next, previous) => {
               row.verdict.tone === null ? 'work-list__verdict--plain' : `tone--${row.verdict.tone}`,
             ]"
           >
-            <PRismTooltip :text="row.verdict.word" :as-child="true">
+            <PRismTooltip :text="row.verdict.tooltip" :as-child="true">
               <span class="work-list__verdict-inner">
                 <component
                   :is="row.verdict.icon"
@@ -242,7 +282,9 @@ watch(current, async (next, previous) => {
       </div>
 
       <div v-if="rows.length > limit" class="work-list__footer">
-        <button type="button" class="text-button" @click="showMore">Show 20 more</button>
+        <button type="button" class="text-button" @click="showMore">
+          {{ showMoreLabel }}
+        </button>
       </div>
     </div>
   </section>
@@ -356,7 +398,10 @@ watch(current, async (next, previous) => {
 }
 
 .work-list__verdict {
+  display: flex;
+  align-items: center;
   min-width: 0;
+  font-size: var(--fs-11);
 }
 
 .work-list__verdict-inner {

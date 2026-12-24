@@ -84,10 +84,24 @@ const maxNumber = computed(() =>
     0,
   ),
 );
+const digits = computed(() =>
+  rows.value.reduce(
+    (widest, row) =>
+      Math.max(
+        widest,
+        formatNumber(row.first).length,
+        formatNumber(row.second).length,
+      ),
+    1,
+  ),
+);
 
 const visibleRows = computed(() => rows.value.slice(0, limit.value));
 const hasMore = computed(() => rows.value.length > limit.value);
 const expanded = computed(() => limit.value > 6);
+const showMoreLabel = computed(
+  () => `Show ${Math.min(8, rows.value.length - limit.value)} more`,
+);
 
 function shareOf(value: number): number {
   return maxNumber.value > 0 ? value / maxNumber.value : 0;
@@ -109,7 +123,7 @@ function showFewer(): void {
       <span>{{ config.title }}</span>
     </div>
 
-    <table class="stats-table__table">
+    <table class="stats-table__table" :style="{ '--digits': String(digits) }">
       <thead>
         <tr>
           <th scope="col">{{ config.firstHead }}</th>
@@ -167,7 +181,7 @@ function showFewer(): void {
 
     <div v-if="rows.length > 6" class="stats-table__footer">
       <button v-if="hasMore" type="button" class="text-button" @click="showMore">
-        Show 8 more
+        {{ showMoreLabel }}
       </button>
       <button v-if="expanded" type="button" class="text-button" @click="showFewer">
         Show fewer
@@ -240,7 +254,12 @@ function showFewer(): void {
 .stats-table__table th:first-child,
 .stats-table__table td:first-child {
   padding-left: 14px;
-  width: 34%;
+  width: 37%;
+}
+
+.stats-table__table th:last-child,
+.stats-table__table td:last-child {
+  width: 25%;
 }
 
 .stats-table__right {
@@ -272,7 +291,7 @@ function showFewer(): void {
 
 .stats-table__measure {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: max(24px, calc(var(--digits) * 1ch)) minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   min-width: 0;

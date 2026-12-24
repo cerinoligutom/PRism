@@ -10,7 +10,7 @@ import {
   historyCovered,
   knownSince as latestKnownSince,
 } from "@/lib/workStats";
-import { startOfDay, workSpan, type WorkRange } from "@/lib/workSpan";
+import { isWorkRange, startOfDay, workSpan, type WorkRange } from "@/lib/workSpan";
 import { useAccountsStore } from "@/stores/accounts";
 import { useToastStore } from "@/stores/toast";
 
@@ -20,7 +20,7 @@ function readRange(): WorkRange {
   if (typeof window === "undefined") return "month";
   try {
     const raw = window.localStorage.getItem(RANGE_KEY);
-    if (raw === "week" || raw === "month" || raw === "quarter" || raw === "year") return raw;
+    if (raw !== null && isWorkRange(raw)) return raw;
     return "month";
   } catch {
     return "month";

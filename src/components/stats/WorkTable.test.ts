@@ -82,6 +82,7 @@ describe("WorkTable", () => {
       "Time to merge",
     ]);
     expect(wrapper.findAll("thead th")[3]?.classes()).toContain("stats-table__right");
+    expect(wrapper.get("table").attributes("style")).toContain("--digits: 2");
     const rows = wrapper.findAll("tbody tr");
     expect(rows).toHaveLength(4);
     expect(rows[0]?.text()).toContain("acme/web");
@@ -135,6 +136,21 @@ describe("WorkTable", () => {
     );
   });
 
+  it("makes the number column as wide as the widest formatted number", () => {
+    const wrapper = mount(WorkTable, {
+      props: {
+        kind: "repositories",
+        stats: stats({
+          repositories: [
+            { owner: "acme", name: "web", merged: 1234, reviewed: 5, merge_seconds: null },
+          ],
+        }),
+      },
+    });
+    expect(wrapper.get("table").attributes("style")).toContain("--digits: 5");
+    expect(wrapper.get(".stats-table__number").text()).toBe("1,234");
+  });
+
   it("shows 8 more and then fewer", async () => {
     const many: WorkRepository[] = Array.from({ length: 15 }, (_, index) => ({
       owner: "acme",
@@ -151,7 +167,7 @@ describe("WorkTable", () => {
     expect(labels()).toEqual(["Show 8 more"]);
     await wrapper.get(".stats-table__footer button").trigger("click");
     expect(wrapper.findAll("tbody tr")).toHaveLength(14);
-    expect(labels()).toEqual(["Show 8 more", "Show fewer"]);
+    expect(labels()).toEqual(["Show 1 more", "Show fewer"]);
     await wrapper.findAll(".stats-table__footer button")[0]?.trigger("click");
     expect(wrapper.findAll("tbody tr")).toHaveLength(15);
     expect(labels()).toEqual(["Show fewer"]);

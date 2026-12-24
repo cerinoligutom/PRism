@@ -7,6 +7,7 @@ import {
   GitPullRequest,
   GitPullRequestClosed,
   MessageSquare,
+  MessageSquareCode,
   X,
 } from "@lucide/vue";
 
@@ -110,7 +111,7 @@ function labelFor(index: number): string {
             v-for="tick in ticks"
             :key="tick"
             :style="{ bottom: positionOf(tick) }"
-          >{{ tick }}</span>
+          >{{ formatNumber(tick) }}</span>
         </div>
         <div class="stats-chart__plot">
           <div
@@ -197,6 +198,7 @@ function labelFor(index: number): string {
           <b>{{ formatNumber(props.stats.now.commented) }}</b> commented
         </span>
         <span class="stats-chart__fact">
+          <MessageSquareCode class="stats-chart__fact-icon" aria-hidden="true" />
           <b>{{ formatNumber(props.stats.now.code_comments) }}</b> comments on code
         </span>
       </template>

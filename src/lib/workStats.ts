@@ -1,6 +1,3 @@
-import type { Component } from "vue";
-import { CircleCheck, Eye, GitMerge, Hourglass, Reply, Timer } from "@lucide/vue";
-
 import type {
   HistoryStatus,
   SyncProblem,
@@ -31,7 +28,6 @@ export interface WorkTileChange {
 export interface WorkTile {
   readonly id: WorkStatId;
   readonly label: string;
-  readonly icon: Component;
   readonly tone: Tone;
   readonly value: string;
   readonly rest: string | null;
@@ -39,65 +35,18 @@ export interface WorkTile {
   readonly change: WorkTileChange | null;
 }
 
-interface StatLook {
+export interface WorkStatInfo {
   readonly label: string;
-  readonly icon: Component;
   readonly tone: Tone;
+}
+
+interface StatBehaviour {
   /** Whether a bigger number is better. Fewer merged or reviewed is never worse. */
   readonly more: boolean;
   readonly tooltip: (numbers: WorkNumbers) => string;
 }
 
-const STAT_LOOK: Record<WorkStatId, StatLook> = {
-  merged: {
-    label: "Merged",
-    icon: GitMerge,
-    tone: "merged",
-    more: true,
-    tooltip: () => "Your pull requests that were merged.",
-  },
-  reviewed: {
-    label: "Reviewed",
-    icon: Eye,
-    tone: "review",
-    more: true,
-    tooltip: () => "Other people's pull requests you reviewed, each counted once.",
-  },
-  first_try: {
-    label: "Approved first try",
-    icon: CircleCheck,
-    tone: "go",
-    more: true,
-    tooltip: (numbers) =>
-      `${formatNumber(numbers.merged_first_try)} of ${formatNumber(numbers.merged_after_review)} merged ones that somebody else had reviewed went through without a request for changes.`,
-  },
-  merge_time: {
-    label: "Time to merge",
-    icon: Timer,
-    tone: "merged",
-    more: false,
-    tooltip: () =>
-      "Half of yours were merged faster than this, counted from when they were ready for review.",
-  },
-  first_review: {
-    label: "First review after",
-    icon: Hourglass,
-    tone: "moving",
-    more: false,
-    tooltip: () =>
-      "Half of yours got their first review sooner than this, counted from when they were ready for review.",
-  },
-  answer: {
-    label: "You review after",
-    icon: Reply,
-    tone: "talk",
-    more: false,
-    tooltip: () =>
-      "Half of your reviews came sooner than this, counted from when somebody asked you by name.",
-  },
-};
-
-const STAT_ORDER: readonly WorkStatId[] = [
+export const WORK_STAT_IDS: readonly WorkStatId[] = [
   "merged",
   "reviewed",
   "first_try",
@@ -105,6 +54,46 @@ const STAT_ORDER: readonly WorkStatId[] = [
   "first_review",
   "answer",
 ];
+
+export const WORK_STATS: Record<WorkStatId, WorkStatInfo> = {
+  merged: { label: "Merged", tone: "merged" },
+  reviewed: { label: "Reviewed", tone: "review" },
+  first_try: { label: "Approved first try", tone: "go" },
+  merge_time: { label: "Time to merge", tone: "merged" },
+  first_review: { label: "First review after", tone: "moving" },
+  answer: { label: "You review after", tone: "talk" },
+};
+
+const STAT_BEHAVIOUR: Record<WorkStatId, StatBehaviour> = {
+  merged: {
+    more: true,
+    tooltip: () => "Your pull requests that were merged.",
+  },
+  reviewed: {
+    more: true,
+    tooltip: () => "Other people's pull requests you reviewed, each counted once.",
+  },
+  first_try: {
+    more: true,
+    tooltip: (numbers) =>
+      `${formatNumber(numbers.merged_first_try)} of ${formatNumber(numbers.merged_after_review)} merged ones that someone else had reviewed went through without a request for changes.`,
+  },
+  merge_time: {
+    more: false,
+    tooltip: () =>
+      "Half of yours were merged faster than this, counted from when they were ready for review.",
+  },
+  first_review: {
+    more: false,
+    tooltip: () =>
+      "Half of yours got their first review sooner than this, counted from when they were ready for review.",
+  },
+  answer: {
+    more: false,
+    tooltip: () =>
+      "Half of your reviews came sooner than this, counted from when someone asked you by name.",
+  },
+};
 
 const ZERO_NUMBERS: WorkNumbers = {
   opened: 0,
@@ -186,7 +175,7 @@ function changeTone(id: WorkStatId, direction: "up" | "down"): "better" | "worse
   if (id === "merged" || id === "reviewed") {
     return direction === "up" ? "better" : "even";
   }
-  const more = STAT_LOOK[id].more;
+  const more = STAT_BEHAVIOUR[id].more;
   const improved = more ? direction === "up" : direction === "down";
   return improved ? "better" : "worse";
 }
@@ -231,18 +220,18 @@ function changeFor(
 }
 
 export function workTiles(stats: WorkStats, compared: boolean): readonly WorkTile[] {
-  return STAT_ORDER.map((id) => {
-    const look = STAT_LOOK[id];
+  return WORK_STAT_IDS.map((id) => {
+    const info = WORK_STATS[id];
+    const behaviour = STAT_BEHAVIOUR[id];
     const current = valueFor(id, stats.now);
     const previous = valueFor(id, stats.before);
     return {
       id,
-      label: look.label,
-      icon: look.icon,
-      tone: look.tone,
+      label: info.label,
+      tone: info.tone,
       value: current.value,
       rest: current.rest,
-      tooltip: look.tooltip(stats.now),
+      tooltip: behaviour.tooltip(stats.now),
       change: changeFor(id, current, previous, compared),
     };
   });

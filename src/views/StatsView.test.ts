@@ -382,7 +382,7 @@ describe("StatsView", () => {
       stats: (span) => statsFor(span, { merged: many }),
     });
     expect(wrapper.findAll(".work-list__row")).toHaveLength(20);
-    const more = wrapper.findAll("button").find((button) => button.text() === "Show 20 more");
+    const more = wrapper.findAll("button").find((button) => button.text() === "Show 5 more");
     expect(more).toBeDefined();
     await more?.trigger("click");
     await nextTick();

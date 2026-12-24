@@ -1,4 +1,3 @@
-import { CircleCheck, Eye, GitMerge, Hourglass, Reply, Timer } from "@lucide/vue";
 import { describe, expect, it } from "vitest";
 
 import type { HistoryStatus, WorkNumbers, WorkSpan, WorkStats } from "@/api/types";
@@ -10,6 +9,8 @@ import {
   historyProblem,
   historyProgress,
   knownSince,
+  WORK_STAT_IDS,
+  WORK_STATS,
   workTiles,
 } from "./workStats";
 
@@ -46,7 +47,7 @@ function history(overrides: Partial<HistoryStatus> = {}): HistoryStatus {
 }
 
 describe("workTiles", () => {
-  it("makes the six tiles in order with their labels, icons, tones and tooltips", () => {
+  it("makes the six tiles in order with their labels, tones and tooltips", () => {
     const tiles = workTiles(
       stats({ merged_first_try: 14, merged_after_review: 18 }),
       false,
@@ -67,14 +68,6 @@ describe("workTiles", () => {
       "First review after",
       "You review after",
     ]);
-    expect(tiles.map((tile) => tile.icon)).toEqual([
-      GitMerge,
-      Eye,
-      CircleCheck,
-      Timer,
-      Hourglass,
-      Reply,
-    ]);
     expect(tiles.map((tile) => tile.tone)).toEqual([
       "merged",
       "review",
@@ -88,7 +81,7 @@ describe("workTiles", () => {
       "Other people's pull requests you reviewed, each counted once.",
     );
     expect(tiles[2]?.tooltip).toBe(
-      "14 of 18 merged ones that somebody else had reviewed went through without a request for changes.",
+      "14 of 18 merged ones that someone else had reviewed went through without a request for changes.",
     );
     expect(tiles[3]?.tooltip).toBe(
       "Half of yours were merged faster than this, counted from when they were ready for review.",
@@ -97,8 +90,28 @@ describe("workTiles", () => {
       "Half of yours got their first review sooner than this, counted from when they were ready for review.",
     );
     expect(tiles[5]?.tooltip).toBe(
-      "Half of your reviews came sooner than this, counted from when somebody asked you by name.",
+      "Half of your reviews came sooner than this, counted from when someone asked you by name.",
     );
+  });
+
+  it("exports the stat order and their labels and tones for the guide", () => {
+    expect(WORK_STAT_IDS).toEqual([
+      "merged",
+      "reviewed",
+      "first_try",
+      "merge_time",
+      "first_review",
+      "answer",
+    ]);
+    expect(WORK_STATS).toEqual({
+      merged: { label: "Merged", tone: "merged" },
+      reviewed: { label: "Reviewed", tone: "review" },
+      first_try: { label: "Approved first try", tone: "go" },
+      merge_time: { label: "Time to merge", tone: "merged" },
+      first_review: { label: "First review after", tone: "moving" },
+      answer: { label: "You review after", tone: "talk" },
+    });
+    expect(Object.keys(WORK_STATS)).toEqual([...WORK_STAT_IDS]);
   });
 
   it("shows a better up difference and a worse down difference", () => {

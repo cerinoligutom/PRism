@@ -6,6 +6,7 @@ import HistoryNotice from "@/components/stats/HistoryNotice.vue";
 import WorkChart from "@/components/stats/WorkChart.vue";
 import WorkList from "@/components/stats/WorkList.vue";
 import WorkTable from "@/components/stats/WorkTable.vue";
+import { WORK_STAT_ICONS } from "@/components/stats/workStatIcons";
 import ListPage from "@/components/shell/ListPage.vue";
 import PRismEmpty from "@/components/ui/PRismEmpty.vue";
 import PRismSegmented from "@/components/ui/PRismSegmented.vue";
@@ -101,7 +102,7 @@ onBeforeUnmount(() => {
               :as-child="true"
             >
               <PRismStat
-                :icon="tile.icon"
+                :icon="WORK_STAT_ICONS[tile.id]"
                 :tone="tile.tone"
                 :label="tile.label"
                 :value="tile.value"
@@ -132,7 +133,7 @@ onBeforeUnmount(() => {
             </PRismTooltip>
           </div>
 
-          <div class="stats__pair">
+          <div class="stats__pair stats__pair--charts">
             <WorkChart
               kind="merged"
               :stats="stats"
@@ -149,7 +150,7 @@ onBeforeUnmount(() => {
             />
           </div>
 
-          <div class="stats__pair">
+          <div class="stats__pair stats__pair--tables">
             <WorkTable kind="repositories" :stats="stats" />
             <WorkTable kind="people" :stats="stats" />
           </div>
@@ -233,8 +234,15 @@ onBeforeUnmount(() => {
   }
 }
 
+@container stats (width < 860px) {
+  .stats__pair--tables {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: 1fr;
+  }
+}
+
 @container stats (width < 700px) {
-  .stats__pair {
+  .stats__pair--charts {
     grid-template-columns: minmax(0, 1fr);
     grid-auto-rows: 1fr;
   }

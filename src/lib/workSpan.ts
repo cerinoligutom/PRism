@@ -8,19 +8,19 @@ export interface WorkRangeOption {
   readonly label: string;
 }
 
-export const RANGE_OPTIONS: readonly WorkRangeOption[] = [
-  { value: "week", label: "7 days" },
-  { value: "month", label: "30 days" },
-  { value: "quarter", label: "3 months" },
-  { value: "year", label: "12 months" },
-];
-
-const RANGE_LABELS: Record<WorkRange, string> = {
+export const RANGE_LABELS: Record<WorkRange, string> = {
   week: "7 days",
   month: "30 days",
   quarter: "3 months",
   year: "12 months",
 };
+
+export const RANGE_OPTIONS: readonly WorkRangeOption[] = [
+  { value: "week", label: RANGE_LABELS.week },
+  { value: "month", label: RANGE_LABELS.month },
+  { value: "quarter", label: RANGE_LABELS.quarter },
+  { value: "year", label: RANGE_LABELS.year },
+];
 
 const RANGE_WORDS: Record<WorkRange, string> = {
   week: "the 7 days before",
