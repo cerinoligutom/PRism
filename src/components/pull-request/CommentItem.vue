@@ -4,6 +4,7 @@ import { computed, ref } from "vue";
 import type { CommentDetail, ReviewState } from "@/api/types";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
 import { formatRelativeAgo } from "@/lib/format";
+import { excerptFromHtml } from "@/lib/htmlText";
 import { reviewLabel, reviewTone } from "@/lib/pullRequestAsks";
 import ExpandableHtml from "./ExpandableHtml.vue";
 
@@ -43,6 +44,10 @@ const reviewClass = computed<string | null>(() => {
   }
 });
 const hasBody = computed<boolean>(() => (props.comment.html ?? "").trim() !== "");
+const botSnippet = computed<string>(() => {
+  if (!isBot.value || botOpen.value) return "";
+  return excerptFromHtml(props.comment.html ?? "", 120);
+});
 </script>
 
 <template>
@@ -66,7 +71,7 @@ const hasBody = computed<boolean>(() => (props.comment.html ?? "").trim() !== ""
         <span class="comment__time">{{ timeText }}</span>
         <span v-if="reviewText !== null" :class="['comment__review', reviewClass]">{{ reviewText }}</span>
         <span v-if="isNew" class="new-tag">New</span>
-        <span v-if="!botOpen" class="comment__snippet">Show comment</span>
+        <span v-if="botSnippet !== ''" class="comment__snippet">{{ botSnippet }}</span>
       </button>
       <div v-else class="comment__head">
         <b>{{ authorName }}</b>

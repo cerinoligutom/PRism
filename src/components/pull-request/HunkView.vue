@@ -8,7 +8,7 @@ import {
 } from "@/lib/highlighter";
 
 interface HunkLine {
-  readonly kind: "add" | "del" | "context" | "note";
+  readonly kind: "add" | "del" | "context" | "note" | "header";
   readonly marker: string;
   readonly body: string;
 }
@@ -26,6 +26,7 @@ let disposed = false;
 
 function parseLine(line: string): HunkLine {
   const first = line.charAt(0);
+  if (line.startsWith("@@")) return { kind: "header", marker: "", body: line };
   if (first === "\\") return { kind: "note", marker: "", body: line };
   if (first === "+") return { kind: "add", marker: "+", body: line.slice(1) };
   if (first === "-") return { kind: "del", marker: "-", body: line.slice(1) };
@@ -44,7 +45,9 @@ const visibleLines = computed<readonly string[]>(() =>
 const parsedLines = computed<readonly HunkLine[]>(() => visibleLines.value.map(parseLine));
 
 const highlightInputs = computed<readonly string[]>(() =>
-  parsedLines.value.map((line) => (line.kind === "note" ? "" : line.body)),
+  parsedLines.value.map((line) =>
+    line.kind === "note" || line.kind === "header" ? "" : line.body,
+  ),
 );
 
 const hiddenCount = computed<number>(() => Math.max(0, allLines.value.length - 8));
@@ -133,7 +136,7 @@ function tokenStyle(token: CodeToken): Record<string, string> {
       :key="lineIndex"
       class="hunk__line"
       :class="lineClass(line)"
-    ><template v-if="line.kind === 'note'"><span class="hunk__note">{{ line.body }}</span></template><template v-else><span
+    ><template v-if="line.kind === 'note'"><span class="hunk__note">{{ line.body }}</span></template><template v-else-if="line.kind === 'header'"><span class="hunk__meta">{{ line.body }}</span></template><template v-else><span
       class="hunk__marker"
       :class="markerClass(line)"
       aria-hidden="true"
@@ -192,7 +195,8 @@ function tokenStyle(token: CodeToken): Record<string, string> {
   color: var(--danger);
 }
 
-.hunk__note {
+.hunk__note,
+.hunk__meta {
   color: var(--text-faint);
 }
 

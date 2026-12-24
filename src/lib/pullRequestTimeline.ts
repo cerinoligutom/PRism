@@ -208,10 +208,11 @@ function commitGroupLine(entries: readonly RawEvent[]): TimelineLine {
     actor === null
       ? [{ text: `${count} commits` }]
       : [{ text: `${count} commits by ` }, { text: actor, strong: true }];
+  const last = entries[entries.length - 1] ?? first;
   return {
     id: `commits-${first.at}-${actor ?? "unknown"}`,
     kind: "commits",
-    at: first.at,
+    at: last.at,
     icon: "git-commit-horizontal",
     parts,
     label: joinParts(parts),
@@ -252,6 +253,136 @@ function reviewLine(entry: RawReview, index: number): TimelineLine {
   };
 }
 
+function repeatedAction(event: Event): string {
+  switch (event.kind) {
+    case "committed":
+      return "committed";
+    case "force_pushed":
+      return "force-pushed";
+    case "marked_ready":
+      return "marked it ready for review";
+    case "marked_draft":
+      return "converted it to a draft";
+    case "review_requested":
+      return "requested a review";
+    case "review_request_removed":
+      return "removed a review request";
+    case "review_dismissed":
+      return "dismissed a review";
+    case "auto_merge_enabled":
+      return "enabled auto-merge";
+    case "auto_merge_disabled":
+      return "disabled auto-merge";
+    case "queued":
+      return "added it to the merge queue";
+    case "dequeued":
+      return "removed it from the merge queue";
+    case "merged":
+      return "merged it";
+    case "closed":
+      return "closed it";
+    case "reopened":
+      return "reopened it";
+  }
+}
+
+function nameList(names: readonly string[]): string {
+  const first = names[0] ?? "";
+  if (names.length === 1) return first;
+  if (names.length === 2) return `${first} and ${names[1] ?? ""}`;
+  return `${first}, ${names[1] ?? ""} and ${names.length - 2} more`;
+}
+
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function repeatedEventLine(entries: readonly RawEvent[], index: number): TimelineLine {
+  const first = entries[0];
+  if (first === undefined) throw new Error("event group needs an event");
+  const last = entries[entries.length - 1] ?? first;
+  const actor = first.event.actor?.login ?? null;
+  const count = entries.length;
+  if (first.event.kind === "review_requested") {
+    const names: string[] = [];
+    for (const entry of entries) {
+      const name = reviewerName(entry.event);
+      if (name !== "" && !names.includes(name)) names.push(name);
+    }
+    let suffix: string;
+    if (names.length === 0) suffix = `requested a review ${count} times`;
+    else if (names.length === 1 && count > 1) {
+      suffix = `asked ${names[0] ?? ""} ${count} times`;
+    } else suffix = `asked ${nameList(names)}`;
+    const parts: TimelinePart[] = actor === null
+      ? [{ text: capitalized(suffix) }]
+      : [{ text: actor, strong: true }, { text: ` ${suffix}` }];
+    return {
+      id: `events-${first.at}-${index}`,
+      kind: "event",
+      at: last.at,
+      icon: eventIcon(first.event),
+      parts,
+      label: joinParts(parts),
+      actor,
+    };
+  }
+  const action = repeatedAction(first.event);
+  const suffix = `${action} ${count} times`;
+  const parts: TimelinePart[] = actor === null
+    ? [{ text: capitalized(suffix) }]
+    : [{ text: actor, strong: true }, { text: ` ${suffix}` }];
+  return {
+    id: `events-${first.at}-${index}`,
+    kind: "event",
+    at: last.at,
+    icon: eventIcon(first.event),
+    parts,
+    label: joinParts(parts),
+    actor,
+  };
+}
+
+function repeatedReviewLine(entries: readonly RawReview[], index: number): TimelineLine {
+  const first = entries[0];
+  if (first === undefined) throw new Error("review group needs a review");
+  const last = entries[entries.length - 1] ?? first;
+  const actor = first.comment.author?.login ?? null;
+  const stateLabel = reviewLabel(first.review);
+  const count = entries.length;
+  const tone = reviewTone(first.review);
+  const parts: TimelinePart[] =
+    actor === null
+      ? [{ text: `A review was ${stateLabel} ${count} times`, tone }]
+      : [
+          { text: actor, strong: true },
+          { text: ` ${stateLabel} ${count} times`, tone },
+        ];
+  return {
+    id: `reviews-${first.comment.id}-${index}`,
+    kind: "review",
+    at: last.at,
+    icon: reviewIcon(first.review),
+    parts,
+    label: joinParts(parts),
+    actor,
+    review: first.review,
+  };
+}
+
+function sameRepeatedEvent(a: RawTimelineEntry, b: RawTimelineEntry): boolean {
+  if (a.type !== "event" || b.type !== "event") return false;
+  if (a.event.kind === "committed" || b.event.kind === "committed") return false;
+  if (a.event.kind !== b.event.kind) return false;
+  return (a.event.actor?.login ?? null) === (b.event.actor?.login ?? null);
+}
+
+function sameRepeatedReview(a: RawTimelineEntry, b: RawTimelineEntry): boolean {
+  if (a.type !== "review" || b.type !== "review") return false;
+  if (a.review !== b.review) return false;
+  return (a.comment.author?.login ?? null) === (b.comment.author?.login ?? null);
+}
+
 function rawEntries(row: Row, events: readonly Event[], stream: readonly StreamEntry[]): RawTimelineEntry[] {
   const raw: RawTimelineEntry[] = [
     { type: "opened", at: row.opened_at, order: 0, actor: row.author?.login ?? null },
@@ -282,7 +413,7 @@ function sameCommitActor(a: RawTimelineEntry, b: RawTimelineEntry): boolean {
   return (a.event.actor?.login ?? null) === (b.event.actor?.login ?? null);
 }
 
-/** Events and reviews, oldest first, with runs of commits grouped into one line. */
+/** Events and reviews, oldest first, with repeated runs folded into one line. */
 export function buildTimeline(detail: PullRequestDetail): readonly TimelineLine[] {
   const raw = rawEntries(detail.row, detail.events, detail.stream);
   const lines: TimelineLine[] = [];
@@ -307,10 +438,34 @@ export function buildTimeline(detail: PullRequestDetail): readonly TimelineLine[
       index = end;
       continue;
     }
-    if (entry.type === "opened") lines.push(openedLine(entry));
-    else if (entry.type === "review") lines.push(reviewLine(entry, index));
+    if (entry.type === "opened") {
+      lines.push(openedLine(entry));
+      index += 1;
+      continue;
+    }
+    if (entry.type === "review") {
+      let end = index + 1;
+      while (end < raw.length) {
+        const next = raw[end];
+        if (next === undefined || !sameRepeatedReview(entry, next)) break;
+        end += 1;
+      }
+      const reviews = raw.slice(index, end).filter((item): item is RawReview => item.type === "review");
+      if (reviews.length > 1) lines.push(repeatedReviewLine(reviews, index));
+      else lines.push(reviewLine(entry, index));
+      index = end;
+      continue;
+    }
+    let end = index + 1;
+    while (end < raw.length) {
+      const next = raw[end];
+      if (next === undefined || !sameRepeatedEvent(entry, next)) break;
+      end += 1;
+    }
+    const events = raw.slice(index, end).filter((item): item is RawEvent => item.type === "event");
+    if (events.length > 1) lines.push(repeatedEventLine(events, index));
     else lines.push(eventLine(entry, index));
-    index += 1;
+    index = end;
   }
   return lines;
 }

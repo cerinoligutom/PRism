@@ -74,8 +74,8 @@ fn detail_threads_are_ordered_and_carry_their_ask_hunk_and_url() {
         ids,
         vec![
             "t_needs",
-            "t_open_new",
             "t_open_old",
+            "t_open_new",
             "t_res_new",
             "t_res_old"
         ]
@@ -101,11 +101,33 @@ fn detail_threads_are_ordered_and_carry_their_ask_hunk_and_url() {
     assert_eq!(open.state, ThreadState::Open);
     assert_eq!(open.ask, None);
     assert_eq!(open.hunk, "");
-    assert_eq!(open.url, "https://github.com/acme/web/pull/1#c4");
+    assert_eq!(open.url, "https://github.com/acme/web/pull/1#c3");
 
     let resolved = &result.threads[3];
     assert_eq!(resolved.state, ThreadState::Resolved);
     assert_eq!(resolved.ask, None);
+}
+
+#[test]
+fn open_threads_start_with_the_one_opened_first() {
+    let mut pr = mine("p");
+    pr.threads
+        .push(thread("second", vec![comment("c1", YOU, 200)]));
+    pr.threads.push(thread(
+        "first",
+        vec![comment("c2", YOU, 100), comment("c3", YOU, 250)],
+    ));
+    pr.threads
+        .push(thread("third", vec![comment("c4", YOU, 300)]));
+
+    let result = run_detail(&pr, &Bodies::default());
+
+    let ids: Vec<&str> = result
+        .threads
+        .iter()
+        .map(|thread| thread.id.as_str())
+        .collect();
+    assert_eq!(ids, vec!["first", "second", "third"]);
 }
 
 #[test]

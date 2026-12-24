@@ -145,13 +145,24 @@ async function scrollToInitialAsk(): Promise<void> {
   const card = cards.find((el) => el.dataset.askKey === props.ask);
   if (card === undefined) return;
   initialScrollDone = true;
-  const top =
-    card.getBoundingClientRect().top -
-    container.getBoundingClientRect().top +
-    container.scrollTop -
-    jumpHeight() -
-    12;
-  scrollToOffset(top);
+  const containerRect = container.getBoundingClientRect();
+  const cardRect = card.getBoundingClientRect();
+  const jump = container.querySelector<HTMLElement>(".jump");
+  const visibleTop =
+    jump === null ? containerRect.top : Math.max(containerRect.top, jump.getBoundingClientRect().bottom);
+  const fullyVisible = cardRect.top >= visibleTop && cardRect.bottom <= containerRect.bottom;
+  if (!fullyVisible) {
+    const section = card.closest<HTMLElement>("[data-jump-section]");
+    const sectionId = section?.dataset.jumpSection ?? null;
+    const firstCard = section?.querySelector<HTMLElement>("[data-ask-key]");
+    if (sectionId !== null && firstCard === card) {
+      scrollToSection(sectionId);
+    } else {
+      const top =
+        cardRect.top - containerRect.top + container.scrollTop - jumpHeight() - 12;
+      scrollToOffset(top);
+    }
+  }
   flashAskKey.value = props.ask;
   if (flashTimer !== null) window.clearTimeout(flashTimer);
   flashTimer = window.setTimeout(() => {
@@ -344,7 +355,6 @@ onBeforeUnmount(() => {
               v-if="openThreads.length > 0 || resolvedThreads.length > 0"
               :open-threads="openThreads"
               :resolved-threads="resolvedThreads"
-              :oldest-open-at="detail.stats.oldest_open_thread_at"
               :now="now"
               :new-comment-ids="newCommentIds"
             />
@@ -435,9 +445,8 @@ onBeforeUnmount(() => {
   gap: 2px;
   margin: 16px -20px 0;
   padding: 7px 14px;
-  background: color-mix(in oklab, var(--bg-1) 94%, transparent);
-  backdrop-filter: blur(8px);
-  border-block: 1px solid var(--border-1);
+  background: var(--bg-1);
+  border-bottom: 1px solid var(--border-1);
   overflow-x: auto;
 }
 

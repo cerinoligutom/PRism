@@ -98,9 +98,10 @@ export function factTiles(stats: Stats, now: number): readonly FactTile[] {
 export function activitySummary(stats: Stats, now: number): ActivitySummary {
   const comments = stats.thread_comments + stats.general_comments + stats.review_summaries;
   const people = stats.participants.length;
-  const last = stats.last_comment_at === null ? null : formatRelativeAgo(stats.last_comment_at, now);
   const ending =
-    last === null ? "" : last === "now" ? ", the last one was just now" : `, the last one ${last}`;
+    stats.last_comment_at === null
+      ? ""
+      : `, the last one ${formatRelativeAgo(stats.last_comment_at, now)}`;
   const parts: string[] = [];
   if (comments > 0) parts.push(`${formatNumber(comments)} ${plural(comments, "comment")}`);
   if (stats.reviews > 0) parts.push(`${formatNumber(stats.reviews)} ${plural(stats.reviews, "review")}`);

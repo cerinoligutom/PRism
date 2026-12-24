@@ -76,7 +76,7 @@ describe("PullRequestPane", () => {
     expect(wrapper.get(".detail__ref").text()).toBe("acme/web #482");
     expect(wrapper.get(".detail__title").text()).toBe("Cache GraphQL answers by cursor pair");
     const meta = wrapper.get(".detail__meta").text();
-    expect(meta).toContain("Changes requested");
+    expect(meta).toContain("Changes requested for 4h");
     expect(meta).toContain("perf/cache-pairs");
     expect(meta).toContain("main");
     expect(meta).toContain("+847 -203");

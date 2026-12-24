@@ -221,7 +221,7 @@ function buildThreads(row: Row): ThreadDetail[] {
   for (let index = 0; index < row.threads.open; index += 1) {
     open.push(extraThread("open", index, row, used));
   }
-  open.sort((a, b) => lastCommentAt(b) - lastCommentAt(a));
+  open.sort((a, b) => (a.comments[0]?.at ?? 0) - (b.comments[0]?.at ?? 0));
   const resolved: ThreadDetail[] = [];
   for (let index = 0; index < row.threads.resolved; index += 1) {
     resolved.push(extraThread("resolved", index, row, used));

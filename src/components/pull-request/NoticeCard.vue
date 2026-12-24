@@ -5,6 +5,7 @@ import { ExternalLink } from "@lucide/vue";
 import type { Ask, Row, StreamEntry } from "@/api/types";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import { askLine, type AskSegment } from "@/lib/asks";
+import { formatRelativeAgo } from "@/lib/format";
 import { askAction, requestedChangesText } from "@/lib/pullRequestAsks";
 import AskIcon from "@/components/ui/AskIcon.vue";
 import ExpandableHtml from "./ExpandableHtml.vue";
@@ -32,9 +33,7 @@ const detailText = computed<string>(() =>
   detailSegments.value.map((segment) => segment.text).join(" "),
 );
 const changesComment = computed(() => requestedChangesText(props.stream, props.ask));
-const timeLabel = computed<string>(() =>
-  line.value.time === "now" ? "now" : `${line.value.time} ago`,
-);
+const timeLabel = computed<string>(() => formatRelativeAgo(props.ask.at, props.now));
 
 function runAction(): void {
   if (action.value.kind === "checks") emit("jump", "checks");

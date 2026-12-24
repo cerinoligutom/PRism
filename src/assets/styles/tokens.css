@@ -27,6 +27,8 @@
  */
 
 :root {
+  color-scheme: dark;
+
   /* ------ Surface (dark - default) ------ *
    * Each raised tier sits ~5 L* above the previous so panels, inputs and
    * cards stay perceptually distinct from the page on glossy / low-gamma
@@ -160,6 +162,8 @@
 
 /* ------ Light theme override ------ */
 :root[data-theme="light"] {
+  color-scheme: light;
+
   --bg-0: #d9d9dd;
   --bg-1: #ffffff;
   --bg-2: #f7f7f9;

@@ -171,7 +171,10 @@ function commitText(event: Event): string {
 }
 
 .event--more {
+  display: flex;
+  align-items: center;
   color: var(--text-faint);
+  white-space: nowrap;
 }
 
 .event--toggle:hover .event__text,

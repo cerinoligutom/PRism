@@ -5,7 +5,9 @@ import { bundledLanguages, type BundledLanguage } from "shiki";
 
 import { backend } from "@/api";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
+import { nowSeconds } from "@/lib/format";
 import { loadHighlighter } from "@/lib/highlighter";
+import { imageTokenExpired, shouldReplaceImageHtml } from "@/lib/imageTokens";
 import { parsePullRequestUrl, type PullRequestLink } from "@/lib/links";
 
 /**
@@ -35,23 +37,6 @@ const hasFallback = computed<boolean>(() => !HTML_EMPTY(props.fallback));
 
 const SANITISE_CONFIG: DOMPurifyConfig = {
   ADD_TAGS: ["g-emoji"],
-  ADD_ATTR: [
-    "alias",
-    "fallback-src",
-    "tone",
-    "class",
-    "href",
-    "src",
-    "alt",
-    "title",
-    "align",
-    "width",
-    "height",
-    "disabled",
-    "checked",
-    "type",
-    "open",
-  ],
   FORBID_TAGS: ["script", "style", "iframe"],
 };
 
@@ -67,9 +52,23 @@ function stripEmptyParagraphs(doc: Document): void {
   }
 }
 
+function convertEmailReplies(doc: Document): void {
+  for (const toggle of Array.from(doc.querySelectorAll(".email-hidden-toggle"))) {
+    const reply = toggle.nextElementSibling;
+    if (reply === null || !reply.classList.contains("email-hidden-reply")) continue;
+    const details = doc.createElement("details");
+    details.className = "email-hidden";
+    const summary = doc.createElement("summary");
+    summary.textContent = "Quoted email";
+    details.appendChild(summary);
+    details.appendChild(reply);
+    toggle.replaceWith(details);
+  }
+}
+
 /** Relative links need a full address to open and copy correctly. */
-function completeLinks(doc: Document): void {
-  const base = props.url ?? "https://github.com";
+function completeLinks(doc: Document, baseUrl: string | null): void {
+  const base = baseUrl ?? "https://github.com";
   for (const anchor of Array.from(doc.querySelectorAll("a[href]"))) {
     const href = anchor.getAttribute("href") ?? "";
     if (href.startsWith("#")) continue;
@@ -94,18 +93,84 @@ function wrapTables(doc: Document): void {
   }
 }
 
-const sanitised = computed<string>(() => {
-  if (!hasHtml.value) return "";
-  const out = DOMPurify.sanitize(props.html ?? "", SANITISE_CONFIG);
-  const purified = typeof out === "string" ? out : String(out);
+function removeMermaidLoaders(doc: Document): void {
+  for (const loader of Array.from(doc.querySelectorAll(".js-render-enrichment-loader"))) {
+    loader.remove();
+  }
+}
+
+function cssSize(value: string): string {
+  return /^\d+$/.test(value) ? `${value}px` : value;
+}
+
+function expiredBox(doc: Document, element: Element): HTMLElement {
+  const isVideo = element.localName === "video";
+  const box = doc.createElement("span");
+  box.className = "prism-markdown__expired";
+  if (isVideo) box.classList.add("prism-markdown__expired--video");
+  const alt = element.getAttribute("alt") ?? "";
+  box.textContent = alt;
+  box.setAttribute("role", "img");
+  box.setAttribute("aria-label", alt || `${isVideo ? "Video" : "Image"} unavailable`);
+  const width = element.getAttribute("width");
+  const height = element.getAttribute("height");
+  if (width !== null && width !== "") box.style.width = cssSize(width);
+  if (height !== null && height !== "") box.style.height = cssSize(height);
+  return box;
+}
+
+function srcsetHasExpiredToken(srcset: string, now: number): boolean {
+  return srcset.split(",").some((candidate) => {
+    const url = candidate.trim().split(/\s+/)[0];
+    return url !== undefined && url !== "" && imageTokenExpired(url, now);
+  });
+}
+
+function replaceExpiredMedia(doc: Document, now: number): void {
+  for (const source of Array.from(doc.querySelectorAll("source[srcset]"))) {
+    const srcset = source.getAttribute("srcset") ?? "";
+    if (srcsetHasExpiredToken(srcset, now)) source.remove();
+  }
+  for (const element of Array.from(doc.querySelectorAll("img[src], video[src]"))) {
+    const src = element.getAttribute("src") ?? "";
+    if (!imageTokenExpired(src, now)) continue;
+    element.replaceWith(expiredBox(doc, element));
+  }
+}
+
+function sanitiseHtml(html: string, baseUrl: string | null, now: number): string {
+  const purified = DOMPurify.sanitize(html, SANITISE_CONFIG);
   const doc = new DOMParser().parseFromString(purified, "text/html");
   stripEmptyParagraphs(doc);
-  completeLinks(doc);
+  completeLinks(doc, baseUrl);
+  convertEmailReplies(doc);
   wrapTables(doc);
+  removeMermaidLoaders(doc);
+  replaceExpiredMedia(doc, now);
   return doc.body.innerHTML;
-});
+}
 
+const displayedHtml = ref("");
 const rootEl = ref<HTMLDivElement | null>(null);
+let shown: { readonly html: string; readonly url: string | null; readonly at: number } | null =
+  null;
+
+function updateDisplayed(): void {
+  const html = props.html ?? "";
+  const url = props.url ?? null;
+  if (
+    shown !== null &&
+    shown.url === url &&
+    !shouldReplaceImageHtml(shown.html, html, shown.at)
+  ) {
+    return;
+  }
+  const now = nowSeconds();
+  shown = { html, url, at: now };
+  displayedHtml.value = hasHtml.value ? sanitiseHtml(html, url, now) : "";
+}
+
+watch([() => props.html, () => props.url], updateDisplayed, { immediate: true });
 
 function isBundledLanguage(key: string): key is BundledLanguage {
   return key in bundledLanguages;
@@ -161,7 +226,7 @@ async function highlightBlocks(root: HTMLElement): Promise<void> {
 }
 
 watch(
-  [sanitised, rootEl],
+  [displayedHtml, rootEl],
   async ([currentHtml, el]) => {
     if (el === null) return;
     if (currentHtml === "") return;
@@ -216,7 +281,7 @@ async function onClick(event: MouseEvent): Promise<void> {
     class="prism-markdown"
     @click="onClick"
     @auxclick.middle="onClick"
-    v-html="sanitised"
+    v-html="displayedHtml"
   />
   <div
     v-else-if="hasFallback"

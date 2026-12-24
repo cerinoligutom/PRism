@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { isConversationKind } from "@/lib/asks";
+import { imageTokenExpired } from "@/lib/imageTokens";
+import { groupStreamEntries } from "@/lib/pullRequestStream";
 import { buildTimeline } from "@/lib/pullRequestTimeline";
 import type {
   CommentDetail,
@@ -304,6 +306,25 @@ describe("demo detail builder", () => {
       expect(plainText(firstStreamComment)).not.toBe(description);
       expect(description).not.toContain(plainText(firstStreamComment));
     }
+    const rows = groupStreamEntries(detail.stream, new Set());
+    const botGroup = rows.find((item) => item.kind === "bot-group");
+    expect(botGroup).toBeDefined();
+    if (botGroup?.kind === "bot-group") {
+      expect(botGroup.entries).toHaveLength(6);
+      expect(botGroup.label).toBe("6 comments by renovate and coderabbit");
+    }
+    const groupIndex = rows.findIndex((item) => item.kind === "bot-group");
+    expect(rows.slice(0, groupIndex).some((item) => item.kind === "entry")).toBe(true);
+    expect(rows.slice(groupIndex + 1).some((item) => item.kind === "entry")).toBe(true);
+    expect(
+      detail.events.filter(
+        (item) => item.kind === "force_pushed" && item.actor?.login === "ada",
+      ),
+    ).toHaveLength(12);
+    expect(timeline.some((line) => line.label === "ada force-pushed 12 times")).toBe(true);
+    expect(
+      timeline.some((line) => line.label === "you asked ben-okafor, chi and 1 more"),
+    ).toBe(true);
   });
 
   it("keeps 1195's ask as chi's comment and moves the long description", async () => {
@@ -325,6 +346,34 @@ describe("demo detail builder", () => {
     expect(shortDetail.description).not.toContain("<table");
 
     const longDetail = await backend.getPullRequest(longRow.key);
+    const rawDoc = new DOMParser().parseFromString(longDetail.description, "text/html");
+    for (const kind of ["note", "tip", "important", "warning", "caution"]) {
+      expect(rawDoc.querySelector(`.markdown-alert-${kind}`)).not.toBeNull();
+    }
+    expect(rawDoc.querySelectorAll(".markdown-alert")).toHaveLength(5);
+    expect(rawDoc.querySelector("details summary svg.octicon")).not.toBeNull();
+    expect(rawDoc.querySelector("li.task-list-item br")).not.toBeNull();
+    const badgeRow = Array.from(rawDoc.querySelectorAll("p")).find(
+      (paragraph) => paragraph.querySelectorAll("img").length >= 3,
+    );
+    expect(badgeRow).toBeDefined();
+    expect(rawDoc.querySelector(".js-render-enrichment-loader")).not.toBeNull();
+    expect(rawDoc.querySelector(".render-plaintext-hidden pre")).not.toBeNull();
+    const expired = Array.from(rawDoc.querySelectorAll("img")).find((img) =>
+      (img.getAttribute("src") ?? "").includes("jwt="),
+    );
+    expect(expired).toBeDefined();
+    expect(imageTokenExpired(expired?.getAttribute("src") ?? "", Math.floor(Date.now() / 1000))).toBe(
+      true,
+    );
+    expect(
+      longDetail.stream.some(
+        (entry) =>
+          entry.comment.html.includes("email-fragment") &&
+          entry.comment.html.includes("email-quoted-reply") &&
+          entry.comment.html.includes("email-hidden-toggle"),
+      ),
+    ).toBe(true);
     expect(longDetail.description).toContain("contains-task-list");
     expect(longDetail.description).toContain("<table");
     expect(longDetail.description).toContain("<img");

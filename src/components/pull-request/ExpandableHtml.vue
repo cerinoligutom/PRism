@@ -99,6 +99,8 @@ onBeforeUnmount(() => {
 .expandable__content--clamped {
   max-height: v-bind(contentLimit);
   overflow: hidden;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent 100%);
 }
 
 .expandable__show {

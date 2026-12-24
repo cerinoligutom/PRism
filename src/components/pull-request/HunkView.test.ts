@@ -87,6 +87,28 @@ describe("HunkView", () => {
     expect(mock).toHaveBeenCalledWith([" let a = 1;", "let b = 2;", "let b = 3;", ""]);
   });
 
+  it("shows a hunk header as muted text without highlighting it", async () => {
+    const loader = vi.fn((lines: readonly string[]) => tokensFor(lines));
+    highlighterMock.loadLineHighlighter.mockResolvedValueOnce(loader);
+    const wrapper = mount(HunkView, {
+      props: {
+        hunk: "@@ -1,8 +1,9 @@ fn name()\n context\n-old\n+new",
+        path: "src/a.rs",
+      },
+    });
+    await flushPromises();
+    await wrapper.vm.$nextTick();
+    const meta = wrapper.get(".hunk__meta");
+    expect(meta.text()).toBe("@@ -1,8 +1,9 @@ fn name()");
+    expect(meta.find(".hunk__token").exists()).toBe(false);
+    expect(wrapper.findAll(".hunk__marker").map((marker) => marker.element.textContent)).toEqual([
+      " ",
+      "-",
+      "+",
+    ]);
+    expect(loader).toHaveBeenCalledWith(["", "context", "old", "new"]);
+  });
+
   it("stays plain for an unknown language", async () => {
     const wrapper = mount(HunkView, {
       props: { hunk: "+plain text", path: "README" },

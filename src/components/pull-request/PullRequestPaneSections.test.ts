@@ -45,6 +45,37 @@ vi.mock("@/lib/highlighter", async (importOriginal) => {
   };
 });
 
+function mockInitialGeometry(options: {
+  readonly container: { readonly top: number; readonly height: number };
+  readonly jump: number;
+  readonly sectionTop: number;
+  readonly cardKey: string;
+  readonly cardTop: number;
+  readonly cardHeight: number;
+}): void {
+  const original = HTMLElement.prototype.getBoundingClientRect;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    if (this.classList.contains("detail__scroll")) {
+      return new DOMRect(0, options.container.top, 800, options.container.height);
+    }
+    if (this.classList.contains("jump")) {
+      return new DOMRect(0, options.container.top + 20, 800, options.jump);
+    }
+    if (this.matches("[data-jump-section]")) {
+      return new DOMRect(0, options.sectionTop, 800, 60);
+    }
+    if (this.matches(`[data-ask-key="${options.cardKey}"]`)) {
+      return new DOMRect(0, options.cardTop, 600, options.cardHeight);
+    }
+    if (this.matches("[data-ask-key]")) {
+      return new DOMRect(0, options.sectionTop + 80, 600, 80);
+    }
+    return original.call(this);
+  });
+}
+
 describe("PullRequestPane threads, discussion and side blocks", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -88,6 +119,24 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     expect(wrapper.find(".thread__foot").text()).not.toContain("Done");
   });
 
+  it("says when the first of the listed open threads was opened", async () => {
+    const row = makeRow();
+    const openedHoursAgo = (hours: number) => [
+      makeComment({ at: Math.floor(Date.now() / 1000) - hours * 3600 }),
+    ];
+    const detail = makeDetail(row, {
+      threads: [
+        makeThread({ id: "t-needs", state: "needs_you", comments: openedHoursAgo(30) }),
+        makeThread({ id: "t-old", state: "open", comments: openedHoursAgo(6) }),
+        makeThread({ id: "t-new", state: "open", comments: openedHoursAgo(5) }),
+      ],
+    });
+    backendMock.getPullRequest.mockResolvedValueOnce(detail);
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    expect(wrapper.get("#open-threads-title").text()).toContain("Oldest first, opened 6h ago");
+  });
+
   it("folds bot comments and colours review states in the discussion", async () => {
     const row = makeRow();
     const detail = makeDetail(row, {
@@ -126,17 +175,69 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     const { wrapper } = await mountPane({ row });
     await settle();
     const botToggle = wrapper.get(".comment__head--bot");
+    const botComment = () =>
+      wrapper
+        .findAll(".thread--discussion .comment")
+        .find((comment) => comment.find(".comment__head--bot").exists());
     expect(botToggle.attributes("aria-expanded")).toBe("false");
-    expect(wrapper.text()).not.toContain("Bot body text");
+    expect(botToggle.text()).toContain("Bot body text");
+    expect(botComment()?.find(".comment__body").exists()).toBe(false);
     await botToggle.trigger("click");
     expect(botToggle.attributes("aria-expanded")).toBe("true");
-    expect(wrapper.text()).toContain("Bot body text");
+    expect(botComment()?.find(".comment__body").text()).toContain("Bot body text");
     await botToggle.trigger("click");
-    expect(wrapper.text()).not.toContain("Bot body text");
+    expect(botComment()?.find(".comment__body").exists()).toBe(false);
     expect(wrapper.text()).toContain("requested changes");
     expect(wrapper.text()).toContain("approved");
     expect(wrapper.find(".c-changes").exists()).toBe(true);
     expect(wrapper.find(".c-approved").exists()).toBe(true);
+  });
+
+  it("folds a run of bot comments into one line and unfolds it", async () => {
+    const row = makeRow();
+    const detail = makeDetail(row, {
+      stream: [
+        {
+          kind: "comment",
+          review: null,
+          comment: makeComment({
+            id: "person-1",
+            author: makeTestPerson("chi"),
+            html: "<p>First person</p>",
+          }),
+        },
+        ...["a", "b", "c"].map((id, index) => ({
+          kind: "comment" as const,
+          review: null,
+          comment: makeComment({
+            id: `bot-${id}`,
+            author: makeTestPerson(index === 2 ? "coderabbit" : "renovate", true),
+            html: `<p>Bot ${id}</p>`,
+          }),
+        })),
+        {
+          kind: "comment",
+          review: null,
+          comment: makeComment({
+            id: "person-2",
+            author: makeTestPerson("ben-okafor"),
+            html: "<p>Last person</p>",
+          }),
+        },
+      ],
+    });
+    backendMock.getPullRequest.mockResolvedValueOnce(detail);
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    const line = wrapper.get(".stream-group__line");
+    expect(line.attributes("aria-expanded")).toBe("false");
+    expect(line.text()).toContain("3 comments by renovate and coderabbit");
+    expect(wrapper.findAll(".stream-group .comment")).toHaveLength(0);
+    await line.trigger("click");
+    expect(line.attributes("aria-expanded")).toBe("true");
+    expect(wrapper.findAll(".stream-group .comment")).toHaveLength(3);
+    await line.trigger("click");
+    expect(wrapper.findAll(".stream-group .comment")).toHaveLength(0);
   });
 
   it("groups timeline commits and unfolds them", async () => {
@@ -433,7 +534,44 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     expect(activeLabel()).toContain("Timeline");
   });
 
-  it("scrolls to the opened ask and marks it for a moment", async () => {
+  it("scrolls a later ask twelve pixels below the links and flashes it", async () => {
+    vi.useFakeTimers();
+    const first = makeTestAsk({
+      key: "review_requested:0",
+      kind: "review_requested",
+      person: makeTestPerson("emeka"),
+      is_new: false,
+    });
+    const second = makeTestAsk({
+      key: "review_requested:1",
+      kind: "review_requested",
+      person: makeTestPerson("chi"),
+      is_new: false,
+    });
+    const row = makeRow({ asks: [first, second] });
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row));
+    const scrollSpy = expectScrollToSpy();
+    mockInitialGeometry({
+      container: { top: 0, height: 500 },
+      jump: 42,
+      sectionTop: 300,
+      cardKey: "review_requested:1",
+      cardTop: 600,
+      cardHeight: 100,
+    });
+    const { wrapper } = await mountPane({ row, ask: "review_requested:1" });
+    await vi.advanceTimersByTimeAsync(0);
+    await settle();
+    expect(scrollSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ top: 600 - 42 - 12 }),
+    );
+    expect(wrapper.find(".notice--flash").exists()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1600);
+    await nextTick();
+    expect(wrapper.find(".notice--flash").exists()).toBe(false);
+  });
+
+  it("scrolls a first ask like its section link", async () => {
     vi.useFakeTimers();
     const ask = makeTestAsk({
       key: "review_requested:0",
@@ -444,13 +582,44 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     const row = makeRow({ asks: [ask] });
     backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row));
     const scrollSpy = expectScrollToSpy();
+    mockInitialGeometry({
+      container: { top: 0, height: 500 },
+      jump: 42,
+      sectionTop: 300,
+      cardKey: "review_requested:0",
+      cardTop: 380,
+      cardHeight: 400,
+    });
     const { wrapper } = await mountPane({ row, ask: "review_requested:0" });
     await vi.advanceTimersByTimeAsync(0);
     await settle();
-    expect(scrollSpy).toHaveBeenCalled();
+    expect(scrollSpy).toHaveBeenCalledWith(expect.objectContaining({ top: 300 - 42 - 8 }));
     expect(wrapper.find(".notice--flash").exists()).toBe(true);
-    await vi.advanceTimersByTimeAsync(1600);
-    await nextTick();
-    expect(wrapper.find(".notice--flash").exists()).toBe(false);
+  });
+
+  it("leaves a fully visible ask where it is and still flashes it", async () => {
+    vi.useFakeTimers();
+    const ask = makeTestAsk({
+      key: "review_requested:0",
+      kind: "review_requested",
+      person: makeTestPerson("emeka"),
+      is_new: false,
+    });
+    const row = makeRow({ asks: [ask] });
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row));
+    const scrollSpy = expectScrollToSpy();
+    mockInitialGeometry({
+      container: { top: 0, height: 800 },
+      jump: 42,
+      sectionTop: 80,
+      cardKey: "review_requested:0",
+      cardTop: 140,
+      cardHeight: 120,
+    });
+    const { wrapper } = await mountPane({ row, ask: "review_requested:0" });
+    await vi.advanceTimersByTimeAsync(0);
+    await settle();
+    expect(scrollSpy).not.toHaveBeenCalled();
+    expect(wrapper.find(".notice--flash").exists()).toBe(true);
   });
 });

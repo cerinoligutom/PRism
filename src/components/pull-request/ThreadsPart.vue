@@ -10,7 +10,6 @@ import ThreadLine from "./ThreadLine.vue";
 const props = defineProps<{
   openThreads: readonly ThreadDetail[];
   resolvedThreads: readonly ThreadDetail[];
-  oldestOpenAt: number | null;
   now: number;
   newCommentIds: ReadonlySet<string>;
 }>();
@@ -20,8 +19,10 @@ const expandedResolved = ref<ReadonlySet<string>>(new Set());
 const resolvedOpen = ref(false);
 
 const oldestOpenText = computed<string | null>(() => {
-  if (props.oldestOpenAt === null) return null;
-  return `Oldest first, opened ${formatRelativeAgo(props.oldestOpenAt, props.now)}`;
+  const openedAt = props.openThreads[0]?.comments[0]?.at;
+  if (openedAt === undefined) return null;
+  const ago = formatRelativeAgo(openedAt, props.now);
+  return props.openThreads.length === 1 ? `Opened ${ago}` : `Oldest first, opened ${ago}`;
 });
 
 function toggleIn(set: ReadonlySet<string>, id: string): ReadonlySet<string> {

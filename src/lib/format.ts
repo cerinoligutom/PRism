@@ -32,7 +32,20 @@ export function formatRelativeAgo(
 ): string {
   if (unixSeconds === null) return "-";
   const short = formatShortTime(unixSeconds, nowS);
-  return short === "now" ? "now" : `${short} ago`;
+  return short === "now" ? "just now" : `${short} ago`;
+}
+
+/** Status age: open states read "for 4h"; merged and closed read "4h ago". */
+export function formatStatusTime(
+  status: Status,
+  since: number,
+  now: number = nowSeconds(),
+): string {
+  const short = formatShortTime(since, now);
+  if (short === "now" || status === "merged" || status === "closed") {
+    return formatRelativeAgo(since, now);
+  }
+  return `for ${short}`;
 }
 
 const NUMBER_FORMAT = new Intl.NumberFormat("en-US");

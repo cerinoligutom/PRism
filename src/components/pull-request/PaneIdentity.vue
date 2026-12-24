@@ -2,9 +2,10 @@
 import { computed, type Component } from "vue";
 import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from "@lucide/vue";
 
-import type { Label, Row, Status } from "@/api/types";
+import type { Row, Status } from "@/api/types";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
-import { formatNumber, formatShortTime, statusInfo } from "@/lib/format";
+import PRismLabel from "@/components/ui/PRismLabel.vue";
+import { formatNumber, formatStatusTime, statusInfo } from "@/lib/format";
 
 const props = defineProps<{
   row: Row;
@@ -23,14 +24,9 @@ const STATUS_ICONS: Record<Status, Component> = {
 
 const author = computed<string>(() => props.row.author?.login ?? "unknown");
 const statusIcon = computed<Component>(() => STATUS_ICONS[props.row.status]);
-const statusTime = computed<string>(() => {
-  const short = formatShortTime(props.row.status_since, props.now);
-  return short === "now" ? "now" : `${short} ago`;
-});
-
-function labelStyle(label: Label): string {
-  return `--label: #${label.color}`;
-}
+const statusTime = computed<string>(() =>
+  formatStatusTime(props.row.status, props.row.status_since, props.now),
+);
 </script>
 
 <template>
@@ -59,14 +55,12 @@ function labelStyle(label: Label): string {
         <span class="add">+{{ formatNumber(row.additions) }}</span>{{ " " }}<span class="del">-{{ formatNumber(row.deletions) }}</span>
       </span>
       <span>{{ formatNumber(row.changed_files) }} {{ row.changed_files === 1 ? "file" : "files" }}</span>
-      <span
+      <PRismLabel
         v-for="label in row.labels"
         :key="label.name"
-        class="label"
-        :style="labelStyle(label)"
-      >
-        {{ label.name }}
-      </span>
+        :name="label.name"
+        :color="label.color"
+      />
     </div>
   </div>
 </template>
@@ -163,16 +157,4 @@ function labelStyle(label: Label): string {
   color: var(--danger);
 }
 
-.label {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  height: 17px;
-  padding: 0 7px;
-  border-radius: var(--r-pill);
-  font-size: var(--fs-10);
-  font-weight: 500;
-  color: color-mix(in oklab, var(--label), var(--text-strong) 45%);
-  background: color-mix(in oklab, var(--label) 16%, transparent);
-}
 </style>

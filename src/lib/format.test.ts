@@ -7,6 +7,7 @@ import {
   formatNumber,
   formatRelativeAgo,
   formatShortTime,
+  formatStatusTime,
   initials,
   statusInfo,
 } from "./format";
@@ -34,13 +35,26 @@ describe("formatShortTime", () => {
 });
 
 describe("formatRelativeAgo", () => {
-  it("says now near the present and adds ago otherwise", () => {
-    expect(formatRelativeAgo(NOW - 10, NOW)).toBe("now");
+  it("says just now near the present and adds ago otherwise", () => {
+    expect(formatRelativeAgo(NOW - 10, NOW)).toBe("just now");
     expect(formatRelativeAgo(NOW - 38 * 60, NOW)).toBe("38m ago");
   });
 
   it("uses a plain dash for a missing timestamp", () => {
     expect(formatRelativeAgo(null, NOW)).toBe("-");
+  });
+});
+
+describe("formatStatusTime", () => {
+  it("reads open states as for and merged or closed as ago", () => {
+    expect(formatStatusTime("in_review", NOW - 60, NOW)).toBe("for 1m");
+    expect(formatStatusTime("changes_requested", NOW - 4 * 3600, NOW)).toBe("for 4h");
+    expect(formatStatusTime("merged", NOW - 4 * 3600, NOW)).toBe("4h ago");
+    expect(formatStatusTime("closed", NOW - 60, NOW)).toBe("1m ago");
+  });
+
+  it.each(["in_review", "merged"] as const)("says just now for a new %s", (status) => {
+    expect(formatStatusTime(status, NOW - 10, NOW)).toBe("just now");
   });
 });
 

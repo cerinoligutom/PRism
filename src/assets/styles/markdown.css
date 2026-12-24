@@ -174,11 +174,17 @@
 
 .prism-markdown .task-list-item {
   list-style: none;
+  position: relative;
+  padding-left: calc(13px + var(--s-2));
 }
 
 .prism-markdown .task-list-item input[type="checkbox"] {
-  margin-right: var(--s-2);
-  vertical-align: middle;
+  position: absolute;
+  left: 0;
+  top: 0.25em;
+  width: 13px;
+  height: 13px;
+  margin: 0;
   accent-color: var(--accent);
 }
 
@@ -248,11 +254,95 @@
   vertical-align: -0.1em;
 }
 
+/* Tailwind's reset makes svg and img blocks; in rendered markdown they sit
+ * inline with the line, and octicons take the surrounding text colour. */
+.prism-markdown img,
+.prism-markdown svg {
+  display: inline;
+  vertical-align: middle;
+}
+
+.prism-markdown svg.octicon {
+  color: currentColor;
+  fill: currentColor;
+}
+
 /* Inline images shrink to fit; markdown post-processing strips alignment. */
 .prism-markdown img {
   max-width: 100%;
   height: auto;
   border-radius: var(--r-1);
+}
+
+/* Uploads with an expired address become a quiet box with their own dimensions. */
+.prism-markdown .prism-markdown__expired {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: var(--s-2);
+  border: 1px dashed var(--border-2);
+  border-radius: var(--r-2);
+  background: var(--bg-3);
+  color: var(--text-faint);
+  font-size: var(--fs-10);
+  line-height: 1.3;
+  text-align: center;
+  vertical-align: middle;
+  overflow: hidden;
+}
+
+/* As wide as the text and as tall as GitHub makes a video at least. */
+.prism-markdown .prism-markdown__expired--video {
+  display: flex;
+  min-height: 200px;
+}
+
+/* Callouts - GitHub's markdown-alert kind colours. */
+.prism-markdown .markdown-alert {
+  --alert: var(--info);
+  margin: 0 0 var(--s-3);
+  padding: var(--s-2) var(--s-3);
+  border-left: 3px solid var(--alert);
+  border-radius: 0 var(--r-2) var(--r-2) 0;
+}
+
+.prism-markdown .markdown-alert-note { --alert: var(--info); }
+.prism-markdown .markdown-alert-tip { --alert: var(--success); }
+.prism-markdown .markdown-alert-important { --alert: var(--accent-strong); }
+.prism-markdown .markdown-alert-warning { --alert: var(--warning); }
+.prism-markdown .markdown-alert-caution { --alert: var(--danger); }
+
+.prism-markdown .markdown-alert-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 var(--s-1);
+  color: var(--alert);
+  font-weight: 600;
+}
+
+.prism-markdown .markdown-alert-title svg.octicon {
+  flex: none;
+  color: var(--alert);
+  fill: currentColor;
+}
+
+.prism-markdown .markdown-alert > :last-child {
+  margin-bottom: 0;
+}
+
+/* Email replies keep their line breaks and signatures stay quoted. */
+.prism-markdown .email-fragment,
+.prism-markdown .email-quoted-reply,
+.prism-markdown .email-signature-reply {
+  white-space: pre-wrap;
+}
+
+/* Mermaid keeps the source; only the spinner GitHub replaces is removed. */
+.prism-markdown .js-render-needs-enrichment {
+  margin: 0 0 var(--s-3);
 }
 
 /* Mentions look like the rest of the app's accent links. */

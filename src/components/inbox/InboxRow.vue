@@ -7,19 +7,20 @@ import {
   GitPullRequestDraft,
 } from "@lucide/vue";
 
-import type { Label, PullRequestKey, Row } from "@/api/types";
+import type { PullRequestKey, Row } from "@/api/types";
 import ChecksStat from "@/components/inbox/ChecksStat.vue";
 import InboxAsk from "@/components/inbox/InboxAsk.vue";
 import InboxRowActions from "@/components/inbox/InboxRowActions.vue";
 import InboxWaiting from "@/components/inbox/InboxWaiting.vue";
 import ReviewersStat from "@/components/inbox/ReviewersStat.vue";
 import ThreadStat from "@/components/inbox/ThreadStat.vue";
+import PRismLabel from "@/components/ui/PRismLabel.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import {
   formatExactTime,
   formatNumber,
   formatRelativeAgo,
-  formatShortTime,
+  formatStatusTime,
   statusInfo,
 } from "@/lib/format";
 import { keyText } from "@/lib/keys";
@@ -84,7 +85,7 @@ const statusTimeText = computed<string>(() => {
   if (props.archived) {
     return `archived ${formatRelativeAgo(props.row.archived_at, props.now)}`;
   }
-  return `for ${formatShortTime(props.row.status_since, props.now)}`;
+  return formatStatusTime(props.row.status, props.row.status_since, props.now);
 });
 
 const statusTimeTooltip = computed<string>(() => {
@@ -93,10 +94,6 @@ const statusTimeTooltip = computed<string>(() => {
     : props.row.status_since;
   return formatExactTime(at);
 });
-
-function labelStyle(label: Label): string {
-  return `--label: #${label.color}`;
-}
 
 function onRowClick(event: MouseEvent): void {
   if (event.metaKey || event.ctrlKey) {
@@ -177,14 +174,12 @@ function onFocusOut(event: FocusEvent): void {
         </a>
         <span v-if="props.row.labels.length > 0" class="row__labels">
           <span class="row__labels__guard" aria-hidden="true"></span>
-          <span
+          <PRismLabel
             v-for="(label, index) in props.row.labels"
             :key="`${label.name}:${index}`"
-            class="label"
-            :style="labelStyle(label)"
-          >
-            {{ label.name }}
-          </span>
+            :name="label.name"
+            :color="label.color"
+          />
         </span>
       </div>
       <div class="row__meta">
@@ -456,20 +451,7 @@ function onFocusOut(event: FocusEvent): void {
 }
 
 .row__labels .label {
-  flex: none;
   max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  display: inline-block;
-  height: 17px;
-  line-height: 17px;
-  padding: 0 7px;
-  border-radius: var(--r-pill);
-  font-size: var(--fs-10);
-  font-weight: 500;
-  color: color-mix(in oklab, var(--label), var(--text-strong) 45%);
-  background: color-mix(in oklab, var(--label) 16%, transparent);
 }
 
 .row__labels .label + .label {

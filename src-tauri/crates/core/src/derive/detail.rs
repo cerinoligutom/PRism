@@ -77,7 +77,12 @@ fn build_threads(pr: &PullRequest, bodies: &Bodies, analysis: &Analysis) -> Vec<
     threads.sort_by(|a, b| {
         thread_state_rank(a.state)
             .cmp(&thread_state_rank(b.state))
-            .then_with(|| last_comment_at(b).cmp(&last_comment_at(a)))
+            .then_with(|| match a.state {
+                ThreadState::Open => opened_at(a).cmp(&opened_at(b)),
+                ThreadState::NeedsYou | ThreadState::Resolved => {
+                    last_comment_at(b).cmp(&last_comment_at(a))
+                }
+            })
     });
     threads
 }
@@ -88,6 +93,14 @@ fn thread_state_rank(state: ThreadState) -> u8 {
         ThreadState::Open => 1,
         ThreadState::Resolved => 2,
     }
+}
+
+fn opened_at(thread: &ThreadDetail) -> Timestamp {
+    thread
+        .comments
+        .first()
+        .map(|comment| comment.at)
+        .unwrap_or_default()
 }
 
 fn last_comment_at(thread: &ThreadDetail) -> Timestamp {

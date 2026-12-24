@@ -202,7 +202,7 @@ describe("activitySummary", () => {
       NOW,
     );
     expect(single.line).toBe(
-      "1 comment and 1 review by 1 person, the last one was just now",
+      "1 comment and 1 review by 1 person, the last one just now",
     );
   });
 
@@ -647,6 +647,51 @@ describe("timeline", () => {
       "you merged it",
       "Converted it to a draft",
     ]);
+  });
+
+  it("folds repeated force pushes, reviews and review requests", () => {
+    const pushes = Array.from({ length: 12 }, (_, index) =>
+      event({
+        kind: "force_pushed",
+        at: NOW - 9000 + index,
+        actor: makeTestPerson("ada"),
+        text: null,
+      }),
+    );
+    const requested = ["ben", "chi", "dana", "emeka", "farah"].map((name, index) =>
+      event({
+        kind: "review_requested",
+        at: NOW - 8000 + index,
+        actor: makeTestPerson("you"),
+        reviewer: { kind: "person", name, avatar_url: null },
+        text: null,
+      }),
+    );
+    const reviews = [0, 1, 2].map((index) => ({
+      kind: "review" as const,
+      review: "commented" as const,
+      comment: comment({
+        id: `bot-review-${index}`,
+        author: makeTestPerson("renovate", true),
+        at: NOW - 7000 + index,
+      }),
+    }));
+    const lines = buildTimeline(
+      detail({
+        row: makeTestRow({ opened_at: NOW - 20_000, author: null }),
+        events: [...pushes, ...requested],
+        stream: reviews,
+      }),
+    );
+    expect(lines.map((line) => line.label)).toEqual([
+      "Opened",
+      "ada force-pushed 12 times",
+      "you asked ben, chi and 3 more",
+      "renovate commented 3 times",
+    ]);
+    expect(lines[1]?.at).toBe(NOW - 9000 + 11);
+    expect(lines[2]?.at).toBe(NOW - 8000 + 4);
+    expect(lines[3]?.at).toBe(NOW - 7000 + 2);
   });
 
   it("hides all but the last fifteen lines behind Show earlier", () => {
