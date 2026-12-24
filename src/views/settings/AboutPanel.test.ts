@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppInfo } from "@/api/types";
 import { appInfoCopyLine } from "@/lib/appInfo";
 import { useSettingsStore } from "@/stores/settings";
+import { useToastStore } from "@/stores/toast";
 import { useUpdatesStore } from "@/stores/updates";
 import AboutPanel from "./AboutPanel.vue";
 
@@ -43,7 +44,7 @@ async function setup() {
     attachTo: document.body,
   });
   await flushPromises();
-  return { wrapper, updates: useUpdatesStore(), pinia };
+  return { wrapper, updates: useUpdatesStore(), pinia, toast: useToastStore() };
 }
 
 describe("AboutPanel", () => {
@@ -63,15 +64,43 @@ describe("AboutPanel", () => {
     document.body.innerHTML = "";
   });
 
-  it("shows the app info and copies it as one line", async () => {
-    const { wrapper } = await setup();
+  it("shows the app info, copies it as one line and says what happened", async () => {
+    const { wrapper, toast } = await setup();
     expect(wrapper.text()).toContain("PRism 2.0.0");
     expect(wrapper.text()).toContain(
       "Built from 8f2c1d9 on 24 December 2026, for macOS on arm64",
     );
+    expect(
+      wrapper.findAll(".option__name").some((name) => name.text() === "Check for updates"),
+    ).toBe(true);
+    expect(wrapper.text()).not.toContain("PRism 2.0.0 is running");
     await wrapper.get('button[aria-label="Copy version information"]').trigger("click");
     await flushPromises();
     expect(writeText).toHaveBeenCalledWith(appInfoCopyLine(INFO));
+    expect(toast.toasts.at(-1)?.message).toBe("Version information copied");
+
+    writeText.mockRejectedValueOnce(new Error("denied"));
+    await wrapper.get('button[aria-label="Copy version information"]').trigger("click");
+    await flushPromises();
+    expect(toast.toasts.at(-1)?.message).toBe("Couldn't copy the version information.");
+  });
+
+  it("says Asking GitHub without dots and turns the Check now icon while checking", async () => {
+    const { wrapper } = await setup();
+    expect(
+      wrapper.findAll("button").some((button) => button.text() === "Check now"),
+    ).toBe(true);
+    const updates = useUpdatesStore();
+    updates.state = { kind: "checking" };
+    await flushPromises();
+    expect(wrapper.text()).toContain("Asking GitHub");
+    expect(wrapper.text()).not.toContain("Asking GitHub...");
+    const check = wrapper.findAll("button").find((button) =>
+      button.text().includes("Check now"),
+    );
+    expect(check?.attributes("disabled")).toBeDefined();
+    expect(check?.attributes("aria-busy")).toBe("true");
+    expect(check?.find(".icon--spin").exists()).toBe(true);
   });
 
   it("shows an available update, its notes and a busy install button", async () => {

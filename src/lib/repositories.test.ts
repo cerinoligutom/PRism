@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Repository } from "@/api/types";
 import {
+  emptyRepositoriesText,
   MAX_OTHER_REPOSITORIES,
   parseRepoSlug,
   repositoryView,
@@ -65,6 +66,18 @@ describe("repositories view", () => {
     expect(view.others).toHaveLength(MAX_OTHER_REPOSITORIES);
     expect(view.othersTotal).toBe(224);
     expect(view.hiddenOthers).toBe(124);
+  });
+
+  it("says no repositories yet only with an empty search, and nothing matches after a search", () => {
+    expect(emptyRepositoriesText("")).toBe(
+      "No repositories yet. Type owner/name to track one.",
+    );
+    expect(emptyRepositoriesText("   ")).toBe(
+      "No repositories yet. Type owner/name to track one.",
+    );
+    expect(emptyRepositoriesText("zzz")).toBe(
+      "Nothing matches. Type owner/name to track a repository that isn't in the list.",
+    );
   });
 
   it("parses owner/name and offers to track one that is missing", () => {

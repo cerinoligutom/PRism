@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Account, Repository } from "@/api/types";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { useAccountsStore } from "@/stores/accounts";
 import { useToastStore } from "@/stores/toast";
 import RepositoriesPanel from "./RepositoriesPanel.vue";
@@ -34,7 +35,10 @@ async function setup(accounts: Account[] = ACCOUNTS) {
   const pinia = createPinia();
   setActivePinia(pinia);
   useAccountsStore().accounts = accounts;
-  const wrapper = mount(RepositoriesPanel, { global: { plugins: [pinia] } });
+  const wrapper = mount(RepositoriesPanel, {
+    global: { plugins: [pinia] },
+    attachTo: document.body,
+  });
   return { wrapper, pinia };
 }
 
@@ -46,7 +50,7 @@ describe("RepositoriesPanel", () => {
     backendMock.trackRepository.mockResolvedValue(undefined);
   });
 
-  it("asks GitHub by itself when the stored list is empty", async () => {
+  it("asks GitHub by itself when the stored list is empty and spins the refresh icon", async () => {
     const pending = deferred<Repository[]>();
     backendMock.refreshRepositories.mockReturnValueOnce(pending.promise);
     const { wrapper } = await setup();
@@ -54,12 +58,19 @@ describe("RepositoriesPanel", () => {
     expect(backendMock.listRepositories).toHaveBeenCalledWith(1);
     expect(backendMock.refreshRepositories).toHaveBeenCalledWith(1);
     expect(wrapper.text()).toContain("Asking GitHub for your repositories");
+    const refresh = wrapper.get('button[aria-label="Refresh repositories"]');
+    expect(refresh.attributes("disabled")).toBeDefined();
+    expect(refresh.attributes("aria-busy")).toBe("true");
+    expect(refresh.get(".icon").classes()).toContain("icon--spin");
     pending.resolve([
       { owner: "acme", name: "web", is_private: false, is_tracked: false },
     ]);
     await flushPromises();
     expect(wrapper.text()).not.toContain("Asking GitHub for your repositories");
     expect(wrapper.text()).toContain("acme/web");
+    expect(
+      wrapper.get('button[aria-label="Refresh repositories"] .icon').classes(),
+    ).not.toContain("icon--spin");
   });
 
   it("shows the account choice only with more than one account", async () => {
@@ -70,7 +81,7 @@ describe("RepositoriesPanel", () => {
     expect(one.wrapper.find(".select").exists()).toBe(false);
   });
 
-  it("offers to track an owner/name that is not in the list", async () => {
+  it("offers to track an owner/name that is not in the list, and goes back to the search", async () => {
     backendMock.listRepositories.mockResolvedValueOnce([
       { owner: "acme", name: "web", is_private: false, is_tracked: true },
     ]);
@@ -78,13 +89,17 @@ describe("RepositoriesPanel", () => {
     await flushPromises();
     const input = wrapper.get('input[aria-label="Find a repository, or type owner/name"]');
     await input.setValue("vuejs/core");
-    const track = wrapper.findAll("button").find((button) =>
-      button.text().includes("Track vuejs/core"),
+    const row = wrapper.findAll(".option").find((option) =>
+      option.text().includes("vuejs/core"),
     );
+    expect(row).toBeDefined();
+    const track = row?.findAll("button").find((button) => button.text() === "Track");
     expect(track).toBeDefined();
     await track?.trigger("click");
     await flushPromises();
     expect(backendMock.trackRepository).toHaveBeenCalledWith(1, "vuejs", "core", true);
+    expect(document.activeElement).toBe(input.element);
+    wrapper.unmount();
   });
 
   it("puts a switch back and shows a toast when tracking fails", async () => {
@@ -103,13 +118,34 @@ describe("RepositoriesPanel", () => {
     expect(toast.toasts.at(-1)?.variant).toBe("danger");
   });
 
-  it("says when nothing matches without standing empty heads above it", async () => {
+  it("says no repositories yet with an empty search and nothing matches only after a search", async () => {
     const { wrapper } = await setup();
     await flushPromises();
     expect(wrapper.text()).toContain(
+      "No repositories yet. Type owner/name to track one.",
+    );
+    expect(wrapper.text()).not.toContain("Nothing matches");
+    expect(wrapper.find(".options__title").exists()).toBe(false);
+
+    wrapper.unmount();
+    backendMock.listRepositories.mockResolvedValueOnce([
+      { owner: "acme", name: "web", is_private: false, is_tracked: true },
+    ]);
+    const searched = await setup();
+    await flushPromises();
+    const input = searched.wrapper.get('input[aria-label="Find a repository, or type owner/name"]');
+    await input.setValue("zzz");
+    expect(searched.wrapper.text()).toContain(
       "Nothing matches. Type owner/name to track a repository that isn't in the list.",
     );
-    expect(wrapper.find(".options__title").exists()).toBe(false);
+  });
+
+  it("reaches the repository search with / and shows the hint", async () => {
+    const { wrapper } = await setup();
+    await flushPromises();
+    const input = wrapper.get("input[data-search-input]");
+    expect(input.attributes("data-search-input")).toBeDefined();
+    expect(wrapper.get("kbd").text()).toBe("/");
   });
 
   it("shows a group head only above its own repositories", async () => {
@@ -122,5 +158,18 @@ describe("RepositoriesPanel", () => {
     expect(heads).toHaveLength(1);
     expect(heads[0]).toContain("Tracked");
     expect(wrapper.text()).not.toContain("Others");
+  });
+
+  it("names a private repository lock Private for screen readers and on hover", async () => {
+    backendMock.listRepositories.mockResolvedValueOnce([
+      { owner: "acme", name: "web", is_private: true, is_tracked: true },
+    ]);
+    const { wrapper } = await setup();
+    await flushPromises();
+    const lock = wrapper.get('[role="img"][aria-label="Private"]');
+    expect(lock.classes()).toContain("repo-lock");
+    expect(
+      wrapper.findAllComponents(PRismTooltip).some((tooltip) => tooltip.props("text") === "Private"),
+    ).toBe(true);
   });
 });

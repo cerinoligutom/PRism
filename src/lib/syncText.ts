@@ -69,12 +69,13 @@ export function syncedAgoLabel(lastSyncedAt: number, now: number): string {
   return age === "now" ? "Synced now" : `Synced ${age}`;
 }
 
-/** The status line under an account in Settings -> Sync -> Now. */
-export function syncNowStatusText(
-  status: SyncStatus,
+/** The line under an account in Settings, the same under Accounts and Sync. */
+export function accountStatusText(
+  status: SyncStatus | null,
   login: string,
   now: number,
 ): string {
+  if (status === null) return "Not synced yet";
   if (status.problem !== null) {
     return syncProblemSentence(status.problem, {
       logins: [login],

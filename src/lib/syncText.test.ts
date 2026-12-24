@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import type { SyncStatus } from "@/api/types";
 import {
+  accountStatusText,
   allowancePercent,
   allowanceText,
   formatCountdown,
   isLowAllowance,
   syncedAgoLabel,
-  syncNowStatusText,
   syncProblemSentence,
   unreadableSentence,
 } from "./syncText";
@@ -90,21 +90,22 @@ describe("sync status text", () => {
   });
 
   it("gives the words for each account state", () => {
-    expect(syncNowStatusText(status(), "ada", 1_020)).toBe(
+    expect(accountStatusText(status(), "ada", 1_020)).toBe(
       "Synced 20s ago, again in 40s",
     );
     expect(
-      syncNowStatusText(status({ phase: "syncing", progress: { done: 40, total: 120 } }), "ada", 1_020),
+      accountStatusText(status({ phase: "syncing", progress: { done: 40, total: 120 } }), "ada", 1_020),
     ).toBe("Loading 40 of 120");
-    expect(syncNowStatusText(status({ phase: "syncing" }), "ada", 1_020)).toBe(
+    expect(accountStatusText(status({ phase: "syncing" }), "ada", 1_020)).toBe(
       "Syncing",
     );
     expect(
-      syncNowStatusText(status({ problem: "signed_out" }), "ada", 1_020),
+      accountStatusText(status({ problem: "signed_out" }), "ada", 1_020),
     ).toBe("GitHub doesn't accept ada's sign-in any more.");
-    expect(syncNowStatusText(status({ last_synced_at: null }), "ada", 1_020)).toBe(
+    expect(accountStatusText(status({ last_synced_at: null }), "ada", 1_020)).toBe(
       "Not synced yet",
     );
+    expect(accountStatusText(null, "ada", 1_020)).toBe("Not synced yet");
   });
 
   it("describes the allowance and marks under 10% as low", () => {

@@ -90,12 +90,32 @@ describe("ViewOptionsPopover", () => {
     wrapper.unmount();
   });
 
-  it("moves sections and saves the order", async () => {
+  it("uses the same controls in the order name, up, down and switch", async () => {
+    const { wrapper } = await openPopover();
+    const row = document.body.querySelector<HTMLElement>(".view-popover__row");
+    expect(row?.querySelector(".prism-checkbox")).toBeNull();
+    const name = row?.querySelector(".view-popover__name")?.textContent ?? "";
+    const controls = row?.querySelector(".section-controls");
+    const buttons = Array.from(controls?.querySelectorAll("button") ?? []);
+    expect(name.length).toBeGreaterThan(0);
+    expect(
+      buttons.map(
+        (button) => button.getAttribute("data-dir") ?? button.getAttribute("role"),
+      ),
+    ).toEqual(["up", "down", "switch"]);
+    expect(
+      row?.innerHTML.indexOf("view-popover__name") ?? -1,
+    ).toBeLessThan(row?.innerHTML.indexOf("section-controls") ?? -1);
+    wrapper.unmount();
+  });
+
+  it("moves sections, saves the order and keeps the focus on the pressed arrow", async () => {
     const { wrapper, settings } = await openPopover();
     const moveUp = document.body.querySelector<HTMLButtonElement>(
       'button[aria-label="Move Your drafts up"]',
     );
     expect(moveUp).not.toBeNull();
+    moveUp?.focus();
     moveUp?.click();
     await nextTick();
     await settle();
@@ -110,16 +130,19 @@ describe("ViewOptionsPopover", () => {
       "waiting",
       "merging",
     ]);
+    expect(document.activeElement?.getAttribute("data-section")).toBe("drafts");
+    expect(document.activeElement?.getAttribute("data-dir")).toBe("up");
+    expect(document.body.textContent).toContain("Your drafts is now sixth of 8");
     wrapper.unmount();
   });
 
   it("hides a section and saves visibility", async () => {
     const { wrapper, settings } = await openPopover();
-    const checkbox = document.body.querySelector<HTMLElement>(
+    const toggle = document.body.querySelector<HTMLElement>(
       'button[aria-label="Show Your drafts"]',
     );
-    expect(checkbox).not.toBeNull();
-    checkbox?.click();
+    expect(toggle).not.toBeNull();
+    toggle?.click();
     await nextTick();
     await settle();
     expect(

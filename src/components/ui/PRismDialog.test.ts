@@ -10,10 +10,14 @@ function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-async function openDialog(slot: string, description?: string) {
+async function openDialog(slot: string, description?: string, footer?: string) {
   const wrapper = mount(PRismDialog, {
     props: { open: true, title: "Rename" },
-    slots: { default: slot, ...(description === undefined ? {} : { description }) },
+    slots: {
+      default: slot,
+      ...(description === undefined ? {} : { description }),
+      ...(footer === undefined ? {} : { footer }),
+    },
     attachTo: document.body,
   });
   wrappers.push(wrapper);
@@ -37,10 +41,31 @@ describe("PRismDialog", () => {
     expect(input.selectionEnd).toBe("Old name".length);
   });
 
-  it("lets Reka choose the focus when there is no form field", async () => {
+  it("starts on the first button of the footer when there is no form field", async () => {
+    await openDialog(
+      "<p>Are you sure?</p>",
+      undefined,
+      '<button type="button">Cancel</button><button type="button" class="btn-primary">Remove</button>',
+    );
+    const cancel = Array.from(document.body.querySelectorAll(".dialog__foot button"))[0];
+    expect(document.activeElement).toBe(cancel);
+    expect(cancel?.textContent?.trim()).toBe("Cancel");
+  });
+
+  it("lets Reka choose the focus when there is neither a field nor a footer", async () => {
     await openDialog("<p>Are you sure?</p>");
     const close = document.body.querySelector('button[aria-label="Close"]');
     expect(document.activeElement).toBe(close);
+  });
+
+  it("closes from its Close icon button", async () => {
+    const wrapper = await openDialog("<p>Are you sure?</p>");
+    const close = document.body.querySelector<HTMLButtonElement>(
+      '.dialog__head button[aria-label="Close"]',
+    );
+    close?.click();
+    await nextTick();
+    expect(wrapper.emitted("update:open")?.at(-1)).toEqual([false]);
   });
 
   it("is described by its description", async () => {

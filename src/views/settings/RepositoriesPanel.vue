@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { Lock, Plus, RefreshCw } from "@lucide/vue";
+import { Lock, RefreshCw } from "@lucide/vue";
 
 import { backend } from "@/api";
 import type { Repository } from "@/api/types";
+import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismIconButton from "@/components/ui/PRismIconButton.vue";
 import PRismSearch from "@/components/ui/PRismSearch.vue";
 import PRismSelect from "@/components/ui/PRismSelect.vue";
 import PRismSwitch from "@/components/ui/PRismSwitch.vue";
-import { repositoryView } from "@/lib/repositories";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
+import { emptyRepositoriesText, repositoryView } from "@/lib/repositories";
 import { useAccountsStore } from "@/stores/accounts";
 import { useToastStore } from "@/stores/toast";
 import SettingsGroup from "@/views/settings/SettingsGroup.vue";
@@ -29,7 +31,15 @@ const query = ref("");
 const refreshing = ref(false);
 let loadSeq = 0;
 
+const search = ref<InstanceType<typeof PRismSearch> | null>(null);
+
 const view = computed(() => repositoryView(repositories.value, query.value));
+const groups = computed(() =>
+  [
+    { title: "Tracked", total: view.value.trackedTotal, repositories: view.value.tracked },
+    { title: "Others", total: view.value.othersTotal, repositories: view.value.others },
+  ].filter((group) => group.repositories.length > 0),
+);
 
 const accountOptions = computed(() =>
   accounts.accounts.map((account) => ({
@@ -118,6 +128,7 @@ async function trackCandidate(): Promise<void> {
     is_tracked: true,
   };
   repositories.value = [...repositories.value, added];
+  search.value?.focus();
   try {
     await backend.trackRepository(id, candidate.owner, candidate.name, true);
   } catch {
@@ -150,8 +161,11 @@ watch(
     <div class="find">
       <div class="find__search">
         <PRismSearch
+          ref="search"
           v-model="query"
           placeholder="Find a repository, or type owner/name"
+          hint="/"
+          data-search-input
         />
       </div>
       <PRismSelect
@@ -167,75 +181,60 @@ watch(
         :aria-busy="refreshing"
         @click="askGitHub()"
       >
-        <RefreshCw class="icon" aria-hidden="true" />
+        <RefreshCw
+          class="icon"
+          :class="{ 'icon--spin': refreshing }"
+          aria-hidden="true"
+        />
       </PRismIconButton>
     </div>
 
     <SettingsOptions>
-      <template v-if="view.tracked.length > 0 || view.others.length > 0 || view.candidate !== null">
-        <template v-if="view.tracked.length > 0">
-          <div class="options__title">
-            Tracked<span>{{ view.trackedTotal }}</span>
-          </div>
-          <SettingsOption
-            v-for="repo in view.tracked"
-            :key="`tracked-${repo.owner}/${repo.name}`"
-            short
-          >
-            <template #name>
-              <span class="repo">{{ repo.owner }}/<b>{{ repo.name }}</b></span>
-              <Lock v-if="repo.is_private" class="icon icon--xs repo-lock" aria-hidden="true" />
-            </template>
-            <template #control>
-              <PRismSwitch
-                :model-value="repo.is_tracked"
-                :aria-label="`Track ${repo.owner}/${repo.name}`"
-                @update:model-value="(value) => toggleTracked(repo, value)"
-              />
-            </template>
-          </SettingsOption>
-        </template>
-
-        <template v-if="view.others.length > 0">
-          <div class="options__title">
-            Others<span>{{ view.othersTotal }}</span>
-          </div>
-          <SettingsOption
-            v-for="repo in view.others"
-            :key="`other-${repo.owner}/${repo.name}`"
-            short
-          >
-            <template #name>
-              <span class="repo">{{ repo.owner }}/<b>{{ repo.name }}</b></span>
-              <Lock v-if="repo.is_private" class="icon icon--xs repo-lock" aria-hidden="true" />
-            </template>
-            <template #control>
-              <PRismSwitch
-                :model-value="repo.is_tracked"
-                :aria-label="`Track ${repo.owner}/${repo.name}`"
-                @update:model-value="(value) => toggleTracked(repo, value)"
-              />
-            </template>
-          </SettingsOption>
-        </template>
-
-        <div v-if="view.hiddenOthers > 0" class="options__more">
-          {{ view.hiddenOthers }} more. Search to find them.
+      <template v-for="group in groups" :key="group.title">
+        <div class="options__title">
+          {{ group.title }}<span>{{ group.total }}</span>
         </div>
-
-        <SettingsOption v-if="view.candidate !== null" :icon="Plus" short>
+        <SettingsOption
+          v-for="repo in group.repositories"
+          :key="`${repo.owner}/${repo.name}`"
+          short
+        >
           <template #name>
-              <button type="button" class="track-button" @click="trackCandidate">
-                Track {{ view.candidate.slug }}
-              </button>
+            <span class="repo">{{ repo.owner }}/<b>{{ repo.name }}</b></span>
+            <PRismTooltip v-if="repo.is_private" text="Private" :as-child="true">
+              <span role="img" aria-label="Private" class="repo-lock">
+                <Lock class="icon icon--xs" aria-hidden="true" />
+              </span>
+            </PRismTooltip>
+          </template>
+          <template #control>
+            <PRismSwitch
+              :model-value="repo.is_tracked"
+              :aria-label="`Track ${repo.owner}/${repo.name}`"
+              @update:model-value="(value) => toggleTracked(repo, value)"
+            />
           </template>
         </SettingsOption>
       </template>
-      <div v-else-if="!refreshing" class="options__empty">
-        Nothing matches. Type owner/name to track a repository that isn't in the list.
+
+      <div v-if="view.hiddenOthers > 0" class="options__more">
+        {{ view.hiddenOthers }} more. Search to find them.
       </div>
+
+      <SettingsOption v-if="view.candidate !== null" short>
+        <template #name>
+          <span class="repo">{{ view.candidate.owner }}/<b>{{ view.candidate.name }}</b></span>
+        </template>
+        <template #control>
+          <PRismButton size="sm" @click="trackCandidate">Track</PRismButton>
+        </template>
+      </SettingsOption>
+
       <div v-if="refreshing" class="options__more" role="status">
         Asking GitHub for your repositories
+      </div>
+      <div v-else-if="groups.length === 0 && view.candidate === null" class="options__more">
+        {{ emptyRepositoriesText(query) }}
       </div>
     </SettingsOptions>
   </SettingsGroup>
@@ -255,14 +254,22 @@ watch(
 }
 
 .options__title {
-  padding: 8px 14px 6px;
-  font-size: var(--fs-10);
+  height: 30px;
+  padding: 0 14px;
+  font-size: var(--fs-11);
   font-weight: 600;
-  color: var(--text-faint);
+  color: var(--text-strong);
   background: var(--bg-1);
   border-bottom: 1px solid var(--border-1);
   display: flex;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
+}
+
+.options__title span {
+  font-size: var(--fs-10);
+  font-weight: 500;
+  color: var(--text-faint);
 }
 
 .option + .options__title {
@@ -273,17 +280,13 @@ watch(
   padding: 10px 14px;
   font-size: var(--fs-11);
   color: var(--text-faint);
+}
+
+.options__more:not(:first-child) {
   border-top: 1px solid var(--border-1);
 }
 
-.options__empty {
-  padding: 10px 14px;
-  font-size: var(--fs-11);
-  color: var(--text-faint);
-}
-
 .repo {
-  font-family: var(--font-mono);
   font-size: var(--fs-11);
   color: var(--text-faint);
 }
@@ -294,31 +297,7 @@ watch(
 }
 
 .repo-lock {
+  display: inline-flex;
   color: var(--text-faint);
-}
-
-.option {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 52px;
-  padding: 8px 14px;
-}
-
-.option + .option {
-  border-top: 1px solid var(--border-1);
-}
-
-.track-button {
-  border: 0;
-  padding: 0;
-  background: none;
-  font: inherit;
-  color: var(--accent-strong);
-  cursor: pointer;
-}
-
-.track-button:hover {
-  text-decoration: underline;
 }
 </style>

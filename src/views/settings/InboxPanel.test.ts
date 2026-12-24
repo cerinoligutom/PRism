@@ -86,16 +86,37 @@ describe("InboxPanel", () => {
     expect(wrapper.text()).toContain("Back to the usual order");
   });
 
-  it("does not move the first up or the last down", async () => {
+  it("does not move the first up or the last down, and keeps those arrows focusable", async () => {
     const { wrapper, store } = await setup();
     const first = wrapper.get('button[data-section="needs_reply"][data-dir="up"]');
     expect(first.attributes("aria-disabled")).toBe("true");
+    expect(first.attributes("disabled")).toBeUndefined();
+    (first.element as HTMLButtonElement).focus();
+    expect(document.activeElement).toBe(first.element);
     await first.trigger("click");
     expect(order(store)).toEqual(SECTION_ORDER);
     const last = wrapper.get('button[data-section="merging"][data-dir="down"]');
     expect(last.attributes("aria-disabled")).toBe("true");
+    expect(last.attributes("disabled")).toBeUndefined();
     await last.trigger("click");
     expect(order(store)).toEqual(SECTION_ORDER);
+  });
+
+  it("uses the same controls in the order name, up, down and switch", async () => {
+    const { wrapper } = await setup();
+    const row = wrapper.findAll(".option").find((option) =>
+      option.text().includes("Needs action"),
+    );
+    const controls = row?.get(".section-controls");
+    const buttons = controls?.findAll("button") ?? [];
+    expect(buttons.map((button) => button.attributes("data-dir") ?? button.attributes("role"))).toEqual([
+      "up",
+      "down",
+      "switch",
+    ]);
+    expect(row?.text().indexOf("Needs action")).toBeLessThan(
+      row?.html().indexOf("section-controls") ?? -1,
+    );
   });
 
   it("hides a section and resetting keeps the switches alone", async () => {
@@ -120,6 +141,8 @@ describe("InboxPanel", () => {
     expect(store.settings.sections.find((item) => item.section === "team_review")?.visible).toBe(
       false,
     );
+    expect(document.activeElement?.getAttribute("data-dir")).toBe("down");
+    expect(document.activeElement?.getAttribute("data-section")).toBe(SECTION_ORDER[0]);
   });
 
   it("saves notifications and says where to allow them if none arrive", async () => {

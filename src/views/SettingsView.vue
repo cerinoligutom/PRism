@@ -94,7 +94,7 @@ const currentPanel = computed<Component>(
 }
 
 .settings__nav {
-  padding: 16px 10px 16px 14px;
+  padding: 16px 10px 16px 12px;
   display: flex;
   flex-direction: column;
   gap: 1px;

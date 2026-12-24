@@ -72,3 +72,11 @@ export function repositoryView(
     candidate: slug !== null && !known ? slug : null,
   };
 }
+
+/** What the empty box says: no repositories yet, or nothing matched the search. */
+export function emptyRepositoriesText(query: string): string {
+  if (query.trim().length === 0) {
+    return "No repositories yet. Type owner/name to track one.";
+  }
+  return "Nothing matches. Type owner/name to track a repository that isn't in the list.";
+}

@@ -30,7 +30,7 @@ describe("KeyboardShortcutsDialog", () => {
     for (const label of [
       "Next pull request",
       "Previous pull request",
-      "Open the pane",
+      "Open the pull request",
       "Open on GitHub",
       "Open on Unravel",
       "Open all in the group on GitHub",
@@ -40,7 +40,7 @@ describe("KeyboardShortcutsDialog", () => {
       "Undo",
       "Search or filter",
       "Open settings",
-      "Leave the search field or close the pane",
+      "Leave the search or close the pull request",
       "Sync now",
       "Show this dialog",
     ]) {

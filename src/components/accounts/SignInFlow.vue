@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
-import { Copy, LoaderCircle } from "@lucide/vue";
+import { Copy, ExternalLink, LoaderCircle } from "@lucide/vue";
 
 import type { Account, SignInPrompt, SignInTarget } from "@/api/types";
 import PRismButton from "@/components/ui/PRismButton.vue";
@@ -25,13 +25,11 @@ interface Props {
   target: SignInTarget;
   layout?: "welcome" | "dialog";
   autoStart?: boolean;
-  allowCancel?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   layout: "welcome",
   autoStart: false,
-  allowCancel: undefined,
 });
 
 const emit = defineEmits<{
@@ -53,12 +51,13 @@ const readOnly = readOnlyText(detectOs());
 const phase = ref<Phase>({ kind: "start" });
 const handoff = ref<Handoff>("none");
 const opened = ref(false);
+const root = ref<HTMLElement | null>(null);
 const actions = useTemplateRef<HTMLElement>("actions");
 let attemptId = 0;
 let active = false;
 
-const showCancel = computed<boolean>(
-  () => props.allowCancel ?? props.layout === "welcome",
+const canRetry = computed<boolean>(
+  () => phase.value.kind === "error" && phase.value.retryable,
 );
 
 const groups = computed<string[]>(() =>
@@ -133,10 +132,19 @@ async function cancel(): Promise<void> {
   emit("cancel");
 }
 
+function focusNextStep(): void {
+  const foot = root.value?.closest(".dialog")?.querySelector(".dialog__foot");
+  const next =
+    actions.value?.querySelector("button") ??
+    foot?.querySelector<HTMLButtonElement>(".btn-primary") ??
+    foot?.querySelector("button");
+  next?.focus();
+}
+
 /** Every step replaces the button of the one before, which had the focus. */
 watch(
   () => phase.value.kind,
-  () => actions.value?.querySelector("button")?.focus(),
+  focusNextStep,
   { flush: "post" },
 );
 
@@ -150,10 +158,12 @@ onBeforeUnmount(() => {
 onMounted(() => {
   if (props.autoStart) void start();
 });
+
+defineExpose({ start, canRetry });
 </script>
 
 <template>
-  <div class="sign-in" :class="`sign-in--${layout}`">
+  <div ref="root" class="sign-in" :class="`sign-in--${layout}`">
     <template v-if="layout === 'welcome'">
       <h1 class="welcome__title">{{ heading }}</h1>
       <p class="welcome__text" aria-live="polite">{{ subtitle }}</p>
@@ -172,6 +182,11 @@ onMounted(() => {
           :aria-busy="phase.kind === 'starting'"
           @click="start"
         >
+          <LoaderCircle
+            v-if="phase.kind === 'starting'"
+            class="icon icon--sm icon--spin"
+            aria-hidden="true"
+          />
           Sign in with GitHub
         </PRismButton>
         <span v-else class="waiting-line" role="status" aria-live="polite">
@@ -201,14 +216,15 @@ onMounted(() => {
           :size="layout === 'welcome' ? 'lg' : 'md'"
           @click="copyAndOpen"
         >
-          <Copy class="icon icon--sm" aria-hidden="true" />
+          <Copy v-if="!opened" class="icon icon--sm" aria-hidden="true" />
           {{ opened ? "Open GitHub again" : "Copy the code and open GitHub" }}
+          <ExternalLink v-if="opened" class="icon icon--xs" aria-hidden="true" />
         </PRismButton>
         <span class="waiting-line" role="status" aria-live="polite">
           <LoaderCircle class="icon icon--sm icon--spin" aria-hidden="true" />
           Waiting for you to approve it on GitHub
         </span>
-        <PRismButton v-if="showCancel" variant="ghost" size="sm" @click="cancel">
+        <PRismButton v-if="layout === 'welcome'" variant="ghost" size="sm" @click="cancel">
           Cancel
         </PRismButton>
       </template>
@@ -218,9 +234,9 @@ onMounted(() => {
           {{ phase.message }}
         </PRismCallout>
         <PRismButton
-          v-if="phase.retryable"
+          v-if="layout === 'welcome' && phase.retryable"
           variant="primary"
-          :size="layout === 'welcome' ? 'lg' : 'md'"
+          size="lg"
           @click="start"
         >
           Try again
@@ -240,7 +256,8 @@ onMounted(() => {
 
 .sign-in--dialog {
   width: 100%;
-  text-align: center;
+  align-items: stretch;
+  text-align: left;
 }
 
 .welcome__title {
@@ -272,8 +289,18 @@ onMounted(() => {
   width: 100%;
 }
 
+.sign-in--dialog .welcome__text {
+  margin-top: 0;
+  font-size: var(--fs-12);
+  text-align: left;
+}
+
 .sign-in--dialog .welcome__act {
   margin-top: 18px;
+}
+
+.sign-in--dialog .welcome__act:has(.sign-in__callout) {
+  margin-top: 0;
 }
 
 .welcome__small {

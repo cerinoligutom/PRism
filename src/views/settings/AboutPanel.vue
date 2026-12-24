@@ -58,7 +58,6 @@ const notesBody = ref("");
 const notesFallback = ref("No release notes.");
 
 const state = computed<UpdateState>(() => updates.state);
-const currentVersion = computed(() => appInfo.value?.version ?? "");
 
 const updateCallout = computed(() => {
   if (state.value.kind === "available" || state.value.kind === "installing") {
@@ -85,14 +84,14 @@ const statusName = computed<string>(() => {
     case "up_to_date":
       return "PRism is up to date";
     default:
-      return `PRism ${currentVersion.value} is running`.trim();
+      return "Check for updates";
   }
 });
 
 const statusText = computed<string>(() => {
   switch (state.value.kind) {
     case "checking":
-      return "Asking GitHub...";
+      return "Asking GitHub";
     case "up_to_date":
       return checkedAgoLabel(state.value.since, now.value);
     case "available":
@@ -113,9 +112,9 @@ async function copyInfo(): Promise<void> {
   if (appInfo.value === null) return;
   try {
     await navigator.clipboard.writeText(appInfoCopyLine(appInfo.value));
-    toast.show("Copied version information", { variant: "success" });
+    toast.show("Version information copied", { variant: "success" });
   } catch {
-    toast.show("Couldn't copy.", { variant: "danger" });
+    toast.show("Couldn't copy the version information.", { variant: "danger" });
   }
 }
 
@@ -227,7 +226,6 @@ onMounted(async () => {
         :icon="Download"
         name="Check for updates automatically"
         text="Shortly after the start and every 6 hours. Nothing is installed until you say so."
-        :off="!settings.settings.check_for_updates"
       >
         <template #control>
           <PRismSwitch
@@ -249,6 +247,11 @@ onMounted(async () => {
             :aria-busy="checking"
             @click="updates.check()"
           >
+            <LoaderCircle
+              v-if="checking"
+              class="icon icon--xs icon--spin"
+              aria-hidden="true"
+            />
             Check now
           </PRismButton>
         </template>

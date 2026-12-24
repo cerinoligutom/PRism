@@ -5,7 +5,6 @@ interface Props {
   name?: string;
   text?: string;
   icon?: Component;
-  off?: boolean;
   short?: boolean;
 }
 
@@ -16,7 +15,7 @@ withDefaults(defineProps<Props>(), {
 </script>
 
 <template>
-  <div class="option" :class="{ 'option--off': off, 'option--short': short }">
+  <div class="option" :class="{ 'option--short': short }">
     <component :is="icon" v-if="icon" class="icon" aria-hidden="true" />
     <div class="option__main">
       <div class="option__name"><slot name="name">{{ name }}</slot></div>
@@ -69,10 +68,6 @@ withDefaults(defineProps<Props>(), {
   font-family: var(--font-mono);
   font-size: var(--fs-11);
   color: var(--text);
-}
-
-.option--off .option__name {
-  color: var(--text-faint);
 }
 
 .option__control {

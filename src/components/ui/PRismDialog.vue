@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from "reka-ui";
 
-import PRismButton from "@/components/ui/PRismButton.vue";
+import PRismIconButton from "@/components/ui/PRismIconButton.vue";
 
 interface Props {
   title: string;
@@ -20,16 +20,22 @@ defineProps<Props>();
 
 const open = defineModel<boolean>("open", { required: true });
 
-/** A dialog with a form starts in its first field, not on the close button. */
+/** A dialog starts in its first field, otherwise on the first button of its footer. */
 function onOpenAutoFocus(event: Event): void {
   if (!(event.target instanceof HTMLElement)) return;
   const field = event.target.querySelector<
     HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
   >("input, select, textarea");
-  if (field === null) return;
+  if (field !== null) {
+    event.preventDefault();
+    field.focus();
+    if (!(field instanceof HTMLSelectElement)) field.select();
+    return;
+  }
+  const action = event.target.querySelector<HTMLButtonElement>(".dialog__foot button");
+  if (action === null) return;
   event.preventDefault();
-  field.focus();
-  if (!(field instanceof HTMLSelectElement)) field.select();
+  action.focus();
 }
 </script>
 
@@ -45,9 +51,9 @@ function onOpenAutoFocus(event: Event): void {
         <header class="dialog__head">
           <DialogTitle class="dialog__title">{{ title }}</DialogTitle>
           <DialogClose as-child>
-            <PRismButton variant="ghost" icon aria-label="Close">
+            <PRismIconButton label="Close">
               <X class="icon" aria-hidden="true" />
-            </PRismButton>
+            </PRismIconButton>
           </DialogClose>
         </header>
         <div class="dialog__body">

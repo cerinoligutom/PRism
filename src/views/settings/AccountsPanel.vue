@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref } from "vue";
-import { ExternalLink, KeyRound, Plus } from "@lucide/vue";
+import { computed, ref } from "vue";
+import { BuildingComplex, ExternalLink, KeyRound, Plus } from "@lucide/vue";
 
 import type { Account } from "@/api/types";
 import AccountRow from "@/components/accounts/AccountRow.vue";
@@ -8,6 +8,7 @@ import AddAccountDialog from "@/components/accounts/AddAccountDialog.vue";
 import RemoveAccountDialog from "@/components/accounts/RemoveAccountDialog.vue";
 import SignInAgainDialog from "@/components/accounts/SignInAgainDialog.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
+import PRismNameDialog from "@/components/ui/PRismNameDialog.vue";
 import { useOpenLink } from "@/composables/useOpenLink";
 import { useNowEverySecond } from "@/composables/useNowSeconds";
 import { detectOs, keychainName } from "@/lib/platform";
@@ -30,6 +31,14 @@ const signInOpen = ref(false);
 const signInAccount = ref<Account | null>(null);
 const removeOpen = ref(false);
 const removeAccount = ref<Account | null>(null);
+const renameOpen = ref(false);
+const renameTarget = ref<Account | null>(null);
+
+const groupText = computed<string>(() => {
+  const base = "PRism shows the pull requests of all of them together.";
+  if (accounts.accounts.length < 2) return base;
+  return `${base} Pick one in the sidebar to see only its own.`;
+});
 
 function statusFor(accountId: number) {
   return sync.statuses.find((status) => status.account_id === accountId) ?? null;
@@ -45,8 +54,19 @@ function openRemove(account: Account): void {
   removeOpen.value = true;
 }
 
+function openRename(account: Account): void {
+  renameTarget.value = account;
+  renameOpen.value = true;
+}
+
+async function submitRename(name: string): Promise<void> {
+  const account = renameTarget.value;
+  if (account === null) return;
+  await accounts.renameAccount(account.id, name);
+}
+
 function onConnected(account: Account): void {
-  toast.show(`${account.login} is connected.`, { variant: "success" });
+  toast.show(`${account.login} is connected`, { variant: "success" });
 }
 
 async function reviewAccess(): Promise<void> {
@@ -56,10 +76,7 @@ async function reviewAccess(): Promise<void> {
 
 <template>
   <SettingsGroup title="Accounts">
-    <template #text>
-      PRism shows the pull requests of all of them together. Pick one in the sidebar to see
-      only its own.
-    </template>
+    <template #text>{{ groupText }}</template>
     <template #side>
       <PRismButton size="sm" @click="addOpen = true">
         <Plus class="icon icon--xs" aria-hidden="true" />
@@ -73,6 +90,7 @@ async function reviewAccess(): Promise<void> {
         :account="account"
         :status="statusFor(account.id)"
         :now="now"
+        @rename="openRename(account)"
         @sign-in="openSignIn(account)"
         @remove="openRemove(account)"
       />
@@ -93,8 +111,8 @@ async function reviewAccess(): Promise<void> {
         text="They never leave this computer, except to GitHub itself"
       />
       <SettingsOption
-        :icon="ExternalLink"
-        name="Organisations can hide their pull requests from PRism"
+        :icon="BuildingComplex"
+        name="Organisations can hide pull requests"
         text="Their owners approve apps on GitHub. Ask for access there if something is missing."
       >
         <template #control>
@@ -116,5 +134,13 @@ async function reviewAccess(): Promise<void> {
   <RemoveAccountDialog
     v-model:open="removeOpen"
     :account="removeAccount"
+  />
+  <PRismNameDialog
+    v-model:open="renameOpen"
+    title="Rename account"
+    confirm-label="Rename"
+    :initial-name="renameTarget?.label ?? ''"
+    help="Without a name PRism shows the login"
+    @submit="submitRename"
   />
 </template>

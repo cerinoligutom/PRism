@@ -20,7 +20,7 @@ const open = defineModel<boolean>("open", { required: true });
       <PRismMarkdown :html="html" :fallback="fallback" />
     </div>
     <template #footer>
-      <PRismButton variant="primary" @click="open = false">Close</PRismButton>
+      <PRismButton @click="open = false">Close</PRismButton>
     </template>
   </PRismDialog>
 </template>
@@ -30,6 +30,14 @@ const open = defineModel<boolean>("open", { required: true });
   max-height: 60vh;
   overflow: auto;
   padding-right: 4px;
+}
+
+.updates-dialog__body :deep(h2) {
+  font-size: var(--fs-13);
+}
+
+.updates-dialog__body :deep(h3) {
+  font-size: var(--fs-12);
 }
 
 /* Shows that the text goes on, as macOS hides the scroll bar. At the end it

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
+import { Droplet, Rows3, SunMoon } from "@lucide/vue";
 import { SliderRoot, SliderThumb } from "reka-ui";
 
 import PRismSegmented from "@/components/ui/PRismSegmented.vue";
@@ -76,7 +77,7 @@ watch(
 <template>
   <SettingsGroup title="Appearance">
     <SettingsOptions>
-      <SettingsOption name="Theme">
+      <SettingsOption :icon="SunMoon" name="Theme">
         <template #control>
           <PRismSegmented
             :model-value="appearance.mode"
@@ -87,7 +88,11 @@ watch(
           />
         </template>
       </SettingsOption>
-      <SettingsOption name="Density" text="Compact shows more pull requests at once">
+      <SettingsOption
+        :icon="Rows3"
+        name="Density"
+        text="Compact shows more pull requests at once"
+      >
         <template #control>
           <PRismSegmented
             :model-value="appearance.density"
@@ -98,7 +103,11 @@ watch(
           />
         </template>
       </SettingsOption>
-      <SettingsOption name="Accent colour" text="For dots, links and the open row">
+      <SettingsOption
+        :icon="Droplet"
+        name="Accent colour"
+        text="For what needs you, what's new, links and the open row"
+      >
         <template #control>
           <div class="accent-control">
             <div class="swatches" role="group" aria-label="Accent presets">

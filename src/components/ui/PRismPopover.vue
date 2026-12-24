@@ -60,7 +60,7 @@ withDefaults(defineProps<Props>(), {
   border-radius: var(--r-2);
   font-size: var(--fs-12);
   line-height: var(--lh-body);
-  max-width: 280px;
+  max-width: 300px;
   box-shadow: var(--shadow-2);
   z-index: 80;
 }

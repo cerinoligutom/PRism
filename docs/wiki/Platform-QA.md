@@ -47,7 +47,7 @@ The first part is the same on every platform and needs one platform only. The se
 - [ ] Use the `unexpected` demo state. PRism says something went wrong while syncing and tries again soon.
 - [ ] Make a pull request unreadable to the account, or use the `unreadable` demo state. PRism names the pull request it can't read, shows the rest, and offers **Review access on GitHub**.
 - [ ] Remove an account while it syncs. The sync stops for that account, and the line at the bottom of the sidebar doesn't stay on **Sync failed**.
-- [ ] Under **Settings -> Sync**, check **Now**: each account shows when it last synced and when it syncs again, unless it has a sign-in problem.
+- [ ] Under **Settings -> Sync**, check **Last sync**: each account shows when it last synced and when it syncs again, unless it has a sign-in problem.
 
 ### Seen and done
 

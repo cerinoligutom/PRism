@@ -27,10 +27,10 @@ function onSignedIn(): void {
 <style scoped>
 .welcome {
   display: grid;
-  place-items: center;
+  place-items: start center;
   height: 100vh;
   background: var(--bg-1);
-  padding: 24px;
+  padding: max(24px, calc(50vh - 166px)) 24px 24px;
   overflow: auto;
 }
 

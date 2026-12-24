@@ -1,30 +1,27 @@
 <script setup lang="ts">
-import { computed, type Component } from "vue";
+import { computed } from "vue";
 import {
   Archive,
   ExternalLink,
+  LoaderCircle,
   RefreshCw,
 } from "@lucide/vue";
 
 import type { Account, SyncStatus } from "@/api/types";
-import PRismAvatar from "@/components/ui/PRismAvatar.vue";
+import AccountLine from "@/components/accounts/AccountLine.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismCallout from "@/components/ui/PRismCallout.vue";
 import PRismProgress from "@/components/ui/PRismProgress.vue";
 import PRismSelect from "@/components/ui/PRismSelect.vue";
 import { useOpenLink } from "@/composables/useOpenLink";
 import { useNowEverySecond } from "@/composables/useNowSeconds";
-import { usePlatformModifier } from "@/composables/usePlatformModifier";
+import { keyLabel } from "@/lib/platform";
 import { archiveDaysChoices, syncIntervalChoices } from "@/lib/settingsChoices";
-import {
-  SYNC_PROBLEMS,
-  type SyncProblemTone,
-} from "@/lib/syncProblems";
+import { SYNC_PROBLEMS } from "@/lib/syncProblems";
 import {
   allowancePercent,
   allowanceText,
   isLowAllowance,
-  syncNowStatusText,
   unreadableSentence,
 } from "@/lib/syncText";
 import { useAccountsStore } from "@/stores/accounts";
@@ -34,13 +31,10 @@ import SettingsGroup from "@/views/settings/SettingsGroup.vue";
 import SettingsOption from "@/views/settings/SettingsOption.vue";
 import SettingsOptions from "@/views/settings/SettingsOptions.vue";
 
-interface AccountRow {
+interface SyncRow {
   readonly account: Account;
   readonly status: SyncStatus | null;
   readonly problem: SyncStatus["problem"];
-  readonly problemIcon: Component | null;
-  readonly problemTone: SyncProblemTone | null;
-  readonly statusText: string;
   readonly budget: SyncStatus["budget"];
   readonly percent: number;
   readonly low: boolean;
@@ -51,7 +45,6 @@ const accounts = useAccountsStore();
 const settings = useSettingsStore();
 const sync = useSyncStore();
 const { openGitHubAccess } = useOpenLink();
-const modifier = usePlatformModifier();
 const now = useNowEverySecond();
 
 const syncSeconds = computed(() =>
@@ -68,29 +61,25 @@ const archiveDays = computed(() =>
   })),
 );
 
-const rows = computed<AccountRow[]>(() =>
+const rows = computed<SyncRow[]>(() =>
   accounts.accounts.map((account) => {
     const status =
       sync.statuses.find((entry) => entry.account_id === account.id) ?? null;
     const budget = status?.budget ?? null;
-    const problem = status?.problem ?? null;
-    const problemEntry = problem === null ? null : SYNC_PROBLEMS[problem];
     return {
       account,
       status,
-      problem,
-      problemIcon: problemEntry?.icon ?? null,
-      problemTone: problemEntry?.tone ?? null,
-      statusText:
-        status === null
-          ? "Not synced yet"
-          : syncNowStatusText(status, account.login, now.value),
+      problem: status?.problem ?? null,
       budget,
       percent: budget === null ? 0 : allowancePercent(budget),
       low: budget !== null && isLowAllowance(budget),
       allowance: budget === null ? "" : allowanceText(budget),
     };
   }),
+);
+
+const syncing = computed<boolean>(() =>
+  sync.statuses.some((status) => status.phase === "syncing"),
 );
 
 const unreadable = computed(() => unreadableSentence(sync.unreadable));
@@ -118,7 +107,7 @@ async function reviewAccess(): Promise<void> {
       <SettingsOption
         :icon="RefreshCw"
         name="Look for changes on GitHub"
-        :text="`Also when you come back to PRism, and with ${modifier}R`"
+        :text="`Also when you come back to PRism, and with ${keyLabel('Mod+R')}`"
       >
         <template #control>
           <PRismSelect
@@ -148,56 +137,44 @@ async function reviewAccess(): Promise<void> {
     </SettingsOptions>
   </SettingsGroup>
 
-  <SettingsGroup title="Now">
+  <SettingsGroup title="Last sync">
     <template #side>
-      <PRismButton size="sm" @click="sync.syncNow()">
-        <RefreshCw class="icon icon--xs" aria-hidden="true" />
+      <PRismButton
+        size="sm"
+        :disabled="syncing"
+        :aria-busy="syncing"
+        @click="sync.syncNow()"
+      >
+        <LoaderCircle
+          v-if="syncing"
+          class="icon icon--xs icon--spin"
+          aria-hidden="true"
+        />
         Sync now
       </PRismButton>
     </template>
     <SettingsOptions>
-      <div v-for="row in rows" :key="row.account.id" class="account">
-        <span class="account__avatar">
-          <PRismAvatar
-            :login="row.account.login"
-            :avatar-url="row.account.avatar_url"
-            size="lg"
-            tooltip=""
+      <AccountLine
+        v-for="row in rows"
+        :key="row.account.id"
+        :account="row.account"
+        :status="row.status"
+        :now="now"
+      >
+        <div v-if="row.budget !== null" class="allowance">
+          <PRismProgress
+            class="allowance__bar"
+            :value="Math.round(row.percent)"
+            :max="100"
+            label="GitHub allowance"
+            :tone="row.low ? 'warning' : 'ok'"
           />
-        </span>
-        <div class="account__main">
-          <div class="account__name account__name--row">{{ row.account.label }}</div>
-          <div
-            class="account__line"
-            :class="row.problemTone === null ? undefined : `account__line--${row.problemTone}`"
-          >
-            <component
-              :is="row.problemIcon"
-              v-if="row.problemIcon !== null"
-              class="icon icon--xs"
-              aria-hidden="true"
-            />
-            <span>{{ row.statusText }}</span>
-          </div>
-          <div v-if="row.budget !== null" class="allowance">
-            <PRismProgress
-              class="allowance__bar"
-              :value="Math.round(row.percent)"
-              :max="100"
-              label="GitHub allowance"
-              :tone="row.low ? 'warning' : 'ok'"
-            />
-            <span>{{ row.allowance }}</span>
-          </div>
+          <span>{{ row.allowance }}</span>
         </div>
-        <PRismButton
-          v-if="row.problem === 'signed_out'"
-          size="sm"
-          to="/settings/accounts"
-        >
-          Sign in again
-        </PRismButton>
-      </div>
+        <template v-if="row.problem === 'signed_out'" #end>
+          <PRismButton size="sm" to="/settings/accounts">Sign in again</PRismButton>
+        </template>
+      </AccountLine>
     </SettingsOptions>
     <PRismCallout
       v-if="sync.unreadable.length > 0"
@@ -217,53 +194,6 @@ async function reviewAccess(): Promise<void> {
 </template>
 
 <style scoped>
-.account {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-}
-
-.account + .account {
-  border-top: 1px solid var(--border-1);
-}
-
-.account__avatar {
-  display: inline-flex;
-  flex: none;
-}
-
-.account__main {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.account__name {
-  font-size: var(--fs-13);
-  font-weight: 600;
-  color: var(--text-strong);
-}
-
-.account__name--row {
-  font-size: var(--fs-12);
-}
-
-.account__line {
-  font-size: var(--fs-11);
-  color: var(--text-faint);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.account__line--warning {
-  color: var(--warning);
-}
-
-.account__line--danger {
-  color: var(--danger);
-}
-
 .allowance {
   display: flex;
   align-items: center;

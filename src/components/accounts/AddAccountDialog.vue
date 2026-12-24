@@ -15,6 +15,7 @@ const emit = defineEmits<{ connected: [account: Account] }>();
 const step = ref<"form" | "code">("form");
 const name = ref("");
 const formId = useId();
+const flow = ref<InstanceType<typeof SignInFlow> | null>(null);
 
 watch(open, (isOpen) => {
   step.value = "form";
@@ -41,7 +42,7 @@ function onSignedIn(account: Account): void {
         </p>
         <PRismField
           label="Name"
-          help="Without a name PRism shows the login."
+          help="Without a name PRism shows the login"
           class="account-dialog__field"
         >
           <template #default="{ id, describedBy, invalid }">
@@ -60,15 +61,28 @@ function onSignedIn(account: Account): void {
     </template>
     <SignInFlow
       v-else
+      ref="flow"
       :target="{ kind: 'new', label: name }"
       layout="dialog"
       auto-start
       @signed-in="onSignedIn"
     />
-    <template v-if="step === 'form'" #footer>
+    <template #footer>
       <PRismButton @click="open = false">Cancel</PRismButton>
-      <PRismButton variant="primary" type="submit" :form="formId">
+      <PRismButton
+        v-if="step === 'form'"
+        variant="primary"
+        type="submit"
+        :form="formId"
+      >
         Continue
+      </PRismButton>
+      <PRismButton
+        v-else-if="flow?.canRetry"
+        variant="primary"
+        @click="flow?.start()"
+      >
+        Try again
       </PRismButton>
     </template>
   </PRismDialog>

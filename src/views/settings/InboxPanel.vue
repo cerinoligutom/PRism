@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, type Component } from "vue";
+import { computed, ref, type Component } from "vue";
 import {
-  ArrowDown,
-  ArrowUp,
   Bell,
   CircleCheck,
   Clock,
@@ -13,21 +11,15 @@ import {
   Users,
 } from "@lucide/vue";
 
-import type { Section, Signals } from "@/api/types";
+import type { Signals } from "@/api/types";
+import SectionControls from "@/components/shell/SectionControls.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
-import PRismIconButton from "@/components/ui/PRismIconButton.vue";
 import PRismSelect from "@/components/ui/PRismSelect.vue";
 import PRismSwitch from "@/components/ui/PRismSwitch.vue";
+import { useSections } from "@/composables/useSections";
 import { detectOs, notificationOptionText } from "@/lib/platform";
 import { SECTION_INFO, sectionName } from "@/lib/sections";
-import {
-  isDefaultSectionOrder,
-  moveSection,
-  movedSectionAnnouncement,
-  recentDaysChoices,
-  resetSectionOrder,
-  setSectionVisible,
-} from "@/lib/settingsChoices";
+import { recentDaysChoices } from "@/lib/settingsChoices";
 import { useSettingsStore } from "@/stores/settings";
 import SettingsGroup from "@/views/settings/SettingsGroup.vue";
 import SettingsOption from "@/views/settings/SettingsOption.vue";
@@ -81,11 +73,8 @@ const SIGNAL_ROWS: readonly SignalRow[] = [
 
 const settings = useSettingsStore();
 const currentOs = detectOs();
-const announcement = ref("");
 const sectionList = ref<HTMLElement | null>(null);
-
-const sections = computed(() => settings.settings.sections);
-const defaultOrder = computed(() => isDefaultSectionOrder(sections.value));
+const { sections, defaultOrder, announcement, move, setVisible, reset } = useSections(sectionList);
 const notificationsText = computed(() => notificationOptionText(currentOs));
 
 const recentDays = computed(() =>
@@ -107,40 +96,11 @@ function setNotifications(value: boolean): void {
   void settings.save({ notifications: value });
 }
 
-async function move(section: Section, direction: -1 | 1): Promise<void> {
-  const current = sections.value;
-  const index = current.findIndex((item) => item.section === section);
-  const target = index + direction;
-  if (index < 0 || target < 0 || target >= current.length) return;
-  const next = moveSection(current, section, direction);
-  announcement.value = movedSectionAnnouncement(next, section);
-  void settings.save({ sections: next });
-  await nextTick();
-  const dir = direction === -1 ? "up" : "down";
-  const button = sectionList.value?.querySelector<HTMLButtonElement>(
-    `button[data-section="${section}"][data-dir="${dir}"]`,
-  );
-  button?.focus();
-}
-
-function setVisible(section: Section, visible: boolean): void {
-  void settings.save({
-    sections: setSectionVisible(sections.value, section, visible),
-  });
-}
-
-function resetOrder(): void {
-  const next = resetSectionOrder(sections.value);
-  void settings.save({ sections: next });
-  announcement.value = "Sections are back in the usual order";
-}
-
 function setRecentDays(value: string): void {
   const days = Number(value);
   if (!Number.isFinite(days)) return;
   void settings.save({ recent_days: days });
 }
-
 </script>
 
 <template>
@@ -156,7 +116,6 @@ function setRecentDays(value: string): void {
         :icon="row.icon"
         :name="row.name"
         :text="row.text"
-        :off="!settings.settings.signals[row.key]"
       >
         <template #control>
           <PRismSwitch
@@ -175,7 +134,6 @@ function setRecentDays(value: string): void {
         :icon="Bell"
         name="Desktop notifications"
         :text="notificationsText"
-        :off="!settings.settings.notifications"
       >
         <template #control>
           <PRismSwitch
@@ -194,7 +152,7 @@ function setRecentDays(value: string): void {
       lists on the left.
     </template>
     <template v-if="!defaultOrder" #side>
-      <PRismButton variant="ghost" size="sm" @click="resetOrder">
+      <PRismButton variant="ghost" size="sm" @click="reset">
         Back to the usual order
       </PRismButton>
     </template>
@@ -205,35 +163,15 @@ function setRecentDays(value: string): void {
           :key="setting.section"
           :name="sectionName(setting.section)"
           :text="SECTION_INFO[setting.section].explanation"
-          :off="!setting.visible"
-          :short="false"
         >
           <template #control>
-            <PRismIconButton
-              size="sm"
-              :aria-disabled="index === 0 || undefined"
-              :label="`Move ${sectionName(setting.section)} up`"
-              :data-section="setting.section"
-              data-dir="up"
-              @click="move(setting.section, -1)"
-            >
-              <ArrowUp class="icon icon--sm" aria-hidden="true" />
-            </PRismIconButton>
-            <PRismIconButton
-              size="sm"
-              :aria-disabled="index === sections.length - 1 || undefined"
-              :label="`Move ${sectionName(setting.section)} down`"
-              :data-section="setting.section"
-              data-dir="down"
-              @click="move(setting.section, 1)"
-            >
-              <ArrowDown class="icon icon--sm" aria-hidden="true" />
-            </PRismIconButton>
-            <span class="section-gap" aria-hidden="true"></span>
-            <PRismSwitch
-              :model-value="setting.visible"
-              :aria-label="`Show ${sectionName(setting.section)}`"
-              @update:model-value="(value) => setVisible(setting.section, value)"
+            <SectionControls
+              :section="setting.section"
+              :index="index"
+              :total="sections.length"
+              :visible="setting.visible"
+              @move="move"
+              @visible="setVisible"
             />
           </template>
         </SettingsOption>
@@ -262,21 +200,3 @@ function setRecentDays(value: string): void {
     </SettingsOptions>
   </SettingsGroup>
 </template>
-
-<style scoped>
-.section-gap {
-  width: 6px;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-</style>

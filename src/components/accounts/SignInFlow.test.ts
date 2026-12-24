@@ -91,6 +91,7 @@ describe("SignInFlow", () => {
     await nextTick();
     expect(wrapper.find(".welcome__act button").attributes("disabled")).toBeDefined();
     expect(wrapper.find(".welcome__act button").attributes("aria-busy")).toBe("true");
+    expect(wrapper.find(".welcome__act button .icon--spin").exists()).toBe(true);
     expect(backendMock.signIn).toHaveBeenCalledWith(
       { kind: "new", label: "" },
       expect.any(Function),
@@ -131,6 +132,8 @@ describe("SignInFlow", () => {
     );
     const copyButton = wrapper.findAll(".welcome__act button")[0];
     expect(copyButton?.text()).toBe("Open GitHub again");
+    expect(copyButton?.find(".lucide-external-link").exists()).toBe(true);
+    expect(copyButton?.find(".lucide-copy").exists()).toBe(false);
   });
 
   it("still opens GitHub when copying fails and says to type the code", async () => {
@@ -244,5 +247,27 @@ describe("SignInFlow", () => {
     expect(wrapper.findAll("button").some((button) => button.text() === "Cancel")).toBe(
       false,
     );
+    expect(
+      wrapper.findAll("button").some((button) => button.text() === "Try again"),
+    ).toBe(false);
+  });
+
+  it("leaves the retry button to the dialog footer, but exposes whether it can try again", async () => {
+    const pending = deferred<Account>();
+    backendMock.signIn.mockImplementation((_target, onPrompt) => {
+      onPrompt(PROMPT);
+      return pending.promise;
+    });
+    const { wrapper } = await mountFlow({ autoStart: true, layout: "dialog" });
+    await flushPromises();
+    expect(wrapper.vm.canRetry).toBe(false);
+    pending.reject({ kind: "network" } satisfies AccountError);
+    await flushPromises();
+    expect(wrapper.vm.canRetry).toBe(true);
+    expect(wrapper.findAll("button").some((button) => button.text() === "Try again")).toBe(
+      false,
+    );
+    await wrapper.vm.start();
+    expect(backendMock.signIn).toHaveBeenCalledTimes(2);
   });
 });

@@ -54,6 +54,7 @@ describe("PRismConfirmDialog", () => {
     ]);
     expect(document.body.querySelector('[role="alert"]')).toBeNull();
     expect(confirmButton().disabled).toBe(false);
+    expect(document.activeElement?.textContent?.trim()).toBe("Cancel");
     confirmButton().click();
     await nextTick();
     expect(wrapper.emitted("confirm")).toHaveLength(1);

@@ -12,6 +12,11 @@ export function detectOs(
   return "linux";
 }
 
+/** Keys as people read them: "Mod+R" is "\u2318R" on the Mac and "Ctrl+R" elsewhere. */
+export function keyLabel(keys: string, os: OsName = detectOs()): string {
+  return keys.replace("Mod+", os === "macos" ? "\u2318" : "Ctrl+");
+}
+
 export function osDisplayName(os: string): string {
   switch (os) {
     case "macos":

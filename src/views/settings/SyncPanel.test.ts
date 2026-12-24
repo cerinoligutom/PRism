@@ -1,4 +1,4 @@
-import { flushPromises, mount } from "@vue/test-utils";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
@@ -11,6 +11,7 @@ import { SECTION_ORDER } from "@/lib/sections";
 import { useAccountsStore } from "@/stores/accounts";
 import { useSettingsStore } from "@/stores/settings";
 import { useSyncStore } from "@/stores/sync";
+import AccountsPanel from "./AccountsPanel.vue";
 import SyncPanel from "./SyncPanel.vue";
 
 const backendMock = vi.hoisted(() => ({
@@ -80,7 +81,7 @@ async function setup(statuses: SyncStatus[]) {
   const wrapper = mount(SyncPanel, { global: { plugins: [pinia, router] } });
   mounted.push(wrapper);
   await flushPromises();
-  return { wrapper, sync: useSyncStore() };
+  return { wrapper, sync: useSyncStore(), pinia, router };
 }
 
 const mounted: Array<ReturnType<typeof mount>> = [];
@@ -101,7 +102,7 @@ describe("SyncPanel", () => {
     vi.useRealTimers();
   });
 
-  it("shows each account with its sync state, sign in again and allowance", async () => {
+  it("shows each account under Last sync with its sync state, sign in again and allowance", async () => {
     const { wrapper } = await setup([
       status(),
       status({
@@ -112,6 +113,8 @@ describe("SyncPanel", () => {
         budget: { limit: 5000, remaining: 400, resets_at: Math.floor(Date.now() / 1000) },
       }),
     ]);
+    expect(wrapper.text()).toContain("Last sync");
+    expect(wrapper.text()).not.toContain("Now");
     expect(wrapper.text()).toContain("Synced 20s ago, again in 40s");
     expect(wrapper.text()).toContain("GitHub doesn't accept ada-l's sign-in any more.");
     expect(wrapper.text()).toContain("Sign in again");
@@ -122,9 +125,41 @@ describe("SyncPanel", () => {
 
   it("uses the sync problem table for an account's icon and tone", async () => {
     const { wrapper } = await setup([status({ problem: "offline" })]);
-    const line = wrapper.get(".account__line");
-    expect(line.classes()).toContain("account__line--warning");
+    const line = wrapper.get(".account-line__line");
+    expect(line.classes()).toContain("account-line__line--warning");
     expect(wrapper.findComponent(WifiOff).exists()).toBe(true);
+  });
+
+  it("shows a signed-out account the same in Accounts and Sync", async () => {
+    const { wrapper: syncWrapper, pinia, router } = await setup([
+      status({ problem: "signed_out" }),
+    ]);
+    const accountsWrapper = mount(AccountsPanel, {
+      global: { plugins: [pinia, router] },
+      attachTo: document.body,
+    });
+    mounted.push(accountsWrapper);
+    await flushPromises();
+    const line = (root: VueWrapper) => {
+      const row = root.get(".account-line");
+      return {
+        name: row.get(".account-line__name").text(),
+        text: row.get(".account-line__line").text(),
+        tone: row.get(".account-line__line").classes().filter((name) => name.startsWith("account-line__line--")),
+        icon: row
+          .get(".account-line__line svg")
+          .classes()
+          .filter((name) => name === "lucide-shield-alert"),
+      };
+    };
+    const expected = {
+      name: "Personal ada",
+      text: "GitHub doesn't accept ada's sign-in any more.",
+      tone: ["account-line__line--danger"],
+      icon: ["lucide-shield-alert"],
+    };
+    expect(line(syncWrapper)).toEqual(expected);
+    expect(line(accountsWrapper)).toEqual(expected);
   });
 
   it("updates the countdown every second", async () => {
@@ -175,5 +210,15 @@ describe("SyncPanel", () => {
     );
     await button?.trigger("click");
     expect(backendMock.syncNow).toHaveBeenCalledOnce();
+  });
+
+  it("disables Sync now and turns its icon while a sync runs", async () => {
+    const { wrapper } = await setup([status({ phase: "syncing" })]);
+    const button = wrapper.findAll("button").find((item) =>
+      item.text().includes("Sync now"),
+    );
+    expect(button?.attributes("disabled")).toBeDefined();
+    expect(button?.attributes("aria-busy")).toBe("true");
+    expect(button?.find(".icon--spin").exists()).toBe(true);
   });
 });

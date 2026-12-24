@@ -36,6 +36,7 @@ Concrete trigger: you're about to copy-paste `class="btn btn-primary btn-lg"` fo
 - `PRismSelect` `size="sm"` - a 24px select for toolbars, settings rows and popovers; leave the default 28px beside a text field or in a page head.
 - `PRismSegmented` `size="sm"` - a 24px segmented control for toolbars, settings rows and popovers; leave the default 28px in a page head. Its options have labels only, no icons.
 - `PRismCallout` `icon` - replaces the variant's own icon (`Info`, `TriangleAlert` or `CircleAlert`); use it when a problem has an icon of its own, such as a sync problem from `lib/syncProblems.ts`.
+- `PRismDialog` - starts on its first field when it has one, otherwise on the first button of its footer; its Close button is a labelled icon button.
 - `PRismConfirmDialog` `error` - shows a danger callout with `role="alert"` above the buttons when the action fails.
 - `PRismConfirmDialog` `busy` - disables the confirm button and marks it `aria-busy` while the action runs.
 - `PRismNameDialog` (`title`, `confirmLabel`, `initialName`, `help`, `emptyError`) - a confirm dialog with one field for a name. Without `emptyError` an empty name is allowed.
