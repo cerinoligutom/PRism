@@ -6,6 +6,7 @@
 
 pub mod auth;
 pub mod clock;
+pub mod derive;
 pub mod github;
 pub mod model;
 pub mod outlet;
