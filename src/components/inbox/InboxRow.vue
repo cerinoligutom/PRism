@@ -359,7 +359,8 @@ function onFocusOut(event: FocusEvent): void {
   display: flex;
   flex-wrap: wrap;
   align-content: flex-start;
-  flex: 0 1000 auto;
+  /* From zero, so that the title never gives up a fraction of a pixel to them. */
+  flex: 1 1 0;
   min-width: 0;
   max-height: 17px;
   overflow: hidden;
