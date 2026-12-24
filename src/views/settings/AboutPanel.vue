@@ -2,7 +2,6 @@
 import { computed, onMounted, ref } from "vue";
 import {
   Bug,
-  CircleAlert,
   CircleArrowUp,
   CodeXml,
   Copy,
@@ -18,8 +17,10 @@ import type { AppInfo } from "@/api/types";
 import WhatsNewDialog from "@/components/updates/WhatsNewDialog.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismCallout from "@/components/ui/PRismCallout.vue";
+import PRismIconButton from "@/components/ui/PRismIconButton.vue";
 import PRismLogo from "@/components/ui/PRismLogo.vue";
 import PRismSwitch from "@/components/ui/PRismSwitch.vue";
+import { useOpenLink } from "@/composables/useOpenLink";
 import { useNowSeconds } from "@/composables/useNowSeconds";
 import { appInfoCopyLine, appInfoLine } from "@/lib/appInfo";
 import {
@@ -45,6 +46,7 @@ const SOURCE_URL = "https://github.com/cerinoligutom/PRism";
 const updates = useUpdatesStore();
 const settings = useSettingsStore();
 const toast = useToastStore();
+const { openLink } = useOpenLink();
 const now = useNowSeconds();
 
 const appInfo = ref<AppInfo | null>(null);
@@ -135,14 +137,6 @@ function openFullChangelog(): void {
   changelogOpen.value = true;
 }
 
-async function openUrl(url: string): Promise<void> {
-  try {
-    await backend.openUrl(url);
-  } catch {
-    toast.show("Couldn't open GitHub.", { variant: "danger" });
-  }
-}
-
 onMounted(async () => {
   try {
     appInfo.value = await backend.getAppInfo();
@@ -163,29 +157,25 @@ onMounted(async () => {
         {{ appInfoLine(appInfo) }}
       </div>
     </div>
-    <PRismButton
+    <PRismIconButton
       v-if="appInfo !== null"
       class="about__copy"
-      variant="ghost"
-      icon
-      aria-label="Copy version information"
+      label="Copy version information"
+      size="sm"
       @click="copyInfo"
     >
       <Copy class="icon icon--sm" aria-hidden="true" />
-    </PRismButton>
+    </PRismIconButton>
   </div>
 
   <SettingsGroup title="Updates">
     <PRismCallout
       v-if="updateCallout?.kind === 'available'"
       variant="info"
-      flat
+      :icon="CircleArrowUp"
       class="hint-row"
       role="status"
     >
-      <template #icon>
-        <CircleArrowUp class="icon" aria-hidden="true" />
-      </template>
       <span>
         <b>PRism {{ updateCallout.version }} is available.</b>
         Installing it restarts PRism.
@@ -203,7 +193,7 @@ onMounted(async () => {
         >
           <LoaderCircle
             v-if="updateCallout.installing"
-            class="icon icon--xs spinner"
+            class="icon icon--xs icon--spin"
             aria-hidden="true"
           />
           Install and restart
@@ -214,13 +204,9 @@ onMounted(async () => {
     <PRismCallout
       v-else-if="updateCallout?.kind === 'failed'"
       variant="danger"
-      flat
       class="hint-row"
       role="alert"
     >
-      <template #icon>
-        <CircleAlert class="icon" aria-hidden="true" />
-      </template>
       <span>{{ updateCallout.message }}</span>
       <template #actions>
         <PRismButton size="sm" variant="ghost" @click="openUpdateNotes">
@@ -229,7 +215,7 @@ onMounted(async () => {
         <PRismButton size="sm" variant="primary" @click="updates.install()">
           Try again
         </PRismButton>
-        <PRismButton size="sm" @click="openUrl(PRISM_RELEASES_URL)">
+        <PRismButton size="sm" @click="openLink(PRISM_RELEASES_URL)">
           Download from GitHub
           <ExternalLink class="icon icon--xs" aria-hidden="true" />
         </PRismButton>
@@ -287,7 +273,7 @@ onMounted(async () => {
         text="Opens a new issue on GitHub"
       >
         <template #control>
-          <PRismButton size="sm" @click="openUrl(PROBLEM_URL)">
+          <PRismButton size="sm" @click="openLink(PROBLEM_URL)">
             Report
             <ExternalLink class="icon icon--xs" aria-hidden="true" />
           </PRismButton>
@@ -299,7 +285,7 @@ onMounted(async () => {
         text="github.com/cerinoligutom/PRism"
       >
         <template #control>
-          <PRismButton size="sm" @click="openUrl(SOURCE_URL)">
+          <PRismButton size="sm" @click="openLink(SOURCE_URL)">
             Open
             <ExternalLink class="icon icon--xs" aria-hidden="true" />
           </PRismButton>
@@ -357,21 +343,5 @@ onMounted(async () => {
 
 .hint-row {
   margin-top: 12px;
-}
-
-.spinner {
-  animation: about-spin 1.1s linear infinite;
-}
-
-@keyframes about-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation: none;
-  }
 }
 </style>

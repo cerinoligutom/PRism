@@ -2,8 +2,8 @@ import { nextTick } from "vue";
 import { useEventListener } from "@vueuse/core";
 import { useRouter } from "vue-router";
 
-import { backend } from "@/api";
 import type { PullRequestKey } from "@/api/types";
+import { useOpenLink } from "@/composables/useOpenLink";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
 import { useRowActions } from "@/composables/useRowActions";
 import { isConversationKind } from "@/lib/asks";
@@ -109,6 +109,7 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
   const sync = useSyncStore();
   const toast = useToastStore();
   const actions = useRowActions();
+  const { openLink } = useOpenLink();
   const router = useRouter();
   const { current, open, close } = useOpenPullRequest();
 
@@ -224,14 +225,6 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
     if (key !== null) focusTitleByKey(key, ask);
   }
 
-  async function openUrlSafe(url: string): Promise<void> {
-    try {
-      await backend.openUrl(url);
-    } catch {
-      toast.show("Couldn't open the link.", { variant: "danger" });
-    }
-  }
-
   function handleSyncKey(event: KeyboardEvent): boolean {
     const isChord =
       isPlatformChord(event) &&
@@ -340,13 +333,13 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
       if (key === "o") {
         if (info?.url == null) return false;
         event.preventDefault();
-        void openUrlSafe(info.url);
+        void openLink(info.url);
         return true;
       }
       const link = info?.url == null ? null : parsePullRequestUrl(info.url);
       if (link === null) return false;
       event.preventDefault();
-      void openUrlSafe(unravelUrl(link));
+      void openLink(unravelUrl(link));
       return true;
     }
     if (key === "d") {

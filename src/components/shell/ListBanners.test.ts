@@ -131,7 +131,7 @@ describe("ListBanners", () => {
   });
 
   it.each([
-    ["outage", "GitHub is having a problem."],
+    ["outage", "GitHub has a problem."],
     ["keychain", syncProblemSentence("keychain")],
     ["unexpected", "Something went wrong while syncing."],
   ] as const)("shows plain words for %s", async (problem, expected) => {
@@ -151,7 +151,7 @@ describe("ListBanners", () => {
 
   it("names unreadable pull requests and opens the access page", async () => {
     const { wrapper } = await setup([status()], ["acme/web#12", "acme/private#7"]);
-    expect(wrapper.text()).toContain("GitHub won't let PRism read acme/web#12 and acme/private#7.");
+    expect(wrapper.text()).toContain("GitHub won't let PRism read acme/web #12 and acme/private #7.");
     const button = wrapper.findAll("button").find((item) =>
       item.text().includes("Review access on GitHub"),
     );

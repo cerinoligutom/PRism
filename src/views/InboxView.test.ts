@@ -220,8 +220,8 @@ describe("InboxView", () => {
 
   it("shows the summary, sections, rows, asks and stats", async () => {
     const { wrapper } = await setup();
-    expect(wrapper.get(".list__title").text()).toBe("Inbox");
-    expect(wrapper.get(".list__summary").text()).toBe("1 needs you, 1 waits for others");
+    expect(wrapper.get(".page-head__title").text()).toBe("Inbox");
+    expect(wrapper.get(".page-head__summary").text()).toBe("1 needs you, 1 waits for others");
     const headings = wrapper
       .findAll("section[data-row-group] > header h2")
       .map((heading) => heading.text());
@@ -248,7 +248,7 @@ describe("InboxView", () => {
     expect(wrapper.get(".empties").text()).toBe(
       "Empty: Needs your reply, Needs your review, Needs action, Ready to merge, Needs your teams' review, Your drafts and Merging",
     );
-    expect(wrapper.get(".list__summary").text()).toBe("1 waits for others");
+    expect(wrapper.get(".page-head__summary").text()).toBe("1 waits for others");
     wrapper.unmount();
   });
 
@@ -486,20 +486,20 @@ describe("InboxView", () => {
       is_new: false,
     });
     const { wrapper } = await setup({ rows: [waiting, secondWaiting] });
-    expect(wrapper.get(".list__summary").text()).toBe("2 wait for others");
+    expect(wrapper.get(".page-head__summary").text()).toBe("2 wait for others");
     expect(wrapper.find(".list__friendly").exists()).toBe(true);
     expect(wrapper.find(".empties").exists()).toBe(true);
 
     const input = wrapper.get("[data-search-input]");
     await input.setValue("second");
     await nextTick();
-    expect(wrapper.get(".list__summary").text()).toBe("1 of 2 match");
+    expect(wrapper.get(".page-head__summary").text()).toBe("1 of 2 match");
     expect(wrapper.find(".list__friendly").exists()).toBe(false);
     expect(wrapper.find(".empties").exists()).toBe(false);
 
     await input.setValue("nothing");
     await nextTick();
-    expect(wrapper.get(".list__summary").text()).toBe("0 of 2 match");
+    expect(wrapper.get(".page-head__summary").text()).toBe("0 of 2 match");
     expect(wrapper.find(".list__friendly").exists()).toBe(false);
     expect(wrapper.find(".empties").exists()).toBe(false);
     expect(wrapper.text()).toContain("Nothing matches");
@@ -508,14 +508,14 @@ describe("InboxView", () => {
 
   it("shows no summary when there are no rows", async () => {
     const empty = await setup({ rows: [] });
-    expect(empty.wrapper.find(".list__summary").exists()).toBe(false);
+    expect(empty.wrapper.find(".page-head__summary").exists()).toBe(false);
     empty.wrapper.unmount();
 
     const loading = await setup({
       rows: [],
       statuses: [status({ last_synced_at: null, progress: { done: 12, total: 30 } })],
     });
-    expect(loading.wrapper.find(".list__summary").exists()).toBe(false);
+    expect(loading.wrapper.find(".page-head__summary").exists()).toBe(false);
     loading.wrapper.unmount();
   });
 

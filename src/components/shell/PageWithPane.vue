@@ -255,10 +255,6 @@ function onPointerDown(event: PointerEvent): void {
   background: var(--accent);
 }
 
-.page__divider:focus-visible {
-  outline: none;
-}
-
 @media (max-width: 1159px) {
   .page--split,
   .page--split.page--sized {

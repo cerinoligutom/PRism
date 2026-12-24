@@ -5,11 +5,12 @@ import { Check } from "@lucide/vue";
 import ActivityRow from "@/components/activity/ActivityRow.vue";
 import ListPage from "@/components/shell/ListPage.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
+import PRismEmpty from "@/components/ui/PRismEmpty.vue";
 import PRismSegmented from "@/components/ui/PRismSegmented.vue";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
 import type { ActivityItem } from "@/api/types";
 import {
-  activityEmptyText,
+  activityEmpty,
   activityItemKey,
   filterActivity,
   groupActivity,
@@ -38,7 +39,9 @@ const filtered = computed(() =>
   filterActivity(activity.items, activity.filter, accounts.selectedId),
 );
 const groups = computed(() => groupActivity(filtered.value, now.value));
-const emptyText = computed(() => activityEmptyText(forAccount.value, filtered.value));
+const empty = computed(() =>
+  activity.loaded ? activityEmpty(forAccount.value, filtered.value) : null,
+);
 const hasNew = computed(() => filtered.value.some((item) => item.state === "new"));
 
 function onFilterChange(value: string): void {
@@ -79,7 +82,7 @@ onBeforeUnmount(() => {
   <ListPage
     title="Activity"
     summary="What needed you, newest first"
-    :empty="activity.loaded && filtered.length === 0"
+    :empty="empty !== null"
   >
     <template #actions>
       <PRismSegmented
@@ -95,7 +98,7 @@ onBeforeUnmount(() => {
     </template>
 
     <template #empty>
-      <p class="activity-empty">{{ emptyText }}</p>
+      <PRismEmpty v-if="empty !== null" :title="empty.title" :text="empty.text" />
     </template>
 
     <section
@@ -122,14 +125,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.activity-empty {
-  margin: 0;
-  padding: 24px 20px;
-  align-self: flex-start;
-  font-size: var(--fs-12);
-  color: var(--text-faint);
-}
-
 .day {
   position: sticky;
   top: 0;

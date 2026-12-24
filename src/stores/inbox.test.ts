@@ -195,6 +195,7 @@ describe("inbox store", () => {
     expect(await store.markDone(KEY, ["ask-1"])).toBe(true);
     expect(backendMock.markDone).toHaveBeenCalledWith(KEY, ["ask-1"]);
     expect(toast.toasts[0]?.action?.label).toBe("Undo");
+    expect(toast.toasts[0]?.variant).toBe("success");
 
     toast.toasts[0]?.action?.run();
     await settle();
@@ -210,8 +211,10 @@ describe("inbox store", () => {
     await store.refresh();
     expect(await store.markDone(KEY, ["ask-1"])).toBe(true);
     expect(toast.toasts.at(-1)?.message).toBe("Marked as done in acme/web #1");
+    expect(toast.toasts.at(-1)?.variant).toBe("success");
     expect(await store.archive([KEY])).toBe(true);
     expect(toast.toasts.at(-1)?.message).toBe("Archived acme/web #1");
+    expect(toast.toasts.at(-1)?.variant).toBe("success");
     expect(await store.archive([KEY, KEY_2])).toBe(true);
     expect(toast.toasts.at(-1)?.message).toBe("Archived 2 pull requests");
   });

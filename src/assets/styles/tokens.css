@@ -205,7 +205,7 @@
   --warning:    oklch(0.52 0.15 70);
   --warning-bg: oklch(0.96 0.06 80);
   --info:       oklch(0.5  0.15 240);
-  --info-bg:    oklch(0.94 0.05 240);
+  --info-bg:    oklch(0.95 0.032 240);
   --merged:     oklch(0.5  0.18 295);
   --merged-bg:  oklch(0.95 0.04 295);
   --draft-bg:   rgba(0, 0, 0, 0.05);

@@ -127,6 +127,7 @@ describe("archive store", () => {
     const shown = toast.toasts[0];
     expect(shown?.message).toBe("Took acme/web #1 out of the archive");
     expect(shown?.action?.label).toBe("Undo");
+    expect(shown?.variant).toBe("success");
 
     shown?.action?.run();
     await settle();

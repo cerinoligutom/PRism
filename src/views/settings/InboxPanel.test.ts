@@ -45,6 +45,7 @@ async function setup(overrides: Partial<Settings> = {}) {
     global: { plugins: [pinia] },
     attachTo: document.body,
   });
+  mounted.push(wrapper);
   await flushPromises();
   return { wrapper, store };
 }
@@ -52,6 +53,8 @@ async function setup(overrides: Partial<Settings> = {}) {
 function order(store: ReturnType<typeof useSettingsStore>): string[] {
   return store.settings.sections.map((item) => item.section);
 }
+
+const mounted: Array<{ unmount: () => void }> = [];
 
 describe("InboxPanel", () => {
   beforeEach(() => {
@@ -61,6 +64,7 @@ describe("InboxPanel", () => {
   });
 
   afterEach(() => {
+    while (mounted.length > 0) mounted.pop()?.unmount();
     document.body.innerHTML = "";
   });
 

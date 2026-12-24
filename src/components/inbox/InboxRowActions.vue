@@ -28,6 +28,7 @@ const emit = defineEmits<{
     <PRismIconButton
       label="Open on Unravel"
       size="sm"
+      quiet
       class="row__action"
       @click="emit('open-url', props.unravel)"
     >
@@ -36,6 +37,7 @@ const emit = defineEmits<{
     <PRismIconButton
       label="Open on GitHub"
       size="sm"
+      quiet
       class="row__action"
       @click="emit('open-url', props.url)"
     >
@@ -45,6 +47,7 @@ const emit = defineEmits<{
       v-if="props.archived"
       label="Take out of the archive"
       size="sm"
+      quiet
       class="row__action"
       @click="emit('take-out', props.rowKey)"
     >
@@ -54,6 +57,7 @@ const emit = defineEmits<{
       v-else
       label="Archive"
       size="sm"
+      quiet
       class="row__action"
       @click="emit('archive', props.rowKey)"
     >
@@ -80,14 +84,8 @@ const emit = defineEmits<{
   box-shadow: var(--shadow-1);
 }
 
-.row__actions :deep(.row__action.btn-ghost) {
+.row__actions :deep(.row__action) {
   border-radius: var(--r-1);
-  color: var(--text-faint);
-}
-
-.row__actions :deep(.row__action.btn-ghost:hover:not(:disabled)) {
-  background: var(--bg-3);
-  color: var(--text);
 }
 
 @container list (width < 780px) {

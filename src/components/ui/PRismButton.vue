@@ -8,6 +8,8 @@ type ButtonSize = "sm" | "md" | "lg";
 interface Props {
   variant?: ButtonVariant;
   size?: ButtonSize;
+  /** A ghost button that stays faint until you point at it. */
+  quiet?: boolean;
   /** Renders as a square icon-only button. */
   icon?: boolean;
   /** Internal route - renders as `<RouterLink>`. Takes precedence over `href`. */
@@ -30,6 +32,7 @@ const classes = computed(() => [
   props.variant === "primary" && "btn-primary",
   props.variant === "ghost" && "btn-ghost",
   props.variant === "danger" && "btn-danger",
+  props.quiet && "btn-quiet",
   props.size === "sm" && "btn-sm",
   props.size === "lg" && "btn-lg",
   props.icon && "btn-icon",

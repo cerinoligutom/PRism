@@ -102,4 +102,25 @@ describe("RepositoriesPanel", () => {
     expect(wrapper.get('button[aria-label="Track acme/web"]').classes()).not.toContain("on");
     expect(toast.toasts.at(-1)?.variant).toBe("danger");
   });
+
+  it("says when nothing matches without standing empty heads above it", async () => {
+    const { wrapper } = await setup();
+    await flushPromises();
+    expect(wrapper.text()).toContain(
+      "Nothing matches. Type owner/name to track a repository that isn't in the list.",
+    );
+    expect(wrapper.find(".options__title").exists()).toBe(false);
+  });
+
+  it("shows a group head only above its own repositories", async () => {
+    backendMock.listRepositories.mockResolvedValueOnce([
+      { owner: "acme", name: "web", is_private: false, is_tracked: true },
+    ]);
+    const { wrapper } = await setup();
+    await flushPromises();
+    const heads = wrapper.findAll(".options__title").map((head) => head.text());
+    expect(heads).toHaveLength(1);
+    expect(heads[0]).toContain("Tracked");
+    expect(wrapper.text()).not.toContain("Others");
+  });
 });

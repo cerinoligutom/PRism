@@ -1,7 +1,8 @@
 // DOMPurify needs a complete DOM; in happy-dom it lets everything through.
 // @vitest-environment jsdom
 import { flushPromises, mount } from "@vue/test-utils";
-import { describe, expect, it, vi } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("vue-router", () => ({
   useRoute: () => ({ query: {}, path: "/", hash: "" }),
@@ -26,6 +27,10 @@ function imageHtml(token: string): string {
 }
 
 describe("PRismMarkdown", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+  });
+
   it("keeps callouts, icons, task lists, badges and details markup", async () => {
     const html =
       '<div class="markdown-alert markdown-alert-note"><p class="markdown-alert-title"><svg class="octicon octicon-info" viewBox="0 0 16 16"><path d="M0 0"></path></svg>Note</p><p>Body</p></div>' +

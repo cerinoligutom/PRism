@@ -21,12 +21,16 @@ export interface SelectOption {
 interface Props {
   modelValue: string;
   options: readonly SelectOption[];
+  size?: "sm" | "md";
   ariaLabel?: string;
   ariaLabelledby?: string;
   placeholder?: string;
 }
 
-withDefaults(defineProps<Props>(), { placeholder: "" });
+const props = withDefaults(defineProps<Props>(), {
+  size: "md",
+  placeholder: "",
+});
 
 const emit = defineEmits<{
   (event: "update:modelValue", value: string): void;
@@ -41,6 +45,7 @@ function onChange(value: unknown): void {
   <SelectRoot :model-value="modelValue" @update:model-value="onChange">
     <SelectTrigger
       class="select"
+      :class="{ 'select--sm': props.size === 'sm' }"
       :aria-label="ariaLabel"
       :aria-labelledby="ariaLabelledby"
     >
@@ -95,9 +100,11 @@ function onChange(value: unknown): void {
   border-color: var(--border-3);
 }
 
-.select:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--focus-ring);
+.select--sm {
+  height: 24px;
+  min-width: 0;
+  padding: 0 6px 0 10px;
+  font-size: var(--fs-11);
 }
 
 .select .icon {
@@ -111,7 +118,7 @@ function onChange(value: unknown): void {
 <style>
 .prism-select__content {
   z-index: 80;
-  min-width: 128px;
+  min-width: var(--reka-select-trigger-width);
   max-height: 280px;
   overflow: auto;
   padding: 4px;
@@ -129,12 +136,15 @@ function onChange(value: unknown): void {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 5px 8px;
+  padding: 5px 8px 5px 6px;
   border-radius: var(--r-1);
   cursor: pointer;
-  outline: none;
   user-select: none;
   white-space: nowrap;
+}
+
+.prism-select__item:focus-visible {
+  outline: none;
 }
 
 .prism-select__item[data-highlighted] {

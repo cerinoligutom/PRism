@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
-import { ShieldAlert } from "@lucide/vue";
 
 import type { Account, SyncStatus } from "@/api/types";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
+import { SYNC_PROBLEMS } from "@/lib/syncProblems";
 import { syncedAgoLabel, syncNowStatusText, syncProblemSentence } from "@/lib/syncText";
 import { useAccountsStore } from "@/stores/accounts";
 
@@ -29,6 +29,9 @@ const renameButton = ref<{ $el?: unknown } | null>(null);
 
 const problem = computed(() => props.status?.problem ?? null);
 const signedOut = computed(() => problem.value === "signed_out");
+const problemEntry = computed(() =>
+  problem.value === null ? null : SYNC_PROBLEMS[problem.value],
+);
 
 const statusText = computed<string>(() => {
   const status = props.status;
@@ -103,10 +106,11 @@ function cancelRename(): void {
       <div v-else class="account__name">{{ account.label }}</div>
       <div
         class="account__line"
-        :class="{ 'account__line--danger': problem !== null }"
+        :class="problemEntry === null ? undefined : `account__line--${problemEntry.tone}`"
       >
-        <ShieldAlert
-          v-if="problem !== null"
+        <component
+          :is="problemEntry.icon"
+          v-if="problemEntry !== null"
           class="icon icon--xs"
           aria-hidden="true"
         />
@@ -124,7 +128,7 @@ function cancelRename(): void {
         Rename
       </PRismButton>
       <PRismButton
-        :variant="signedOut ? 'primary' : 'ghost'"
+        :variant="signedOut ? 'default' : 'ghost'"
         size="sm"
         @click="emit('sign-in')"
       >
@@ -182,6 +186,10 @@ function cancelRename(): void {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.account__line--warning {
+  color: var(--warning);
 }
 
 .account__line--danger {

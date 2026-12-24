@@ -16,6 +16,8 @@ describe("ListEmpty", () => {
     expect(bar.attributes("aria-valuenow")).toBe("12");
     expect(bar.attributes("aria-valuemax")).toBe("30");
     expect(bar.get("i").attributes("style")).toContain("width: 40%");
+    expect(bar.classes()).toContain("empty__bar");
+    expect(bar.get("i").classes()).toContain("progress__bar--accent");
   });
 
   it("shows loading without a bar until there is progress", () => {

@@ -3,23 +3,14 @@ import { computed } from "vue";
 import { useRouter } from "vue-router";
 import { RefreshCw } from "@lucide/vue";
 
-import type { SyncProblem } from "@/api/types";
 import { useNowEverySecond } from "@/composables/useNowSeconds";
 import { formatShortTime } from "@/lib/format";
+import { SYNC_PROBLEMS } from "@/lib/syncProblems";
 import { useSyncStore } from "@/stores/sync";
 
 const sync = useSyncStore();
 const now = useNowEverySecond();
 const router = useRouter();
-
-const PROBLEM_WORDS: Record<SyncProblem, string> = {
-  signed_out: "Signed out",
-  offline: "Offline",
-  outage: "GitHub is down",
-  rate_limited: "Rate limited",
-  keychain: "Can't read the sign-in",
-  unexpected: "Sync failed",
-};
 
 function syncedLabel(lastSyncedAt: number, nowS: number): string {
   const elapsed = Math.max(0, nowS - lastSyncedAt);
@@ -31,7 +22,7 @@ function syncedLabel(lastSyncedAt: number, nowS: number): string {
 const label = computed<string>(() => {
   if (sync.statuses.length === 0) return "Not signed in";
   const problem = sync.mainProblem;
-  if (problem !== null) return PROBLEM_WORDS[problem.problem];
+  if (problem !== null) return SYNC_PROBLEMS[problem.problem].word;
   const loading = sync.statuses.find((status) => status.progress !== null);
   if (loading?.progress != null) {
     return `Loading ${loading.progress.done} of ${loading.progress.total}`;
@@ -59,10 +50,13 @@ function onClick(): void {
   <button
     type="button"
     class="sync"
-    :class="{ 'sync--busy': busy }"
     @click="onClick"
   >
-    <RefreshCw class="sync__icon icon icon--sm" aria-hidden="true" />
+    <RefreshCw
+      class="sync__icon icon icon--sm"
+      :class="{ 'icon--spin': busy }"
+      aria-hidden="true"
+    />
     <span class="sync__text">{{ label }}</span>
   </button>
 </template>
@@ -94,26 +88,10 @@ function onClick(): void {
   color: var(--text-faint);
 }
 
-.sync--busy .sync__icon {
-  animation: sync-spin 1.1s linear infinite;
-}
-
 .sync__text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-@keyframes sync-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sync--busy .sync__icon {
-    animation: none;
-  }
 }
 </style>

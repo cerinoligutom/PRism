@@ -10,6 +10,7 @@ import {
   RefreshCw,
 } from "@lucide/vue";
 
+import PageHead from "@/components/shell/PageHead.vue";
 import { useSettingsStore } from "@/stores/settings";
 import AboutPanel from "@/views/settings/AboutPanel.vue";
 import AccountsPanel from "@/views/settings/AccountsPanel.vue";
@@ -52,9 +53,7 @@ const currentPanel = computed<Component>(
 
 <template>
   <main class="settings">
-    <header class="list__head">
-      <h1 class="list__title">Settings</h1>
-    </header>
+    <PageHead title="Settings" />
     <div v-if="settings.loaded" class="settings__body">
       <nav class="settings__nav" aria-label="Settings">
         <RouterLink
@@ -85,23 +84,6 @@ const currentPanel = computed<Component>(
   min-height: 0;
   height: 100%;
   background: var(--bg-1);
-}
-
-.list__head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 52px;
-  padding: 0 16px 0 20px;
-  border-bottom: 1px solid var(--border-1);
-  flex: none;
-}
-
-.list__title {
-  font-size: var(--fs-16);
-  font-weight: 600;
-  color: var(--text-strong);
-  white-space: nowrap;
 }
 
 .settings__body {

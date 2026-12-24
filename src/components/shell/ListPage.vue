@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 
 import type { Row } from "@/api/types";
 import ListBanners from "@/components/shell/ListBanners.vue";
+import PageHead from "@/components/shell/PageHead.vue";
 import PageWithPane from "@/components/shell/PageWithPane.vue";
 import SearchField from "@/components/shell/SearchField.vue";
 import { useRowFocus } from "@/composables/useRowFocus";
@@ -44,18 +45,12 @@ const searchModel = computed<string>({
 <template>
   <PageWithPane :rows="props.rows">
     <main ref="listEl" class="list">
-      <header class="list__head">
-        <h1 class="list__title">{{ props.title }}</h1>
-        <span v-if="props.summary.length > 0" class="list__summary">
-          {{ props.summary }}
-        </span>
-        <div class="list__tools">
-          <slot name="actions">
-            <SearchField v-model="searchModel" :placeholder="props.searchPlaceholder" />
-            <ViewOptionsPopover :show-sections="props.showSections" />
-          </slot>
-        </div>
-      </header>
+      <PageHead :title="props.title" :summary="props.summary">
+        <slot name="actions">
+          <SearchField v-model="searchModel" :placeholder="props.searchPlaceholder" />
+          <ViewOptionsPopover :show-sections="props.showSections" />
+        </slot>
+      </PageHead>
 
       <ListBanners />
 
@@ -83,44 +78,6 @@ const searchModel = computed<string>({
   container: list / inline-size;
 }
 
-.list__head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 52px;
-  padding: 0 16px 0 20px;
-  border-bottom: 1px solid var(--border-1);
-  flex: none;
-  min-width: 0;
-}
-
-.list__title {
-  font-size: var(--fs-16);
-  font-weight: 600;
-  color: var(--text-strong);
-  white-space: nowrap;
-  flex: none;
-}
-
-.list__summary {
-  color: var(--text-faint);
-  font-size: var(--fs-11);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-  flex: 0 1 auto;
-}
-
-.list__tools {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  min-width: 0;
-}
-
 .list__toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -143,15 +100,4 @@ const searchModel = computed<string>({
   min-height: 0;
   display: flex;
 }
-
-@container list (width < 780px) {
-  .list__summary {
-    display: none;
-  }
-
-  .list__tools {
-    flex: 1 1 auto;
-  }
-}
-
 </style>

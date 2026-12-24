@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { Lock, Plus, RefreshCw, Search } from "@lucide/vue";
+import { Lock, Plus, RefreshCw } from "@lucide/vue";
 
 import { backend } from "@/api";
 import type { Repository } from "@/api/types";
-import PRismButton from "@/components/ui/PRismButton.vue";
-import PRismInput from "@/components/ui/PRismInput.vue";
+import PRismIconButton from "@/components/ui/PRismIconButton.vue";
+import PRismSearch from "@/components/ui/PRismSearch.vue";
 import PRismSelect from "@/components/ui/PRismSelect.vue";
 import PRismSwitch from "@/components/ui/PRismSwitch.vue";
-import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { repositoryView } from "@/lib/repositories";
 import { useAccountsStore } from "@/stores/accounts";
 import { useToastStore } from "@/stores/toast";
@@ -149,13 +148,10 @@ watch(
       see the rest of its open pull requests, under Tracked in the sidebar.
     </template>
     <div class="find">
-      <div class="search">
-        <Search class="icon icon--sm" aria-hidden="true" />
-        <PRismInput
+      <div class="find__search">
+        <PRismSearch
           v-model="query"
           placeholder="Find a repository, or type owner/name"
-          aria-label="Find a repository, or type owner/name"
-          :spellcheck="false"
         />
       </div>
       <PRismSelect
@@ -165,63 +161,63 @@ watch(
         aria-label="Account"
         @update:model-value="onAccountChange"
       />
-      <PRismTooltip text="Refresh repositories" as-child>
-        <PRismButton
-          variant="ghost"
-          icon
-          aria-label="Refresh repositories"
-          :disabled="refreshing"
-          :aria-busy="refreshing"
-          @click="askGitHub()"
-        >
-          <RefreshCw class="icon icon--sm" aria-hidden="true" />
-        </PRismButton>
-      </PRismTooltip>
+      <PRismIconButton
+        label="Refresh repositories"
+        :disabled="refreshing"
+        :aria-busy="refreshing"
+        @click="askGitHub()"
+      >
+        <RefreshCw class="icon" aria-hidden="true" />
+      </PRismIconButton>
     </div>
 
     <SettingsOptions>
       <template v-if="view.tracked.length > 0 || view.others.length > 0 || view.candidate !== null">
-        <div class="options__title">
-          Tracked<span>{{ view.trackedTotal }}</span>
-        </div>
-        <SettingsOption
-          v-for="repo in view.tracked"
-          :key="`tracked-${repo.owner}/${repo.name}`"
-          short
-        >
-          <template #name>
-            <span class="repo">{{ repo.owner }}/<b>{{ repo.name }}</b></span>
-            <Lock v-if="repo.is_private" class="icon icon--xs repo-lock" aria-hidden="true" />
-          </template>
-          <template #control>
-            <PRismSwitch
-              :model-value="repo.is_tracked"
-              :aria-label="`Track ${repo.owner}/${repo.name}`"
-              @update:model-value="(value) => toggleTracked(repo, value)"
-            />
-          </template>
-        </SettingsOption>
+        <template v-if="view.tracked.length > 0">
+          <div class="options__title">
+            Tracked<span>{{ view.trackedTotal }}</span>
+          </div>
+          <SettingsOption
+            v-for="repo in view.tracked"
+            :key="`tracked-${repo.owner}/${repo.name}`"
+            short
+          >
+            <template #name>
+              <span class="repo">{{ repo.owner }}/<b>{{ repo.name }}</b></span>
+              <Lock v-if="repo.is_private" class="icon icon--xs repo-lock" aria-hidden="true" />
+            </template>
+            <template #control>
+              <PRismSwitch
+                :model-value="repo.is_tracked"
+                :aria-label="`Track ${repo.owner}/${repo.name}`"
+                @update:model-value="(value) => toggleTracked(repo, value)"
+              />
+            </template>
+          </SettingsOption>
+        </template>
 
-        <div class="options__title">
-          Others<span>{{ view.othersTotal }}</span>
-        </div>
-        <SettingsOption
-          v-for="repo in view.others"
-          :key="`other-${repo.owner}/${repo.name}`"
-          short
-        >
-          <template #name>
-            <span class="repo">{{ repo.owner }}/<b>{{ repo.name }}</b></span>
-            <Lock v-if="repo.is_private" class="icon icon--xs repo-lock" aria-hidden="true" />
-          </template>
-          <template #control>
-            <PRismSwitch
-              :model-value="repo.is_tracked"
-              :aria-label="`Track ${repo.owner}/${repo.name}`"
-              @update:model-value="(value) => toggleTracked(repo, value)"
-            />
-          </template>
-        </SettingsOption>
+        <template v-if="view.others.length > 0">
+          <div class="options__title">
+            Others<span>{{ view.othersTotal }}</span>
+          </div>
+          <SettingsOption
+            v-for="repo in view.others"
+            :key="`other-${repo.owner}/${repo.name}`"
+            short
+          >
+            <template #name>
+              <span class="repo">{{ repo.owner }}/<b>{{ repo.name }}</b></span>
+              <Lock v-if="repo.is_private" class="icon icon--xs repo-lock" aria-hidden="true" />
+            </template>
+            <template #control>
+              <PRismSwitch
+                :model-value="repo.is_tracked"
+                :aria-label="`Track ${repo.owner}/${repo.name}`"
+                @update:model-value="(value) => toggleTracked(repo, value)"
+              />
+            </template>
+          </SettingsOption>
+        </template>
 
         <div v-if="view.hiddenOthers > 0" class="options__more">
           {{ view.hiddenOthers }} more. Search to find them.
@@ -235,6 +231,9 @@ watch(
           </template>
         </SettingsOption>
       </template>
+      <div v-else-if="!refreshing" class="options__empty">
+        Nothing matches. Type owner/name to track a repository that isn't in the list.
+      </div>
       <div v-if="refreshing" class="options__more" role="status">
         Asking GitHub for your repositories
       </div>
@@ -250,23 +249,9 @@ watch(
   align-items: center;
 }
 
-.search {
-  position: relative;
+.find__search {
   flex: 1;
   min-width: 0;
-}
-
-.search .icon {
-  position: absolute;
-  left: 9px;
-  top: 7px;
-  color: var(--text-faint);
-  z-index: 1;
-  pointer-events: none;
-}
-
-.search :deep(.input) {
-  padding-left: 30px;
 }
 
 .options__title {
@@ -289,6 +274,12 @@ watch(
   font-size: var(--fs-11);
   color: var(--text-faint);
   border-top: 1px solid var(--border-1);
+}
+
+.options__empty {
+  padding: 10px 14px;
+  font-size: var(--fs-11);
+  color: var(--text-faint);
 }
 
 .repo {

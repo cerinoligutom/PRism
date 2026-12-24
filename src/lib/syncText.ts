@@ -35,7 +35,7 @@ export function syncProblemSentence(
         : `You're offline. This is how it was at ${formatClock(at)}.`;
     }
     case "outage":
-      return "GitHub is having a problem. PRism will try again soon.";
+      return "GitHub has a problem. PRism will try again soon.";
     case "rate_limited": {
       const at = context.resetsAt ?? null;
       return at === null
@@ -110,5 +110,6 @@ export function allowanceText(budget: Budget): string {
 }
 
 export function unreadableSentence(items: readonly string[]): string {
-  return `GitHub won't let PRism read ${joinNames(items)}.`;
+  const names = items.map((item) => item.replace("#", " #"));
+  return `GitHub won't let PRism read ${joinNames(names)}.`;
 }

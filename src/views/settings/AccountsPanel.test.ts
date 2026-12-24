@@ -2,6 +2,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
+import { WifiOff } from "@lucide/vue";
 
 import type { Account, SignInTarget, SyncStatus } from "@/api/types";
 import { useAccountsStore } from "@/stores/accounts";
@@ -115,7 +116,7 @@ describe("AccountsPanel", () => {
     expect(wrapper.text()).toContain("ada");
   });
 
-  it("makes Sign in again primary only when signed out and opens the code dialog", async () => {
+  it("makes Sign in again a default button only when signed out and opens the code dialog", async () => {
     let resolveSignIn: (account: Account) => void = () => undefined;
     backendMock.signIn.mockImplementation((_target, onPrompt) => {
       onPrompt({
@@ -130,7 +131,7 @@ describe("AccountsPanel", () => {
     const signIn = wrapper.findAll("button").find((button) =>
       button.text().includes("Sign in again"),
     );
-    expect(signIn?.classes()).toContain("btn-primary");
+    expect(signIn?.classes()).not.toContain("btn-ghost");
     await signIn?.trigger("click");
     await flushPromises();
     expect(document.querySelector(".dialog__title")?.textContent).toBe("Sign in again as ada");
@@ -157,6 +158,13 @@ describe("AccountsPanel", () => {
     expect(document.querySelector('[role="alert"]')?.textContent).toContain(
       "PRism couldn't reach GitHub. Check your connection and try again.",
     );
+  });
+
+  it("uses the sync problem table for an account's icon and tone", async () => {
+    const { wrapper } = await setup([status({ problem: "offline" })]);
+    const line = wrapper.get(".account__line");
+    expect(line.classes()).toContain("account__line--warning");
+    expect(wrapper.findComponent(WifiOff).exists()).toBe(true);
   });
 
   it("closes the add dialog with a toast when the account connects", async () => {

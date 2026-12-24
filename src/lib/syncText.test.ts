@@ -51,7 +51,7 @@ describe("sync problem sentences", () => {
       "You're offline. This is how it was at 14:05.",
     );
     expect(syncProblemSentence("outage")).toBe(
-      "GitHub is having a problem. PRism will try again soon.",
+      "GitHub has a problem. PRism will try again soon.",
     );
     expect(syncProblemSentence("rate_limited")).toBe(
       "GitHub is limiting requests. PRism will try again soon.",
@@ -63,7 +63,7 @@ describe("sync problem sentences", () => {
       "Something went wrong while syncing. PRism will try again soon.",
     );
     expect(unreadableSentence(["acme/secret#12", "acme/secret#40"])).toBe(
-      "GitHub won't let PRism read acme/secret#12 and acme/secret#40.",
+      "GitHub won't let PRism read acme/secret #12 and acme/secret #40.",
     );
   });
 

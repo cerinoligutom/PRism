@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
-import { CircleX, Copy, LoaderCircle } from "@lucide/vue";
+import { Copy, LoaderCircle } from "@lucide/vue";
 
-import { backend } from "@/api";
 import type { Account, SignInPrompt, SignInTarget } from "@/api/types";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismCallout from "@/components/ui/PRismCallout.vue";
+import { useOpenLink } from "@/composables/useOpenLink";
 import { accountErrorInfo } from "@/lib/accountErrors";
 import { detectOs } from "@/lib/platform";
 import {
@@ -20,7 +20,6 @@ import {
   readOnlyText,
 } from "@/lib/signIn";
 import { useAccountsStore } from "@/stores/accounts";
-import { useToastStore } from "@/stores/toast";
 
 interface Props {
   target: SignInTarget;
@@ -49,7 +48,7 @@ type Phase =
 type Handoff = "none" | "copied" | "copy_failed";
 
 const accounts = useAccountsStore();
-const toast = useToastStore();
+const { openLink } = useOpenLink();
 const readOnly = readOnlyText(detectOs());
 const phase = ref<Phase>({ kind: "start" });
 const handoff = ref<Handoff>("none");
@@ -121,11 +120,7 @@ async function copyAndOpen(): Promise<void> {
   } catch {
     handoff.value = "copy_failed";
   }
-  try {
-    await backend.openUrl(current.prompt.verification_uri);
-  } catch {
-    toast.show("Couldn't open GitHub.", { variant: "danger" });
-  }
+  await openLink(current.prompt.verification_uri);
 }
 
 async function cancel(): Promise<void> {
@@ -180,7 +175,7 @@ onMounted(() => {
           Sign in with GitHub
         </PRismButton>
         <span v-else class="waiting-line" role="status" aria-live="polite">
-          <LoaderCircle class="icon icon--sm sign-in__spinner" aria-hidden="true" />
+          <LoaderCircle class="icon icon--sm icon--spin" aria-hidden="true" />
           Getting a code from GitHub
         </span>
         <p v-if="layout === 'welcome'" class="welcome__small">{{ readOnly }}</p>
@@ -210,7 +205,7 @@ onMounted(() => {
           {{ opened ? "Open GitHub again" : "Copy the code and open GitHub" }}
         </PRismButton>
         <span class="waiting-line" role="status" aria-live="polite">
-          <LoaderCircle class="icon icon--sm sign-in__spinner" aria-hidden="true" />
+          <LoaderCircle class="icon icon--sm icon--spin" aria-hidden="true" />
           Waiting for you to approve it on GitHub
         </span>
         <PRismButton v-if="showCancel" variant="ghost" size="sm" @click="cancel">
@@ -219,10 +214,7 @@ onMounted(() => {
       </template>
 
       <template v-else>
-        <PRismCallout variant="danger" flat class="sign-in__callout" role="alert">
-          <template #icon>
-            <CircleX class="icon" aria-hidden="true" />
-          </template>
+        <PRismCallout variant="danger" class="sign-in__callout" role="alert">
           {{ phase.message }}
         </PRismCallout>
         <PRismButton
@@ -327,24 +319,8 @@ onMounted(() => {
   color: var(--text-mute);
 }
 
-.sign-in__spinner {
-  animation: sign-in-spin 1.1s linear infinite;
-}
-
 .sign-in__callout {
   width: 100%;
   text-align: left;
-}
-
-@keyframes sign-in-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sign-in__spinner {
-    animation: none;
-  }
 }
 </style>

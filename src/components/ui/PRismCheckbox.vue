@@ -69,11 +69,6 @@ const checked = computed<boolean>({
   border-color: var(--text-faint);
 }
 
-.prism-checkbox:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
 .prism-checkbox[data-state="checked"] {
   background: var(--accent);
   border-color: var(--accent);

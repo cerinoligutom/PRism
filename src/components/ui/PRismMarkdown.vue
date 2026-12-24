@@ -4,6 +4,7 @@ import DOMPurify, { type Config as DOMPurifyConfig } from "dompurify";
 import { bundledLanguages, type BundledLanguage } from "shiki";
 
 import { backend } from "@/api";
+import { useOpenLink } from "@/composables/useOpenLink";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
 import { nowSeconds } from "@/lib/format";
 import { loadHighlighter } from "@/lib/highlighter";
@@ -236,6 +237,7 @@ watch(
 );
 
 const openPullRequest = useOpenPullRequest();
+const { openLink } = useOpenLink();
 
 async function openInPrism(link: PullRequestLink): Promise<boolean> {
   const key = await backend.findPullRequest(link.owner, link.repo, link.number);
@@ -267,7 +269,7 @@ async function onClick(event: MouseEvent): Promise<void> {
       }
       if (opened) return;
     }
-    await backend.openUrl(href);
+    await openLink(href);
   } catch {
     // A link that cannot open stays harmless.
   }

@@ -117,6 +117,7 @@ async function deleteView(): Promise<void> {
       <PRismSelect
         :model-value="props.sort"
         :options="sortOptions"
+        size="sm"
         aria-label="Sort pull requests"
         @update:model-value="onSortChange"
       />
@@ -126,6 +127,7 @@ async function deleteView(): Promise<void> {
       <PRismSelect
         :model-value="props.group"
         :options="groupOptions"
+        size="sm"
         aria-label="Group pull requests"
         @update:model-value="onGroupChange"
       />

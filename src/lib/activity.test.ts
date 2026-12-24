@@ -4,7 +4,7 @@ import type { ActivityItem } from "@/api/types";
 import { makeTestAsk } from "@/lib/testFixtures";
 import {
   activityDayKey,
-  activityEmptyText,
+  activityEmpty,
   activityItemKey,
   dayLabel,
   filterActivity,
@@ -133,10 +133,13 @@ describe("activity filters", () => {
   });
 
   it("explains an empty list", () => {
-    expect(activityEmptyText([], [])).toBe("Nothing has needed you yet.");
+    expect(activityEmpty([], [])).toEqual({
+      title: "Nothing has needed you yet",
+      text: "What people ask of you shows up here, newest first.",
+    });
     const over = [item(1, "over")];
-    expect(activityEmptyText(over, [])).toBe("Nothing needs you now.");
-    expect(activityEmptyText(over, over)).toBe("");
+    expect(activityEmpty(over, [])).toEqual({ title: "Nothing needs you now" });
+    expect(activityEmpty(over, over)).toBeNull();
   });
 
   it("gives each line a stable key", () => {

@@ -1,32 +1,23 @@
 <script setup lang="ts">
-import { computed, type Component } from "vue";
-import { CircleAlert, Clock, CloudOff, EyeOff, ShieldAlert, WifiOff } from "@lucide/vue";
+import { computed } from "vue";
+import { ExternalLink } from "@lucide/vue";
 
-import { backend } from "@/api";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismCallout from "@/components/ui/PRismCallout.vue";
+import { useOpenLink } from "@/composables/useOpenLink";
+import { SYNC_PROBLEMS, type SyncProblemKind } from "@/lib/syncProblems";
 import { syncProblemSentence, unreadableSentence } from "@/lib/syncText";
 import { useAccountsStore } from "@/stores/accounts";
 import { useSyncStore } from "@/stores/sync";
-import { useToastStore } from "@/stores/toast";
-
-type BannerKind =
-  | "signed_out"
-  | "offline"
-  | "outage"
-  | "rate_limited"
-  | "keychain"
-  | "unexpected"
-  | "unreadable";
 
 interface Banner {
-  readonly kind: BannerKind;
+  readonly kind: SyncProblemKind;
   readonly text: string;
 }
 
 const sync = useSyncStore();
 const accounts = useAccountsStore();
-const toast = useToastStore();
+const { openGitHubAccess } = useOpenLink();
 
 function latestSync(statuses: readonly { last_synced_at: number | null }[]): number | null {
   return statuses.reduce<number | null>((latest, status) => {
@@ -68,55 +59,20 @@ const banner = computed<Banner | null>(() => {
   return null;
 });
 
-const icon = computed<Component>(() => {
-  switch (banner.value?.kind) {
-    case "signed_out":
-    case "keychain":
-      return ShieldAlert;
-    case "offline":
-      return WifiOff;
-    case "outage":
-      return CloudOff;
-    case "rate_limited":
-      return Clock;
-    case "unreadable":
-      return EyeOff;
-    default:
-      return CircleAlert;
-  }
-});
-
-const variant = computed<"info" | "warning" | "danger">(() => {
-  switch (banner.value?.kind) {
-    case "signed_out":
-    case "keychain":
-    case "unexpected":
-      return "danger";
-    case "unreadable":
-      return "info";
-    default:
-      return "warning";
-  }
-});
+const look = computed(() =>
+  banner.value === null ? null : SYNC_PROBLEMS[banner.value.kind],
+);
 
 async function openAccess(): Promise<void> {
-  try {
-    const url = await backend.githubAccessUrl();
-    await backend.openUrl(url);
-  } catch {
-    toast.show("Couldn't open GitHub.", { variant: "danger" });
-  }
+  await openGitHubAccess();
 }
 </script>
 
 <template>
-  <div v-if="banner !== null" class="list-banners">
-    <PRismCallout class="banner" :variant="variant">
-      <template #icon>
-        <component :is="icon" class="banner__icon" aria-hidden="true" />
-      </template>
-      <div class="banner__row">
-        <span class="banner__text">{{ banner.text }}</span>
+  <div v-if="banner !== null && look !== null" class="list-banners">
+    <PRismCallout :variant="look.tone" :icon="look.icon">
+      {{ banner.text }}
+      <template #actions>
         <PRismButton
           v-if="banner.kind === 'signed_out'"
           size="sm"
@@ -130,8 +86,9 @@ async function openAccess(): Promise<void> {
           @click="openAccess"
         >
           Review access on GitHub
+          <ExternalLink class="icon icon--xs" aria-hidden="true" />
         </PRismButton>
-      </div>
+      </template>
     </PRismCallout>
   </div>
 </template>
@@ -141,28 +98,5 @@ async function openAccess(): Promise<void> {
   padding: 10px 16px 10px 20px;
   border-bottom: 1px solid var(--border-1);
   flex: none;
-}
-
-/* A button is taller than a line of text, so the icon is centred with both. */
-.banner {
-  align-items: center;
-}
-
-.banner__icon {
-  width: 16px;
-  height: 16px;
-}
-
-.banner__row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.banner__text {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 </style>

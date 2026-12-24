@@ -109,14 +109,22 @@ export function filterActivity(
   });
 }
 
-export function activityEmptyText(
+export interface ActivityEmpty {
+  readonly title: string;
+  readonly text?: string;
+}
+
+export function activityEmpty(
   forAccount: readonly ActivityItem[],
   filtered: readonly ActivityItem[],
-): string {
-  if (filtered.length > 0) return "";
+): ActivityEmpty | null {
+  if (filtered.length > 0) return null;
   return forAccount.length === 0
-    ? "Nothing has needed you yet."
-    : "Nothing needs you now.";
+    ? {
+        title: "Nothing has needed you yet",
+        text: "What people ask of you shows up here, newest first.",
+      }
+    : { title: "Nothing needs you now" };
 }
 
 export function msUntilNextMidnight(nowMs: number): number {

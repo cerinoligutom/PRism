@@ -52,6 +52,7 @@ const exact = computed(() => formatExactTime(props.at));
 
 .age--sentence {
   display: inline;
+  font-weight: inherit;
 }
 
 .age--old {

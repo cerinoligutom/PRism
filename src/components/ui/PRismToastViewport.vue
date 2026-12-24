@@ -2,6 +2,7 @@
 import { ref, watch } from "vue";
 import { useIntervalFn } from "@vueuse/core";
 import { X } from "@lucide/vue";
+import PRismButton from "@/components/ui/PRismButton.vue";
 import { useToastStore, type ToastVariant } from "@/stores/toast";
 
 const TICK_MS = 250;
@@ -54,22 +55,25 @@ function variantClass(variant: ToastVariant): string {
           :class="variantClass(toast.variant)"
         >
           <span class="toast-item__text">{{ toast.message }}</span>
-          <button
+          <PRismButton
             v-if="toast.action"
-            type="button"
             class="toast-item__action"
+            size="sm"
             @click="store.runAction(toast.id)"
           >
             {{ toast.action.label }}
-          </button>
-          <button
-            type="button"
+          </PRismButton>
+          <PRismButton
             class="toast-item__close"
+            variant="ghost"
+            quiet
+            icon
+            size="sm"
             :aria-label="`Dismiss notification: ${toast.message}`"
             @click="store.dismiss(toast.id)"
           >
-            <X class="toast-item__close-icon" aria-hidden="true" />
-          </button>
+            <X class="icon icon--sm" aria-hidden="true" />
+          </PRismButton>
         </div>
       </TransitionGroup>
     </div>
@@ -79,7 +83,7 @@ function variantClass(variant: ToastVariant): string {
 <style>
 .toast-viewport {
   position: fixed;
-  bottom: 44px;
+  bottom: 20px;
   right: 20px;
   z-index: 100;
   pointer-events: none;
@@ -115,46 +119,6 @@ function variantClass(variant: ToastVariant): string {
 .toast-item__text {
   white-space: pre-line;
   line-height: 1.4;
-}
-
-.toast-item__action {
-  border: 0;
-  border-radius: var(--r-2);
-  padding: 4px 9px;
-  background: color-mix(in oklab, currentColor 16%, transparent);
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.toast-item__action:hover {
-  background: color-mix(in oklab, currentColor 26%, transparent);
-}
-
-.toast-item__close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-2);
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  opacity: 0.75;
-}
-
-.toast-item__close:hover {
-  opacity: 1;
-  background: color-mix(in oklab, currentColor 14%, transparent);
-}
-
-.toast-item__close-icon {
-  width: 14px;
-  height: 14px;
 }
 
 .toast-item--success {

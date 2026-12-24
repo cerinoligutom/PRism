@@ -250,11 +250,11 @@ describe("ActivityView", () => {
     expect(router.currentRoute.value.query.ask).toBe("b");
   });
 
-  it("shows the empty sentence when something was over", async () => {
+  it("shows the empty title when something was over", async () => {
     const now = Math.floor(Date.now() / 1000);
     const { wrapper, activity } = await setup([item(now - 60, "over", "a", "mention")]);
     activity.setFilter("needs_you");
     await flushPromises();
-    expect(wrapper.text()).toContain("Nothing needs you now.");
+    expect(wrapper.text()).toContain("Nothing needs you now");
   });
 });

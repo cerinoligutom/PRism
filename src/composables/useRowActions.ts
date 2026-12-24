@@ -1,11 +1,10 @@
-import { backend } from "@/api";
 import type { PullRequestKey } from "@/api/types";
+import { useOpenLink } from "@/composables/useOpenLink";
 import { useOpenPullRequest, type OpenPullRequestState } from "@/composables/useOpenPullRequest";
 import { keyFromText, keyText, sameKey } from "@/lib/keys";
 import { pageRowElements } from "@/lib/rowElements";
 import { useArchiveStore } from "@/stores/archive";
 import { useInboxStore } from "@/stores/inbox";
-import { useToastStore } from "@/stores/toast";
 
 interface NextRow {
   readonly key: PullRequestKey;
@@ -30,7 +29,7 @@ function rowAfter(open: OpenPullRequestState): NextRow | null {
 export function useRowActions() {
   const inbox = useInboxStore();
   const archive = useArchiveStore();
-  const toast = useToastStore();
+  const { openLink } = useOpenLink();
   const { current, open, close } = useOpenPullRequest();
 
   function openRow(key: PullRequestKey): void {
@@ -41,12 +40,8 @@ export function useRowActions() {
     void open(key, askKey);
   }
 
-  async function openUrl(url: string): Promise<void> {
-    try {
-      await backend.openUrl(url);
-    } catch {
-      toast.show("Couldn't open the link.", { variant: "danger" });
-    }
+  function openUrl(url: string): Promise<boolean> {
+    return openLink(url);
   }
 
   /**

@@ -189,7 +189,7 @@ describe("OpenAll", () => {
     expect(backendMock.openUrl).toHaveBeenCalledTimes(2);
     expect(toast.toasts).toHaveLength(1);
     expect(toast.toasts[0]).toMatchObject({
-      message: "Couldn't open the links.",
+      message: "Couldn't open the link.",
       variant: "danger",
     });
   });

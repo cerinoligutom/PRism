@@ -176,8 +176,8 @@ describe("ArchiveView", () => {
   it("loads the archive when opened, newest first, without asks or waits or list controls", async () => {
     const { wrapper } = await setup();
     expect(backendMock.getArchive).toHaveBeenCalledTimes(1);
-    expect(wrapper.get(".list__title").text()).toBe("Archive");
-    expect(wrapper.find(".list__summary").exists()).toBe(false);
+    expect(wrapper.get(".page-head__title").text()).toBe("Archive");
+    expect(wrapper.find(".page-head__summary").exists()).toBe(false);
     expect(wrapper.findAll("[data-row-title]").map((item) => item.text())).toEqual([
       "Fresh closed work",
       "Old merged work",
@@ -268,7 +268,7 @@ describe("ArchiveView", () => {
     expect(empty.wrapper.get(".empty__text").text()).toBe(
       "Pull requests that were merged or closed move here after 30 days without an update.",
     );
-    expect(empty.wrapper.find(".list__summary").exists()).toBe(false);
+    expect(empty.wrapper.find(".page-head__summary").exists()).toBe(false);
     empty.wrapper.unmount();
 
     const off = await setup({ rows: [] });

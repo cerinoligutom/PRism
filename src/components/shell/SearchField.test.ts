@@ -36,4 +36,19 @@ describe("SearchField", () => {
     expect(document.activeElement).not.toBe(input.element);
     wrapper.unmount();
   });
+
+  it("shows the clear button once there is text and puts the focus back in the field", async () => {
+    const wrapper = mount(SearchField, {
+      props: { modelValue: "draft" },
+      attachTo: document.body,
+    });
+    const input = wrapper.get("input");
+    expect(wrapper.find("kbd").exists()).toBe(false);
+    const clear = wrapper.get('button[aria-label="Clear the search"]');
+    await clear.trigger("click");
+    expect(wrapper.emitted("update:modelValue")?.[0]).toEqual([""]);
+    expect(document.activeElement).toBe(input.element);
+    expect(wrapper.get("kbd").text()).toBe("/");
+    wrapper.unmount();
+  });
 });

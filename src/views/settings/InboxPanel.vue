@@ -15,6 +15,7 @@ import {
 
 import type { Section, Signals } from "@/api/types";
 import PRismButton from "@/components/ui/PRismButton.vue";
+import PRismIconButton from "@/components/ui/PRismIconButton.vue";
 import PRismSelect from "@/components/ui/PRismSelect.vue";
 import PRismSwitch from "@/components/ui/PRismSwitch.vue";
 import { detectOs, notificationOptionText } from "@/lib/platform";
@@ -208,28 +209,26 @@ function setRecentDays(value: string): void {
           :short="false"
         >
           <template #control>
-            <PRismButton
-              variant="ghost"
-              icon
+            <PRismIconButton
+              size="sm"
               :aria-disabled="index === 0 || undefined"
-              :aria-label="`Move ${sectionName(setting.section)} up`"
+              :label="`Move ${sectionName(setting.section)} up`"
               :data-section="setting.section"
               data-dir="up"
               @click="move(setting.section, -1)"
             >
               <ArrowUp class="icon icon--sm" aria-hidden="true" />
-            </PRismButton>
-            <PRismButton
-              variant="ghost"
-              icon
+            </PRismIconButton>
+            <PRismIconButton
+              size="sm"
               :aria-disabled="index === sections.length - 1 || undefined"
-              :aria-label="`Move ${sectionName(setting.section)} down`"
+              :label="`Move ${sectionName(setting.section)} down`"
               :data-section="setting.section"
               data-dir="down"
               @click="move(setting.section, 1)"
             >
               <ArrowDown class="icon icon--sm" aria-hidden="true" />
-            </PRismButton>
+            </PRismIconButton>
             <span class="section-gap" aria-hidden="true"></span>
             <PRismSwitch
               :model-value="setting.visible"
@@ -254,6 +253,7 @@ function setRecentDays(value: string): void {
           <PRismSelect
             :model-value="recentDaysValue"
             :options="recentDays"
+            size="sm"
             aria-label="Fold away pull requests without an update"
             @update:model-value="setRecentDays"
           />
@@ -266,11 +266,6 @@ function setRecentDays(value: string): void {
 <style scoped>
 .section-gap {
   width: 6px;
-}
-
-[aria-disabled="true"] {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 .sr-only {

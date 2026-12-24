@@ -9,10 +9,12 @@ const props = withDefaults(
   defineProps<{
     label: string;
     size?: "sm" | "md";
+    /** A ghost icon button that stays faint until you point at it. */
+    quiet?: boolean;
     /** The key that does the same, the way people read it: "Esc", "Shift+O". */
     shortcut?: string;
   }>(),
-  { size: "md", shortcut: undefined },
+  { size: "md", quiet: false, shortcut: undefined },
 );
 </script>
 
@@ -22,6 +24,7 @@ const props = withDefaults(
       v-bind="$attrs"
       variant="ghost"
       icon
+      :quiet="props.quiet"
       :size="props.size"
       :aria-label="props.label"
       :aria-keyshortcuts="props.shortcut"

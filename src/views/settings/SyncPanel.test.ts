@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { defineComponent, h } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
+import { WifiOff } from "@lucide/vue";
 
 import type { Account, Settings, SyncStatus } from "@/api/types";
 import { SECTION_ORDER } from "@/lib/sections";
@@ -115,7 +116,15 @@ describe("SyncPanel", () => {
     expect(wrapper.text()).toContain("GitHub doesn't accept ada-l's sign-in any more.");
     expect(wrapper.text()).toContain("Sign in again");
     expect(wrapper.text()).toContain("4,702 of the 5,000 points");
-    expect(wrapper.find(".allowance__bar--warning").exists()).toBe(true);
+    expect(wrapper.find(".progress__bar--ok").exists()).toBe(true);
+    expect(wrapper.find(".progress__bar--warning").exists()).toBe(true);
+  });
+
+  it("uses the sync problem table for an account's icon and tone", async () => {
+    const { wrapper } = await setup([status({ problem: "offline" })]);
+    const line = wrapper.get(".account__line");
+    expect(line.classes()).toContain("account__line--warning");
+    expect(wrapper.findComponent(WifiOff).exists()).toBe(true);
   });
 
   it("updates the countdown every second", async () => {
@@ -147,7 +156,7 @@ describe("SyncPanel", () => {
       status({ unreadable: ["acme/secret#12", "acme/secret#40"] }),
     ]);
     expect(wrapper.text()).toContain(
-      "GitHub won't let PRism read acme/secret#12 and acme/secret#40.",
+      "GitHub won't let PRism read acme/secret #12 and acme/secret #40.",
     );
     const button = wrapper.findAll("button").find((item) =>
       item.text().includes("Review access on GitHub"),

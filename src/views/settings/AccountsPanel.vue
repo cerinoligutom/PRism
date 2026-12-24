@@ -2,13 +2,13 @@
 import { ref } from "vue";
 import { ExternalLink, KeyRound, Plus } from "@lucide/vue";
 
-import { backend } from "@/api";
 import type { Account } from "@/api/types";
 import AccountRow from "@/components/accounts/AccountRow.vue";
 import AddAccountDialog from "@/components/accounts/AddAccountDialog.vue";
 import RemoveAccountDialog from "@/components/accounts/RemoveAccountDialog.vue";
 import SignInAgainDialog from "@/components/accounts/SignInAgainDialog.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
+import { useOpenLink } from "@/composables/useOpenLink";
 import { useNowEverySecond } from "@/composables/useNowSeconds";
 import { detectOs, keychainName } from "@/lib/platform";
 import { useAccountsStore } from "@/stores/accounts";
@@ -21,6 +21,7 @@ import SettingsOptions from "@/views/settings/SettingsOptions.vue";
 const accounts = useAccountsStore();
 const sync = useSyncStore();
 const toast = useToastStore();
+const { openGitHubAccess } = useOpenLink();
 const now = useNowEverySecond();
 const keychain = keychainName(detectOs());
 
@@ -49,12 +50,7 @@ function onConnected(account: Account): void {
 }
 
 async function reviewAccess(): Promise<void> {
-  try {
-    const url = await backend.githubAccessUrl();
-    await backend.openUrl(url);
-  } catch {
-    toast.show("Couldn't open GitHub.", { variant: "danger" });
-  }
+  await openGitHubAccess();
 }
 </script>
 

@@ -43,4 +43,11 @@ describe("PRismIconButton", () => {
     expect(wrapper.find(".tip kbd").exists()).toBe(false);
     expect(wrapper.get("button").attributes("aria-keyshortcuts")).toBeUndefined();
   });
+
+  it("hands quiet on to the button", () => {
+    const wrapper = mount(PRismIconButton, {
+      props: { label: "Move up", quiet: true },
+    });
+    expect(wrapper.get("button").classes()).toContain("btn-quiet");
+  });
 });

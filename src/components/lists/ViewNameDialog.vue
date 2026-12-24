@@ -2,6 +2,7 @@
 import { ref, watch } from "vue";
 
 import PRismConfirmDialog from "@/components/ui/PRismConfirmDialog.vue";
+import PRismField from "@/components/ui/PRismField.vue";
 import PRismInput from "@/components/ui/PRismInput.vue";
 
 const props = withDefaults(
@@ -59,36 +60,17 @@ function submit(): void {
     @confirm="submit"
   >
     <template #description>{{ props.description }}</template>
-    <label class="view-name-dialog__field">
-      <span class="view-name-dialog__label">Name</span>
-      <PRismInput
-        v-model="name"
-        :placeholder="props.placeholder"
-        @keydown.enter.prevent="submit"
-      />
-    </label>
-    <p v-if="error.length > 0" class="view-name-dialog__error" role="alert">
-      {{ error }}
-    </p>
+    <PRismField label="Name" :error="error">
+      <template #default="{ id, describedBy, invalid }">
+        <PRismInput
+          v-model="name"
+          :id="id"
+          :aria-describedby="describedBy"
+          :aria-invalid="invalid"
+          :placeholder="props.placeholder"
+          @keydown.enter.prevent="submit"
+        />
+      </template>
+    </PRismField>
   </PRismConfirmDialog>
 </template>
-
-<style scoped>
-.view-name-dialog__field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.view-name-dialog__label {
-  font-size: var(--fs-11);
-  font-weight: 600;
-  color: var(--text-mute);
-}
-
-.view-name-dialog__error {
-  margin: 0;
-  font-size: var(--fs-11);
-  color: var(--danger);
-}
-</style>

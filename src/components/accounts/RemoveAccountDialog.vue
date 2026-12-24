@@ -55,6 +55,8 @@ async function confirm(): Promise<void> {
     :title="title"
     confirm-label="Remove"
     variant="danger"
+    :error="errorMessage"
+    :busy="busy"
     @confirm="confirm"
   >
     <template #description>
@@ -63,20 +65,5 @@ async function confirm(): Promise<void> {
         archived, and the sign-in in {{ keychain }}. Nothing changes on GitHub.
       </span>
     </template>
-    <p v-if="errorMessage !== null" class="remove-account__error" role="alert">
-      {{ errorMessage }}
-    </p>
   </PRismConfirmDialog>
 </template>
-
-<style scoped>
-.remove-account__error {
-  margin: 12px 0 0;
-  padding: 9px 12px;
-  border-radius: var(--r-3);
-  background: var(--danger-bg);
-  color: var(--danger);
-  font-size: var(--fs-12);
-  line-height: 1.45;
-}
-</style>

@@ -1,20 +1,19 @@
 <script setup lang="ts">
-import type { Component } from "vue";
 import { RadioGroupItem, RadioGroupRoot } from "reka-ui";
 
 export interface SegmentedOption {
   readonly value: string;
   readonly label: string;
-  readonly icon?: Component;
 }
 
 interface Props {
   modelValue: string;
   options: readonly SegmentedOption[];
+  size?: "sm" | "md";
   ariaLabel?: string;
 }
 
-defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), { size: "md" });
 
 const emit = defineEmits<{
   (event: "update:modelValue", value: string): void;
@@ -28,6 +27,7 @@ function onChange(value: unknown): void {
 <template>
   <RadioGroupRoot
     class="segmented"
+    :class="{ 'segmented--sm': props.size === 'sm' }"
     :model-value="modelValue"
     :aria-label="ariaLabel"
     @update:model-value="onChange"
@@ -39,12 +39,6 @@ function onChange(value: unknown): void {
       class="segmented__item"
       :class="{ active: option.value === modelValue }"
     >
-      <component
-        :is="option.icon"
-        v-if="option.icon"
-        class="icon icon--xs"
-        aria-hidden="true"
-      />
       <span>{{ option.label }}</span>
     </RadioGroupItem>
   </RadioGroupRoot>

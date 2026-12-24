@@ -84,6 +84,7 @@ export const useInboxStore = defineStore("inbox", () => {
       return false;
     }
     toast.show(message, {
+      variant: "success",
       action: {
         label: "Undo",
         run: () => {
@@ -115,6 +116,7 @@ export const useInboxStore = defineStore("inbox", () => {
       return false;
     }
     toast.show(message, {
+      variant: "success",
       action: {
         label: "Undo",
         run: () => {

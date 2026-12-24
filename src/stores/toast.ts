@@ -41,6 +41,10 @@ export const useToastStore = defineStore("toast", () => {
   }
 
   function show(message: string, options: ToastOptions = {}): string {
+    // One with an action stays: it can be the only way back for a different change.
+    for (const toast of toasts.value) {
+      if (toast.message === message && toast.action === undefined) remove(toast.id);
+    }
     const id = makeId();
     const duration =
       options.duration ??

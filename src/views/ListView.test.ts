@@ -193,8 +193,8 @@ describe("ListView", () => {
 
   it("shows the list name, its rows, sort and group and Save as view", async () => {
     const { wrapper } = await setup();
-    expect(wrapper.get(".list__title").text()).toBe("Authored by me");
-    expect(wrapper.find(".list__summary").exists()).toBe(false);
+    expect(wrapper.get(".page-head__title").text()).toBe("Authored by me");
+    expect(wrapper.find(".page-head__summary").exists()).toBe(false);
     expect(wrapper.get(".list-group__title").text()).toBe("All pull requests");
     expect(wrapper.get(".list-group__count").text()).toBe("2");
     expect(wrapper.findAll("[data-row-title]").map((item) => item.text())).toEqual([
@@ -301,7 +301,7 @@ describe("ListView", () => {
     const groups = wrapper.findAll("section.list-group");
     expect(groups).toHaveLength(2);
     expect(wrapper.findAll(".list-group__columns")).toHaveLength(0);
-    expect(wrapper.get(".list__summary").text()).toBe("2 pull requests");
+    expect(wrapper.get(".page-head__summary").text()).toBe("2 pull requests");
     expect(wrapper.findAll("[data-open-all]")).toHaveLength(4);
     wrapper.unmount();
   });
@@ -314,7 +314,7 @@ describe("ListView", () => {
     expect(wrapper.find(".list-group__columns").exists()).toBe(false);
     expect(wrapper.find(".list-group__placeholder").exists()).toBe(false);
     expect(wrapper.find(".list-group__toggle").exists()).toBe(false);
-    expect(wrapper.find(".list__summary").exists()).toBe(false);
+    expect(wrapper.find(".page-head__summary").exists()).toBe(false);
     wrapper.unmount();
   });
 
@@ -366,7 +366,7 @@ describe("ListView", () => {
 
   it("renames, updates and deletes a saved view", async () => {
     const { wrapper, router, settingsStore } = await setup("/view/v1");
-    expect(wrapper.get(".list__title").text()).toBe("Failing");
+    expect(wrapper.get(".page-head__title").text()).toBe("Failing");
     expect(wrapper.findAll("[data-row-title]").map((item) => item.text())).toEqual([
       "Failing review request",
       "Failing web pull request",
@@ -395,7 +395,7 @@ describe("ListView", () => {
     await settle();
     await nextTick();
     expect(settingsStore.settings.views[0]?.name).toBe("Still failing");
-    expect(wrapper.get(".list__title").text()).toBe("Still failing");
+    expect(wrapper.get(".page-head__title").text()).toBe("Still failing");
 
     const remove = wrapper.findAll("button").find((button) => button.text() === "Delete");
     await remove?.trigger("click");
@@ -427,8 +427,8 @@ describe("ListView", () => {
   it("shows only the message when a saved view no longer exists", async () => {
     const { wrapper } = await setup("/view/missing");
     expect(wrapper.text()).toContain("This view doesn't exist any more.");
-    expect(wrapper.find(".list__head").exists()).toBe(false);
-    expect(wrapper.find(".list__summary").exists()).toBe(false);
+    expect(wrapper.find(".page-head").exists()).toBe(false);
+    expect(wrapper.find(".page-head__summary").exists()).toBe(false);
     expect(wrapper.find("[data-search-input]").exists()).toBe(false);
     expect(wrapper.find(".list__toolbar").exists()).toBe(false);
     expect(wrapper.findAll("button")).toHaveLength(0);

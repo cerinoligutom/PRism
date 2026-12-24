@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
-import { Monitor, Moon, Rows2, Rows3, Sun } from "@lucide/vue";
 import { SliderRoot, SliderThumb } from "reka-ui";
 
 import PRismSegmented from "@/components/ui/PRismSegmented.vue";
@@ -17,14 +16,14 @@ const appearance = useAppearanceStore();
 const hue = ref(appearance.accent.h);
 
 const themeOptions = [
-  { value: "system", label: "System", icon: Monitor },
-  { value: "light", label: "Light", icon: Sun },
-  { value: "dark", label: "Dark", icon: Moon },
+  { value: "system", label: "System" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
 ];
 
 const densityOptions = [
-  { value: "comfortable", label: "Comfortable", icon: Rows2 },
-  { value: "compact", label: "Compact", icon: Rows3 },
+  { value: "comfortable", label: "Comfortable" },
+  { value: "compact", label: "Compact" },
 ];
 
 function onTheme(value: string): void {
@@ -82,6 +81,7 @@ watch(
           <PRismSegmented
             :model-value="appearance.mode"
             :options="themeOptions"
+            size="sm"
             aria-label="Theme"
             @update:model-value="onTheme"
           />
@@ -92,6 +92,7 @@ watch(
           <PRismSegmented
             :model-value="appearance.density"
             :options="densityOptions"
+            size="sm"
             aria-label="Density"
             @update:model-value="onDensity"
           />
@@ -186,10 +187,5 @@ watch(
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
   top: -4px;
   cursor: grab;
-}
-
-.hue__thumb:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
 }
 </style>

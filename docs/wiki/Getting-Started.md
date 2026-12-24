@@ -58,7 +58,7 @@ pnpm tauri:dev    # the real app
 - `limited`: GitHub is limiting requests, with 140 of 5,000 points left.
 - `two-accounts`: two accounts, including a shared pull request in both.
 - `many`: 500 pull requests in one account.
-- `outage`: GitHub is having a problem.
+- `outage`: GitHub has a problem.
 - `keychain`: the system keychain can't be read.
 - `unexpected`: syncing failed for another reason.
 - `unreadable`: two pull requests GitHub won't let PRism read.

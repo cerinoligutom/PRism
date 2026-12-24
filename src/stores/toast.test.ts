@@ -119,4 +119,28 @@ describe("toast store", () => {
     store.countDown(1000);
     expect(store.toasts).toHaveLength(4);
   });
+
+  it("replaces an earlier toast with the same message", () => {
+    const store = useToastStore();
+    store.show("Other", { duration: 0 });
+    const first = store.show("Couldn't open the link.", { variant: "danger" });
+    const second = store.show("Couldn't open the link.", { variant: "danger" });
+    expect(store.toasts.map((toast) => toast.message)).toEqual([
+      "Other",
+      "Couldn't open the link.",
+    ]);
+    expect(store.toasts.map((toast) => toast.id)).not.toContain(first);
+    expect(store.toasts.at(-1)?.id).toBe(second);
+  });
+
+  it("keeps both when each has its own way back", () => {
+    const store = useToastStore();
+    const firstRun = vi.fn();
+    const message = "Marked as done in acme/web #482";
+    const first = store.show(message, { action: { label: "Undo", run: firstRun } });
+    store.show(message, { action: { label: "Undo", run: vi.fn() } });
+    expect(store.toasts).toHaveLength(2);
+    store.runAction(first);
+    expect(firstRun).toHaveBeenCalledOnce();
+  });
 });

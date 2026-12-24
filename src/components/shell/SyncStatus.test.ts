@@ -69,12 +69,13 @@ describe("SyncStatus", () => {
   it("shows a problem in a few words", () => {
     expect(setup([status({ problem: "signed_out" })]).text()).toBe("Signed out");
     expect(setup([status({ problem: "offline" })]).text()).toBe("Offline");
-    expect(setup([status({ problem: "rate_limited" })]).text()).toBe("Rate limited");
+    expect(setup([status({ problem: "outage" })]).text()).toBe("GitHub has a problem");
+    expect(setup([status({ problem: "rate_limited" })]).text()).toBe("Limited by GitHub");
   });
 
   it("turns its icon while it syncs, also while a problem is shown", () => {
     const busy = (overrides: Partial<SyncStatusData>): boolean =>
-      setup([status(overrides)]).get("button").classes().includes("sync--busy");
+      setup([status(overrides)]).find(".sync__icon").classes().includes("icon--spin");
     expect(busy({ phase: "syncing" })).toBe(true);
     expect(busy({ phase: "syncing", problem: "offline" })).toBe(true);
     expect(busy({ problem: "offline" })).toBe(false);

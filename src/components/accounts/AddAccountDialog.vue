@@ -5,6 +5,7 @@ import type { Account } from "@/api/types";
 import SignInFlow from "@/components/accounts/SignInFlow.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismDialog from "@/components/ui/PRismDialog.vue";
+import PRismField from "@/components/ui/PRismField.vue";
 import PRismInput from "@/components/ui/PRismInput.vue";
 
 const open = defineModel<boolean>("open", { required: true });
@@ -38,16 +39,23 @@ function onSignedIn(account: Account): void {
           Sign out of GitHub in your browser first, or switch to the other account
           there. GitHub connects the one that's signed in.
         </p>
-        <label class="field">
-          Name
-          <PRismInput
-            v-model="name"
-            placeholder="Such as Work"
-            autocomplete="off"
-            :spellcheck="false"
-          />
-          <small>Without a name PRism shows the login.</small>
-        </label>
+        <PRismField
+          label="Name"
+          help="Without a name PRism shows the login."
+          class="account-dialog__field"
+        >
+          <template #default="{ id, describedBy, invalid }">
+            <PRismInput
+              v-model="name"
+              :id="id"
+              :aria-describedby="describedBy"
+              :aria-invalid="invalid"
+              placeholder="Such as Work"
+              autocomplete="off"
+              :spellcheck="false"
+            />
+          </template>
+        </PRismField>
       </form>
     </template>
     <SignInFlow
@@ -71,19 +79,7 @@ function onSignedIn(account: Account): void {
   margin: 0;
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
+.account-dialog__field {
   margin-top: 12px;
-  font-size: var(--fs-12);
-  font-weight: 500;
-  color: var(--text);
-}
-
-.field small {
-  font-size: var(--fs-11);
-  font-weight: 400;
-  color: var(--text-faint);
 }
 </style>

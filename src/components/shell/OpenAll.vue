@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, type Component } from "vue";
 
-import { backend } from "@/api";
 import type { Row } from "@/api/types";
 import GitHubIcon from "@/components/ui/GitHubIcon.vue";
 import PRismConfirmDialog from "@/components/ui/PRismConfirmDialog.vue";
 import PRismIconButton from "@/components/ui/PRismIconButton.vue";
 import UnravelIcon from "@/components/ui/UnravelIcon.vue";
+import { useOpenLink } from "@/composables/useOpenLink";
 import { unravelUrl } from "@/lib/links";
-import { useToastStore } from "@/stores/toast";
 
 interface OpenTarget {
   readonly id: "unravel" | "github";
@@ -44,7 +43,7 @@ const props = defineProps<{
   rows: readonly Row[];
 }>();
 
-const toast = useToastStore();
+const { openLink } = useOpenLink();
 const opening = ref(false);
 const asking = ref(false);
 /** What the question is about. It stays after the answer, so the title doesn't change while the dialog fades. */
@@ -78,16 +77,7 @@ async function openAddresses(addresses: readonly string[]): Promise<void> {
   opening.value = true;
   try {
     for (const address of addresses) {
-      try {
-        await backend.openUrl(address);
-      } catch {
-        const message =
-          addresses.length === 1
-            ? "Couldn't open the link."
-            : "Couldn't open the links.";
-        toast.show(message, { variant: "danger" });
-        return;
-      }
+      if (!(await openLink(address))) return;
     }
   } finally {
     opening.value = false;
@@ -117,7 +107,7 @@ function onConfirm(): void {
       :key="option.target.id"
       :label="option.label"
       size="sm"
-      class="open-all__button"
+      quiet
       :data-open-all="option.target.id"
       @click="onClick(option)"
     >
@@ -140,13 +130,5 @@ function onConfirm(): void {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-}
-
-.open-all :deep(.open-all__button.btn-ghost) {
-  color: var(--text-faint);
-}
-
-.open-all :deep(.open-all__button.btn-ghost:hover:not(:disabled)) {
-  color: var(--text);
 }
 </style>

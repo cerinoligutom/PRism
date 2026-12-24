@@ -1,22 +1,25 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, type Component } from "vue";
 import {
   Archive,
   ExternalLink,
-  EyeOff,
   RefreshCw,
-  ShieldAlert,
 } from "@lucide/vue";
 
-import { backend } from "@/api";
 import type { Account, SyncStatus } from "@/api/types";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismCallout from "@/components/ui/PRismCallout.vue";
+import PRismProgress from "@/components/ui/PRismProgress.vue";
 import PRismSelect from "@/components/ui/PRismSelect.vue";
+import { useOpenLink } from "@/composables/useOpenLink";
 import { useNowEverySecond } from "@/composables/useNowSeconds";
 import { usePlatformModifier } from "@/composables/usePlatformModifier";
 import { archiveDaysChoices, syncIntervalChoices } from "@/lib/settingsChoices";
+import {
+  SYNC_PROBLEMS,
+  type SyncProblemTone,
+} from "@/lib/syncProblems";
 import {
   allowancePercent,
   allowanceText,
@@ -27,7 +30,6 @@ import {
 import { useAccountsStore } from "@/stores/accounts";
 import { useSettingsStore } from "@/stores/settings";
 import { useSyncStore } from "@/stores/sync";
-import { useToastStore } from "@/stores/toast";
 import SettingsGroup from "@/views/settings/SettingsGroup.vue";
 import SettingsOption from "@/views/settings/SettingsOption.vue";
 import SettingsOptions from "@/views/settings/SettingsOptions.vue";
@@ -36,6 +38,8 @@ interface AccountRow {
   readonly account: Account;
   readonly status: SyncStatus | null;
   readonly problem: SyncStatus["problem"];
+  readonly problemIcon: Component | null;
+  readonly problemTone: SyncProblemTone | null;
   readonly statusText: string;
   readonly budget: SyncStatus["budget"];
   readonly percent: number;
@@ -46,7 +50,7 @@ interface AccountRow {
 const accounts = useAccountsStore();
 const settings = useSettingsStore();
 const sync = useSyncStore();
-const toast = useToastStore();
+const { openGitHubAccess } = useOpenLink();
 const modifier = usePlatformModifier();
 const now = useNowEverySecond();
 
@@ -69,10 +73,14 @@ const rows = computed<AccountRow[]>(() =>
     const status =
       sync.statuses.find((entry) => entry.account_id === account.id) ?? null;
     const budget = status?.budget ?? null;
+    const problem = status?.problem ?? null;
+    const problemEntry = problem === null ? null : SYNC_PROBLEMS[problem];
     return {
       account,
       status,
-      problem: status?.problem ?? null,
+      problem,
+      problemIcon: problemEntry?.icon ?? null,
+      problemTone: problemEntry?.tone ?? null,
       statusText:
         status === null
           ? "Not synced yet"
@@ -100,14 +108,8 @@ function setArchiveDays(value: string): void {
 }
 
 async function reviewAccess(): Promise<void> {
-  try {
-    const url = await backend.githubAccessUrl();
-    await backend.openUrl(url);
-  } catch {
-    toast.show("Couldn't open GitHub.", { variant: "danger" });
-  }
+  await openGitHubAccess();
 }
-
 </script>
 
 <template>
@@ -122,6 +124,7 @@ async function reviewAccess(): Promise<void> {
           <PRismSelect
             :model-value="String(settings.settings.sync_seconds)"
             :options="syncSeconds"
+            size="sm"
             aria-label="Look for changes on GitHub"
             @update:model-value="setSyncSeconds"
           />
@@ -136,6 +139,7 @@ async function reviewAccess(): Promise<void> {
           <PRismSelect
             :model-value="String(settings.settings.archive_after_days)"
             :options="archiveDays"
+            size="sm"
             aria-label="Archive merged and closed pull requests"
             @update:model-value="setArchiveDays"
           />
@@ -165,29 +169,24 @@ async function reviewAccess(): Promise<void> {
           <div class="account__name account__name--row">{{ row.account.label }}</div>
           <div
             class="account__line"
-            :class="{ 'account__line--danger': row.problem !== null }"
+            :class="row.problemTone === null ? undefined : `account__line--${row.problemTone}`"
           >
-            <ShieldAlert
-              v-if="row.problem !== null"
+            <component
+              :is="row.problemIcon"
+              v-if="row.problemIcon !== null"
               class="icon icon--xs"
               aria-hidden="true"
             />
             <span>{{ row.statusText }}</span>
           </div>
           <div v-if="row.budget !== null" class="allowance">
-            <span
+            <PRismProgress
               class="allowance__bar"
-              role="progressbar"
-              aria-label="GitHub allowance"
-              :aria-valuemin="0"
-              :aria-valuemax="100"
-              :aria-valuenow="Math.round(row.percent)"
-            >
-              <i
-                :class="{ 'allowance__bar--warning': row.low }"
-                :style="{ width: `${row.percent}%` }"
-              ></i>
-            </span>
+              :value="Math.round(row.percent)"
+              :max="100"
+              label="GitHub allowance"
+              :tone="row.low ? 'warning' : 'ok'"
+            />
             <span>{{ row.allowance }}</span>
           </div>
         </div>
@@ -203,12 +202,9 @@ async function reviewAccess(): Promise<void> {
     <PRismCallout
       v-if="sync.unreadable.length > 0"
       variant="info"
-      flat
+      :icon="SYNC_PROBLEMS.unreadable.icon"
       class="hint-row"
     >
-      <template #icon>
-        <EyeOff class="icon" aria-hidden="true" />
-      </template>
       {{ unreadable }}
       <template #actions>
         <PRismButton size="sm" @click="reviewAccess">
@@ -260,6 +256,10 @@ async function reviewAccess(): Promise<void> {
   gap: 6px;
 }
 
+.account__line--warning {
+  color: var(--warning);
+}
+
 .account__line--danger {
   color: var(--danger);
 }
@@ -275,22 +275,7 @@ async function reviewAccess(): Promise<void> {
 
 .allowance__bar {
   width: 140px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--bg-5);
-  overflow: hidden;
   flex: none;
-}
-
-.allowance__bar i {
-  display: block;
-  height: 100%;
-  background: var(--success);
-  border-radius: 2px;
-}
-
-.allowance__bar i.allowance__bar--warning {
-  background: var(--warning);
 }
 
 .hint-row {
