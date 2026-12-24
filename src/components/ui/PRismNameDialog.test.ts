@@ -2,7 +2,7 @@ import { nextTick } from "vue";
 import { mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
-import ViewNameDialog from "./ViewNameDialog.vue";
+import PRismNameDialog from "./PRismNameDialog.vue";
 
 function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
@@ -23,14 +23,15 @@ function bodyInput(): HTMLInputElement {
 }
 
 async function openDialog(
-  props: Partial<InstanceType<typeof ViewNameDialog>["$props"]> = {},
+  props: Partial<InstanceType<typeof PRismNameDialog>["$props"]> = {},
 ): Promise<VueWrapper> {
-  const wrapper = mount(ViewNameDialog, {
+  const wrapper = mount(PRismNameDialog, {
     props: {
       open: true,
       title: "Save as view",
       confirmLabel: "Save",
       initialName: "Authored by me",
+      emptyError: "Give the view a name.",
       ...props,
     },
     attachTo: document.body,
@@ -40,7 +41,7 @@ async function openDialog(
   return wrapper;
 }
 
-describe("ViewNameDialog", () => {
+describe("PRismNameDialog", () => {
   let wrapper: VueWrapper | null = null;
 
   afterEach(() => {
@@ -80,6 +81,24 @@ describe("ViewNameDialog", () => {
     expect(document.body.querySelector('[role="alert"]')?.textContent).toContain(
       "Give the view a name.",
     );
+  });
+
+  it("submits an empty name when that's allowed", async () => {
+    wrapper = await openDialog({
+      initialName: "Work",
+      emptyError: undefined,
+      help: "Without a name PRism shows the login",
+    });
+    expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(
+      "Without a name PRism shows the login",
+    );
+    const input = bodyInput();
+    input.value = " ";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await nextTick();
+    bodyButton("Save").click();
+    await nextTick();
+    expect(wrapper.emitted("submit")?.[0]).toEqual([""]);
   });
 
   it("submits when Enter is pressed in the field", async () => {

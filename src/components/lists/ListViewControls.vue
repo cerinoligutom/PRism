@@ -4,9 +4,9 @@ import { useRouter } from "vue-router";
 
 import type { Group, ListName, Sort, View } from "@/api/types";
 import FilterChips from "@/components/lists/FilterChips.vue";
-import ViewNameDialog from "@/components/lists/ViewNameDialog.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismConfirmDialog from "@/components/ui/PRismConfirmDialog.vue";
+import PRismNameDialog from "@/components/ui/PRismNameDialog.vue";
 import PRismSelect from "@/components/ui/PRismSelect.vue";
 import { GROUP_LABELS, listName, SORT_LABELS } from "@/lib/lists";
 import { isSort } from "@/lib/query";
@@ -144,20 +144,23 @@ async function deleteView(): Promise<void> {
     </PRismButton>
   </div>
 
-  <ViewNameDialog
+  <PRismNameDialog
     v-model:open="saveDialogOpen"
     title="Save as view"
     confirm-label="Save"
     :initial-name="listName(props.list)"
     description="Give this view a name so you can find it again."
+    placeholder="View name"
+    empty-error="Give the view a name."
     @submit="saveAsView"
   />
-  <ViewNameDialog
+  <PRismNameDialog
     v-model:open="renameDialogOpen"
     title="Rename view"
     confirm-label="Rename"
     :initial-name="props.view?.name ?? ''"
-    description="Choose a new name for this view."
+    placeholder="View name"
+    empty-error="Give the view a name."
     @submit="renameView"
   />
   <PRismConfirmDialog

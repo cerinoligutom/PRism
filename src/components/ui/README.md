@@ -38,6 +38,7 @@ Concrete trigger: you're about to copy-paste `class="btn btn-primary btn-lg"` fo
 - `PRismCallout` `icon` - replaces the variant's own icon (`Info`, `TriangleAlert` or `CircleAlert`); use it when a problem has an icon of its own, such as a sync problem from `lib/syncProblems.ts`.
 - `PRismConfirmDialog` `error` - shows a danger callout with `role="alert"` above the buttons when the action fails.
 - `PRismConfirmDialog` `busy` - disables the confirm button and marks it `aria-busy` while the action runs.
+- `PRismNameDialog` (`title`, `confirmLabel`, `initialName`, `help`, `emptyError`) - a confirm dialog with one field for a name. Without `emptyError` an empty name is allowed.
 - `PRismInput` - has no `size` or `mono`: its field is always 28px, and monospace belongs to code and not to an input.
 - `.text-button` (in `primitives.css`) - a quiet inline button that shows more text or more lines, 12/500 and underlined on hover; links in the accent colour jump to another place instead.
 - `.icon--spin` (in `primitives.css`) - turns an icon once every 1.1s for a waiting state; reduced motion stops it.

@@ -12,11 +12,11 @@ const props = withDefaults(
     initialName: string;
     description?: string;
     placeholder?: string;
+    help?: string;
+    /** What it says when somebody confirms without a name. Leave it out when that's allowed. */
+    emptyError?: string;
   }>(),
-  {
-    description: "Give this view a name so you can find it again.",
-    placeholder: "View name",
-  },
+  { description: "", placeholder: "", help: "", emptyError: undefined },
 );
 
 const open = defineModel<boolean>("open", { required: true });
@@ -43,8 +43,8 @@ watch(name, () => {
 
 function submit(): void {
   const trimmed = name.value.trim();
-  if (trimmed.length === 0) {
-    error.value = "Give the view a name.";
+  if (trimmed.length === 0 && props.emptyError !== undefined) {
+    error.value = props.emptyError;
     return;
   }
   emit("submit", trimmed);
@@ -59,8 +59,8 @@ function submit(): void {
     :confirm-label="props.confirmLabel"
     @confirm="submit"
   >
-    <template #description>{{ props.description }}</template>
-    <PRismField label="Name" :error="error">
+    <template v-if="props.description !== ''" #description>{{ props.description }}</template>
+    <PRismField label="Name" :help="props.help" :error="error">
       <template #default="{ id, describedBy, invalid }">
         <PRismInput
           v-model="name"
