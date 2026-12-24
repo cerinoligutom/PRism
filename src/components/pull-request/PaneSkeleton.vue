@@ -53,10 +53,17 @@ defineProps<{
 .skeleton__durations,
 .skeleton__activity {
   display: block;
-  height: 16px;
   margin-top: 12px;
   border-radius: var(--r-2);
   background: var(--bg-3);
+}
+
+.skeleton__durations {
+  height: 17px;
+}
+
+.skeleton__activity {
+  height: 18px;
 }
 
 .skeleton__jump {

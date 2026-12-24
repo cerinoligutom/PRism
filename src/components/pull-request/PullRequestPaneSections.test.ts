@@ -190,9 +190,12 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
         .find((comment) => comment.find(".comment__head--bot").exists());
     expect(botToggle.attributes("aria-expanded")).toBe("false");
     expect(botToggle.text()).toContain("Bot body text");
+    expect(botToggle.find(".line-chevron").exists()).toBe(true);
+    expect(botToggle.element.lastElementChild?.classList.contains("line-chevron")).toBe(true);
     expect(botComment()?.find(".comment__body").exists()).toBe(false);
     await botToggle.trigger("click");
     expect(botToggle.attributes("aria-expanded")).toBe("true");
+    expect(botToggle.element.lastElementChild?.classList.contains("line-chevron")).toBe(true);
     expect(botComment()?.find(".comment__body").text()).toContain("Bot body text");
     await botToggle.trigger("click");
     expect(botComment()?.find(".comment__body").exists()).toBe(false);
@@ -285,10 +288,16 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     const { wrapper } = await mountPane({ row });
     await settle();
     const more = buttonWithText(wrapper, "Show 2 earlier");
+    expect(more.classes()).toContain("text-button");
     expect(wrapper.text()).not.toContain("Commit 0");
     await more.trigger("click");
     expect(wrapper.text()).toContain("Commit 0");
-    expect(wrapper.findAll("button").some((b) => b.text().includes("earlier"))).toBe(false);
+    const fewer = buttonWithText(wrapper, "Show fewer");
+    expect(fewer.classes()).toContain("text-button");
+    expect(fewer.attributes("aria-expanded")).toBe("true");
+    await fewer.trigger("click");
+    expect(wrapper.text()).not.toContain("Commit 0");
+    expect(buttonWithText(wrapper, "Show 2 earlier").exists()).toBe(true);
   });
 
   it("lists failed checks first, running second and unfolds passed ones", async () => {

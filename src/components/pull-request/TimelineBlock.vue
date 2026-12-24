@@ -22,7 +22,6 @@ import {
   type TimelineLine,
   type TimelineTone,
 } from "@/lib/pullRequestTimeline";
-import GhostButton from "./GhostButton.vue";
 import LineChevron from "./LineChevron.vue";
 import PaneBlock from "./PaneBlock.vue";
 
@@ -87,10 +86,15 @@ function commitText(event: Event): string {
     heading-id="timeline-title"
     label="Timeline"
   >
-    <div v-if="clip.hidden > 0" class="timeline__more">
-      <GhostButton :aria-expanded="false" @click="showEarlier = true">
-        Show {{ formatNumber(clip.hidden) }} earlier
-      </GhostButton>
+    <div v-if="showEarlier || clip.hidden > 0" class="timeline__more">
+      <button
+        type="button"
+        class="text-button"
+        :aria-expanded="showEarlier"
+        @click="showEarlier = !showEarlier"
+      >
+        {{ showEarlier ? "Show fewer" : `Show ${formatNumber(clip.hidden)} earlier` }}
+      </button>
     </div>
 
     <template v-for="line in clip.visible" :key="line.id">

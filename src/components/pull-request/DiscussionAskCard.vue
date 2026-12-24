@@ -24,7 +24,6 @@ import AskFoot from "./AskFoot.vue";
 import CommentFrame from "./CommentFrame.vue";
 import CommentItem from "./CommentItem.vue";
 import ExpandableHtml from "./ExpandableHtml.vue";
-import GhostButton from "./GhostButton.vue";
 
 const props = defineProps<{
   ask: Ask;
@@ -56,7 +55,6 @@ const descriptionFallback = computed<string | null>(() =>
   props.detail.description.trim() === "" ? props.ask.excerpt : null,
 );
 const fallbackAuthor = computed<string>(() => props.ask.person?.login ?? DELETED_ACCOUNT);
-const fallbackTime = computed<string>(() => formatRelativeAgo(props.ask.at, props.now));
 </script>
 
 <template>
@@ -64,16 +62,12 @@ const fallbackTime = computed<string>(() => formatRelativeAgo(props.ask.at, prop
     class="thread"
     :icon="askIcon"
     :look="askLook"
+    title="Discussion"
     aria-label="Discussion"
   >
-    <template #title>
-      <span class="thread__path thread__path--plain">Discussion</span>
-    </template>
     <template #side>
-      <span class="thread__state thread__state--ask">
-        <template v-if="askOld">{{ askVerb }} <PRismAge :at="ask.at" :now="now" ago :active="true" /></template>
-        <template v-else>{{ stateText }}</template>
-      </span>
+      <template v-if="askOld">{{ askVerb }} <PRismAge :at="ask.at" :now="now" ago :active="true" /></template>
+      <template v-else>{{ stateText }}</template>
     </template>
 
     <CommentItem
@@ -107,36 +101,32 @@ const fallbackTime = computed<string>(() => formatRelativeAgo(props.ask.at, prop
       v-else
       :login="fallbackAuthor"
       :avatar-url="ask.person?.avatar_url ?? null"
+      :time="formatRelativeAgo(ask.at, now)"
+      :is-new="ask.is_new"
       :data-seen-for="ask.key"
     >
-      <template #behind>
-        <PRismAge v-if="askOld" :at="ask.at" :now="now" ago :active="true" />
-        <span v-else class="comment__time">{{ fallbackTime }}</span>
-        <span v-if="ask.is_new" class="new-tag">New</span>
-      </template>
       <PRismMarkdown :html="null" :url="ask.url" :fallback="ask.excerpt" />
     </CommentFrame>
 
     <AskFoot :url="ask.url" @done="emit('done', ask.key)">
-      <GhostButton
+      <button
         v-if="moreCount > 0"
+        type="button"
+        class="text-button discussion-more"
         @click="emit('jump', 'discussion')"
       >
         {{ formatNumber(moreCount) }} more in the discussion
-      </GhostButton>
+      </button>
     </AskFoot>
   </AskCard>
 </template>
 
 <style scoped>
-.comment__time {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+.discussion-more {
+  color: var(--accent-strong);
 }
 
-.new-tag {
-  font-size: var(--fs-10);
-  font-weight: 600;
+.discussion-more:hover {
   color: var(--accent-strong);
 }
 </style>

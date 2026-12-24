@@ -4,6 +4,7 @@ import { computed, ref } from "vue";
 import type { Ask, CommentDetail, ThreadDetail } from "@/api/types";
 import PRismAge from "@/components/ui/PRismAge.vue";
 import { askLine } from "@/lib/asks";
+import { formatNumber } from "@/lib/format";
 import { isOld } from "@/lib/signals";
 import {
   askEventText,
@@ -13,7 +14,6 @@ import {
 import AskCard from "./AskCard.vue";
 import AskFoot from "./AskFoot.vue";
 import CommentItem from "./CommentItem.vue";
-import GhostButton from "./GhostButton.vue";
 import HunkView from "./HunkView.vue";
 
 const props = withDefaults(
@@ -34,6 +34,9 @@ const emit = defineEmits<{ done: [askKey: string] }>();
 
 const middleOpen = ref(false);
 const split = computed(() => splitThreadComments(props.thread.comments));
+const laterComments = computed(() =>
+  middleOpen.value ? [...split.value.middle, ...split.value.tail] : split.value.tail,
+);
 const pathLine = computed<string>(() =>
   props.thread.line === null ? props.thread.path : `${props.thread.path}:${props.thread.line}`,
 );
@@ -78,16 +81,13 @@ function markDone(): void {
     :head="ask !== null"
     :icon="askIcon"
     :look="askLook"
+    :title="pathLine"
+    path
     :aria-label="pathLine"
   >
-    <template v-if="ask !== null" #title>
-      <span class="thread__path"><bdi>{{ pathLine }}</bdi></span>
-    </template>
     <template v-if="ask !== null" #side>
-      <span class="thread__state thread__state--ask">
-        <template v-if="askOld">{{ askVerb }} <PRismAge :at="ask.at" :now="now" ago :active="true" /></template>
-        <template v-else>{{ stateText }}</template>
-      </span>
+      <template v-if="askOld">{{ askVerb }} <PRismAge :at="ask.at" :now="now" ago :active="true" /></template>
+      <template v-else>{{ stateText }}</template>
     </template>
 
     <HunkView v-if="thread.hunk.trim() !== ''" :hunk="thread.hunk" :path="thread.path" />
@@ -100,36 +100,24 @@ function markDone(): void {
         :now="now"
         :data-seen-for="seenAttr(comment)"
       />
-      <template v-if="split.hiddenCount > 0">
-        <div v-if="!middleOpen" class="thread__more-row">
-          <GhostButton :aria-expanded="false" @click="middleOpen = true">
-            {{ split.hiddenCount }} more comments
-          </GhostButton>
-        </div>
-        <template v-else>
-          <CommentItem
-            v-for="comment in split.middle"
-            :key="comment.id"
-            :comment="comment"
-            :is-new="isNew(comment)"
-            :now="now"
-            :data-seen-for="seenAttr(comment)"
-          />
-        </template>
-      </template>
+      <div v-if="split.hiddenCount > 0" class="thread__more-row">
+        <button
+          type="button"
+          class="text-button"
+          :aria-expanded="middleOpen"
+          @click="middleOpen = !middleOpen"
+        >
+          {{ middleOpen ? "Show fewer comments" : `Show ${formatNumber(split.hiddenCount)} more comments` }}
+        </button>
+      </div>
       <CommentItem
-        v-for="comment in split.tail"
+        v-for="comment in laterComments"
         :key="comment.id"
         :comment="comment"
         :is-new="isNew(comment)"
         :now="now"
         :data-seen-for="seenAttr(comment)"
       />
-      <div v-if="split.hiddenCount > 0 && middleOpen" class="thread__more-row">
-        <GhostButton :aria-expanded="true" @click="middleOpen = false">
-          Show fewer comments
-        </GhostButton>
-      </div>
     </div>
     <AskFoot
       :url="ask?.url ?? thread.url"

@@ -4,9 +4,11 @@ import { ExternalLink } from "@lucide/vue";
 
 import type { Ask, PullRequestKey, Row } from "@/api/types";
 import PRismButton from "@/components/ui/PRismButton.vue";
+import PRismEmpty from "@/components/ui/PRismEmpty.vue";
 import PRismMark from "@/components/ui/PRismMark.vue";
 import PRismRing from "@/components/ui/PRismRing.vue";
 import { useNowSeconds } from "@/composables/useNowSeconds";
+import { useOpenLink } from "@/composables/useOpenLink";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
 import { useRowActions } from "@/composables/useRowActions";
 import { keyText } from "@/lib/keys";
@@ -29,7 +31,6 @@ import ReviewersBlock from "./ReviewersBlock.vue";
 import ThreadCard from "./ThreadCard.vue";
 import ThreadsPart from "./ThreadsPart.vue";
 import TimelineBlock from "./TimelineBlock.vue";
-import { openExternal } from "./openExternal";
 import { usePaneDetail } from "./usePaneDetail";
 import { usePaneScroll } from "./usePaneScroll";
 import { usePaneSeen } from "./usePaneSeen";
@@ -46,6 +47,7 @@ const inbox = useInboxStore();
 const open = useOpenPullRequest();
 const rowActions = useRowActions();
 const now = useNowSeconds();
+const { openLink } = useOpenLink();
 
 const flashAskKey = ref<string | null>(null);
 const scrollEl = ref<HTMLElement | null>(null);
@@ -63,6 +65,11 @@ const archived = computed<boolean>(
   () => shownRow.value !== null && shownRow.value.archived_at !== null,
 );
 const errorUrl = computed<string | null>(() => shownRow.value?.url ?? null);
+const errorTitle = computed<string>(() =>
+  error.value === "not_found"
+    ? "PRism doesn't have this pull request any more"
+    : "This pull request didn't load",
+);
 const scrollLabel = computed<string>(() => shownRow.value?.title ?? "Pull request");
 const currentAsks = computed<readonly Ask[]>(() => shownRow.value?.asks ?? []);
 
@@ -166,6 +173,10 @@ async function scrollToInitialAsk(): Promise<void> {
   }, 1600);
 }
 
+function openErrorUrl(): void {
+  if (errorUrl.value !== null) void openLink(errorUrl.value);
+}
+
 async function onDone(askKey: string): Promise<void> {
   const ok = await inbox.markDone(props.pullRequest, [askKey]);
   if (!ok) return;
@@ -227,22 +238,23 @@ onBeforeUnmount(() => {
         :now="now"
       />
 
-      <div v-if="error !== null" class="pane-error" role="alert">
-        <p class="pane-error__text">
-          {{ error === "not_found" ? "PRism doesn't have this pull request any more." : "This didn't load." }}
-        </p>
+      <PRismEmpty
+        v-if="error !== null"
+        class="pane-error"
+        role="alert"
+        :title="errorTitle"
+      >
         <PRismButton
           v-if="error === 'not_found' && errorUrl !== null"
-          size="sm"
-          @click="openExternal(errorUrl)"
+          @click="openErrorUrl"
         >
           Open on GitHub
           <ExternalLink class="icon icon--xs" aria-hidden="true" />
         </PRismButton>
-        <PRismButton v-else-if="error === 'failed'" size="sm" @click="retry">
+        <PRismButton v-else-if="error === 'failed'" @click="retry">
           Try again
         </PRismButton>
-      </div>
+      </PRismEmpty>
 
       <template v-else-if="detail !== null">
         <nav class="jump" aria-label="Parts of this pull request">
@@ -398,21 +410,14 @@ onBeforeUnmount(() => {
   outline: none;
 }
 
-.pane-error {
+.detail__scroll:has(> .pane-error) {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 22px;
-  padding: 14px 16px;
-  border: 1px solid var(--border-2);
-  border-radius: var(--r-3);
-  background: var(--bg-2);
 }
 
-.pane-error__text {
-  font-size: var(--fs-13);
-  color: var(--text);
+/* The jump links cover the top 41px, so nothing that gets the focus hides below them. */
+.detail__scroll:has(> .jump) {
+  scroll-padding-top: 49px;
 }
 
 .jump {

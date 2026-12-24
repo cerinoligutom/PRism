@@ -5,9 +5,9 @@ import type { Row } from "@/api/types";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismIconButton from "@/components/ui/PRismIconButton.vue";
 import UnravelIcon from "@/components/ui/UnravelIcon.vue";
+import { useOpenLink } from "@/composables/useOpenLink";
 import { unravelUrl } from "@/lib/links";
 import { useToastStore } from "@/stores/toast";
-import { openExternal } from "./openExternal";
 
 const props = defineProps<{
   row: Row | null;
@@ -20,13 +20,14 @@ const emit = defineEmits<{
 }>();
 
 const toast = useToastStore();
+const { openLink } = useOpenLink();
 
 const archiveLabel = (): string =>
   props.archived ? "Take out of the archive" : "Archive";
 
 function openUnravel(): void {
   if (props.row === null) return;
-  openExternal(unravelUrl(props.row));
+  void openLink(unravelUrl(props.row));
 }
 
 async function copyLink(): Promise<void> {
@@ -55,7 +56,7 @@ async function copyLink(): Promise<void> {
         <PRismIconButton label="Open on Unravel" @click="openUnravel">
           <UnravelIcon class="icon icon--filled" />
         </PRismIconButton>
-        <PRismButton @click="openExternal(row.url)">
+        <PRismButton @click="openLink(row.url)">
           Open on GitHub
           <ExternalLink class="icon icon--xs" aria-hidden="true" />
         </PRismButton>

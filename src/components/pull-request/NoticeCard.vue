@@ -6,11 +6,11 @@ import type { Ask, Row, StreamEntry } from "@/api/types";
 import AskText from "@/components/ui/AskText.vue";
 import PRismAge from "@/components/ui/PRismAge.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
+import { useOpenLink } from "@/composables/useOpenLink";
 import { askLine, type AskSegment } from "@/lib/asks";
 import { askAction, requestedChangesText } from "@/lib/pullRequestAsks";
 import AskCard from "./AskCard.vue";
 import ExpandableHtml from "./ExpandableHtml.vue";
-import { openExternal } from "./openExternal";
 
 const props = defineProps<{
   ask: Ask;
@@ -20,6 +20,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{ jump: [section: "checks"] }>();
+const { openLink } = useOpenLink();
 
 const line = computed(() => askLine(props.ask, { baseBranch: props.row.base_branch, now: props.now }));
 const action = computed(() => askAction(props.ask));
@@ -44,7 +45,7 @@ const timeKind = computed<"ago" | "for" | "started" | "none">(() => {
 
 function runAction(): void {
   if (action.value.kind === "checks") emit("jump", "checks");
-  else openExternal(props.ask.url);
+  else void openLink(props.ask.url);
 }
 </script>
 

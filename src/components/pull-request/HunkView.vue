@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 
+import { formatNumber } from "@/lib/format";
 import {
   languageForPath,
   loadLineHighlighter,
   type CodeToken,
 } from "@/lib/highlighter";
-import GhostButton from "./GhostButton.vue";
 
 interface HunkLine {
   readonly kind: "add" | "del" | "context" | "note" | "header";
@@ -124,9 +124,14 @@ function tokenStyle(token: CodeToken): Record<string, string> {
 <template>
   <div v-if="allLines.length > 0" class="hunk-wrap">
     <div v-if="hiddenCount > 0" class="hunk__more">
-      <GhostButton :aria-expanded="showAll" @click="showAll = !showAll">
-        {{ showAll ? "Show fewer lines" : "Show more lines" }}
-      </GhostButton>
+      <button
+        type="button"
+        class="text-button"
+        :aria-expanded="showAll"
+        @click="showAll = !showAll"
+      >
+        {{ showAll ? "Show fewer lines" : `Show ${formatNumber(hiddenCount)} more ${hiddenCount === 1 ? "line" : "lines"}` }}
+      </button>
     </div>
     <pre class="hunk"><div
       v-for="(line, lineIndex) in parsedLines"

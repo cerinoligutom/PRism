@@ -2,7 +2,6 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import PRismMarkdown from "@/components/ui/PRismMarkdown.vue";
-import GhostButton from "./GhostButton.vue";
 
 const CONTENT_LIMIT = 320;
 const contentLimit = `${CONTENT_LIMIT}px`;
@@ -36,6 +35,13 @@ function measure(): void {
 
 function measureSoon(): void {
   void nextTick(measure);
+}
+
+async function toggle(): Promise<void> {
+  expanded.value = !expanded.value;
+  if (expanded.value) return;
+  await nextTick();
+  contentEl.value?.scrollIntoView({ block: "nearest" });
 }
 
 watch(
@@ -74,8 +80,15 @@ onBeforeUnmount(() => {
     >
       <PRismMarkdown :html="html" :fallback="fallback" :url="url" />
     </div>
-    <div v-if="clamp && isTall && !expanded" class="expandable__more">
-      <GhostButton :aria-expanded="false" @click="expanded = true">Show all</GhostButton>
+    <div v-if="clamp && isTall" class="expandable__more">
+      <button
+        type="button"
+        class="text-button"
+        :aria-expanded="expanded"
+        @click="toggle"
+      >
+        {{ expanded ? "Show less" : "Show all" }}
+      </button>
     </div>
   </div>
 </template>
@@ -86,9 +99,11 @@ onBeforeUnmount(() => {
   max-width: 100%;
 }
 
+/* Leaves the line with the name in view when the content scrolls back in. */
 .expandable__content {
   min-width: 0;
   max-width: 100%;
+  scroll-margin-top: 24px;
 }
 
 .expandable__content--clamped {

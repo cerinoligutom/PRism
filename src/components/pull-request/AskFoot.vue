@@ -3,7 +3,7 @@ import { Check, ExternalLink } from "@lucide/vue";
 
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
-import { openExternal } from "./openExternal";
+import { useOpenLink } from "@/composables/useOpenLink";
 
 const props = withDefaults(
   defineProps<{
@@ -14,9 +14,10 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{ done: [] }>();
+const { openLink } = useOpenLink();
 
 function reply(): void {
-  openExternal(props.url);
+  void openLink(props.url);
 }
 </script>
 

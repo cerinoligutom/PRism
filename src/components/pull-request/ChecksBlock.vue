@@ -5,13 +5,13 @@ import { Check, ExternalLink, LoaderCircle } from "@lucide/vue";
 import type { CheckCounts, CheckRun } from "@/api/types";
 import PRismMark from "@/components/ui/PRismMark.vue";
 import PRismMeter from "@/components/ui/PRismMeter.vue";
+import { useOpenLink } from "@/composables/useOpenLink";
 import { formatNumber } from "@/lib/format";
 import { segmentsText } from "@/lib/asks";
 import { groupChecks, type CheckView } from "@/lib/pullRequestAsks";
 import { checkParts, checksWords } from "@/lib/signals";
 import LineChevron from "./LineChevron.vue";
 import PaneBlock from "./PaneBlock.vue";
-import { openExternal } from "./openExternal";
 
 const props = defineProps<{
   checks: readonly CheckRun[];
@@ -20,6 +20,7 @@ const props = defineProps<{
 }>();
 
 const passedOpen = ref(false);
+const { openLink } = useOpenLink();
 const groups = computed(() => groupChecks(props.checks, props.now));
 const words = computed(() => segmentsText(checksWords(props.counts)));
 const parts = computed(() => checkParts(props.counts));
@@ -29,7 +30,8 @@ function rowKey(view: CheckView, index: number): string {
 }
 
 function openCheck(check: CheckRun): void {
-  openExternal(check.url);
+  if (check.url === null) return;
+  void openLink(check.url);
 }
 </script>
 

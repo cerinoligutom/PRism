@@ -280,11 +280,14 @@ describe("PullRequestPane", () => {
     backendMock.getPullRequest.mockRejectedValueOnce({ kind: "not_found" });
     const { wrapper } = await mountPane();
     await settle();
-    expect(wrapper.get(".pane-error").text()).toContain(
-      "PRism doesn't have this pull request any more.",
-    );
+    const error = wrapper.get(".pane-error");
+    expect(error.classes()).toContain("empty");
+    expect(error.attributes("role")).toBe("alert");
+    expect(error.get(".empty__title").text()).toBe("PRism doesn't have this pull request any more");
     expect(wrapper.find(".gates").exists()).toBe(true);
-    await buttonWithText(wrapper, "Open on GitHub").trigger("click");
+    const button = buttonWithText(wrapper, "Open on GitHub");
+    expect(button.classes()).not.toContain("btn-sm");
+    await button.trigger("click");
     expect(backendMock.openUrl).toHaveBeenCalledWith(makeRow().url);
   });
 
@@ -294,8 +297,11 @@ describe("PullRequestPane", () => {
       .mockResolvedValueOnce(makeDetail(makeRow()));
     const { wrapper } = await mountPane();
     await settle();
-    expect(wrapper.get(".pane-error").text()).toContain("This didn't load.");
-    await buttonWithText(wrapper, "Try again").trigger("click");
+    const error = wrapper.get(".pane-error");
+    expect(error.get(".empty__title").text()).toBe("This pull request didn't load");
+    const retry = buttonWithText(wrapper, "Try again");
+    expect(retry.classes()).not.toContain("btn-sm");
+    await retry.trigger("click");
     await settle();
     expect(wrapper.find(".pane-error").exists()).toBe(false);
     expect(wrapper.find(".gates").exists()).toBe(true);
@@ -310,7 +316,7 @@ describe("PullRequestPane", () => {
     backendMock.getPullRequest.mockRejectedValueOnce(new Error("boom"));
     const { wrapper } = await mountPane({ row });
     await settle();
-    expect(wrapper.get(".pane-error").text()).toContain("This didn't load.");
+    expect(wrapper.get(".pane-error .empty__title").text()).toBe("This pull request didn't load");
     expect(wrapper.findAll(".gate")).toHaveLength(3);
     expect(wrapper.get(".gate__text").text()).toContain("1 needs you");
     expect(wrapper.find(".paces").exists()).toBe(false);
@@ -350,6 +356,19 @@ describe("PullRequestPane", () => {
     await settle();
     await buttonWithText(wrapper, "Open on GitHub").trigger("click");
     expect(backendMock.openUrl).toHaveBeenCalledWith(makeRow().url);
+  });
+
+  it("shows a toast when a link can't be opened", async () => {
+    backendMock.openUrl.mockRejectedValueOnce(new Error("no browser"));
+    const { wrapper, pinia } = await mountPane();
+    await settle();
+    await buttonWithText(wrapper, "Open on GitHub").trigger("click");
+    await settle();
+    const toast = useToastStore(pinia);
+    expect(toast.toasts.at(-1)).toMatchObject({
+      message: "Couldn't open the link.",
+      variant: "danger",
+    });
   });
 
   it("opens the pull request on Unravel from the bar", async () => {
@@ -487,23 +506,32 @@ describe("PullRequestPane conversations", () => {
     await settle();
     expect(wrapper.find(".thread.ask-card").exists()).toBe(true);
     expect(wrapper.find(".ask-mark--lg").exists()).toBe(true);
-    expect(wrapper.get(".thread__path").text()).toBe("src/worker.ts:12");
-    expect(wrapper.get(".thread__state").text()).toBe("Replied 4h ago");
+    expect(wrapper.get(".ask-card__title").text()).toBe("src/worker.ts:12");
+    expect(wrapper.get(".ask-card__title").classes()).toContain("ask-card__title--path");
+    expect(wrapper.get(".ask-card__side").text()).toBe("Replied 4h ago");
     expect(wrapper.findAll(".hunk div")).toHaveLength(8);
     expect(wrapper.findAll(".hunk div")[0]?.text()).toBe("+line 3");
-    expect(buttonWithText(wrapper, "Show more lines").exists()).toBe(true);
+    expect(buttonWithText(wrapper, "Show 2 more lines").exists()).toBe(true);
     expect(wrapper.findAll(".comment")).toHaveLength(4);
     expect(wrapper.find('[data-seen-for="reply:0"]').exists()).toBe(true);
     expect(wrapper.findAll(".new-tag")).toHaveLength(1);
     expect(wrapper.get(".new-tag").text()).toBe("New");
 
-    await buttonWithText(wrapper, "Show more lines").trigger("click");
+    await buttonWithText(wrapper, "Show 2 more lines").trigger("click");
     expect(wrapper.findAll(".hunk div")).toHaveLength(10);
     expect(wrapper.get(".hunk").text()).toContain("line 1");
     await buttonWithText(wrapper, "Show fewer lines").trigger("click");
+    expect(wrapper.findAll(".hunk div")).toHaveLength(8);
 
-    await buttonWithText(wrapper, "4 more comments").trigger("click");
+    const moreComments = buttonWithText(wrapper, "Show 4 more comments");
+    await moreComments.trigger("click");
     expect(wrapper.findAll(".comment")).toHaveLength(8);
+    const fewerComments = buttonWithText(wrapper, "Show fewer comments");
+    expect(fewerComments.classes()).toContain("text-button");
+    expect(fewerComments.element).toBe(moreComments.element);
+    await fewerComments.trigger("click");
+    expect(wrapper.findAll(".comment")).toHaveLength(4);
+    expect(buttonWithText(wrapper, "Show 4 more comments").exists()).toBe(true);
 
     await buttonWithText(wrapper, "Reply on GitHub").trigger("click");
     expect(backendMock.openUrl).toHaveBeenCalledWith(ask.url);
@@ -646,7 +674,10 @@ describe("PullRequestPane conversations", () => {
     expect(wrapper.findAll(".ask-card")).toHaveLength(2);
     expect(wrapper.text()).toContain("The comment text");
     expect(wrapper.text()).toContain("The description text");
+    expect(wrapper.findAll(".ask-card__title").map((title) => title.text())).toContain("Discussion");
     const more = buttonWithText(wrapper, "2 more in the discussion");
+    expect(more.classes()).toContain("text-button");
+    expect(more.classes()).toContain("discussion-more");
     await more.trigger("click");
     expect(scrollSpy).toHaveBeenCalled();
     expect(wrapper.find('#discussion').exists()).toBe(true);

@@ -9,6 +9,8 @@ const props = withDefaults(
     layout?: "thread" | "notice";
     edge?: boolean;
     head?: boolean;
+    title?: string;
+    path?: boolean;
   }>(),
   {
     icon: undefined,
@@ -16,6 +18,8 @@ const props = withDefaults(
     layout: "thread",
     edge: true,
     head: true,
+    title: undefined,
+    path: false,
   },
 );
 </script>
@@ -27,7 +31,15 @@ const props = withDefaults(
   >
     <div v-if="props.head" class="ask-card__head">
       <AskMark v-if="props.icon !== undefined" :icon="props.icon" :look="props.look" :size="22" />
-      <slot name="title" />
+      <span
+        v-if="props.title !== undefined"
+        class="ask-card__title"
+        :class="{ 'ask-card__title--path': props.path }"
+      >
+        <bdi v-if="props.path">{{ props.title }}</bdi>
+        <template v-else>{{ props.title }}</template>
+      </span>
+      <slot v-else name="title" />
       <div class="ask-card__side"><slot name="side" /></div>
     </div>
     <slot />
@@ -74,12 +86,37 @@ const props = withDefaults(
   color: var(--text-mute);
 }
 
+.ask-card__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-11);
+  color: var(--text);
+}
+
+.ask-card__title--path {
+  font-family: var(--font-mono);
+  direction: rtl;
+  text-align: left;
+}
+
+.ask-card__title--path bdi {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
 .ask-card__side {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   margin-left: auto;
   flex: none;
+  font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--accent-strong);
 }
 
 .ask-card--notice {
@@ -98,41 +135,8 @@ const props = withDefaults(
 
 .ask-card--notice .ask-card__side {
   margin-left: 0;
-}
-
-.ask-card__head :deep(.thread__path) {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font: var(--fs-11) var(--font-mono);
-  color: var(--text);
-  direction: rtl;
-  text-align: left;
-}
-
-.ask-card__head :deep(.thread__path bdi) {
-  direction: ltr;
-  unicode-bidi: isolate;
-}
-
-.ask-card__head :deep(.thread__path--plain) {
-  font-family: inherit;
-  direction: ltr;
-}
-
-.ask-card__head :deep(.thread__state) {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-  font-size: var(--fs-11);
-  font-variant-numeric: tabular-nums;
-}
-
-.ask-card__head :deep(.thread__state--ask) {
-  color: var(--accent-strong);
-  font-weight: 600;
+  font-size: var(--fs-12);
+  font-weight: 500;
+  color: inherit;
 }
 </style>

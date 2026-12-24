@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
+import LineChevron from "./LineChevron.vue";
 
 const props = withDefaults(
   defineProps<{
     login: string;
     avatarUrl?: string | null;
+    time?: string | null;
+    isNew?: boolean;
     headButton?: boolean;
     expanded?: boolean;
     showBody?: boolean;
   }>(),
   {
     avatarUrl: null,
+    time: null,
+    isNew: false,
     headButton: false,
     expanded: false,
     showBody: true,
@@ -18,6 +23,10 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{ toggle: [] }>();
+
+function onHeadClick(): void {
+  if (props.headButton) emit("toggle");
+}
 </script>
 
 <template>
@@ -30,20 +39,24 @@ const emit = defineEmits<{ toggle: [] }>();
       :tooltip="props.login"
     />
     <div class="comment__main">
-      <button
-        v-if="props.headButton"
-        type="button"
-        class="comment__head comment__head--bot"
-        :aria-expanded="props.expanded"
-        @click="emit('toggle')"
+      <component
+        :is="props.headButton ? 'button' : 'div'"
+        :type="props.headButton ? 'button' : undefined"
+        class="comment__head"
+        :class="{ 'comment__head--bot': props.headButton }"
+        :aria-expanded="props.headButton ? props.expanded : undefined"
+        @click="onHeadClick"
       >
         <b>{{ props.login }}</b>
+        <span v-if="props.time !== null" class="comment__time">{{ props.time }}</span>
         <slot name="behind" />
-      </button>
-      <div v-else class="comment__head">
-        <b>{{ props.login }}</b>
-        <slot name="behind" />
-      </div>
+        <span v-if="props.isNew" class="new-tag">New</span>
+        <LineChevron
+          v-if="props.headButton"
+          class="comment__chevron"
+          :open="props.expanded"
+        />
+      </component>
       <div v-if="props.showBody && $slots.default" class="comment__body">
         <slot />
       </div>
@@ -102,6 +115,23 @@ const emit = defineEmits<{ toggle: [] }>();
 
 .comment__head--bot:hover {
   color: var(--text-mute);
+}
+
+.comment__chevron {
+  margin-left: -3px;
+}
+
+.comment__time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.new-tag {
+  flex: none;
+  font-size: var(--fs-10);
+  font-weight: 600;
+  color: var(--accent-strong);
 }
 
 .comment__body {

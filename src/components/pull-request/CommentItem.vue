@@ -55,15 +55,15 @@ const botSnippet = computed<string>(() => {
   <CommentFrame
     :login="authorName"
     :avatar-url="comment.author?.avatar_url ?? null"
+    :time="timeText"
+    :is-new="isNew"
     :head-button="isBot"
     :expanded="botOpen"
     :show-body="showBody"
     @toggle="botOpen = !botOpen"
   >
     <template #behind>
-      <span class="comment__time">{{ timeText }}</span>
       <span v-if="reviewText !== null" :class="['comment__review', reviewClass]">{{ reviewText }}</span>
-      <span v-if="isNew" class="new-tag">New</span>
       <span v-if="botSnippet !== ''" class="comment__snippet">{{ botSnippet }}</span>
     </template>
     <ExpandableHtml :html="comment.html" :url="comment.url" :clamp="clamp" />
@@ -71,12 +71,6 @@ const botSnippet = computed<string>(() => {
 </template>
 
 <style scoped>
-.comment__time {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 .comment__snippet {
   min-width: 0;
   overflow: hidden;
@@ -88,13 +82,6 @@ const botSnippet = computed<string>(() => {
 .comment__review {
   flex: none;
   font-weight: 600;
-}
-
-.new-tag {
-  flex: none;
-  font-size: var(--fs-10);
-  font-weight: 600;
-  color: var(--accent-strong);
 }
 
 .c-approved {
