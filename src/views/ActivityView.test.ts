@@ -158,6 +158,15 @@ describe("ActivityView", () => {
     expect(window.localStorage.getItem("prism:activity:filter")).toBe("needs_you");
   });
 
+  it("starts at the top after choosing another filter", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const { wrapper, activity } = await setup([item(now - 60, "seen", "a", "reply")]);
+    wrapper.get(".list__scroll").element.scrollTop = 400;
+    activity.setFilter("needs_you");
+    await flushPromises();
+    expect(wrapper.get(".list__scroll").element.scrollTop).toBe(0);
+  });
+
   it("puts Mark all as seen in front of the filter", async () => {
     const now = Math.floor(Date.now() / 1000);
     const { wrapper } = await setup([

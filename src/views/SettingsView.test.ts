@@ -38,6 +38,17 @@ describe("SettingsView", () => {
     expect(wrapper.find(".settings__panel").exists()).toBe(true);
   });
 
+  it("starts another panel at the top", async () => {
+    const { wrapper, settings, router } = await setup("/settings/unknown");
+    settings.loaded = true;
+    await flushPromises();
+    const scroll = wrapper.get(".settings__scroll").element;
+    scroll.scrollTop = 400;
+    await router.push("/settings/appearance");
+    await flushPromises();
+    expect(scroll.scrollTop).toBe(0);
+  });
+
   it("shows the inbox panel for an unknown panel name", async () => {
     const { wrapper, settings } = await setup("/settings/unknown");
     settings.loaded = true;

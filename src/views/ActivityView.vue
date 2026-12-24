@@ -39,6 +39,7 @@ const forAccount = computed(() =>
 const filtered = computed(() =>
   filterActivity(activity.items, activity.filter, accounts.selectedId),
 );
+const contextKey = computed(() => `${activity.filter}\u0000${accounts.selectedId ?? "all"}`);
 const groups = computed(() => groupActivity(filtered.value, now.value));
 const empty = computed(() =>
   activity.loaded ? activityEmpty(forAccount.value, filtered.value) : null,
@@ -96,6 +97,7 @@ onBeforeUnmount(() => {
     title="Activity"
     summary="What needed you, newest first"
     :empty="empty !== null"
+    :context="contextKey"
   >
     <template #actions>
       <PRismButton v-if="hasNew" variant="ghost" @click="markAllSeen">

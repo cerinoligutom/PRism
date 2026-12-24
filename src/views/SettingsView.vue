@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, type Component } from "vue";
+import { computed, ref, watch, type Component } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import {
   CircleUserRound,
@@ -49,6 +49,16 @@ const panelId = computed<string>(() => {
 const currentPanel = computed<Component>(
   () => PANELS.find((panel) => panel.id === panelId.value)?.component ?? InboxPanel,
 );
+
+const scrollEl = ref<HTMLElement | null>(null);
+
+watch(
+  panelId,
+  () => {
+    if (scrollEl.value !== null) scrollEl.value.scrollTop = 0;
+  },
+  { flush: "post" },
+);
 </script>
 
 <template>
@@ -67,7 +77,7 @@ const currentPanel = computed<Component>(
           <span>{{ panel.label }}</span>
         </RouterLink>
       </nav>
-      <div class="settings__scroll scroll">
+      <div ref="scrollEl" class="settings__scroll scroll">
         <div class="settings__panel">
           <component :is="currentPanel" />
         </div>

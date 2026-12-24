@@ -142,6 +142,7 @@ const emptyState = computed<ListEmptyState | null>(() => {
       v-model:search="queryModel"
       :rows="pageRows"
       :empty="emptyState !== null"
+      :context="contextKey"
     >
       <template #toolbar>
         <ListViewControls

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 
 import type { Row } from "@/api/types";
 import ListBanners from "@/components/shell/ListBanners.vue";
@@ -18,6 +18,8 @@ const props = withDefaults(
     showSections?: boolean;
     rows?: readonly Row[];
     empty?: boolean;
+    /** What the list shows. It starts at the top again when this changes. */
+    context?: string;
   }>(),
   {
     summary: "",
@@ -26,6 +28,7 @@ const props = withDefaults(
     showSections: false,
     rows: undefined,
     empty: false,
+    context: "",
   },
 );
 
@@ -34,7 +37,16 @@ const emit = defineEmits<{
 }>();
 
 const listEl = ref<HTMLElement | null>(null);
+const scrollEl = ref<HTMLElement | null>(null);
 useRowFocus(listEl);
+
+watch(
+  () => props.context,
+  () => {
+    if (scrollEl.value !== null) scrollEl.value.scrollTop = 0;
+  },
+  { flush: "post" },
+);
 
 const searchModel = computed<string>({
   get: () => props.search,
@@ -61,7 +73,7 @@ const searchModel = computed<string>({
       <div v-if="props.empty" class="list__empty">
         <slot name="empty" />
       </div>
-      <div v-else class="list__scroll scroll">
+      <div v-else ref="scrollEl" class="list__scroll scroll">
         <slot />
       </div>
     </main>

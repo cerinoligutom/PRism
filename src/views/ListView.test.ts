@@ -142,6 +142,18 @@ function dialogInput(): HTMLInputElement {
   return found;
 }
 
+/** Scrolls the page's list down, and says where it is after the change. */
+async function scrolledAfter(
+  wrapper: ReturnType<typeof mount>,
+  change: () => Promise<unknown>,
+): Promise<number> {
+  const list = wrapper.get(".list__scroll").element;
+  list.scrollTop = 400;
+  await change();
+  await settle();
+  return wrapper.get(".list__scroll").element.scrollTop;
+}
+
 async function setup(
   path = "/list/authored",
   rows = makeRows(),
@@ -417,6 +429,23 @@ describe("ListView", () => {
     await nextTick();
     expect(router.currentRoute.value.query.group).toBe("none");
     expect(router.currentRoute.value.query.sort).toBe("newest");
+    wrapper.unmount();
+  });
+
+  it.each([
+    ["another list", "/list/involved"],
+    ["a search", "/list/authored?q=pull"],
+    ["another order", "/list/authored?sort=newest"],
+    ["another grouping", "/list/authored?group=repository"],
+  ] as const)("starts at the top after %s", async (_change, path) => {
+    const { wrapper, router } = await setup();
+    expect(await scrolledAfter(wrapper, () => router.push(path))).toBe(0);
+    wrapper.unmount();
+  });
+
+  it("stays where it is when a pull request opens", async () => {
+    const { wrapper, router } = await setup();
+    expect(await scrolledAfter(wrapper, () => router.push("/list/authored?pr=1:a"))).toBe(400);
     wrapper.unmount();
   });
 

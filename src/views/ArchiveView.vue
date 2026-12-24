@@ -45,6 +45,7 @@ const displayedRows = computed<readonly Row[]>(() => {
   const matches = parseQuery(queryValue.value, now.value);
   return baseRows.value.filter((row) => matches(row));
 });
+const contextKey = computed(() => `${queryValue.value}\u0000${accounts.selectedId ?? "all"}`);
 const compact = computed(() => appearance.density === "compact");
 const openKey = computed(() => (current.value === null ? null : keyText(current.value.key)));
 
@@ -80,6 +81,7 @@ onBeforeUnmount(() => {
     v-model:search="queryModel"
     :rows="baseRows"
     :empty="emptyState !== null"
+    :context="contextKey"
   >
     <template #empty>
       <ListEmpty

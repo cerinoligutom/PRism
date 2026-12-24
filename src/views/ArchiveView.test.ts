@@ -210,6 +210,15 @@ describe("ArchiveView", () => {
     wrapper.unmount();
   });
 
+  it("starts at the top after a search", async () => {
+    const { wrapper, router } = await setup();
+    wrapper.get(".list__scroll").element.scrollTop = 42;
+    await router.push("/archive?q=merged");
+    await settle();
+    expect(wrapper.get(".list__scroll").element.scrollTop).toBe(0);
+    wrapper.unmount();
+  });
+
   it("filters by the account selected in the sidebar", async () => {
     const { wrapper, accounts } = await setup({
       accounts: [ACCOUNT_1, ACCOUNT_2],

@@ -165,6 +165,7 @@ function clearSearch(): void {
     :rows="pageRows"
     :show-sections="true"
     :empty="emptyState !== null"
+    :context="contextKey"
   >
     <template #empty>
       <ListEmpty

@@ -320,6 +320,15 @@ describe("InboxView", () => {
     wrapper.unmount();
   });
 
+  it("starts at the top after a search", async () => {
+    const { wrapper } = await setup();
+    wrapper.get(".list__scroll").element.scrollTop = 400;
+    await wrapper.get("[data-search-input]").setValue("second");
+    await nextTick();
+    expect(wrapper.get(".list__scroll").element.scrollTop).toBe(0);
+    wrapper.unmount();
+  });
+
   it("opens the pane from a row title or an ask and closes it with its button", async () => {
     const { wrapper, router } = await setup();
     await wrapper.get("[data-row-title]").trigger("click");
