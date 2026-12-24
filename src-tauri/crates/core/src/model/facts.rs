@@ -334,3 +334,10 @@ pub struct Bodies {
     /// The code around each thread, by thread id.
     pub hunks: BTreeMap<String, String>,
 }
+
+/// A pull request that was fetched in full.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fetched {
+    pub pull_request: PullRequest,
+    pub bodies: Bodies,
+}

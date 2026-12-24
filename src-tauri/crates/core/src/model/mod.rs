@@ -28,9 +28,9 @@ pub use detail::{
 };
 pub use facts::{
     Bodies, CheckOutcome, CheckRun, CheckState, Checks, Comment, Description, Event, EventKind,
-    Found, Label, MergeState, Mergeable, Observed, Person, PullRequest, QueuePosition, Review,
-    ReviewDecision, ReviewRequest, ReviewState, Reviewer, ReviewerKind, StackPosition, State,
-    Thread, Timestamp,
+    Fetched, Found, Label, MergeState, Mergeable, Observed, Person, PullRequest, QueuePosition,
+    Review, ReviewDecision, ReviewRequest, ReviewState, Reviewer, ReviewerKind, StackPosition,
+    State, Thread, Timestamp,
 };
 pub use inbox::{
     Ask, AskKind, CheckCounts, Inbox, Lists, Mark, Marks, PullRequestKey, ReviewerProgress,
