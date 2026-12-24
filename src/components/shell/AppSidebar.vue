@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import {
   Archive,
+  BookOpen,
   Bookmark,
   ChartColumn,
   CircleArrowUp,
@@ -155,7 +156,7 @@ function onAccountChange(value: string): void {
         >
           <Inbox class="icon" aria-hidden="true" />
           <span>Inbox</span>
-          <span v-if="newCount > 0" class="sidebar__new">{{ formatNumber(newCount) }}</span>
+          <span v-if="newCount > 0" class="new-count sidebar__new">{{ formatNumber(newCount) }}</span>
         </RouterLink>
         <RouterLink
           to="/activity"
@@ -216,6 +217,14 @@ function onAccountChange(value: string): void {
       >
         <Archive class="icon" aria-hidden="true" />
         <span>Archive</span>
+      </RouterLink>
+      <RouterLink
+        to="/guide"
+        class="sidebar__link"
+        :class="{ 'sidebar__link--active': isPathActive('/guide') }"
+      >
+        <BookOpen class="icon" aria-hidden="true" />
+        <span>Guide</span>
       </RouterLink>
       <RouterLink
         to="/settings"
@@ -315,22 +324,6 @@ function onAccountChange(value: string): void {
   font-weight: 500;
   line-height: 1;
   color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
-}
-
-.sidebar__new {
-  margin-left: auto;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  display: inline-grid;
-  place-items: center;
-  border-radius: 9px;
-  background: var(--accent);
-  color: var(--accent-fg);
-  font-size: var(--fs-10);
-  font-weight: 600;
-  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 

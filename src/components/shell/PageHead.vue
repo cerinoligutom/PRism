@@ -67,7 +67,7 @@ const props = withDefaults(defineProps<Props>(), { summary: "" });
     display: none;
   }
 
-  /* The search keeps at least 200px beside the 28px view options and their 6px gap. */
+  /* 234px keeps a 166px search beside two 28px icon buttons and both 6px gaps. */
   .page-head__tools {
     flex: 1 0 234px;
     justify-content: flex-end;

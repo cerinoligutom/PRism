@@ -31,9 +31,9 @@ export async function focusLastRow(): Promise<void> {
   if (title !== null) focusTitle(title);
 }
 
-/** Rows on the current page, never the copy of the open row on the pane root. */
+/** Rows on the current page, never the copy of the open row on the pane root or an inert sample. */
 export function pageRowElements(root: ParentNode = document): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>("[data-row-key]")).filter(
-    (element) => element.closest(".detail") === null,
+    (element) => element.closest(".detail") === null && element.closest("[inert]") === null,
   );
 }

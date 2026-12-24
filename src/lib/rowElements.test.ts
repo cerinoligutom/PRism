@@ -29,6 +29,18 @@ describe("row element helpers", () => {
     expect(pageRowElements(list)).toHaveLength(2);
   });
 
+  it("leaves out rows inside an inert sample", () => {
+    document.body.innerHTML = `
+      <main class="list">
+        <article data-row-key="1:a"><a data-row-title href="#">A</a></article>
+      </main>
+      <div inert>
+        <article data-row-key="1:sample"><a data-row-title href="#">Sample</a></article>
+      </div>
+    `;
+    expect(pageRowElements().map((row) => row.dataset.rowKey)).toEqual(["1:a"]);
+  });
+
   it.each([
     ["a row", `<article data-row-key="1:a"><a data-row-title href="#">A</a></article>`],
     ["a row that is its own title", `<button data-row-key="1:a" data-row-title>A</button>`],

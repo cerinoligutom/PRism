@@ -18,7 +18,11 @@ export function welcomeRedirect(
 
 /** Whether a page can show a pull request next to its content. */
 export function hasPane(path: string): boolean {
-  return path !== "/welcome" && !path.startsWith("/settings");
+  return (
+    path !== "/welcome" &&
+    !path.startsWith("/settings") &&
+    !path.startsWith("/guide")
+  );
 }
 
 /**

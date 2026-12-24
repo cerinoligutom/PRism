@@ -97,6 +97,7 @@ describe("hasPane", () => {
     ["/view/3", true],
     ["/archive", true],
     ["/settings/inbox", false],
+    ["/guide", false],
     ["/welcome", false],
   ])("%s: %s", (path, expected) => {
     expect(hasPane(path)).toBe(expected);

@@ -1,0 +1,182 @@
+import { onBeforeUnmount, ref, watch, type Ref } from "vue";
+
+export interface JumpTarget {
+  readonly id: string;
+}
+
+export interface JumpScrollOptions {
+  readonly getContainer: () => HTMLElement | null;
+  readonly links: Readonly<Ref<readonly JumpTarget[]>>;
+}
+
+export interface JumpScrollController {
+  readonly activeSection: Ref<string | null>;
+  updateActiveSection(): void;
+  onScroll(): void;
+  scrollToSection(id: string): void;
+  scrollToOffset(top: number): void;
+  jumpHeight(): number;
+  cancelProgrammaticScroll(): void;
+  stop(): void;
+}
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** The section currently on screen, and scrolling to one of them. */
+export function useJumpScroll(options: JumpScrollOptions): JumpScrollController {
+  const activeSection = ref<string | null>(null);
+  let programmaticScroll = false;
+  let pinnedSection: string | null = null;
+  let scrollSettleTimer: number | null = null;
+
+  function scheduleScrollSettle(delay: number): void {
+    if (scrollSettleTimer !== null) window.clearTimeout(scrollSettleTimer);
+    scrollSettleTimer = window.setTimeout(() => {
+      scrollSettleTimer = null;
+      programmaticScroll = false;
+    }, delay);
+  }
+
+  function isAtBottom(container: HTMLElement): boolean {
+    if (container.scrollTop <= 0) return false;
+    return container.scrollTop + container.clientHeight >= container.scrollHeight - 1;
+  }
+
+  function barBottom(container: HTMLElement): number {
+    const jump = container.querySelector<HTMLElement>(".jump");
+    if (jump !== null) return jump.getBoundingClientRect().bottom;
+    return container.getBoundingClientRect().top;
+  }
+
+  function computeActiveSection(): void {
+    const container = options.getContainer();
+    if (container === null) {
+      activeSection.value = null;
+      return;
+    }
+    const links = options.links.value;
+    if (links.length === 0) {
+      activeSection.value = null;
+      return;
+    }
+    const parts = new Map<string | undefined, DOMRect>();
+    for (const el of container.querySelectorAll<HTMLElement>("[data-jump-section]")) {
+      parts.set(el.dataset.jumpSection, el.getBoundingClientRect());
+    }
+    // A wide pane has a second column beside the first. How far somebody has read, the first one says.
+    const left = Math.min(...Array.from(parts.values(), (rect) => rect.left));
+    const column = links.filter((link) => parts.get(link.id)?.left === left);
+    const bottom = barBottom(container);
+    const read = column.filter((link) => {
+      const rect = parts.get(link.id);
+      return rect !== undefined && (rect.top < bottom || (rect.top === bottom && rect.height > 0));
+    });
+    const chosen = isAtBottom(container) ? column.at(-1) : (read.at(-1) ?? column[0]);
+    activeSection.value = (chosen ?? links[0])?.id ?? null;
+  }
+
+  function updateActiveSection(): void {
+    if (programmaticScroll) {
+      scheduleScrollSettle(150);
+      return;
+    }
+    if (pinnedSection !== null && options.links.value.some((link) => link.id === pinnedSection)) {
+      activeSection.value = pinnedSection;
+      return;
+    }
+    pinnedSection = null;
+    computeActiveSection();
+  }
+
+  function onScroll(): void {
+    if (programmaticScroll) {
+      scheduleScrollSettle(150);
+      return;
+    }
+    pinnedSection = null;
+    computeActiveSection();
+  }
+
+  function jumpHeight(): number {
+    const container = options.getContainer();
+    if (container === null) return 0;
+    const jump = container.querySelector<HTMLElement>(".jump");
+    return jump?.getBoundingClientRect().height ?? 0;
+  }
+
+  function scrollToOffset(top: number): void {
+    const container = options.getContainer();
+    if (container === null) return;
+    const clamped = Math.max(0, top);
+    container.scrollTo({
+      top: clamped,
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
+  }
+
+  /** A narrow bar has no room for all links, so the current one is brought into view. */
+  function showActiveLink(): void {
+    const bar = options.getContainer()?.querySelector<HTMLElement>(".jump") ?? null;
+    const link = bar?.querySelector<HTMLElement>(".on") ?? null;
+    if (bar === null || link === null) return;
+    const inset = Number.parseFloat(getComputedStyle(bar).paddingLeft);
+    const box = bar.getBoundingClientRect();
+    const rect = link.getBoundingClientRect();
+    if (rect.left < box.left + inset) bar.scrollLeft -= box.left + inset - rect.left;
+    else if (rect.right > box.right - inset) bar.scrollLeft += rect.right - box.right + inset;
+  }
+
+  watch(activeSection, showActiveLink, { flush: "post" });
+
+  function scrollToSection(id: string): void {
+    const container = options.getContainer();
+    if (container === null) return;
+    const target = Array.from(
+      container.querySelectorAll<HTMLElement>("[data-jump-section]"),
+    ).find((el) => el.dataset.jumpSection === id);
+    if (target === undefined) return;
+    const top =
+      target.getBoundingClientRect().top -
+      container.getBoundingClientRect().top +
+      container.scrollTop -
+      jumpHeight() -
+      8;
+    scrollToOffset(top);
+    activeSection.value = id;
+    pinnedSection = id;
+    programmaticScroll = true;
+    scheduleScrollSettle(500);
+  }
+
+  function cancelProgrammaticScroll(): void {
+    if (!programmaticScroll && pinnedSection === null) return;
+    programmaticScroll = false;
+    pinnedSection = null;
+    if (scrollSettleTimer !== null) {
+      window.clearTimeout(scrollSettleTimer);
+      scrollSettleTimer = null;
+    }
+  }
+
+  function stop(): void {
+    if (scrollSettleTimer !== null) {
+      window.clearTimeout(scrollSettleTimer);
+      scrollSettleTimer = null;
+    }
+  }
+
+  onBeforeUnmount(stop);
+
+  return {
+    activeSection,
+    updateActiveSection,
+    onScroll,
+    scrollToSection,
+    scrollToOffset,
+    jumpHeight,
+    cancelProgrammaticScroll,
+    stop,
+  };
+}

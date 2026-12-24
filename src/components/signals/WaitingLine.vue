@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { Hourglass } from "@lucide/vue";
 
 import type { Row } from "@/api/types";
+import WaitingSign from "@/components/signals/WaitingSign.vue";
 import PRismAge from "@/components/ui/PRismAge.vue";
 import { waitingText } from "@/lib/signals";
 
@@ -21,7 +21,7 @@ const text = computed(() => waitingText(props.row));
 
 <template>
   <div v-if="text !== null" class="waiting" :class="{ 'waiting--wrap': props.wrap }">
-    <Hourglass class="waiting__hourglass" aria-hidden="true" />
+    <WaitingSign class="waiting__hourglass" />
     <div class="waiting__body">
       <span class="waiting__text">{{ text.before }}</span>
       <template v-if="text.at !== null">
@@ -50,13 +50,6 @@ const text = computed(() => waitingText(props.row));
   font-size: var(--fs-12);
   font-variant-numeric: tabular-nums;
   color: var(--text-faint);
-}
-
-.waiting__hourglass {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  stroke-width: 2;
 }
 
 .waiting__body {

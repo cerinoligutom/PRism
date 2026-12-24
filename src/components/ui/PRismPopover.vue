@@ -16,6 +16,7 @@ interface Props {
   align?: PopoverAlign;
   sideOffset?: number;
   asChild?: boolean;
+  size?: "md" | "lg";
 }
 
 withDefaults(defineProps<Props>(), {
@@ -23,6 +24,7 @@ withDefaults(defineProps<Props>(), {
   align: "center",
   sideOffset: 6,
   asChild: false,
+  size: "md",
 });
 
 const open = ref(false);
@@ -36,6 +38,7 @@ const open = ref(false);
     <PopoverPortal>
       <PopoverContent
         class="prism-popover__content"
+        :class="{ 'prism-popover__content--lg': size === 'lg' }"
         :side="side"
         :align="align"
         :side-offset="sideOffset"
@@ -67,6 +70,10 @@ const open = ref(false);
   max-width: 300px;
   box-shadow: var(--shadow-2);
   z-index: 80;
+}
+
+.prism-popover__content--lg {
+  max-width: min(560px, calc(100vw - 32px));
 }
 
 .prism-popover__arrow {

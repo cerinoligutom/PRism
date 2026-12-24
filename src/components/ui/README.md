@@ -50,5 +50,6 @@ Concrete trigger: you're about to copy-paste `class="btn btn-primary btn-lg"` fo
 - `PRismCheckSign` (`state`, `done`, `total`, `size`) - the one sign for checks: a tick, an x, or a ring that fills up.
 - `PRismStat` (`icon`, `tone`, `label`, `value`, `rest`, `size`, `old`) - a tile with one number; its slot is the line below it.
 - `SectionIcon` (`section`) - the icon of a section, in its colour.
+- `PRismJumpBar` (`links`, `active`, `label`) - the sticky bar of links to the parts of a page; the slot follows each link's text, and `jump` names the chosen id.
 - `.text-button` (in `primitives.css`) - a quiet inline button that shows more text or more lines, 12/500 and underlined on hover; links in the accent colour jump to another place instead.
 - `.icon--spin` (in `primitives.css`) - turns an icon once every 1.1s for a waiting state; reduced motion stops it.

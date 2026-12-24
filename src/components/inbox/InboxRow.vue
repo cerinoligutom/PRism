@@ -144,7 +144,7 @@ function onFocusOut(event: FocusEvent): void {
     @click="onRowClick"
     @auxclick.middle="onRowAuxClick"
   >
-    <span class="row__dot" aria-hidden="true"></span>
+    <span class="row__dot" :class="{ 'new-dot': props.row.is_new }" aria-hidden="true"></span>
     <PRismTooltip :disabled="!active" :text="stateWord" :as-child="true">
       <PRismState class="row__state" :kind="kind" />
     </PRismTooltip>
@@ -306,14 +306,7 @@ function onFocusOut(event: FocusEvent): void {
 }
 
 .row__dot {
-  width: 7px;
-  height: 7px;
   margin-top: 7px;
-  border-radius: 50%;
-}
-
-.row--new .row__dot {
-  background: var(--accent);
 }
 
 .row__state { margin-top: 2px; }

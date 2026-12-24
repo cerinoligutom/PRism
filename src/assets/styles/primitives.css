@@ -174,6 +174,31 @@
   opacity: 0.5;
 }
 
+/* ------ New: the dot on a row and the count beside Inbox ------ */
+.new-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.new-count {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: var(--fs-10);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ------ Chips ------ */
 .chip {
   display: inline-flex;
@@ -327,7 +352,8 @@ kbd {
   /* What says something with its shape or its fill. */
   .btn.btn-primary,
   .btn.btn-danger,
-  .sidebar__new,
+  .new-dot,
+  .new-count,
   .toggle,
   .meter i,
   .progress__bar,
@@ -342,7 +368,6 @@ kbd {
   .key,
   .swatch,
   .hue,
-  .row__dot,
   .item__dot,
   .group-head__dot,
   .group-head__block,

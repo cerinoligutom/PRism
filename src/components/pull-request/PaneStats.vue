@@ -1,18 +1,6 @@
 <script setup lang="ts">
-import { computed, type Component } from "vue";
-import {
-  Check,
-  ClipboardCheck,
-  Eye,
-  GitMerge,
-  GitPullRequest,
-  GitPullRequestClosed,
-  MessageSquare,
-  MessagesSquare,
-  Reply,
-  Users,
-  X,
-} from "@lucide/vue";
+import { computed } from "vue";
+import { Check, MessageSquare, X } from "@lucide/vue";
 
 import type { Row, Stats } from "@/api/types";
 import AskText from "@/components/ui/AskText.vue";
@@ -29,7 +17,6 @@ import {
   pullRequestStats,
   reviewVerdicts,
   type PaneStat,
-  type PaneStatId,
   type ReviewVerdicts,
 } from "@/lib/pullRequestStats";
 import {
@@ -44,6 +31,7 @@ import {
   threadsCount,
   threadsLabel,
 } from "@/lib/signals";
+import { statIcon } from "./paneStatIcons";
 import StatPlaceholder from "./StatPlaceholder.vue";
 
 const props = defineProps<{
@@ -65,23 +53,6 @@ interface StatGroup {
   readonly stats: readonly PaneStat[];
   readonly placeholders: number;
 }
-
-const ICONS: Record<PaneStatId, Component> = {
-  age: GitPullRequest,
-  first_review: Eye,
-  answers: Reply,
-  oldest_thread: MessageSquare,
-  resolved: Check,
-  comments: MessagesSquare,
-  reviews: ClipboardCheck,
-  people: Users,
-};
-
-const STATE_ICONS: Record<Row["state"], Component> = {
-  open: GitPullRequest,
-  merged: GitMerge,
-  closed: GitPullRequestClosed,
-};
 
 const threads = computed(() => props.row.threads);
 const threadsTotal = computed(
@@ -135,11 +106,6 @@ const groups = computed<readonly StatGroup[]>(() => {
 const verdicts = computed<ReviewVerdicts | null>(() =>
   props.stats === null ? null : reviewVerdicts(props.stats),
 );
-
-function statIcon(stat: PaneStat): Component {
-  if (stat.id === "age") return STATE_ICONS[props.row.state];
-  return ICONS[stat.id];
-}
 
 function hasVerdicts(value: ReviewVerdicts): boolean {
   return value.approved + value.changesRequested + value.commented > 0;
@@ -247,7 +213,7 @@ function hasVerdicts(value: ReviewVerdicts): boolean {
           :as-child="true"
         >
           <PRismStat
-            :icon="statIcon(stat)"
+            :icon="statIcon(stat, props.row.state)"
             :tone="stat.tone"
             :label="stat.label"
             :value="stat.value"
