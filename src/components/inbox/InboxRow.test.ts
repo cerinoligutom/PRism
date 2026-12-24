@@ -2,9 +2,12 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 
 import type { Row } from "@/api/types";
+import PRismAge from "@/components/ui/PRismAge.vue";
+import PRismLabel from "@/components/ui/PRismLabel.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { formatExactTime } from "@/lib/format";
 import { unravelUrl } from "@/lib/links";
+import { DELETED_ACCOUNT } from "@/lib/names";
 import { makeTestAsk, makeTestPerson, makeTestRow, makeTestWaiting } from "@/lib/testFixtures";
 import InboxRow from "./InboxRow.vue";
 
@@ -92,7 +95,7 @@ function mountRow(
 }
 
 describe("InboxRow", () => {
-  it("shows the title, labels, meta, gaps and stats", () => {
+  it("shows the title, labels, meta, mark and four signal slots", () => {
     const wrapper = mountRow();
     const title = wrapper.get("[data-row-title]");
     expect(title.text()).toBe("Cache GraphQL answers by cursor pair");
@@ -100,20 +103,22 @@ describe("InboxRow", () => {
     expect(title.attributes("aria-label")).toBe(
       "Cache GraphQL answers by cursor pair, new",
     );
-    expect(wrapper.text()).toContain("performance");
+    expect(wrapper.get(".row__labels").text()).toContain("performance");
+    expect(wrapper.findComponent(PRismLabel).props("quiet")).toBe(true);
     const meta = wrapper.get(".row__meta").text();
     expect(meta).toContain("acme/web");
     expect(meta).toContain("#482");
     expect(meta).toContain("you");
     expect(meta).toContain("+847 -203");
-    expect(wrapper.get(".row__stats").text()).toContain("5 open");
-    expect(wrapper.get(".row__stats").text()).toContain("Changes requested");
-    expect(
-      wrapper.findAll('[role="img"]').map((item) => item.attributes("aria-label")),
-    ).toContain("Reviewers: ben-okafor changes requested, ada approved");
-    expect(
-      wrapper.findAll('[role="img"]').map((item) => item.attributes("aria-label")),
-    ).toContain("Checks passed: 12 of 12");
+    expect(wrapper.find(".mono").exists()).toBe(false);
+    expect(wrapper.findAll(".row__signals > *")).toHaveLength(4);
+    expect(wrapper.get(".row__signals").text()).toContain("Changes requested");
+    const labels = wrapper
+      .findAll('.row__signals [role="img"]')
+      .map((item) => item.attributes("aria-label"));
+    expect(labels).toContain("Threads: 2 need you, 3 open, 7 resolved");
+    expect(labels).toContain("Reviewers: ben-okafor requested changes, ada approved");
+    expect(labels).toContain("All 12 checks passed");
     const article = wrapper.get("article");
     expect(article.attributes("data-row-key")).toBe("1:PR_1");
     expect(article.attributes("data-row-url")).toBe("https://github.com/acme/web/pull/482");
@@ -126,6 +131,11 @@ describe("InboxRow", () => {
     expect(wrapper.get(".row__meta").text()).toContain("+1,290 -1,022");
   });
 
+  it("names a missing author as the deleted account", () => {
+    const wrapper = mountRow(sampleRow({ author: null }));
+    expect(wrapper.get(".row__meta__author").text()).toContain(DELETED_ACCOUNT);
+  });
+
   it("renders code spans in the title and keeps the aria-label plain", () => {
     const wrapper = mountRow(
       sampleRow({ title: "Fix `parseConfig` for empty files" }),
@@ -134,6 +144,78 @@ describe("InboxRow", () => {
     expect(title.text()).toBe("Fix parseConfig for empty files");
     expect(title.get("code").text()).toBe("parseConfig");
     expect(title.attributes("aria-label")).toBe("Fix parseConfig for empty files, new");
+  });
+
+  it("keeps the four slots in order, empty and labelled when there is nothing to show", () => {
+    const wrapper = mountRow(
+      sampleRow({
+        threads: { needs_you: 0, open: 0, resolved: 0 },
+        reviewers: [],
+        checks: { state: "none", total: 0, passed: 0, failed: 0, running: 0 },
+      }),
+    );
+    const slots = Array.from(wrapper.get(".row__signals").element.children);
+    expect(slots).toHaveLength(4);
+    expect(slots[0]?.querySelector(".threads--empty")).not.toBeNull();
+    expect(slots[1]?.querySelector(".faces--empty")).not.toBeNull();
+    expect(slots[2]?.querySelector(".checks--empty")).not.toBeNull();
+    expect(slots[3]?.classList.contains("status")).toBe(true);
+    expect(slots[0]?.textContent).toBe("");
+    expect(slots[1]?.textContent).toBe("");
+    expect(slots[2]?.textContent).toBe("");
+    const labels = wrapper
+      .findAll(".row__signals [role=\"img\"]")
+      .map((item) => item.attributes("aria-label"));
+    expect(labels).toEqual(["No threads", "No reviewers", "No checks"]);
+  });
+
+  it.each([
+    ["draft", "draft", "Draft"],
+    ["in_review", "review", "In review"],
+    ["changes_requested", "stop", "Changes requested"],
+    ["approved", "go", "Approved"],
+    ["merged", "merged", "Merged"],
+  ] as const)("agrees the mark and the word for %s", (status, kind, word) => {
+    const wrapper = mountRow(sampleRow({ status, checks: { state: "passed", total: 12, passed: 12, failed: 0, running: 0 } }));
+    expect(wrapper.get(".row__mark").classes()).toContain(`mark--${kind}`);
+    expect(wrapper.get(".status b").text()).toBe(word);
+  });
+
+  it("agrees on almost, conflicts and ready to merge", () => {
+    const almost = mountRow(
+      sampleRow({ status: "approved", checks: { state: "running", total: 14, passed: 8, failed: 0, running: 6 } }),
+    );
+    expect(almost.get(".row__mark").classes()).toContain("mark--almost");
+    expect(almost.get(".status b").text()).toBe("Approved");
+
+    const conflicts = mountRow(
+      sampleRow({
+        status: "approved",
+        has_conflicts: true,
+        asks: [makeTestAsk({ kind: "conflicts", at: NOW - 2 * DAY, person: null })],
+      }),
+    );
+    expect(conflicts.get(".row__mark").classes()).toContain("mark--conflicts");
+    expect(conflicts.get(".status b").text()).toBe("Conflicts");
+
+    const ready = mountRow(
+      sampleRow({
+        status: "in_review",
+        asks: [makeTestAsk({ kind: "ready", at: NOW - 1200, person: null })],
+      }),
+    );
+    expect(ready.get(".row__mark").classes()).toContain("mark--go");
+    expect(ready.get(".status b").text()).toBe("Ready to merge");
+  });
+
+  it("shows the status word to sighted users only and keeps the mark for screen readers", () => {
+    const wrapper = mountRow();
+    expect(wrapper.get(".status").attributes("aria-hidden")).toBe("true");
+    const mark = wrapper.get(".row__mark");
+    expect(mark.attributes("role")).toBe("img");
+    expect(mark.attributes("aria-hidden")).toBeUndefined();
+    expect(mark.attributes("aria-label")).toBe("Changes requested for 4h");
+    expect(wrapper.get(".row__mark").classes()).toContain("mark--stop");
   });
 
   it("shows the first two asks and an N more button, or one inline when compact", async () => {
@@ -188,6 +270,11 @@ describe("InboxRow", () => {
     expect(wrapper.find(".row__labels").text()).not.toContain("+");
   });
 
+  it("shows a four-digit pull request number the way GitHub writes it", () => {
+    const wrapper = mountRow(sampleRow({ number: 1188 }));
+    expect(wrapper.get(".row__meta__repo").text()).toContain("#1188");
+  });
+
   it("gives each metadata part its own dot and keeps whole parts in a wrapping box", () => {
     const wrapper = mountRow();
     const parts = wrapper.findAll(".row__meta__part");
@@ -204,26 +291,24 @@ describe("InboxRow", () => {
     expect(wrapper.find(".row__meta__parts").exists()).toBe(true);
   });
 
-  it("hides empty reviewers and checks in compact stats but keeps them as wide columns", () => {
-    const wrapper = mountRow(
-      sampleRow({
-        threads: { needs_you: 0, open: 1, resolved: 0 },
-        reviewers: [],
-        checks: { state: "none", total: 0, passed: 0, failed: 0, running: 0 },
-      }),
-    );
-    expect(wrapper.get(".compact-stats").findAll(".none")).toHaveLength(0);
-    expect(wrapper.get(".row__stats").findAll(".none")).toHaveLength(2);
-
-    const empty = mountRow(
-      sampleRow({
-        threads: { needs_you: 0, open: 0, resolved: 0 },
-        reviewers: [],
-        checks: { state: "none", total: 0, passed: 0, failed: 0, running: 0 },
-      }),
-    );
-    expect(empty.find(".compact-stats").exists()).toBe(false);
-    expect(empty.get(".row__stats").findAll(".none")).toHaveLength(3);
+  it("counts the faces that don't fit with +N", () => {
+    const reviewers = Array.from({ length: 5 }, (_, index) => ({
+      reviewer: { kind: "person" as const, name: `person-${index}`, avatar_url: null },
+      is_you: false,
+      progress: "pending" as const,
+      at: NOW - 3600,
+    }));
+    const five = mountRow(sampleRow({ reviewers }));
+    expect(five.findAll(".face")).toHaveLength(2);
+    expect(five.get(".faces__more:not(.faces__more--slim)").text()).toBe("+3");
+    expect(five.get(".faces__more--slim").text()).toBe("+4");
+    const four = mountRow(sampleRow({ reviewers: reviewers.slice(0, 4) }));
+    expect(four.findAll(".face")).toHaveLength(2);
+    expect(four.get(".faces__more:not(.faces__more--slim)").text()).toBe("+2");
+    const three = mountRow(sampleRow({ reviewers: reviewers.slice(0, 3) }));
+    expect(three.findAll(".face")).toHaveLength(3);
+    expect(three.find(".faces__more:not(.faces__more--slim)").exists()).toBe(false);
+    expect(three.get(".faces__more--slim").text()).toBe("+2");
   });
 
   it("shows what it waits for when there are no asks", () => {
@@ -239,7 +324,8 @@ describe("InboxRow", () => {
         ],
       }),
     );
-    expect(wrapper.text()).toContain("Waiting for emeka, asked 1d ago");
+    expect(wrapper.text()).toContain("Waiting for emeka");
+    expect(wrapper.findComponent(PRismAge).props("at")).toBe(NOW - DAY);
     expect(wrapper.find("button.ask").exists()).toBe(false);
   });
 
@@ -266,19 +352,15 @@ describe("InboxRow", () => {
       "Open on GitHub",
       "Archive",
     ]);
-    const texts = wrapper
+    const activeTooltips = wrapper
       .findAllComponents(PRismTooltip)
-      .filter((item) => item.props("disabled") === false)
-      .map((item) => item.props("text"));
-    expect(texts).toContain("Open on Unravel");
-    expect(texts).toContain("Open on GitHub");
-    expect(texts).toContain("Archive");
-    expect(texts).toContain("2 need you, 3 open, 7 resolved");
-    expect(texts).toContain("ben-okafor requested changes\nada approved");
-    expect(texts).toContain("12 of 12 passed");
-    expect(texts).toContain(formatExactTime(NOW - 3 * DAY));
-    expect(texts).toContain(formatExactTime(NOW - 4 * 3600));
-    expect(texts).toContain("src/worker.rs:12");
+      .filter((item) => item.props("disabled") === false);
+    expect(activeTooltips.length).toBeGreaterThan(0);
+    expect(activeTooltips.map((item) => item.props("text"))).toContain(
+      formatExactTime(NOW - 3 * DAY),
+    );
+    expect(wrapper.findComponent(PRismAge).props("active")).toBe(true);
+    expect(wrapper.get(".row__mark").attributes("aria-label")).toBe("Changes requested for 4h");
 
     await wrapper.get('button[aria-label="Open on Unravel"]').trigger("click");
     expect(wrapper.emitted("open-url")?.[0]).toEqual([unravelUrl(sampleRow())]);
@@ -308,7 +390,15 @@ describe("InboxRow", () => {
     expect(wrapper.find(".row__asks").exists()).toBe(false);
     expect(wrapper.get(".status").text()).toContain("Merged");
     expect(wrapper.get(".status__time").text()).toBe("archived 2d ago");
+    expect(wrapper.get(".row__opened-narrow").text()).toContain("archived 2d ago");
+    expect(wrapper.get(".status").attributes("aria-hidden")).toBeUndefined();
+    expect(wrapper.get(".row__mark").attributes("role")).toBe("img");
     await wrapper.get("article").trigger("mouseenter");
+    const archiveTooltips = wrapper
+      .findAllComponents(PRismTooltip)
+      .filter((item) => item.props("disabled") === false)
+      .map((item) => item.props("text"));
+    expect(archiveTooltips).toContain(formatExactTime(NOW - 2 * DAY));
     expect(wrapper.find('button[aria-label="Archive"]').exists()).toBe(false);
     expect(wrapper.find('button[aria-label="Take out of the archive"]').exists()).toBe(true);
     await wrapper.get('button[aria-label="Take out of the archive"]').trigger("click");

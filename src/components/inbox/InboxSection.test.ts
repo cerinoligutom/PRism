@@ -58,7 +58,6 @@ async function mountSection(props: {
   const wrapper = mount(InboxSection, {
     props: {
       group: props.group,
-      showColumns: true,
       folded: props.folded ?? false,
       recentDays: 30,
       now: NOW,
@@ -81,18 +80,32 @@ describe("InboxSection", () => {
     backendMock.openUrl.mockResolvedValue(undefined);
   });
 
-  it("renders a heading, rows in a list and the column labels", async () => {
+  it("renders a heading, count, rows in a list and no column labels", async () => {
     const { wrapper } = await mountSection({
       group: group([row("fresh", 1), row("other", 2)]),
     });
     expect(wrapper.get("h2").text()).toContain("Waiting for review or checks");
-    expect(wrapper.get("h2").text()).toContain("2");
+    expect(wrapper.get(".list-group__count").text()).toBe("2");
     expect(
       wrapper.find('button[aria-label="About Waiting for review or checks"]').exists(),
     ).toBe(true);
-    expect(wrapper.get(".list-group__columns").text()).toContain("Threads");
+    expect(wrapper.find(".list-group__columns").exists()).toBe(false);
     expect(wrapper.findAll("ul.list-rows > li")).toHaveLength(2);
     expect(wrapper.get(".list-group__toggle").attributes("aria-expanded")).toBe("true");
+  });
+
+  it("does not show the need you or failing sums in the inbox", async () => {
+    const failing = makeTestRow({
+      key: { account_id: 1, id: "failing" },
+      title: "Failing pull request",
+      section: "waiting",
+      number: 7,
+      asks: [makeTestAsk({ key: "a1", kind: "reply" })],
+      checks: { state: "failed", total: 4, passed: 2, failed: 2, running: 0 },
+    });
+    const { wrapper } = await mountSection({ group: group([failing]) });
+    expect(wrapper.find(".list-group__you").exists()).toBe(false);
+    expect(wrapper.find(".list-group__failing").exists()).toBe(false);
   });
 
   it("folds old rows behind Show, unless they are new", async () => {
@@ -104,7 +117,10 @@ describe("InboxSection", () => {
     ).toEqual(["1:fresh", "1:old-new"]);
     const older = wrapper.get(".inbox-section__older");
     expect(older.text()).toContain("1 more without an update in 30 days.");
-    await older.get("button").trigger("click");
+    const show = older.get("button");
+    expect(show.classes()).toEqual(expect.arrayContaining(["btn", "btn-ghost", "btn-sm"]));
+    expect(show.text()).toBe("Show");
+    await show.trigger("click");
     expect(wrapper.findAll("[data-row-key]")).toHaveLength(3);
     expect(wrapper.find(".inbox-section__older").exists()).toBe(false);
   });

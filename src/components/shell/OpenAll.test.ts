@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Row } from "@/api/types";
 import PRismConfirmDialog from "@/components/ui/PRismConfirmDialog.vue";
-import PRismTooltip from "@/components/ui/PRismTooltip.vue";
+import PRismIconButton from "@/components/ui/PRismIconButton.vue";
 import { makeTestRow } from "@/lib/testFixtures";
 import { useToastStore } from "@/stores/toast";
 
@@ -98,8 +98,11 @@ describe("OpenAll", () => {
       "Open all 4 on GitHub",
     );
     expect(
-      four.wrapper.findAllComponents(PRismTooltip).map((tooltip) => tooltip.props("text")),
+      four.wrapper.findAllComponents(PRismIconButton).map((button) => button.props("label")),
     ).toEqual(["Open all 4 on Unravel", "Open all 4 on GitHub"]);
+    expect(
+      four.wrapper.findAllComponents(PRismIconButton).every((button) => button.props("size") === "sm"),
+    ).toBe(true);
 
     const one = mountOpenAll(rowsOf(1));
     expect(one.wrapper.get('[data-open-all="unravel"]').attributes("aria-label")).toBe(
@@ -109,7 +112,7 @@ describe("OpenAll", () => {
       "Open on GitHub",
     );
     expect(
-      one.wrapper.findAllComponents(PRismTooltip).map((tooltip) => tooltip.props("text")),
+      one.wrapper.findAllComponents(PRismIconButton).map((button) => button.props("label")),
     ).toEqual(["Open on Unravel", "Open on GitHub"]);
   });
 

@@ -5,7 +5,8 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Row } from "@/api/types";
-import { makeTestRow } from "@/lib/testFixtures";
+import PRismMark from "@/components/ui/PRismMark.vue";
+import { makeTestAsk, makeTestRow } from "@/lib/testFixtures";
 import { backendMock } from "@/testing/backendMock";
 
 vi.mock("@/api", async () => {
@@ -18,13 +19,18 @@ import ListGroup from "./ListGroup.vue";
 const Empty = defineComponent({ render: () => h("div") });
 const NOW = 2_000_000;
 
-function makeRow(id: string): Row {
+function makeRow(id: string, overrides: Partial<Row> = {}): Row {
   return makeTestRow({
     key: { account_id: 1, id },
     title: `Pull request ${id}`,
     url: `https://github.com/acme/web/pull/${id}`,
+    ...overrides,
   });
 }
+
+const passedChecks: Row["checks"] = { state: "passed", total: 2, passed: 2, failed: 0, running: 0 };
+const failedChecks: Row["checks"] = { state: "failed", total: 2, passed: 1, failed: 1, running: 0 };
+const noChecks: Row["checks"] = { state: "none", total: 0, passed: 0, failed: 0, running: 0 };
 
 const mounted: VueWrapper[] = [];
 
@@ -35,7 +41,8 @@ async function mountGroup(props: {
   fresh?: number;
   explanation?: string;
   folded?: boolean;
-  showColumns?: boolean;
+  archived?: boolean;
+  sums?: boolean;
   slot?: string;
 }) {
   const pinia = createPinia();
@@ -52,12 +59,13 @@ async function mountGroup(props: {
       now: NOW,
       compact: false,
       openKey: null,
-      showColumns: props.showColumns ?? false,
       ...(props.title === undefined ? {} : { title: props.title }),
       ...(props.count === undefined ? {} : { count: props.count }),
       ...(props.fresh === undefined ? {} : { fresh: props.fresh }),
       ...(props.explanation === undefined ? {} : { explanation: props.explanation }),
       ...(props.folded === undefined ? {} : { folded: props.folded }),
+      ...(props.archived === undefined ? {} : { archived: props.archived }),
+      ...(props.sums === undefined ? {} : { sums: props.sums }),
     },
     slots: props.slot === undefined ? {} : { default: props.slot },
     global: { plugins: [pinia, router] },
@@ -79,12 +87,11 @@ describe("ListGroup", () => {
     document.body.innerHTML = "";
   });
 
-  it("renders a titled head with count, new count, explanation and columns", async () => {
+  it("renders a titled head with count, new count, explanation and open all", async () => {
     const wrapper = await mountGroup({
       title: "Waiting",
       fresh: 2,
       explanation: "Someone else's turn.",
-      showColumns: true,
       folded: false,
     });
     const section = wrapper.get("section");
@@ -94,11 +101,13 @@ describe("ListGroup", () => {
     expect(heading.text()).toContain("Waiting");
     expect(wrapper.get(".list-group__count").text()).toBe("2");
     expect(wrapper.get(".list-group__new").text()).toBe("2 new");
+    expect(wrapper.find(".list-group__dot").exists()).toBe(true);
     expect(
       wrapper.find('button[aria-label="About Waiting"]').exists(),
     ).toBe(true);
-    expect(wrapper.get(".list-group__columns").text()).toContain("Threads");
-    expect(wrapper.get(".list-group__columns").attributes("aria-hidden")).toBe("true");
+    expect(wrapper.find(".list-group__columns").exists()).toBe(false);
+    expect(wrapper.find(".list-group__placeholder").exists()).toBe(false);
+    expect(wrapper.findAll("[data-open-all]")).toHaveLength(2);
     const toggle = wrapper.get(".list-group__toggle");
     expect(toggle.attributes("aria-expanded")).toBe("true");
     expect(wrapper.find(`[id="${toggle.attributes("aria-controls")}"]`).exists()).toBe(true);
@@ -114,21 +123,95 @@ describe("ListGroup", () => {
     expect(wrapper.find(".list-group__new").exists()).toBe(false);
   });
 
-  it("without a title names the first column and labels the section", async () => {
-    const wrapper = await mountGroup({ showColumns: true });
-    expect(wrapper.find("h2").exists()).toBe(false);
-    const placeholder = wrapper.get(".list-group__placeholder");
-    expect(placeholder.text()).toBe("Pull request");
-    expect(placeholder.attributes("aria-hidden")).toBe("true");
+  it("counts new rows when no fresh prop is given", async () => {
+    const wrapper = await mountGroup({
+      rows: [makeRow("a", { is_new: true }), makeRow("b", { is_new: false })],
+      title: "acme/web",
+    });
+    expect(wrapper.get(".list-group__new").text()).toBe("1 new");
+  });
+
+  it("gives a list without groups the title All pull requests and folds nothing", async () => {
+    const wrapper = await mountGroup({});
+    expect(wrapper.get("h2").text()).toBe("All pull requests");
     const section = wrapper.get("section");
-    expect(section.attributes("aria-label")).toBe("Pull requests");
-    expect(section.attributes("aria-labelledby")).toBeUndefined();
-    expect(wrapper.findAll(".list-group__columns span").map((item) => item.text())).toEqual([
-      "Threads",
-      "Reviewers",
-      "Checks",
-      "Status",
-    ]);
+    expect(section.attributes("aria-labelledby")).toBe(wrapper.get("h2").attributes("id"));
+    expect(wrapper.find(".list-group__toggle").exists()).toBe(false);
+    expect(wrapper.get(".list-group__title").findAll("svg")).toHaveLength(0);
+    expect(wrapper.find(".list-group__placeholder").exists()).toBe(false);
+    expect(wrapper.find(".list-group__columns").exists()).toBe(false);
+    expect(wrapper.findAll("[data-row-key]")).toHaveLength(2);
+  });
+
+  it("shows the need you and failing sums only when they are not zero", async () => {
+    const rows = [
+      makeRow("one", {
+        asks: [makeTestAsk({ key: "a1", kind: "reply" })],
+        checks: failedChecks,
+        status: "draft",
+      }),
+      makeRow("two", {
+        asks: [makeTestAsk({ key: "a2", kind: "reply" })],
+        checks: passedChecks,
+      }),
+      makeRow("three", { checks: failedChecks }),
+      makeRow("four", { checks: noChecks }),
+    ];
+    const wrapper = await mountGroup({ title: "acme/web", rows });
+    expect(wrapper.get(".list-group__you").text()).toBe("2 need you");
+    expect(wrapper.get(".list-group__you").find(".list-group__block").exists()).toBe(true);
+    expect(wrapper.get(".list-group__failing").text()).toBe("2 failing");
+    const disc = wrapper.get(".list-group__failing").findComponent(PRismMark);
+    expect(disc.props("kind")).toBe("stop");
+    expect(disc.props("size")).toBe(12);
+
+    const singular = await mountGroup({
+      title: "acme/web",
+      rows: [
+        makeRow("one", {
+          asks: [makeTestAsk({ key: "a1", kind: "reply" })],
+          checks: failedChecks,
+        }),
+      ],
+    });
+    expect(singular.get(".list-group__you").text()).toBe("1 needs you");
+    expect(singular.get(".list-group__failing").text()).toBe("1 failing");
+
+    const none = await mountGroup({
+      title: "acme/web",
+      rows: [makeRow("one", { asks: [], checks: noChecks })],
+    });
+    expect(none.find(".list-group__you").exists()).toBe(false);
+    expect(none.find(".list-group__failing").exists()).toBe(false);
+  });
+
+  it("hides the sums when asked, as in the inbox", async () => {
+    const wrapper = await mountGroup({
+      title: "Waiting",
+      sums: false,
+      rows: [
+        makeRow("one", {
+          asks: [makeTestAsk({ key: "a1", kind: "reply" })],
+          checks: failedChecks,
+        }),
+      ],
+    });
+    expect(wrapper.find(".list-group__you").exists()).toBe(false);
+    expect(wrapper.find(".list-group__failing").exists()).toBe(false);
+  });
+
+  it("shows no sums in the archive, where nothing needs anyone", async () => {
+    const wrapper = await mountGroup({
+      archived: true,
+      rows: [
+        makeRow("one", {
+          asks: [makeTestAsk({ key: "a1", kind: "reply" })],
+          checks: failedChecks,
+        }),
+      ],
+    });
+    expect(wrapper.find(".list-group__you").exists()).toBe(false);
+    expect(wrapper.find(".list-group__failing").exists()).toBe(false);
   });
 
   it("shows no toggle and no chevron when folded is not given", async () => {
@@ -160,17 +243,12 @@ describe("ListGroup", () => {
     const folded = await mountGroup({
       title: "acme/web",
       folded: true,
+      fresh: 1,
       slot: '<p class="extra">Older rows</p>',
     });
     expect(folded.find("ul.list-rows").exists()).toBe(false);
     expect(folded.find(".extra").exists()).toBe(false);
+    expect(folded.get(".list-group__new").text()).toBe("1 new");
     expect(folded.get(".list-group__toggle").attributes("aria-expanded")).toBe("false");
-  });
-
-  it("shows the column names only when asked", async () => {
-    const shown = await mountGroup({ title: "acme/web", showColumns: true });
-    expect(shown.get(".list-group__columns").text()).toContain("Threads");
-    const hidden = await mountGroup({ title: "acme/web", showColumns: false });
-    expect(hidden.get(".list-group__columns").text()).toBe("");
   });
 });

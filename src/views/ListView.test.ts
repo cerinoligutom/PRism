@@ -194,7 +194,9 @@ describe("ListView", () => {
   it("shows the list name, its rows, sort and group and Save as view", async () => {
     const { wrapper } = await setup();
     expect(wrapper.get(".list__title").text()).toBe("Authored by me");
-    expect(wrapper.get(".list__summary").text()).toBe("2 pull requests");
+    expect(wrapper.find(".list__summary").exists()).toBe(false);
+    expect(wrapper.get(".list-group__title").text()).toBe("All pull requests");
+    expect(wrapper.get(".list-group__count").text()).toBe("2");
     expect(wrapper.findAll("[data-row-title]").map((item) => item.text())).toEqual([
       "Draft pull request",
       "Failing web pull request",
@@ -294,23 +296,25 @@ describe("ListView", () => {
     second.wrapper.unmount();
   });
 
-  it("shows the column names in the first group only and Open all in every group", async () => {
+  it("shows Open all in every group, keeps the grouped summary and no column names", async () => {
     const { wrapper } = await setup("/list/authored?group=repository");
     const groups = wrapper.findAll("section.list-group");
     expect(groups).toHaveLength(2);
-    expect(groups[0]?.get(".list-group__columns").text()).toContain("Threads");
-    expect(groups[1]?.get(".list-group__columns").text()).toBe("");
+    expect(wrapper.findAll(".list-group__columns")).toHaveLength(0);
+    expect(wrapper.get(".list__summary").text()).toBe("2 pull requests");
     expect(wrapper.findAll("[data-open-all]")).toHaveLength(4);
     wrapper.unmount();
   });
 
-  it("gives a list without groups a head with the column names", async () => {
+  it("gives a list without groups the title All pull requests and no summary", async () => {
     const { wrapper } = await setup("/list/authored");
     expect(wrapper.findAll("[data-row-group]")).toHaveLength(1);
-    expect(wrapper.get(".list-group__placeholder").text()).toBe("Pull request");
-    expect(wrapper.get(".list-group__columns").text()).toContain("Threads");
-    expect(wrapper.find(".list-group h2").exists()).toBe(false);
+    expect(wrapper.get(".list-group__title").text()).toBe("All pull requests");
+    expect(wrapper.get(".list-group__count").text()).toBe("2");
+    expect(wrapper.find(".list-group__columns").exists()).toBe(false);
+    expect(wrapper.find(".list-group__placeholder").exists()).toBe(false);
     expect(wrapper.find(".list-group__toggle").exists()).toBe(false);
+    expect(wrapper.find(".list__summary").exists()).toBe(false);
     wrapper.unmount();
   });
 

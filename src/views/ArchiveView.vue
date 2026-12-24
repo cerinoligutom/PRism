@@ -47,10 +47,6 @@ const displayedRows = computed<readonly Row[]>(() => {
 });
 const compact = computed(() => appearance.density === "compact");
 const openKey = computed(() => (current.value === null ? null : keyText(current.value.key)));
-const summaryText = computed(() => {
-  if (baseRows.value.length === 0) return "";
-  return `${displayedRows.value.length} ${displayedRows.value.length === 1 ? "pull request" : "pull requests"}`;
-});
 
 const emptyState = computed<ListEmptyState | null>(() => {
   if (!archive.loaded) return null;
@@ -81,7 +77,6 @@ onBeforeUnmount(() => {
 <template>
   <ListPage
     title="Archive"
-    :summary="summaryText"
     v-model:search="queryModel"
     :rows="baseRows"
     :empty="emptyState !== null"
@@ -98,7 +93,6 @@ onBeforeUnmount(() => {
       :now="now"
       :compact="compact"
       :open-key="openKey"
-      :show-columns="true"
       archived
     />
   </ListPage>

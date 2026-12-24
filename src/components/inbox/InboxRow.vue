@@ -1,20 +1,16 @@
 <script setup lang="ts">
-import { computed, ref, type Component } from "vue";
-import {
-  GitMerge,
-  GitPullRequest,
-  GitPullRequestClosed,
-  GitPullRequestDraft,
-} from "@lucide/vue";
+import { computed, ref } from "vue";
 
 import type { PullRequestKey, Row } from "@/api/types";
-import ChecksStat from "@/components/inbox/ChecksStat.vue";
 import InboxAsk from "@/components/inbox/InboxAsk.vue";
 import InboxRowActions from "@/components/inbox/InboxRowActions.vue";
-import InboxWaiting from "@/components/inbox/InboxWaiting.vue";
-import ReviewersStat from "@/components/inbox/ReviewersStat.vue";
-import ThreadStat from "@/components/inbox/ThreadStat.vue";
+import ChecksSignal from "@/components/signals/ChecksSignal.vue";
+import ReviewersSignal from "@/components/signals/ReviewersSignal.vue";
+import ThreadsSignal from "@/components/signals/ThreadsSignal.vue";
+import WaitingLine from "@/components/signals/WaitingLine.vue";
 import PRismLabel from "@/components/ui/PRismLabel.vue";
+import PRismMark from "@/components/ui/PRismMark.vue";
+import PRismTipText from "@/components/ui/PRismTipText.vue";
 import PRismTitle from "@/components/ui/PRismTitle.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import {
@@ -22,10 +18,11 @@ import {
   formatNumber,
   formatRelativeAgo,
   formatStatusTime,
-  statusInfo,
 } from "@/lib/format";
 import { keyText } from "@/lib/keys";
 import { unravelUrl } from "@/lib/links";
+import { DELETED_ACCOUNT } from "@/lib/names";
+import { checksStarting, standing, standingText, type Standing } from "@/lib/signals";
 import { plainTitle } from "@/lib/title";
 
 const props = withDefaults(
@@ -52,31 +49,24 @@ const hovered = ref(false);
 const focused = ref(false);
 const active = computed(() => hovered.value || focused.value);
 
-const status = computed(() => statusInfo(props.row.status));
-const statusToneClass = computed(() => `c-${status.value.tone}`);
-const authorLogin = computed(() => props.row.author?.login ?? "A deleted account");
-
-const stateIcon = computed<Component>(() => {
-  switch (props.row.status) {
-    case "draft":
-      return GitPullRequestDraft;
-    case "queued":
-    case "merged":
-      return GitMerge;
-    case "closed":
-      return GitPullRequestClosed;
-    default:
-      return GitPullRequest;
-  }
-});
+const state = computed<Standing>(() => standing(props.row, props.now));
+const standingLabel = computed(() => standingText(state.value));
+const standingExact = computed<string | null>(() =>
+  state.value.at === null ? null : formatExactTime(state.value.at),
+);
+const authorLogin = computed(() => props.row.author?.login ?? DELETED_ACCOUNT);
+const startingChecks = computed(() => checksStarting(props.row));
 
 const shownAsks = computed(() => props.row.asks.slice(0, props.compact ? 1 : 2));
 const moreCount = computed(() => Math.max(0, props.row.asks.length - shownAsks.value.length));
-const hasCompactStats = computed(
+const hasWaiting = computed(
+  () => props.row.waiting.length > 0 || props.row.section === "waiting",
+);
+const showLines = computed(
   () =>
-    props.row.threads.needs_you + props.row.threads.open > 0 ||
-    props.row.reviewers.length > 0 ||
-    props.row.checks.state !== "none",
+    !props.archived &&
+    (shownAsks.value.length > 0 ||
+      (props.row.asks.length === 0 && hasWaiting.value)),
 );
 
 const titleLabel = computed(() => {
@@ -84,19 +74,22 @@ const titleLabel = computed(() => {
   return props.row.is_new ? `${title}, new` : title;
 });
 
+const archivedTimeText = computed(
+  () => `archived ${formatRelativeAgo(props.row.archived_at, props.now)}`,
+);
 const statusTimeText = computed<string>(() => {
-  if (props.archived) {
-    return `archived ${formatRelativeAgo(props.row.archived_at, props.now)}`;
-  }
-  return formatStatusTime(props.row.status, props.row.status_since, props.now);
+  if (props.archived) return archivedTimeText.value;
+  return state.value.at === null
+    ? ""
+    : formatStatusTime(props.row.status, state.value.at, props.now);
 });
-
-const statusTimeTooltip = computed<string>(() => {
-  const at = props.archived
-    ? (props.row.archived_at ?? props.row.updated_at)
-    : props.row.status_since;
-  return formatExactTime(at);
-});
+const archivedTooltip = computed(() =>
+  formatExactTime(props.row.archived_at ?? props.row.updated_at),
+);
+const openedTooltip = computed(() => formatExactTime(props.row.opened_at));
+const openedText = computed(
+  () => `opened ${formatRelativeAgo(props.row.opened_at, props.now)}`,
+);
 
 function onRowClick(event: MouseEvent): void {
   if (event.metaKey || event.ctrlKey) {
@@ -154,14 +147,12 @@ function onFocusOut(event: FocusEvent): void {
     @auxclick.middle="onRowAuxClick"
   >
     <span class="row__dot" aria-hidden="true"></span>
-    <span
-      class="row__state"
-      :class="statusToneClass"
-      role="img"
-      :aria-label="status.label"
-    >
-      <component :is="stateIcon" class="icon" aria-hidden="true" />
-    </span>
+    <PRismTooltip :disabled="!active" :as-child="true">
+      <PRismMark class="row__mark" :kind="state.mark" :label="standingLabel" />
+      <template #content>
+        <PRismTipText :text="standingLabel" :note="standingExact" />
+      </template>
+    </PRismTooltip>
 
     <div class="row__main">
       <div class="row__title">
@@ -182,60 +173,74 @@ function onFocusOut(event: FocusEvent): void {
             :key="`${label.name}:${index}`"
             :name="label.name"
             :color="label.color"
+            quiet
           />
         </span>
       </div>
       <div class="row__meta">
         <span class="row__meta__parts">
           <span class="row__meta__part row__meta__repo">
-            <b>{{ props.row.owner }}/{{ props.row.repo }}</b>
-            <span class="mono">#{{ props.row.number }}</span>
+            <b><span class="row__owner">{{ props.row.owner }}/</span>{{ props.row.repo }}</b>
+            <span class="row__number">#{{ props.row.number }}</span>
           </span>
           <span class="row__meta__part row__meta__author">
             <span aria-hidden="true">&middot;&ensp;</span>{{ authorLogin }}
           </span>
-          <span class="row__meta__part row__meta__opened">
-            <PRismTooltip
-              :text="formatExactTime(props.row.opened_at)"
-              :disabled="!active"
-              :as-child="true"
-            >
-              <span class="opened">
-                <span aria-hidden="true">&middot;&ensp;</span>opened
-                {{ formatRelativeAgo(props.row.opened_at, props.now) }}
+          <span
+            class="row__meta__part row__meta__opened"
+            :class="{ 'row__meta__opened--archived': props.archived }"
+          >
+            <template v-if="props.archived">
+              <span class="row__opened-wide">
+                <span aria-hidden="true">&middot;&ensp;</span>{{ openedText }}
+              </span>
+              <PRismTooltip :text="archivedTooltip" :disabled="!active" :as-child="true">
+                <span class="row__opened-narrow">
+                  <span aria-hidden="true">&middot;&ensp;</span>{{ archivedTimeText }}
+                </span>
+              </PRismTooltip>
+            </template>
+            <PRismTooltip v-else :text="openedTooltip" :disabled="!active" :as-child="true">
+              <span class="row__opened-wide">
+                <span aria-hidden="true">&middot;&ensp;</span>{{ openedText }}
               </span>
             </PRismTooltip>
           </span>
-          <span class="row__meta__part row__meta__size mono">
-            <span aria-hidden="true">&middot;&ensp;</span>
-            <span class="add">+{{ formatNumber(props.row.additions) }}</span>{{ " " }}<span class="del">-{{ formatNumber(props.row.deletions) }}</span>
+          <span class="row__meta__part row__meta__size">
+            <span aria-hidden="true">&middot;&ensp;</span>+{{ formatNumber(props.row.additions) }} -{{ formatNumber(props.row.deletions) }}
           </span>
-        </span>
-        <span v-if="hasCompactStats" class="compact-stats">
-          <ThreadStat :threads="props.row.threads" :active="active" mini />
-          <ReviewersStat :reviewers="props.row.reviewers" :active="active" hide-empty />
-          <ChecksStat :checks="props.row.checks" :active="active" hide-empty />
         </span>
       </div>
     </div>
 
-    <div class="row__stats">
-      <span><ThreadStat :threads="props.row.threads" :active="active" /></span>
-      <span><ReviewersStat :reviewers="props.row.reviewers" :active="active" /></span>
-      <span><ChecksStat :checks="props.row.checks" :active="active" /></span>
-      <span class="status">
-        <span :class="statusToneClass">{{ status.label }}</span>
-        <PRismTooltip :text="statusTimeTooltip" :disabled="!active" :as-child="true">
+    <div class="row__signals">
+      <span><ThreadsSignal :threads="props.row.threads" :active="active" /></span>
+      <span><ReviewersSignal :reviewers="props.row.reviewers" :now="props.now" :active="active" /></span>
+      <span>
+        <ChecksSignal
+          :checks="props.row.checks"
+          :starting="startingChecks"
+          :active="active"
+        />
+      </span>
+      <PRismTooltip v-if="!props.archived" :disabled="!active" :as-child="true">
+        <span class="status" :class="`status--${state.tone}`" aria-hidden="true">
+          <b>{{ state.word }}</b>{{ " " }}
+          <span class="status__time">{{ statusTimeText }}</span>
+        </span>
+        <template #content>
+          <PRismTipText :text="standingLabel" :note="standingExact" />
+        </template>
+      </PRismTooltip>
+      <span v-else class="status" :class="`status--${state.tone}`">
+        <b>{{ state.word }}</b>{{ " " }}
+        <PRismTooltip :text="archivedTooltip" :disabled="!active" :as-child="true">
           <span class="status__time">{{ statusTimeText }}</span>
         </PRismTooltip>
       </span>
     </div>
 
-    <div
-      v-if="!props.archived && (shownAsks.length > 0 || props.row.waiting.length > 0 || props.row.section === 'waiting')"
-      class="row__asks"
-      :class="{ 'row__asks--compact': props.compact }"
-    >
+    <div v-if="showLines" class="row__asks" :class="{ 'row__asks--compact': props.compact }">
       <InboxAsk
         v-for="ask in shownAsks"
         :key="ask.key"
@@ -264,7 +269,12 @@ function onFocusOut(event: FocusEvent): void {
       >
         {{ moreCount }} more
       </button>
-      <InboxWaiting v-if="props.row.asks.length === 0" :row="props.row" :now="props.now" />
+      <WaitingLine
+        v-if="props.row.asks.length === 0"
+        :row="props.row"
+        :now="props.now"
+        :active="active"
+      />
     </div>
 
     <InboxRowActions
@@ -282,6 +292,12 @@ function onFocusOut(event: FocusEvent): void {
 
 <style scoped>
 .row {
+  --slot-threads: 120px;
+  --slot-reviewers: 76px;
+  --slot-checks: 54px;
+  --slot-status: 112px;
+  --slot-gap: 14px;
+  --surface: var(--bg-1);
   position: relative;
   display: grid;
   grid-template-columns: 8px 16px minmax(0, 1fr) auto;
@@ -289,17 +305,19 @@ function onFocusOut(event: FocusEvent): void {
   padding: 9px 16px 10px 12px;
   border-bottom: 1px solid var(--border-1);
   content-visibility: auto;
-  contain-intrinsic-size: auto 84px;
+  contain-intrinsic-size: auto 88px;
   cursor: default;
 }
 
 .row:hover {
   background: var(--bg-2);
+  --surface: var(--bg-2);
 }
 
 .row--open,
 .row--open:hover {
   background: var(--bg-3);
+  --surface: var(--bg-3);
 }
 
 .row--open::before {
@@ -321,10 +339,7 @@ function onFocusOut(event: FocusEvent): void {
   background: var(--accent);
 }
 
-.row__state {
-  margin-top: 2px;
-  display: inline-flex;
-}
+.row__mark { margin-top: 2px; }
 
 .row__main {
   min-width: 0;
@@ -335,6 +350,7 @@ function onFocusOut(event: FocusEvent): void {
   align-items: baseline;
   gap: 8px;
   min-width: 0;
+  height: 21px;
 }
 
 .row__title-link {
@@ -360,7 +376,7 @@ function onFocusOut(event: FocusEvent): void {
   /* From zero, so that the title never gives up a fraction of a pixel to them. */
   flex: 1 1 0;
   min-width: 0;
-  max-height: 17px;
+  height: 17px;
   overflow: hidden;
   align-self: center;
 }
@@ -371,13 +387,22 @@ function onFocusOut(event: FocusEvent): void {
   height: 17px;
 }
 
+.row__labels .label {
+  max-width: 160px;
+}
+
+.row__labels .label + .label {
+  margin-left: 8px;
+}
+
 .row__meta {
   display: flex;
   align-items: center;
-  gap: 10px;
   margin-top: 1px;
   min-width: 0;
+  height: 16px;
   font-size: var(--fs-11);
+  font-variant-numeric: tabular-nums;
   color: var(--text-faint);
   white-space: nowrap;
   overflow: hidden;
@@ -421,23 +446,47 @@ function onFocusOut(event: FocusEvent): void {
   color: var(--text-mute);
 }
 
-.row__meta__repo .mono {
-  flex: none;
-}
+.row__number { flex: none; }
 
-.row__meta .mono {
-  font-size: var(--fs-10);
-}
+.row__opened-narrow { display: none; }
 
-.row__stats {
+.row__signals {
   display: grid;
-  grid-template-columns: var(--stat-columns);
-  column-gap: 14px;
-  align-items: start;
-  padding-top: 3px;
-  font-size: var(--fs-11);
-  color: var(--text-mute);
+  grid-template-columns: var(--slot-threads) var(--slot-reviewers) var(--slot-checks) var(--slot-status);
+  column-gap: var(--slot-gap);
+  align-items: center;
+  align-self: start;
 }
+
+.row__signals > span:not(.status) {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 20px;
+}
+
+.status {
+  display: flex;
+  flex-direction: column;
+  height: 32px;
+  font-size: var(--fs-11);
+  line-height: 16px;
+  color: var(--text-mute);
+  white-space: nowrap;
+}
+
+.status b { font-weight: 500; }
+
+.status__time {
+  font-size: var(--fs-10);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+
+.status--stop b { color: var(--danger); }
+.status--go b { color: var(--success); }
+.status--moving b { color: var(--warning); }
+.status--merged b { color: var(--merged); }
 
 .row__asks {
   display: flex;
@@ -450,23 +499,17 @@ function onFocusOut(event: FocusEvent): void {
 .row__asks--compact {
   flex-direction: row;
   align-items: center;
-  gap: 2px;
-}
-
-.row__labels .label {
-  max-width: 160px;
-}
-
-.row__labels .label + .label {
-  margin-left: 8px;
+  gap: 8px;
+  margin-top: 0;
 }
 
 .ask__more {
   display: flex;
   align-items: center;
+  align-self: flex-start;
   height: 21px;
   margin-left: -6px;
-  padding: 0 6px 0 23px;
+  padding: 0 6px 0 30px;
   border: 0;
   border-radius: var(--r-2);
   background: none;
@@ -477,9 +520,7 @@ function onFocusOut(event: FocusEvent): void {
   cursor: pointer;
 }
 
-.ask__more:hover {
-  background: var(--bg-4);
-}
+.ask__more:hover { background: var(--bg-4); }
 
 .ask__more-inline {
   flex: none;
@@ -495,119 +536,90 @@ function onFocusOut(event: FocusEvent): void {
   cursor: pointer;
 }
 
-.ask__more-inline:hover {
-  background: var(--bg-4);
-}
-
-.status {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.35;
-  white-space: nowrap;
-}
-
-.status__time {
-  font-family: var(--font-mono);
-  font-size: var(--fs-10);
-  color: var(--text-faint);
-}
-
-.c-open {
-  color: var(--info);
-}
-
-.c-draft,
-.c-closed {
-  color: var(--text-faint);
-}
-
-.c-approved {
-  color: var(--success);
-}
-
-.c-changes {
-  color: var(--danger);
-}
-
-.c-queued {
-  color: var(--warning);
-}
-
-.c-merged {
-  color: var(--merged);
-}
-
-.add {
-  color: var(--success);
-}
-
-.del {
-  color: var(--danger);
-}
-
-.compact-stats {
-  display: none;
-}
-
-.row:hover :deep(.reviewer .avatar) {
-  border-color: var(--bg-2);
-}
-
-.row--open :deep(.reviewer .avatar) {
-  border-color: var(--bg-3);
-}
+.ask__more-inline:hover { background: var(--bg-4); }
 
 @container list (width < 780px) {
   .row {
-    grid-template-columns: 8px 16px minmax(0, 1fr);
+    --slot-threads: clamp(64px, 19cqi, 104px);
+    --slot-reviewers: 66px;
+    --slot-checks: 52px;
+    --slot-status: 0px;
+    --slot-gap: 10px;
   }
 
-  .row__stats {
+  .row__main {
+    display: contents;
+  }
+
+  .row__title {
+    grid-column: 3 / -1;
+  }
+
+  .row__meta {
+    grid-column: 3;
+    grid-row: 2;
+    margin-top: 1px;
+    height: 18px;
+    line-height: 18px;
+  }
+
+  .row__meta__parts {
+    height: 18px;
+    line-height: 18px;
+  }
+
+  .row__meta__opened:not(.row__meta__opened--archived) {
     display: none;
   }
 
-  .compact-stats {
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    flex: none;
-    height: 16px;
+  .row__meta__opened--archived .row__opened-wide {
+    display: none;
   }
 
-  .compact-stats :deep(.checks),
-  .compact-stats :deep(.threads-mini) {
-    font-family: var(--font-mono);
-    font-size: var(--fs-10);
-    line-height: 16px;
+  .row__meta__opened--archived .row__opened-narrow {
+    display: inline;
   }
 
-  .compact-stats :deep(.reviewers__more) {
-    line-height: 16px;
+  .row__signals {
+    grid-column: 4;
+    grid-row: 2;
+    grid-template-columns: var(--slot-threads) var(--slot-reviewers) var(--slot-checks);
+    margin-top: 1px;
+    height: 18px;
   }
 
-  .compact-stats :deep(.reviewer .avatar) {
-    width: 16px;
-    height: 16px;
-    font-size: 7px;
+  .row__signals > span:not(.status) {
+    height: 18px;
   }
 
-  .compact-stats :deep(.reviewer + .reviewer) {
-    margin-left: 2px;
+  .row__signals .status {
+    display: none;
   }
 
-  .compact-stats :deep(.reviewer__state) {
-    width: 7px;
-    height: 7px;
-    right: -2px;
-    bottom: -2px;
+  .row__asks {
+    margin-top: 3px;
   }
+}
 
-  .compact-stats :deep(.reviewer__state svg) {
+@container list (width < 620px) {
+  .row__meta__size {
     display: none;
   }
 }
 
+@container list (width < 460px) {
+  .row {
+    --slot-reviewers: 44px;
+    --slot-checks: 16px;
+    --slot-gap: 8px;
+  }
+
+  .row__owner { display: none; }
+}
+
 :root[data-density="compact"] .row {
+  --slot-status: 158px;
+  contain-intrinsic-size: auto 54px;
   padding-block: 5px 6px;
 }
 
@@ -615,19 +627,24 @@ function onFocusOut(event: FocusEvent): void {
   display: flex;
   align-items: baseline;
   gap: 10px;
+  min-width: 0;
 }
 
-:root[data-density="compact"] .row__title {
-  flex: 0 1 auto;
-}
+:root[data-density="compact"] .row__title { flex: 0 1 auto; height: 20px; }
 
-:root[data-density="compact"] .row__title-link {
-  font-size: var(--fs-12);
-}
+:root[data-density="compact"] .row__title-link { font-size: var(--fs-12); }
 
 :root[data-density="compact"] .row__meta {
   flex: 1 1 200px;
   min-width: 120px;
+  margin-top: 0;
+  height: 16px;
+  line-height: 16px;
+}
+
+:root[data-density="compact"] .row__meta__parts {
+  height: 16px;
+  line-height: 16px;
 }
 
 :root[data-density="compact"] .row__meta__opened,
@@ -635,13 +652,41 @@ function onFocusOut(event: FocusEvent): void {
   display: none;
 }
 
-:root[data-density="compact"] .row__asks {
-  margin-top: 0;
-}
+:root[data-density="compact"] .row__asks { margin-top: 0; }
 
 :root[data-density="compact"] .status {
   flex-direction: row;
   gap: 6px;
   align-items: baseline;
+  height: auto;
+}
+
+@container list (width < 780px) {
+  :root[data-density="compact"] .row {
+    --slot-threads: 56px;
+    --slot-reviewers: 44px;
+    --slot-checks: 16px;
+    --slot-status: 0px;
+    --slot-gap: 8px;
+  }
+
+  :root[data-density="compact"] .row__meta {
+    flex: 0 0 auto;
+    min-width: 0;
+    max-width: 45%;
+  }
+
+  :root[data-density="compact"] .row__signals {
+    grid-row: 1;
+    margin-top: 1px;
+  }
+
+  :root[data-density="compact"] .row__owner,
+  :root[data-density="compact"] .row__meta__author,
+  :root[data-density="compact"] .row__labels { display: none; }
+}
+
+@container list (width < 460px) {
+  :root[data-density="compact"] .row__meta { display: none; }
 }
 </style>

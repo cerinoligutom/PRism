@@ -99,6 +99,7 @@ const openKey = computed(() => (current.value === null ? null : keyText(current.
 const summaryText = computed(
   () => `${displayedRows.value.length} ${displayedRows.value.length === 1 ? "pull request" : "pull requests"}`,
 );
+const pageSummary = computed(() => (groupValue.value === "none" ? "" : summaryText.value));
 
 function onGroupToggle(key: string | null): void {
   if (key !== null) toggleRepository(key);
@@ -129,7 +130,7 @@ const emptyState = computed<ListEmptyState | null>(() => {
   <template v-else>
     <ListPage
       :title="pageTitle"
-      :summary="summaryText"
+      :summary="pageSummary"
       v-model:search="queryModel"
       :rows="pageRows"
       :empty="emptyState !== null"
@@ -163,7 +164,6 @@ const emptyState = computed<ListEmptyState | null>(() => {
           :now="now"
           :compact="compact"
           :open-key="openKey"
-          :show-columns="true"
         />
       </template>
       <template v-else>
@@ -174,7 +174,6 @@ const emptyState = computed<ListEmptyState | null>(() => {
           :now="now"
           :compact="compact"
           :open-key="openKey"
-          :show-columns="index === 0"
           :title="group.label ?? undefined"
           :folded="group.key !== null ? isFolded(group.key) : undefined"
           @toggle="onGroupToggle(group.key)"

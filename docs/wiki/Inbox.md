@@ -84,6 +84,21 @@ The dot, the number on the app icon and the notifications always go together. In
 
 What's off still shows in the inbox, without a dot. So does a review you haven't submitted, because you started it yourself.
 
+## What the marks mean
+
+A block in your accent colour is yours. A disc, a triangle, a ring or a tick is a state. Point at any mark to read what it says.
+
+| Mark | Meaning |
+| --- | --- |
+| Red disc with an x | Changes were requested, or checks failed |
+| Red triangle | Conflicts |
+| Green disc | Approved or ready to merge, and nothing is missing |
+| Green ring | Approved, but something is missing |
+| Bar | The threads. The tall part waits for your answer, the blue one is open and waits for somebody else, the thin green one is resolved. In a list, eight threads or more fill the bar. |
+| Faces | The reviewers. A dim face hasn't answered. A tick approved, an x requested changes, a bubble commented. The ring is you. |
+| Square in front of a line | What it asks of you. Filled is new, outlined is seen. |
+| Amber | Checks are running, it's in the merge queue, or something has waited for a week |
+
 ## Archive
 
 A pull request that was merged or closed leaves the lists. After 30 days without an update it moves to the archive, and 60 days later PRism deletes it. The number of days is a setting. With "Never" it isn't archived, and PRism deletes it a year after its last update.

@@ -29,6 +29,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - PRism looks for changes every minute instead of every five, and also when you come back to the window.
 - A check counts by its latest run. After a push, checks have two minutes to start before the pull request counts as ready.
 - The list of notifications is now the activity page, with everything that needed you, day by day.
+- Lists show at a glance how each pull request stands, at every width and density: a mark for what stops it or that it can go, a bar for its threads whose tall part waits for you, the faces of its reviewers, and its checks.
 
 ### Deprecated
 

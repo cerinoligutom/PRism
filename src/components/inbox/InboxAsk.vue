@@ -2,12 +2,12 @@
 import { computed } from "vue";
 
 import type { Ask } from "@/api/types";
-import AskIcon from "@/components/ui/AskIcon.vue";
+import AskMark from "@/components/ui/AskMark.vue";
 import AskText from "@/components/ui/AskText.vue";
+import PRismAge from "@/components/ui/PRismAge.vue";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
-import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { askLine } from "@/lib/asks";
-import { formatExactTime } from "@/lib/format";
+import { isOld } from "@/lib/signals";
 
 const props = defineProps<{
   ask: Ask;
@@ -28,7 +28,8 @@ const line = computed(() =>
 
 const ariaLabel = computed<string>(() => {
   const prefix = props.ask.is_new ? "New: " : "";
-  return `${prefix}${line.value.label}, ${line.value.time}`;
+  const suffix = isOld(props.ask.at, props.now) ? ", more than a week" : "";
+  return `${prefix}${line.value.label}, ${line.value.time}${suffix}`;
 });
 
 function onClick(event: MouseEvent): void {
@@ -52,16 +53,16 @@ function onAuxClick(event: MouseEvent): void {
   <button
     type="button"
     class="ask"
-    :class="{
-      'ask--new': props.ask.is_new,
-      'ask--danger': line.tone === 'danger',
-      'ask--ok': line.tone === 'success',
-    }"
+    :class="{ 'ask--new': props.ask.is_new }"
     :aria-label="ariaLabel"
     @click="onClick"
     @auxclick.middle="onAuxClick"
   >
-    <AskIcon :name="line.icon" class="icon--sm ask__icon" />
+    <AskMark
+      class="ask__mark"
+      :icon="line.icon"
+      :look="props.ask.is_new ? 'new' : 'seen'"
+    />
     <PRismAvatar
       v-if="line.person !== null"
       class="ask__avatar"
@@ -72,13 +73,12 @@ function onAuxClick(event: MouseEvent): void {
     />
     <AskText class="ask__text" :segments="line.segments" :active="props.active" />
     <span v-if="line.countLabel !== null" class="ask__count">{{ line.countLabel }}</span>
-    <PRismTooltip
-      :text="formatExactTime(props.ask.at)"
-      :disabled="!props.active"
-      :as-child="true"
-    >
-      <span class="ask__time">{{ line.time }}</span>
-    </PRismTooltip>
+    <PRismAge
+      class="ask__time"
+      :at="props.ask.at"
+      :now="props.now"
+      :active="props.active"
+    />
   </button>
 </template>
 
@@ -94,7 +94,7 @@ function onAuxClick(event: MouseEvent): void {
   min-width: 0;
   font-family: var(--font-sans);
   font-size: var(--fs-12);
-  color: var(--text);
+  color: var(--text-faint);
   text-align: left;
   background: none;
   border: 0;
@@ -105,20 +105,8 @@ function onAuxClick(event: MouseEvent): void {
   background: var(--bg-4);
 }
 
-.ask__icon {
-  color: var(--text-faint);
-}
-
-.ask--new .ask__icon {
-  color: var(--accent);
-}
-
-.ask--danger .ask__icon {
-  color: var(--danger);
-}
-
-.ask--ok .ask__icon {
-  color: var(--success);
+.ask__mark {
+  margin-left: -1px;
 }
 
 .ask__avatar {
@@ -136,15 +124,13 @@ function onAuxClick(event: MouseEvent): void {
 
 .ask__time {
   flex: none;
-  font-family: var(--font-mono);
   font-size: var(--fs-10);
-  color: var(--text-faint);
 }
 
 .ask__count {
   flex: none;
-  font-family: var(--font-mono);
   font-size: var(--fs-10);
+  font-variant-numeric: tabular-nums;
   color: var(--text-faint);
 }
 

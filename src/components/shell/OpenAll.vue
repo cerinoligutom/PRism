@@ -4,9 +4,8 @@ import { computed, ref, type Component } from "vue";
 import { backend } from "@/api";
 import type { Row } from "@/api/types";
 import GitHubIcon from "@/components/ui/GitHubIcon.vue";
-import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismConfirmDialog from "@/components/ui/PRismConfirmDialog.vue";
-import PRismTooltip from "@/components/ui/PRismTooltip.vue";
+import PRismIconButton from "@/components/ui/PRismIconButton.vue";
 import UnravelIcon from "@/components/ui/UnravelIcon.vue";
 import { unravelUrl } from "@/lib/links";
 import { useToastStore } from "@/stores/toast";
@@ -113,24 +112,17 @@ function onConfirm(): void {
 
 <template>
   <div v-if="props.rows.length > 0" class="open-all">
-    <PRismTooltip
+    <PRismIconButton
       v-for="option in options"
       :key="option.target.id"
-      :text="option.label"
-      :as-child="true"
+      :label="option.label"
+      size="sm"
+      class="open-all__button"
+      :data-open-all="option.target.id"
+      @click="onClick(option)"
     >
-      <PRismButton
-        variant="ghost"
-        size="sm"
-        icon
-        class="open-all__button"
-        :data-open-all="option.target.id"
-        :aria-label="option.label"
-        @click="onClick(option)"
-      >
-        <component :is="option.target.icon" class="icon icon--sm icon--filled" />
-      </PRismButton>
-    </PRismTooltip>
+      <component :is="option.target.icon" class="icon icon--sm icon--filled" />
+    </PRismIconButton>
   </div>
   <PRismConfirmDialog
     v-if="asked.length > 0"
@@ -150,11 +142,11 @@ function onConfirm(): void {
   gap: 2px;
 }
 
-.open-all__button.btn-ghost {
+.open-all :deep(.open-all__button.btn-ghost) {
   color: var(--text-faint);
 }
 
-.open-all__button.btn-ghost:hover:not(:disabled) {
+.open-all :deep(.open-all__button.btn-ghost:hover:not(:disabled)) {
   color: var(--text);
 }
 </style>

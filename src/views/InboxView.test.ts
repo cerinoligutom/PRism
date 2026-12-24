@@ -236,7 +236,7 @@ describe("InboxView", () => {
     expect(wrapper.get(".empties").text()).toBe(
       "Empty: Needs your review, Needs action, Ready to merge, Needs your teams' review, Your drafts and Merging",
     );
-    expect(wrapper.findAll(".list-group__columns").map((item) => item.text() !== "")).toEqual([true, false]);
+    expect(wrapper.find(".list-group__columns").exists()).toBe(false);
     wrapper.unmount();
   });
 

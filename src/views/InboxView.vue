@@ -176,10 +176,9 @@ function clearSearch(): void {
 
     <p v-if="friendly" class="list__friendly">Nothing needs you right now.</p>
     <InboxSection
-      v-for="(group, index) in shownGroups"
+      v-for="group in shownGroups"
       :key="group.section"
       :group="group"
-      :show-columns="index === 0"
       :folded="isFolded(group.section)"
       :recent-days="recentDays"
       :now="now"
