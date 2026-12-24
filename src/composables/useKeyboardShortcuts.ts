@@ -210,22 +210,15 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
   }
 
   function handleSyncKey(event: KeyboardEvent): boolean {
-    if (event.key === "F5") {
-      event.preventDefault();
-      void sync.syncNow();
-      return true;
-    }
-    if (
+    const isChord =
       isPlatformChord(event) &&
       !event.altKey &&
       !event.shiftKey &&
-      (event.key === "r" || event.key === "R")
-    ) {
-      event.preventDefault();
-      void sync.syncNow();
-      return true;
-    }
-    return false;
+      (event.key === "r" || event.key === "R");
+    if (event.key !== "F5" && !isChord) return false;
+    event.preventDefault();
+    if (!event.repeat) void sync.syncNow();
+    return true;
   }
 
   function handleSettingsKey(event: KeyboardEvent): boolean {
@@ -365,6 +358,7 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
     if (handleEscapeKey(event)) return;
     if (handleMoveKey(event)) return;
     if (handleEnterKey(event)) return;
-    handleRowKey(event);
+    // One press acts on one pull request, however long the key is held.
+    if (!event.repeat) handleRowKey(event);
   });
 }

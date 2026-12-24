@@ -356,6 +356,30 @@ describe("useKeyboardShortcuts", () => {
     expect(wrapper.exists()).toBe(true);
   });
 
+  it.each([
+    ["o", () => backendMock.openUrl],
+    ["u", () => backendMock.openUrl],
+    ["d", () => backendMock.markDone],
+    ["e", () => backendMock.archive],
+  ])("acts on one pull request while %s is held down", async (key, action) => {
+    await setup();
+    keydown(window, "j");
+    keydown(window, key);
+    for (let count = 0; count < 5; count += 1) {
+      keydown(window, key, { repeat: true });
+      await settle();
+    }
+    expect(action()).toHaveBeenCalledTimes(1);
+  });
+
+  it("syncs once while Cmd/Ctrl+R is held down, and never reloads the page", async () => {
+    await setup();
+    keydown(window, "r", { metaKey: true });
+    const held = keydown(window, "r", { metaKey: true, repeat: true });
+    expect(held.defaultPrevented).toBe(true);
+    expect(backendMock.syncNow).toHaveBeenCalledTimes(1);
+  });
+
   it("undoes the newest toast with an action with Cmd/Ctrl+Z", async () => {
     await setup();
     const toast = useToastStore();
