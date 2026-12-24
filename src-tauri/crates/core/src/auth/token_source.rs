@@ -1,11 +1,12 @@
 //! The [`TokenSource`] that reads tokens from the OS keychain, and renews them
 //! when GitHub rejects one.
 
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 use secrecy::{ExposeSecret, SecretString};
 
 use crate::github::auth::{AccountHandle, AuthError, Renewal, TokenSource};
+use crate::lock;
 use crate::model::AccountId;
 
 use crate::auth::keychain::KeychainBackend;
@@ -39,21 +40,13 @@ impl KeychainTokenSource {
     }
 
     pub fn store(&self, account: &AccountHandle, credential: &Credential) -> Result<(), AuthError> {
-        let _guard = self.lock_keychain();
+        let _guard = lock(&self.prompt_lock);
         self.write(account.id, credential)
     }
 
     pub fn remove(&self, account: &AccountHandle) -> Result<(), AuthError> {
-        let _guard = self.lock_keychain();
+        let _guard = lock(&self.prompt_lock);
         self.backend.delete(&account.id).map_err(AuthError::from)
-    }
-
-    fn lock_keychain(&self) -> MutexGuard<'_, ()> {
-        // Recover from a poisoned lock: the inner data is `()`, so a panic in
-        // a previous holder cannot have left state inconsistent.
-        self.prompt_lock
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// Callers hold the keychain lock.
@@ -69,7 +62,7 @@ impl KeychainTokenSource {
     }
 
     fn load(&self, account_id: AccountId) -> Result<Option<Credential>, AuthError> {
-        let _guard = self.lock_keychain();
+        let _guard = lock(&self.prompt_lock);
         self.read(account_id)
     }
 
@@ -82,7 +75,7 @@ impl KeychainTokenSource {
         old: &Credential,
         renewed: Credential,
     ) -> Result<Option<Credential>, AuthError> {
-        let _guard = self.lock_keychain();
+        let _guard = lock(&self.prompt_lock);
         let stored = self.read(account_id)?;
         if !stored
             .as_ref()

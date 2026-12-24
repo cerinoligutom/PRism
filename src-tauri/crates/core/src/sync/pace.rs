@@ -22,8 +22,6 @@ pub(crate) enum Cause {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Pacing {
-    /// When a pause that has a fixed end finishes, even in manual mode.
-    pub due_at: Option<Timestamp>,
     /// When the next round is planned to start on its own.
     pub next_sync_at: Option<Timestamp>,
     /// When a pause GitHub asked for ends.
@@ -33,7 +31,6 @@ pub(crate) struct Pacing {
 impl Pacing {
     pub(crate) fn none() -> Self {
         Self {
-            due_at: None,
             next_sync_at: None,
             github_asked_until: None,
         }
@@ -73,7 +70,6 @@ pub(crate) fn pace(
             let seconds = complete_wait(sync_seconds, anchor, budget, jitter_percent);
             let due = anchor.saturating_add(seconds);
             Pacing {
-                due_at: Some(due),
                 next_sync_at: Some(due),
                 github_asked_until: None,
             }
@@ -82,7 +78,6 @@ pub(crate) fn pace(
             let seconds = rate_limit_wait(retry_after, budget, anchor).max(RATE_LIMIT_MINIMUM);
             let due = anchor.saturating_add(seconds);
             Pacing {
-                due_at: Some(due),
                 next_sync_at: automatic.then_some(due),
                 github_asked_until: Some(due),
             }
@@ -91,7 +86,6 @@ pub(crate) fn pace(
             let seconds = problem_wait(problem, streak);
             let due = anchor.saturating_add(seconds);
             Pacing {
-                due_at: Some(due),
                 next_sync_at: automatic.then_some(due),
                 github_asked_until: None,
             }
@@ -106,12 +100,7 @@ fn complete_wait(
     jitter_percent: i64,
 ) -> i64 {
     let jitter = jitter_percent.clamp(-JITTER_PERCENT, JITTER_PERCENT);
-    let scaled = sync_seconds.saturating_mul(100 + jitter);
-    let jittered = if jitter < 0 {
-        scaled.saturating_add(99) / 100
-    } else {
-        scaled / 100
-    };
+    let jittered = sync_seconds * (100 + jitter) / 100;
     let Some(budget) = budget else {
         return jittered;
     };
@@ -119,11 +108,7 @@ fn complete_wait(
         return jittered;
     }
     let reset_in = budget.resets_at.saturating_sub(anchor);
-    if reset_in < LOW_BUDGET_FLOOR {
-        reset_in.max(0)
-    } else {
-        jittered.max(LOW_BUDGET_FLOOR)
-    }
+    jittered.max(LOW_BUDGET_FLOOR.min(reset_in))
 }
 
 fn rate_limit_wait(

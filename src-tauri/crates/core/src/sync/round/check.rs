@@ -3,10 +3,11 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use tokio::task::JoinSet;
+use futures_util::future::join_all;
 
 use crate::derive;
-use crate::github::{Check, GitHubError};
+use crate::github::Check;
+use crate::lock;
 use crate::model::{PullRequest, State, Timestamp};
 use crate::sync::error::{self, Failure};
 use crate::sync::plan::{
@@ -14,6 +15,7 @@ use crate::sync::plan::{
     MISSING_FORGET_SECONDS,
 };
 use crate::sync::round::{RoundState, StepError};
+use crate::sync::support;
 
 pub(super) async fn run(state: &mut RoundState, items: Vec<CheckItem>) -> Result<(), StepError> {
     if items.is_empty() {
@@ -22,20 +24,29 @@ pub(super) async fn run(state: &mut RoundState, items: Vec<CheckItem>) -> Result
     let per_group = CHECK_BATCH_SIZE * CHECK_BATCHES_AT_ONCE;
     for group in items.chunks(per_group).take(CHECK_MAX.div_ceil(per_group)) {
         let batches: Vec<&[CheckItem]> = group.chunks(CHECK_BATCH_SIZE).collect();
-        let results = run_batches(state, &batches).await?;
+        let results = {
+            let github = &state.ctx.github;
+            let futures = batches.iter().map(|batch| {
+                let ids: Vec<String> = batch.iter().map(|item| item.id.clone()).collect();
+                github.check(ids)
+            });
+            tokio::select! {
+                biased;
+                _ = state.ctx.cancel.cancelled() => return Err(StepError::Stopped),
+                results = join_all(futures) => results,
+            }
+        };
         for (batch, result) in batches.into_iter().zip(results) {
-            let Some(result) = result else {
-                continue;
-            };
             let ids: Vec<String> = batch.iter().map(|item| item.id.clone()).collect();
             match result {
                 Err(error) if error::ends_round(&error) => {
                     return Err(Failure::github(&error).into());
                 }
-                Err(_error) => {
+                Err(error) => {
                     tracing::debug!(
                         account_id = state.ctx.account_id,
                         pull_request_ids = ?ids,
+                        problem = ?error::problem(&error),
                         "check batch skipped until the next round"
                     );
                 }
@@ -49,52 +60,9 @@ pub(super) async fn run(state: &mut RoundState, items: Vec<CheckItem>) -> Result
     Ok(())
 }
 
-async fn run_batches(
-    state: &RoundState,
-    batches: &[&[CheckItem]],
-) -> Result<Vec<Option<Result<Vec<Check>, GitHubError>>>, StepError> {
-    let mut set = JoinSet::new();
-    for (index, batch) in batches.iter().enumerate() {
-        let github = Arc::clone(&state.ctx.github);
-        let ids: Vec<String> = batch.iter().map(|item| item.id.clone()).collect();
-        set.spawn(async move { (index, github.check(ids).await) });
-    }
-    let mut results: Vec<Option<Result<Vec<Check>, GitHubError>>> =
-        (0..batches.len()).map(|_| None).collect();
-    loop {
-        tokio::select! {
-            biased;
-            _ = state.ctx.cancel.cancelled() => {
-                abort(&mut set).await;
-                return Err(StepError::Stopped);
-            }
-            joined = set.join_next() => {
-                match joined {
-                    None => break,
-                    Some(Ok((index, result))) => results[index] = Some(result),
-                    Some(Err(_)) => {
-                        abort(&mut set).await;
-                        return Err(Failure::unexpected().into());
-                    }
-                }
-            }
-        }
-    }
-    Ok(results)
-}
-
-async fn abort(set: &mut JoinSet<(usize, Result<Vec<Check>, GitHubError>)>) {
-    set.abort_all();
-    while set.join_next().await.is_some() {}
-}
-
 fn mark_checked(state: &RoundState, ids: &[String]) {
     let now = state.now();
-    let mut checked = state
-        .ctx
-        .checked_at
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut checked = lock(&state.ctx.checked_at);
     for id in ids {
         checked.insert(id.clone(), now);
     }
@@ -137,21 +105,13 @@ async fn process_batch(
     }
     store_writes(state, changed_facts, &forget_ids).await?;
     for mut fetch in fetches {
-        if let Some(existing) = state
-            .fetch_queue
-            .iter_mut()
-            .find(|item| item.id == fetch.id)
-        {
-            existing.updated_at = existing.updated_at.max(fetch.updated_at);
-        } else {
-            fetch.missing_since = fetch.missing_since.or_else(|| {
-                state
-                    .desired_found
-                    .get(&fetch.id)
-                    .and_then(|found| found.missing_since)
-            });
-            state.fetch_queue.push(fetch);
-        }
+        fetch.missing_since = fetch.missing_since.or_else(|| {
+            state
+                .desired_found
+                .get(&fetch.id)
+                .and_then(|found| found.missing_since)
+        });
+        state.fetch_queue.push(fetch);
     }
     Ok(())
 }
@@ -191,9 +151,6 @@ fn fetch_item(state: &RoundState, item: &CheckItem, updated_at: Timestamp) -> Op
         .unwrap_or(item.found);
     Some(FetchItem {
         id: item.id.clone(),
-        owner: known.owner.clone(),
-        repo: known.repo.clone(),
-        number: known.number,
         updated_at: updated_at.max(known.updated_at),
         involves: found.involved || found.team_review,
         found,
@@ -233,5 +190,3 @@ async fn store_writes(
     }
     Ok(())
 }
-
-use crate::sync::support;

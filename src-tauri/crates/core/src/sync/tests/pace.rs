@@ -17,7 +17,6 @@ fn budget(limit: i64, remaining: i64, resets_at: i64) -> Option<Budget> {
 fn a_complete_round_waits_sync_seconds_with_ten_percent_jitter() {
     let none = pace::pace(Cause::Complete, 100, ANCHOR, None, 0);
     assert_eq!(none.next_sync_at, Some(ANCHOR + 100));
-    assert_eq!(none.due_at, Some(ANCHOR + 100));
     let plus = pace::pace(Cause::Complete, 100, ANCHOR, None, JITTER_PERCENT);
     assert_eq!(plus.next_sync_at, Some(ANCHOR + 110));
     let minus = pace::pace(Cause::Complete, 100, ANCHOR, None, -JITTER_PERCENT);
@@ -31,8 +30,8 @@ fn a_complete_round_waits_sync_seconds_with_ten_percent_jitter() {
                 .next_sync_at
                 .unwrap()
                 - ANCHOR;
-            assert!(wait * 100 >= seconds * 90, "{seconds} {jitter} {wait}");
-            assert!(wait * 100 <= seconds * 110, "{seconds} {jitter} {wait}");
+            let expected = seconds * (100 + jitter) / 100;
+            assert_eq!(wait, expected, "{seconds} {jitter} {wait}");
         }
     }
 }
@@ -86,10 +85,39 @@ fn a_low_budget_waits_five_minutes_or_until_reset() {
 }
 
 #[test]
+fn a_low_budget_never_shortens_the_normal_pause() {
+    let soon_reset = pace::pace(
+        Cause::Complete,
+        100,
+        ANCHOR,
+        budget(5000, 499, ANCHOR + 10),
+        0,
+    );
+    assert_eq!(soon_reset.next_sync_at, Some(ANCHOR + 100));
+
+    let past_reset = pace::pace(
+        Cause::Complete,
+        100,
+        ANCHOR,
+        budget(5000, 499, ANCHOR - 10),
+        0,
+    );
+    assert_eq!(past_reset.next_sync_at, Some(ANCHOR + 100));
+
+    let long_but_reset_soon = pace::pace(
+        Cause::Complete,
+        400,
+        ANCHOR,
+        budget(5000, 499, ANCHOR + 10),
+        0,
+    );
+    assert_eq!(long_but_reset_soon.next_sync_at, Some(ANCHOR + 400));
+}
+
+#[test]
 fn sync_seconds_zero_plans_no_automatic_round() {
     let complete = pace::pace(Cause::Complete, 0, ANCHOR, None, 0);
     assert_eq!(complete.next_sync_at, None);
-    assert_eq!(complete.due_at, None);
     let problem = pace::pace(
         Cause::Problem {
             problem: SyncProblem::Offline,
@@ -101,7 +129,7 @@ fn sync_seconds_zero_plans_no_automatic_round() {
         0,
     );
     assert_eq!(problem.next_sync_at, None);
-    assert_eq!(problem.due_at, Some(ANCHOR + 30));
+    assert_eq!(problem.github_asked_until, None);
     let limited = pace::pace(
         Cause::RateLimited {
             retry_after: Some(Duration::from_secs(120)),

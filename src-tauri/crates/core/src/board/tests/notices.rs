@@ -53,9 +53,13 @@ fn row(id: &str, title: &str, asks: Vec<Ask>) -> Row {
 }
 
 fn one(ask: Ask, title: &str) -> Vec<Notice> {
+    one_with_row(row("PR_1", title, vec![ask.clone()]), ask)
+}
+
+fn one_with_row(row: Row, ask: Ask) -> Vec<Notice> {
     let inbox = Inbox {
         revision: 1,
-        rows: vec![row("PR_1", title, vec![ask.clone()])],
+        rows: vec![row],
         new_count: 1,
     };
     let raised = [Raised {
@@ -303,6 +307,7 @@ fn the_excerpt_is_at_most_140_characters() {
     let notices = one(ask, "Title");
     let line = notices[0].body.split('\n').nth(1).unwrap();
     assert_eq!(line.chars().count(), 140);
+    assert_eq!(line, format!("{}…", "x".repeat(139)));
 }
 
 #[test]
@@ -420,4 +425,37 @@ fn notices_respect_notifications_accounts_duplicates_and_the_day_limit() {
 
 fn row_duplicate(row: &Row) -> Row {
     row.clone()
+}
+
+#[test]
+fn conflicts_and_behind_use_the_base_branch() {
+    for (kind, expected) in [
+        (AskKind::Conflicts, "Conflicts with develop"),
+        (AskKind::Behind, "Out of date with develop"),
+    ] {
+        let ask = ask("a", kind);
+        let mut base = row("PR_1", "Title", vec![ask.clone()]);
+        base.base_branch = "develop".into();
+        let notices = one_with_row(base, ask);
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].title, expected);
+    }
+}
+
+#[test]
+fn a_thread_without_a_path_says_only_commented() {
+    let mut ask = ask("a", AskKind::Thread);
+    ask.path = None;
+    ask.line = None;
+    let notices = one(ask, "Title");
+    assert_eq!(notices[0].title, "ben commented");
+}
+
+#[test]
+fn a_cut_excerpt_trims_trailing_whitespace_and_ends_with_an_ellipsis() {
+    let mut ask = ask("a", AskKind::Comment);
+    ask.excerpt = Some(format!("{}   tail", "x".repeat(138)));
+    let notices = one(ask, "Title");
+    let excerpt = notices[0].body.split('\n').nth(1).unwrap();
+    assert_eq!(excerpt, format!("{}…", "x".repeat(138)));
 }

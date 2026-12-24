@@ -8,6 +8,7 @@ use tokio_util::sync::CancellationToken;
 use crate::board::Board;
 use crate::clock::Clock;
 use crate::github::{Discovered, Discovery, GitHubError};
+use crate::lock;
 use crate::model::{AccountId, Budget, Found, Progress, PullRequest, PullRequestKey, Timestamp};
 use crate::store::{Known, Store, StoreError};
 use crate::sync::GitHub;
@@ -40,7 +41,6 @@ pub(crate) struct RoundProblem {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct RoundOutcome {
     pub complete: bool,
-    pub stopped: bool,
     pub problem: Option<RoundProblem>,
     pub unreadable: Vec<String>,
     pub budget: Option<Budget>,
@@ -263,17 +263,12 @@ async fn apply_plan(
     known: Vec<Known>,
     discovery: &Discovery,
 ) -> Result<Vec<CheckItem>, StepError> {
-    let last_checked = state
-        .ctx
-        .checked_at
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone();
+    let last_checked = lock(&state.ctx.checked_at).clone();
     let now = state.now();
     let planned = plan::plan(&known, discovery, now, &last_checked);
     state.desired_found = planned.desired_found.clone();
     state.fetch_queue = planned.fetch.clone();
-    for repo in &planned.unreadable_repos {
+    for repo in &discovery.unreadable {
         state.add_unreadable_repo(repo.clone());
     }
     state.discovered = discovery
@@ -374,7 +369,7 @@ async fn complete(state: &mut RoundState) -> RoundOutcome {
     {
         return failed(state, Failure::unexpected()).await;
     }
-    outcome(state, true, false, None, Some(now))
+    outcome(state, true, None, Some(now))
 }
 
 async fn failed(state: &mut RoundState, failure: Failure) -> RoundOutcome {
@@ -384,7 +379,6 @@ async fn failed(state: &mut RoundState, failure: Failure) -> RoundOutcome {
     }
     outcome(
         state,
-        false,
         false,
         Some(RoundProblem {
             problem: failure.problem,
@@ -398,19 +392,17 @@ async fn stopped(state: &mut RoundState) -> RoundOutcome {
     if state.unpublished {
         let _ = state.publish().await;
     }
-    outcome(state, false, true, None, None)
+    outcome(state, false, None, None)
 }
 
 fn outcome(
     state: &RoundState,
     complete: bool,
-    stopped: bool,
     problem: Option<RoundProblem>,
     synced_at: Option<Timestamp>,
 ) -> RoundOutcome {
     RoundOutcome {
         complete,
-        stopped,
         problem,
         unreadable: state.unreadable_list(),
         budget: state.ctx.github.budget(),

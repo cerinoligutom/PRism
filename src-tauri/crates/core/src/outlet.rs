@@ -3,6 +3,9 @@
 
 use crate::model::{OpenPullRequest, SyncStatus};
 
+/// Functions are called while a lock is held so that everything arrives in
+/// order. Implementations must return quickly and must not call back into the
+/// core.
 pub trait Outlet: Send + Sync {
     /// Something in the inbox, the archive or the activity changed. `new_count`
     /// is the number for the app icon.

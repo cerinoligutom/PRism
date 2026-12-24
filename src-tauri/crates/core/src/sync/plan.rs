@@ -19,9 +19,6 @@ pub(crate) const PROGRESS_PUBLISH_SECONDS: Timestamp = 2;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FetchItem {
     pub id: String,
-    pub owner: String,
-    pub repo: String,
-    pub number: i64,
     pub updated_at: Timestamp,
     pub found: Found,
     pub involves: bool,
@@ -36,7 +33,6 @@ pub(crate) struct CheckItem {
     pub id: String,
     pub missing: bool,
     pub involves: bool,
-    pub archived: bool,
     pub found: Found,
     pub missing_since: Option<Timestamp>,
     pub can_forget: bool,
@@ -48,7 +44,6 @@ pub(crate) struct Plan {
     pub check: Vec<CheckItem>,
     pub found_updates: Vec<(String, Found)>,
     pub desired_found: HashMap<String, Found>,
-    pub unreadable_repos: Vec<String>,
     pub forget_without_check: Vec<String>,
 }
 
@@ -65,10 +60,7 @@ pub(crate) fn plan(
         .iter()
         .map(|item| (item.id.as_str(), item))
         .collect();
-    let mut planned = Plan {
-        unreadable_repos: discovery.unreadable.clone(),
-        ..Plan::default()
-    };
+    let mut planned = Plan::default();
     for discovered in &discovery.pull_requests {
         plan_discovered(
             &mut planned,
@@ -77,7 +69,6 @@ pub(crate) fn plan(
         );
     }
     plan_missing(&mut planned, known, &discovered_by_id, discovery, now);
-    sort_fetch(&mut planned.fetch);
     sort_check(&mut planned.check, last_checked);
     planned.check.truncate(CHECK_MAX);
     planned
@@ -93,9 +84,6 @@ fn plan_discovered(planned: &mut Plan, discovered: &Discovered, known: Option<&K
     let Some(known) = known else {
         planned.fetch.push(FetchItem {
             id: discovered.id.clone(),
-            owner: discovered.owner.clone(),
-            repo: discovered.repo.clone(),
-            number: discovered.number,
             updated_at: discovered.updated_at,
             found: desired,
             involves,
@@ -112,9 +100,6 @@ fn plan_discovered(planned: &mut Plan, discovered: &Discovered, known: Option<&K
     if !known.has_facts || known.updated_at != discovered.updated_at {
         planned.fetch.push(FetchItem {
             id: discovered.id.clone(),
-            owner: discovered.owner.clone(),
-            repo: discovered.repo.clone(),
-            number: discovered.number,
             updated_at: discovered.updated_at,
             found: desired,
             involves,
@@ -128,7 +113,6 @@ fn plan_discovered(planned: &mut Plan, discovered: &Discovered, known: Option<&K
             id: discovered.id.clone(),
             missing: false,
             involves,
-            archived: false,
             found: desired,
             missing_since: None,
             can_forget: false,
@@ -168,7 +152,6 @@ fn plan_missing(
                 id: item.id.clone(),
                 missing: true,
                 involves: found.involved || found.team_review,
-                archived: item.is_archived,
                 found,
                 missing_since: Some(missing_since),
                 can_forget,
@@ -179,7 +162,7 @@ fn plan_missing(
     }
 }
 
-fn sort_fetch(fetch: &mut [FetchItem]) {
+pub(crate) fn sort_fetch(fetch: &mut [FetchItem]) {
     fetch.sort_by(|a, b| {
         b.involves
             .cmp(&a.involves)

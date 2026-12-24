@@ -1,15 +1,16 @@
 //! Publishes the result of `derive` after every change.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 use crate::clock::Clock;
 use crate::derive::{self, Circumstances, Context};
+use crate::lock;
 use crate::model::{
     AccountId, ActivityItem, Inbox, Marks, PullRequestDetail, PullRequestKey, Row, Settings, Viewer,
 };
 use crate::outlet::Outlet;
-use crate::store::{Store, StoreError};
+use crate::store::{Store, StoreError, Stored};
 
 mod notices;
 
@@ -109,37 +110,8 @@ impl Board {
 
     pub fn archive(&self) -> Result<Vec<Row>, StoreError> {
         let settings = self.store.settings()?;
-        let accounts = self.store.accounts()?;
-        let mut viewers: HashMap<AccountId, Viewer> = HashMap::new();
-        let mut marks: HashMap<AccountId, HashMap<String, Marks>> = HashMap::new();
-        for account in &accounts {
-            if let Some(viewer) = self.store.viewer(account.id)? {
-                viewers.insert(account.id, viewer);
-            }
-            marks.insert(account.id, self.store.marks(account.id)?);
-        }
-        let mut rows = Vec::new();
-        for stored in self.store.archived_pull_requests()? {
-            let Some(viewer) = viewers.get(&stored.account_id) else {
-                continue;
-            };
-            let empty = Marks::new();
-            let account_marks = marks
-                .get(&stored.account_id)
-                .and_then(|by_id| by_id.get(&stored.pull_request.id))
-                .unwrap_or(&empty);
-            let context = Context {
-                account_id: stored.account_id,
-                viewer,
-                signals: &settings.signals,
-            };
-            let circumstances = Circumstances {
-                found: stored.found,
-                archived_at: stored.archived_at,
-                marks: account_marks,
-            };
-            rows.push(derive::row(&context, &stored.pull_request, &circumstances));
-        }
+        let stored = self.store.archived_pull_requests()?;
+        let mut rows = rows_from_stored(&self.store, &settings, stored)?;
         mark_duplicates(&mut rows);
         Ok(rows)
     }
@@ -233,13 +205,17 @@ impl Board {
     }
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+fn derive_inbox(store: &Store, settings: &Settings, revision: i64) -> Result<Inbox, StoreError> {
+    let stored = store.open_pull_requests()?;
+    let rows = rows_from_stored(store, settings, stored)?;
+    Ok(derive::roll_up(rows, revision))
 }
 
-fn derive_inbox(store: &Store, settings: &Settings, revision: i64) -> Result<Inbox, StoreError> {
+fn rows_from_stored(
+    store: &Store,
+    settings: &Settings,
+    stored: Vec<Stored>,
+) -> Result<Vec<Row>, StoreError> {
     let accounts = store.accounts()?;
     let mut viewers: HashMap<AccountId, Viewer> = HashMap::new();
     let mut marks: HashMap<AccountId, HashMap<String, Marks>> = HashMap::new();
@@ -250,28 +226,28 @@ fn derive_inbox(store: &Store, settings: &Settings, revision: i64) -> Result<Inb
         marks.insert(account.id, store.marks(account.id)?);
     }
     let empty = Marks::new();
-    let mut rows = Vec::new();
-    for stored in store.open_pull_requests()? {
-        let Some(viewer) = viewers.get(&stored.account_id) else {
+    let mut rows = Vec::with_capacity(stored.len());
+    for item in stored {
+        let Some(viewer) = viewers.get(&item.account_id) else {
             continue;
         };
         let account_marks = marks
-            .get(&stored.account_id)
-            .and_then(|by_id| by_id.get(&stored.pull_request.id))
+            .get(&item.account_id)
+            .and_then(|by_id| by_id.get(&item.pull_request.id))
             .unwrap_or(&empty);
         let context = Context {
-            account_id: stored.account_id,
+            account_id: item.account_id,
             viewer,
             signals: &settings.signals,
         };
         let circumstances = Circumstances {
-            found: stored.found,
-            archived_at: stored.archived_at,
+            found: item.found,
+            archived_at: item.archived_at,
             marks: account_marks,
         };
-        rows.push(derive::row(&context, &stored.pull_request, &circumstances));
+        rows.push(derive::row(&context, &item.pull_request, &circumstances));
     }
-    Ok(derive::roll_up(rows, revision))
+    Ok(rows)
 }
 
 fn mark_duplicates(rows: &mut [Row]) {

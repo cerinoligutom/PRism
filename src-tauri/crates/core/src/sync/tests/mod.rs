@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -98,6 +99,7 @@ pub(crate) struct Harness {
     pub(crate) outlet: Arc<RecordingOutlet>,
     pub(crate) clock: Clock,
     pub(crate) base: Timestamp,
+    offset: Arc<AtomicI64>,
 }
 
 impl Harness {
@@ -106,7 +108,12 @@ impl Harness {
         let outlet = Arc::new(RecordingOutlet::default());
         let base = BASE;
         let start = tokio::time::Instant::now();
-        let clock: Clock = Arc::new(move || base.saturating_add(start.elapsed().as_secs() as i64));
+        let offset = Arc::new(AtomicI64::new(0));
+        let offset_value = Arc::clone(&offset);
+        let clock: Clock = Arc::new(move || {
+            base.saturating_add(start.elapsed().as_secs() as i64)
+                .saturating_add(offset_value.load(Ordering::SeqCst))
+        });
         let board = Arc::new(Board::new(
             Arc::clone(&store),
             outlet.clone(),
@@ -118,6 +125,7 @@ impl Harness {
             outlet,
             clock,
             base,
+            offset,
         }
     }
 
@@ -127,6 +135,10 @@ impl Harness {
 
     pub(crate) async fn advance(&self, seconds: u64) {
         tokio::time::advance(Duration::from_secs(seconds)).await;
+    }
+
+    pub(crate) fn jump_clock(&self, seconds: i64) {
+        self.offset.fetch_add(seconds, Ordering::SeqCst);
     }
 
     pub(crate) fn account(&self, login: &str) -> Account {

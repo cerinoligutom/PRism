@@ -14,6 +14,8 @@ use crate::sync::round::{self, RoundContext, RoundOutcome, RoundProblem};
 use crate::sync::support::on_store;
 use crate::sync::{Command, Shared};
 
+const MAX_WAIT_SLICE_SECONDS: u64 = 30;
+
 pub(crate) async fn run(
     shared: Arc<Shared>,
     account_id: AccountId,
@@ -61,7 +63,7 @@ struct AccountTask {
 
 enum Woke {
     Exit,
-    Start,
+    Timer,
     Command(Command),
     Closed,
 }
@@ -162,8 +164,11 @@ impl AccountTask {
             let timer = async move {
                 match deadline {
                     Some(at) => {
-                        let seconds = at.saturating_sub(clock()).max(0) as u64;
-                        tokio::time::sleep(Duration::from_secs(seconds)).await;
+                        let remaining = at.saturating_sub(clock()).max(0) as u64;
+                        tokio::time::sleep(Duration::from_secs(
+                            remaining.min(MAX_WAIT_SLICE_SECONDS),
+                        ))
+                        .await;
                     }
                     None => std::future::pending::<()>().await,
                 }
@@ -177,11 +182,15 @@ impl AccountTask {
                         None => Woke::Closed,
                     }
                 }
-                _ = timer => Woke::Start,
+                _ = timer => Woke::Timer,
             };
             match woke {
                 Woke::Exit => return false,
-                Woke::Start => return true,
+                Woke::Timer => {
+                    if self.pause_has_ended() {
+                        return true;
+                    }
+                }
                 Woke::Closed => self.commands_open = false,
                 Woke::Command(command) => {
                     if self.handle_command(command).await {
@@ -190,6 +199,20 @@ impl AccountTask {
                 }
             }
         }
+    }
+
+    fn pause_has_ended(&self) -> bool {
+        let Some(deadline) = self.pause.next_sync_at else {
+            return false;
+        };
+        let now = self.now();
+        if now >= deadline {
+            return true;
+        }
+        let Some(anchor) = self.last_round_ended else {
+            return false;
+        };
+        deadline.saturating_sub(now) > deadline.saturating_sub(anchor)
     }
 
     async fn handle_command(&mut self, command: Command) -> bool {
@@ -230,7 +253,7 @@ impl AccountTask {
             self.jitter,
         );
         let now = self.now();
-        if pacing.due_at.is_some_and(|due| due <= now) {
+        if pacing.next_sync_at.is_some_and(|due| due <= now) {
             self.pause = pacing;
             return true;
         }
@@ -278,6 +301,7 @@ impl AccountTask {
         self.last_budget = outcome.budget;
         self.pause = pacing;
         let next_sync_at = if rerun { None } else { pacing.next_sync_at };
+        let complete = outcome.complete;
         let problem = new_problem;
         let unreadable = outcome.unreadable;
         let budget = outcome.budget;
@@ -287,8 +311,10 @@ impl AccountTask {
             status.next_sync_at = next_sync_at;
             status.progress = None;
             status.problem = problem;
-            status.unreadable = unreadable;
-            status.budget = budget;
+            if complete {
+                status.unreadable = unreadable;
+                status.budget = budget;
+            }
             if let Some(at) = synced_at {
                 status.last_synced_at = Some(at);
             }
@@ -360,7 +386,6 @@ async fn load_sync_seconds(shared: &Arc<Shared>, fallback: i64) -> i64 {
 fn failed_before_round(failure: Failure, budget: Option<Budget>) -> RoundOutcome {
     RoundOutcome {
         complete: false,
-        stopped: false,
         problem: Some(RoundProblem {
             problem: failure.problem,
             retry_after: failure.retry_after,

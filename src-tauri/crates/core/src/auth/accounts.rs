@@ -1,6 +1,6 @@
 //! The GitHub accounts PRism connects to, and the operations on them.
 
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 use tokio_util::sync::CancellationToken;
 
@@ -10,6 +10,7 @@ use crate::auth::sign_in;
 use crate::auth::token_source::KeychainTokenSource;
 use crate::clock::Clock;
 use crate::github::auth::{AccountHandle, AuthError, TokenSource};
+use crate::lock;
 use crate::model::{Account, AccountError, AccountId, SignInPrompt, SignInTarget};
 use crate::store::{Store, StoreError};
 
@@ -63,7 +64,7 @@ impl Accounts {
 
     /// Stops the sign-in in progress, if there is one.
     pub fn cancel_sign_in(&self) {
-        self.lock_sign_in().cancel();
+        lock(&self.sign_in).cancel();
     }
 
     pub fn rename(&self, id: AccountId, label: &str) -> Result<Account, AccountError> {
@@ -91,15 +92,9 @@ impl Accounts {
 
     fn start_sign_in(&self) -> CancellationToken {
         let current = CancellationToken::new();
-        let previous = std::mem::replace(&mut *self.lock_sign_in(), current.clone());
+        let previous = std::mem::replace(&mut *lock(&self.sign_in), current.clone());
         previous.cancel();
         current
-    }
-
-    fn lock_sign_in(&self) -> MutexGuard<'_, CancellationToken> {
-        self.sign_in
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::model::{Fetched, Found, Settings, SyncPhase, SyncProblem, SyncStatus};
+use crate::model::{Budget, Fetched, Found, Settings, SyncPhase, SyncProblem, SyncStatus};
 use crate::sync::Sync;
 
 use super::{Call, Event, Fake, FakeMap, Fault, Harness, Step, bodies, viewer, wait_for};
@@ -617,5 +617,152 @@ async fn progress_is_shown_and_the_board_publishes_during_a_long_fetch() {
     assert!(snapshots.iter().any(|status| status.progress.is_some()));
     assert_eq!(h.board.inbox().rows.len(), 12);
     assert!(h.outlet.inbox_changes() >= 2);
+    sync.stop(ada.id).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn settings_changed_with_sync_seconds_zero_does_not_start_after_a_failure() {
+    let h = Harness::new();
+    h.settings(Settings {
+        sync_seconds: 0,
+        ..Settings::default()
+    });
+    let ada = h.account("ada");
+    let fakes = fakes_map();
+    let fake = Fake::new("ada");
+    *fake.fail_discover.lock().unwrap() = Some(Fault::Server(500));
+    add_fake(&fakes, "ada", Arc::clone(&fake));
+    let sync = build_sync(&h, fakes);
+    sync.accounts_changed().await.unwrap();
+    wait_for(|| {
+        sync.statuses().first().is_some_and(|status| {
+            status.phase == SyncPhase::Waiting && status.problem == Some(SyncProblem::Outage)
+        })
+    })
+    .await;
+    assert_eq!(fake.count(|call| matches!(call, Call::Discover(_))), 1);
+
+    h.advance(31).await;
+    *fake.fail_discover.lock().unwrap() = None;
+    sync.settings_changed();
+    for _ in 0..100 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(fake.count(|call| matches!(call, Call::Discover(_))), 1);
+    sync.stop(ada.id).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_clock_jump_forward_ends_a_pause_within_thirty_seconds() {
+    let h = Harness::new();
+    h.settings(Settings {
+        sync_seconds: 60,
+        ..Settings::default()
+    });
+    let ada = h.account("ada");
+    let fakes = fakes_map();
+    let fake = Fake::new("ada");
+    add_fake(&fakes, "ada", Arc::clone(&fake));
+    let sync = build_sync(&h, fakes);
+    sync.accounts_changed().await.unwrap();
+    wait_for(|| {
+        sync.statuses().first().is_some_and(|status| {
+            status.phase == SyncPhase::Waiting
+                && status.last_synced_at.is_some()
+                && status.next_sync_at.is_some()
+        })
+    })
+    .await;
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    h.advance(1).await;
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    h.jump_clock(3600);
+    h.advance(30).await;
+    wait_for(|| fake.count(|call| matches!(call, Call::Discover(_))) >= 2).await;
+    sync.stop(ada.id).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_clock_jump_back_a_day_ends_a_pause_within_thirty_seconds() {
+    let h = Harness::new();
+    h.settings(Settings {
+        sync_seconds: 60,
+        ..Settings::default()
+    });
+    let ada = h.account("ada");
+    let fakes = fakes_map();
+    let fake = Fake::new("ada");
+    add_fake(&fakes, "ada", Arc::clone(&fake));
+    let sync = build_sync(&h, fakes);
+    sync.accounts_changed().await.unwrap();
+    wait_for(|| {
+        sync.statuses().first().is_some_and(|status| {
+            status.phase == SyncPhase::Waiting
+                && status.last_synced_at.is_some()
+                && status.next_sync_at.is_some()
+        })
+    })
+    .await;
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    h.advance(1).await;
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    h.jump_clock(-86_400);
+    h.advance(30).await;
+    wait_for(|| fake.count(|call| matches!(call, Call::Discover(_))) >= 2).await;
+    sync.stop(ada.id).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_early_round_keeps_the_previous_unreadable_and_budget() {
+    let h = Harness::new();
+    h.settings(Settings {
+        sync_seconds: 3600,
+        ..Settings::default()
+    });
+    let ada = h.account("ada");
+    let fakes = fakes_map();
+    let fake = Fake::new("ada");
+    let mut discovery = discovery_for("ada", &[]);
+    discovery.unreadable = vec!["acme/blocked".into()];
+    fake.set_discovery(discovery);
+    let budget = Budget {
+        limit: 5000,
+        remaining: 4000,
+        resets_at: h.base + 1000,
+    };
+    *fake.budget.lock().unwrap() = Some(budget);
+    add_fake(&fakes, "ada", Arc::clone(&fake));
+    let sync = build_sync(&h, fakes);
+    sync.accounts_changed().await.unwrap();
+    wait_for(|| {
+        sync.statuses().first().is_some_and(|status| {
+            status.phase == SyncPhase::Waiting && status.last_synced_at.is_some()
+        })
+    })
+    .await;
+    let before = sync.statuses()[0].clone();
+    assert_eq!(before.unreadable, vec!["acme/blocked"]);
+    assert_eq!(before.budget, Some(budget));
+
+    *fake.budget.lock().unwrap() = None;
+    *fake.fail_discover.lock().unwrap() = Some(Fault::Server(500));
+    sync.sync_now();
+    wait_for(|| {
+        sync.statuses().first().is_some_and(|status| {
+            status.phase == SyncPhase::Waiting && status.problem == Some(SyncProblem::Outage)
+        })
+    })
+    .await;
+    let after = sync.statuses()[0].clone();
+    assert_eq!(after.unreadable, vec!["acme/blocked"]);
+    assert_eq!(after.budget, Some(budget));
     sync.stop(ada.id).await;
 }

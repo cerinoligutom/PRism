@@ -4,6 +4,7 @@ use std::sync::Mutex;
 
 use http::HeaderMap;
 
+use crate::lock;
 use crate::model::{Budget, Timestamp};
 
 #[derive(Debug, Default)]
@@ -37,10 +38,7 @@ impl RateBudget {
             remaining,
             resets_at,
         };
-        let mut kept = self
-            .reading
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut kept = lock(&self.reading);
         let take = match *kept {
             None => true,
             Some(current) => current.resets_at <= now || reading.remaining < current.remaining,
@@ -52,10 +50,7 @@ impl RateBudget {
 
     /// None until GitHub has said how much is left.
     pub fn budget(&self) -> Option<Budget> {
-        *self
-            .reading
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        *lock(&self.reading)
     }
 }
 

@@ -3,14 +3,14 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use tokio::task::JoinSet;
+use futures_util::future::join_all;
 
 use crate::derive;
 use crate::github::GitHubError;
 use crate::model::{Fetched, Found, PullRequestKey, State};
 use crate::sync::error::{self, Failure};
 use crate::sync::plan::{
-    FETCH_BATCH_SIZE, FETCH_BATCHES_AT_ONCE, FetchItem, MISSING_FORGET_SECONDS,
+    self, FETCH_BATCH_SIZE, FETCH_BATCHES_AT_ONCE, FetchItem, MISSING_FORGET_SECONDS,
 };
 use crate::sync::round::{RoundState, StepError};
 use crate::sync::support;
@@ -20,17 +20,25 @@ pub(super) async fn run(state: &mut RoundState) -> Result<(), StepError> {
         return Ok(());
     }
     let mut items = std::mem::take(&mut state.fetch_queue);
-    sort_fetch(&mut items);
+    plan::sort_fetch(&mut items);
     state.set_fetch_total(items.len());
     let mut lone_failures = 0u32;
     let per_group = FETCH_BATCH_SIZE * FETCH_BATCHES_AT_ONCE;
     for group in items.chunks(per_group) {
         let batches: Vec<&[FetchItem]> = group.chunks(FETCH_BATCH_SIZE).collect();
-        let results = run_batches(state, &batches).await?;
+        let results = {
+            let github = &state.ctx.github;
+            let futures = batches.iter().map(|batch| {
+                let ids: Vec<String> = batch.iter().map(|item| item.id.clone()).collect();
+                github.fetch(ids)
+            });
+            tokio::select! {
+                biased;
+                _ = state.ctx.cancel.cancelled() => return Err(StepError::Stopped),
+                results = join_all(futures) => results,
+            }
+        };
         for (batch, result) in batches.into_iter().zip(results) {
-            let Some(result) = result else {
-                continue;
-            };
             match result {
                 Ok(fetched) => {
                     lone_failures = 0;
@@ -105,45 +113,6 @@ async fn fetch_one(state: &mut RoundState, item: &FetchItem) -> Result<OneOutcom
             Ok(OneOutcome::Skipped)
         }
     }
-}
-
-async fn run_batches(
-    state: &RoundState,
-    batches: &[&[FetchItem]],
-) -> Result<Vec<Option<Result<Vec<Fetched>, GitHubError>>>, StepError> {
-    let mut set = JoinSet::new();
-    for (index, batch) in batches.iter().enumerate() {
-        let github = Arc::clone(&state.ctx.github);
-        let ids: Vec<String> = batch.iter().map(|item| item.id.clone()).collect();
-        set.spawn(async move { (index, github.fetch(ids).await) });
-    }
-    let mut results: Vec<Option<Result<Vec<Fetched>, GitHubError>>> =
-        (0..batches.len()).map(|_| None).collect();
-    loop {
-        tokio::select! {
-            biased;
-            _ = state.ctx.cancel.cancelled() => {
-                abort(&mut set).await;
-                return Err(StepError::Stopped);
-            }
-            joined = set.join_next() => {
-                match joined {
-                    None => break,
-                    Some(Ok((index, result))) => results[index] = Some(result),
-                    Some(Err(_)) => {
-                        abort(&mut set).await;
-                        return Err(Failure::unexpected().into());
-                    }
-                }
-            }
-        }
-    }
-    Ok(results)
-}
-
-async fn abort(set: &mut JoinSet<(usize, Result<Vec<Fetched>, GitHubError>)>) {
-    set.abort_all();
-    while set.join_next().await.is_some() {}
 }
 
 async fn apply_response(
@@ -226,13 +195,4 @@ async fn store_writes(
         }
     }
     Ok(())
-}
-
-fn sort_fetch(items: &mut [FetchItem]) {
-    items.sort_by(|a, b| {
-        b.involves
-            .cmp(&a.involves)
-            .then_with(|| b.updated_at.cmp(&a.updated_at))
-            .then_with(|| a.id.cmp(&b.id))
-    });
 }

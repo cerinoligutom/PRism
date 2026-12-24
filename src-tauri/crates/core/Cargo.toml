@@ -20,6 +20,7 @@ thiserror.workspace = true
 time.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 tracing.workspace = true
 url.workspace = true
 bytes = "1"

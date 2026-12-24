@@ -260,7 +260,8 @@ fn fetch_order_puts_involved_first_then_most_recent() {
         hit("PR_new_tracked", 3, 900, found(false, false, true)),
         hit("PR_new_team", 4, 800, found(false, true, false)),
     ];
-    let planned = plan::plan(&[], &make_discovery(hits), BASE, &empty_checked());
+    let mut planned = plan::plan(&[], &make_discovery(hits), BASE, &empty_checked());
+    plan::sort_fetch(&mut planned.fetch);
     let ids: Vec<&str> = planned.fetch.iter().map(|item| item.id.as_str()).collect();
     assert_eq!(
         ids,
@@ -381,14 +382,6 @@ fn missing_pull_requests_are_forgotten_after_ten_minutes_with_exceptions() {
     };
     let planned = plan::plan(&[involved], &unreadable, BASE, &empty_checked());
     assert!(planned.check[0].can_forget);
-}
-
-#[test]
-fn unreadable_repositories_are_carried_through_plan() {
-    let mut discovery = make_discovery(Vec::new());
-    discovery.unreadable = vec!["acme/blocked".into()];
-    let planned = plan::plan(&[], &discovery, BASE, &empty_checked());
-    assert_eq!(planned.unreadable_repos, vec!["acme/blocked"]);
 }
 
 #[test]

@@ -196,9 +196,7 @@ impl Store {
     }
 
     pub(super) fn lock(&self) -> MutexGuard<'_, Connection> {
-        self.conn
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        crate::lock(&self.conn)
     }
 }
 

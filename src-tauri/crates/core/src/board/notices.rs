@@ -81,7 +81,7 @@ fn collect_groups(
 }
 
 fn notice_for_group(group: Group) -> Option<Notice> {
-    let mut title = title(&group.first)?;
+    let mut title = title(&group.first, &group.row.base_branch)?;
     if group.more > 0 {
         title.push_str(&format!(", and {} more", group.more));
     }
@@ -124,7 +124,7 @@ fn body(row: &Row, ask: &Ask) -> String {
     body
 }
 
-fn title(ask: &Ask) -> Option<String> {
+fn title(ask: &Ask, base_branch: &str) -> Option<String> {
     let who = || {
         ask.person
             .as_ref()
@@ -134,7 +134,10 @@ fn title(ask: &Ask) -> Option<String> {
     let title = match ask.kind {
         AskKind::Mention => format!("{} mentioned you{}", who(), in_place(ask)),
         AskKind::Reply => format!("{} replied{}", who(), in_place(ask)),
-        AskKind::Thread => format!("{} commented on{}", who(), place_or_empty(ask)),
+        AskKind::Thread => match place(ask) {
+            Some(place) => format!("{} commented on {place}", who()),
+            None => format!("{} commented", who()),
+        },
         AskKind::Comment | AskKind::FollowUp => format!("{} commented", who()),
         AskKind::ReviewRequested => match &ask.person {
             Some(person) => format!("{} asked you to review", person.login),
@@ -161,8 +164,8 @@ fn title(ask: &Ask) -> Option<String> {
                 format!("{} checks failed", ask.count)
             }
         }
-        AskKind::Conflicts => "Conflicts with main".into(),
-        AskKind::Behind => "Out of date with main".into(),
+        AskKind::Conflicts => format!("Conflicts with {base_branch}"),
+        AskKind::Behind => format!("Out of date with {base_branch}"),
         AskKind::Blocked => "A branch rule blocks the merge".into(),
         AskKind::Ready => {
             if ask.names.is_empty() {
@@ -178,13 +181,6 @@ fn title(ask: &Ask) -> Option<String> {
 fn in_place(ask: &Ask) -> String {
     match place(ask) {
         Some(place) => format!(" in {place}"),
-        None => String::new(),
-    }
-}
-
-fn place_or_empty(ask: &Ask) -> String {
-    match place(ask) {
-        Some(place) => format!(" {place}"),
         None => String::new(),
     }
 }
@@ -213,6 +209,7 @@ fn truncate(text: &str, limit: usize) -> String {
     if text.chars().count() <= limit {
         text.to_string()
     } else {
-        text.chars().take(limit).collect()
+        let cut: String = text.chars().take(limit.saturating_sub(1)).collect();
+        format!("{}…", cut.trim_end())
     }
 }

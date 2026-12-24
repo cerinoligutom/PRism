@@ -4,6 +4,8 @@
 //! works out what they mean, and the window shows the result. Nothing after
 //! `derive` decides anything again.
 
+use std::sync::{Mutex, MutexGuard};
+
 pub mod auth;
 pub mod board;
 pub mod clock;
@@ -16,3 +18,10 @@ pub mod sync;
 
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
+
+/// Locks a mutex, taking the value even if a previous holder panicked.
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}

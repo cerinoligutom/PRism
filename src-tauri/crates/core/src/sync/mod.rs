@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -12,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 use crate::board::Board;
 use crate::clock::Clock;
 use crate::github::{Check, Discovery, GitHubClient, GitHubError};
+use crate::lock;
 use crate::model::{
     Account, AccountId, Budget, Fetched, PullRequestKey, SyncPhase, SyncProblem, SyncStatus,
     Timestamp,
@@ -357,10 +358,4 @@ impl Drop for Sync {
             task.cancel.cancel();
         }
     }
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }

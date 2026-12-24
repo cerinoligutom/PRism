@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use crate::derive;
+use crate::lock;
 use crate::model::{Account, Bodies, PullRequestKey, State, SyncProblem, Timestamp};
 use crate::store::Stored;
 use crate::sync::Shared;
@@ -42,13 +43,7 @@ async fn current(
     let Some((stored, bodies)) = stored else {
         return Ok(None);
     };
-    let last_refresh = shared
-        .refreshed
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .get(key)
-        .copied()
-        .unwrap_or(0);
+    let last_refresh = lock(&shared.refreshed).get(key).copied().unwrap_or(0);
     let last_fetched = stored.fetched_at.max(last_refresh);
     if now.saturating_sub(last_fetched) < FRESH_SECONDS {
         return Ok(None);
@@ -95,11 +90,7 @@ async fn fetch(
 }
 
 fn remember_refresh(shared: &Shared, key: &PullRequestKey, now: Timestamp) {
-    shared
-        .refreshed
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .insert(key.clone(), now);
+    lock(&shared.refreshed).insert(key.clone(), now);
 }
 
 async fn save(
