@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router";
 
-import { welcomeRedirect } from "@/lib/routing";
+import { ignoreAddressLimit, welcomeRedirect } from "@/lib/routing";
 import { useAccountsStore } from "@/stores/accounts";
 import ActivityView from "@/views/ActivityView.vue";
 import ArchiveView from "@/views/ArchiveView.vue";
@@ -73,6 +73,8 @@ const routes: RouteRecordRaw[] = [
     redirect: "/",
   },
 ];
+
+ignoreAddressLimit(window.history);
 
 export const router = createRouter({
   history: createWebHistory(),

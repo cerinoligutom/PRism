@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { copyQueryExcept, hasPane, queryText, welcomeRedirect } from "./routing";
+import {
+  copyQueryExcept,
+  hasPane,
+  ignoreAddressLimit,
+  queryText,
+  welcomeRedirect,
+} from "./routing";
 
 describe("welcomeRedirect", () => {
   it("waits until accounts have loaded", () => {
@@ -30,6 +36,37 @@ describe("welcomeRedirect", () => {
     expect(
       welcomeRedirect("/settings/accounts", { loaded: true, accountCount: 1 }),
     ).toBeNull();
+  });
+});
+
+describe("ignoreAddressLimit", () => {
+  function historyWith(change: () => void): History {
+    const history = { pushState: vi.fn(change), replaceState: vi.fn(change) };
+    return history as unknown as History;
+  }
+
+  it("still changes the address", () => {
+    const history = historyWith(() => undefined);
+    const { pushState, replaceState } = history;
+    ignoreAddressLimit(history);
+    history.pushState({ a: 1 }, "", "/a");
+    history.replaceState({ b: 2 }, "", "/b");
+    expect(pushState).toHaveBeenCalledExactlyOnceWith({ a: 1 }, "", "/a");
+    expect(replaceState).toHaveBeenCalledExactlyOnceWith({ b: 2 }, "", "/b");
+  });
+
+  it("hides that the browser refused a change, but no other problem", () => {
+    const limited = historyWith(() => {
+      throw new DOMException("Too many", "SecurityError");
+    });
+    ignoreAddressLimit(limited);
+    expect(() => limited.replaceState({}, "", "/a")).not.toThrow();
+
+    const broken = historyWith(() => {
+      throw new DOMException("Can't be cloned", "DataCloneError");
+    });
+    ignoreAddressLimit(broken);
+    expect(() => broken.replaceState({}, "", "/a")).toThrow("Can't be cloned");
   });
 });
 

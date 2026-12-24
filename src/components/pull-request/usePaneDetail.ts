@@ -29,6 +29,12 @@ function errorKind(value: unknown): string | null {
   return typeof kind === "string" ? kind : null;
 }
 
+/**
+ * How long a pull request stays open before PRism asks GitHub for it. Without
+ * the wait, holding a key down would ask for every one it passes.
+ */
+const STAY_MS = 500;
+
 /** Loads the detail pane's data, serialises reloads and keeps the skeleton honest. */
 export function usePaneDetail(options: PaneDetailOptions): PaneDetailController {
   const detail = ref<PullRequestDetail | null>(null);
@@ -42,8 +48,7 @@ export function usePaneDetail(options: PaneDetailOptions): PaneDetailController 
   let pendingReload = false;
   let requestToken = 0;
   let skeletonTimer: number | null = null;
-  let refreshStarted = false;
-  let queueRefresh = false;
+  let refreshTimer: number | null = null;
   let unsubscribe: (() => void) | null = null;
 
   watch(
@@ -87,6 +92,10 @@ export function usePaneDetail(options: PaneDetailOptions): PaneDetailController 
     if (changed) newCommentIds.value = current;
   }
 
+  function refreshSoon(): void {
+    refreshTimer ??= window.setTimeout(() => void refreshInBackground(), STAY_MS);
+  }
+
   async function refreshInBackground(): Promise<void> {
     try {
       await backend.refreshPullRequest(options.getKey());
@@ -112,7 +121,7 @@ export function usePaneDetail(options: PaneDetailOptions): PaneDetailController 
       error.value = null;
       clearSkeleton();
       recordNewComments(next);
-      if (!refreshStarted) queueRefresh = true;
+      refreshSoon();
       options.onLoaded(next);
     } catch (caught) {
       if (disposed || token !== requestToken) return;
@@ -129,10 +138,6 @@ export function usePaneDetail(options: PaneDetailOptions): PaneDetailController 
       if (pendingReload && !disposed) {
         pendingReload = false;
         void load(false);
-      } else if (queueRefresh && !disposed) {
-        queueRefresh = false;
-        refreshStarted = true;
-        void refreshInBackground();
       }
     }
   }
@@ -158,6 +163,7 @@ export function usePaneDetail(options: PaneDetailOptions): PaneDetailController 
     unsubscribe?.();
     unsubscribe = null;
     clearSkeleton();
+    if (refreshTimer !== null) window.clearTimeout(refreshTimer);
   });
 
   return { detail, error, showSkeleton, shownRow, newCommentIds, load, retry };

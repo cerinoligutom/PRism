@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Account } from "@/api/types";
 
@@ -31,6 +31,10 @@ describe("router welcome guard", () => {
     window.localStorage.clear();
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("sends every address to welcome when there is no account", async () => {
     backendMock.listAccounts.mockResolvedValue([]);
     const router = await loadRouter();
@@ -59,6 +63,31 @@ describe("router welcome guard", () => {
     const router = await loadRouter();
     await router.push("/settings");
     expect(router.currentRoute.value.path).toBe("/settings/inbox");
+  });
+
+  it("doesn't load the page again when the browser refuses another address", async () => {
+    backendMock.listAccounts.mockResolvedValue([ADA]);
+    const changes = [
+      vi.spyOn(window.history, "pushState"),
+      vi.spyOn(window.history, "replaceState"),
+    ];
+    const router = await loadRouter();
+    const loads = [
+      vi.spyOn(window.location, "assign").mockImplementation(() => undefined),
+      vi.spyOn(window.location, "replace").mockImplementation(() => undefined),
+    ];
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    for (const change of changes) {
+      change.mockImplementation(() => {
+        throw new DOMException("More than 100 times per 10 seconds", "SecurityError");
+      });
+    }
+
+    await router.push("/activity");
+    await router.replace("/archive");
+
+    expect(router.currentRoute.value.path).toBe("/archive");
+    for (const load of loads) expect(load).not.toHaveBeenCalled();
   });
 
   it("moves nowhere when accounts cannot be loaded", async () => {

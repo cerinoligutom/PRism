@@ -21,6 +21,25 @@ export function hasPane(path: string): boolean {
   return path !== "/welcome" && !path.startsWith("/settings");
 }
 
+/**
+ * WebKit refuses more than 100 changes of the address in ten seconds, or in
+ * thirty on older systems. The router answers that by loading the page again,
+ * which loses your place in the list. Nobody sees PRism's address, so it may
+ * lag behind instead.
+ */
+export function ignoreAddressLimit(history: History): void {
+  for (const name of ["pushState", "replaceState"] as const) {
+    const change = history[name].bind(history);
+    history[name] = (...args: Parameters<History["pushState"]>) => {
+      try {
+        change(...args);
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "SecurityError")) throw error;
+      }
+    };
+  }
+}
+
 /** A single query value, or the first one when it repeats. */
 export function queryText(value: unknown): string | null {
   if (typeof value === "string") return value;

@@ -92,7 +92,6 @@ describe("PullRequestPane", () => {
     await settle();
     expect(wrapper.find(".skeleton").exists()).toBe(false);
     expect(wrapper.find(".facts").exists()).toBe(true);
-    expect(backendMock.refreshPullRequest).toHaveBeenCalledWith(KEY);
   });
 
   it("adds commas to large change counts", async () => {
@@ -109,19 +108,32 @@ describe("PullRequestPane", () => {
     const { wrapper } = await mountPane({ row: makeRow({ title: "Title from list" }) });
     await settle();
     expect(wrapper.get(".detail__title").text()).toBe("Title from detail");
-    expect(backendMock.refreshPullRequest).toHaveBeenCalledWith(KEY);
   });
 
-  it("runs refresh without waiting for it", async () => {
-    const pending = deferred<void>();
-    backendMock.refreshPullRequest.mockReturnValueOnce(pending.promise);
+  it("asks GitHub once it has been open for a moment", async () => {
+    vi.useFakeTimers();
     const { wrapper } = await mountPane();
     await settle();
     expect(wrapper.find(".facts").exists()).toBe(true);
-    expect(backendMock.refreshPullRequest).toHaveBeenCalledWith(KEY);
+    await vi.advanceTimersByTimeAsync(499);
+    expect(backendMock.refreshPullRequest).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(backendMock.refreshPullRequest).toHaveBeenCalledExactlyOnceWith(KEY);
+  });
+
+  it("doesn't ask GitHub about a pull request you only passed", async () => {
+    vi.useFakeTimers();
+    const { wrapper } = await mountPane();
+    await settle();
+    await vi.advanceTimersByTimeAsync(300);
+    wrapper.unmount();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(backendMock.getPullRequest).toHaveBeenCalledTimes(1);
+    expect(backendMock.refreshPullRequest).not.toHaveBeenCalled();
   });
 
   it("reloads on inbox-changed and never has two requests at once", async () => {
+    vi.useFakeTimers();
     const first = deferred<PullRequestDetail>();
     const second = deferred<PullRequestDetail>();
     backendMock.getPullRequest.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
@@ -136,6 +148,7 @@ describe("PullRequestPane", () => {
     second.resolve(makeDetail(makeRow({ title: "Reloaded title" })));
     await settle();
     expect(wrapper.get(".detail__title").text()).toBe("Reloaded title");
+    await vi.advanceTimersByTimeAsync(1000);
     expect(backendMock.refreshPullRequest).toHaveBeenCalledTimes(1);
   });
 
