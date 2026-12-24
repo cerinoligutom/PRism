@@ -385,6 +385,40 @@ describe("InboxView", () => {
     wrapper.unmount();
   });
 
+  it("keeps the order and the focus when the open row is archived", async () => {
+    const rows = ["First", "Second", "Third", "Fourth"].map((title, index) =>
+      makeTestRow({
+        key: { account_id: 1, id: `pr-${index}` },
+        number: index + 1,
+        title,
+        section: "needs_reply",
+        updated_at: NOW - index * 60,
+        asks: [makeTestAsk({ key: `ask-${index}`, at: NOW - index * 60 })],
+      }),
+    );
+    const { wrapper, router, inbox } = await setup({ rows });
+    const first = wrapper.get<HTMLElement>("[data-row-title]");
+    first.element.focus();
+    await first.trigger("click");
+    await settle();
+
+    // PRism answers first, and the new list comes a moment later.
+    await wrapper.get('.detail button[aria-label="Archive pull request"]').trigger("click");
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBe("1:pr-1");
+    inbox.inbox = { revision: 2, rows: rows.slice(1), new_count: 0 };
+    await nextTick();
+    await settle();
+
+    expect(wrapper.findAll("[data-row-title]").map((title) => title.text())).toEqual([
+      "Second",
+      "Third",
+      "Fourth",
+    ]);
+    expect(document.activeElement?.textContent).toContain("Second");
+    wrapper.unmount();
+  });
+
   it("works the list out anew when the search changes while the pane is open", async () => {
     const { wrapper, inbox } = await setup();
     await wrapper.get("[data-row-title]").trigger("click");

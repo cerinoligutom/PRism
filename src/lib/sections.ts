@@ -75,6 +75,14 @@ function lastAskedAt(row: Row): number {
   return row.asks.length === 0 ? row.updated_at : Math.max(...row.asks.map((ask) => ask.at));
 }
 
+/**
+ * The one that asked last comes first. Those that asked at the same moment,
+ * such as a stack, are in the order of their numbers, so a push can't swap them.
+ */
+function compareAsked(a: Row, b: Row): number {
+  return lastAskedAt(b) - lastAskedAt(a) || a.number - b.number;
+}
+
 export interface SectionGroup {
   readonly section: Section;
   readonly name: string;
@@ -107,9 +115,7 @@ export function groupSections(
       section: setting.section,
       name: info.name,
       explanation: info.explanation,
-      rows: (bySection.get(setting.section) ?? []).sort(
-        (a, b) => lastAskedAt(b) - lastAskedAt(a),
-      ),
+      rows: (bySection.get(setting.section) ?? []).sort(compareAsked),
     });
   }
   return groups;

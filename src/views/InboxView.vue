@@ -15,6 +15,7 @@ import {
 } from "@/composables/useOpenRowPlacement";
 import { keyText, sameKey } from "@/lib/keys";
 import { parseQuery } from "@/lib/query";
+import { placeOf, putBack, type RowPlace } from "@/lib/rowPlace";
 import {
   emptySectionsText,
   groupSections,
@@ -29,7 +30,7 @@ import { useSyncStore } from "@/stores/sync";
 
 interface SectionLocation {
   readonly section: Section;
-  readonly index: number;
+  readonly place: RowPlace;
 }
 
 const inbox = useInboxStore();
@@ -71,7 +72,9 @@ function locate(
     const index = group.rows.findIndex((row) => sameKey(row.key, key));
     if (index >= 0) {
       const row = group.rows[index];
-      if (row !== undefined) return { row, location: { section: group.section, index } };
+      if (row !== undefined) {
+        return { row, location: { section: group.section, place: placeOf(group.rows, index) } };
+      }
     }
   }
   return null;
@@ -90,17 +93,13 @@ function applyPin(
   if (!groups.some((group) => group.section === pin.location.section)) {
     return groups.map((group) => ({ ...group, rows: group.rows.slice() }));
   }
-  const cleaned = groups.map((group) => ({
+  return groups.map((group) => ({
     ...group,
-    rows: group.rows.filter((row) => !sameKey(row.key, pin.key)),
+    rows:
+      group.section === pin.location.section
+        ? putBack(group.rows, liveRow ?? pin.row, pin.location.place)
+        : group.rows.filter((row) => !sameKey(row.key, pin.key)),
   }));
-  const pinnedRow = liveRow ?? pin.row;
-  return cleaned.map((group) => {
-    if (group.section !== pin.location.section) return group;
-    const nextRows = group.rows.slice();
-    nextRows.splice(Math.min(pin.location.index, nextRows.length), 0, pinnedRow);
-    return { ...group, rows: nextRows };
-  });
 }
 
 const placement = useOpenRowPlacement<SectionGroup[], SectionLocation>({

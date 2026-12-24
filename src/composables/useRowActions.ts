@@ -1,6 +1,6 @@
 import { backend } from "@/api";
 import type { PullRequestKey } from "@/api/types";
-import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
+import { useOpenPullRequest, type OpenPullRequestState } from "@/composables/useOpenPullRequest";
 import { keyFromText, keyText, sameKey } from "@/lib/keys";
 import { pageRowElements } from "@/lib/rowElements";
 import { useArchiveStore } from "@/stores/archive";
@@ -12,11 +12,14 @@ interface NextRow {
   readonly ask: string | null;
 }
 
-function nextRowInList(key: PullRequestKey): NextRow | null {
+/** The next row about another pull request. Activity has several lines for one. */
+function rowAfter(open: OpenPullRequestState): NextRow | null {
   const rows = pageRowElements();
-  const index = rows.findIndex((row) => row.dataset.rowKey === keyText(key));
+  const isOpen = (row: HTMLElement): boolean => row.dataset.rowKey === keyText(open.key);
+  const line = rows.findIndex((row) => isOpen(row) && row.dataset.rowAsk === open.ask);
+  const index = line >= 0 ? line : rows.findIndex(isOpen);
   if (index < 0) return null;
-  const next = rows[index + 1];
+  const next = rows.slice(index + 1).find((row) => !isOpen(row));
   if (next === undefined) return null;
   const nextKey = keyFromText(next.dataset.rowKey ?? "");
   if (nextKey === null) return null;
@@ -61,9 +64,8 @@ export function useRowActions() {
       archivedHint === true ? true : archivedHint === false ? false : inArchive;
     if (archivedHint === undefined && !inArchive && !inInbox) return false;
 
-    const openKey = current.value?.key ?? null;
-    const affectsOpen = openKey !== null && sameKey(openKey, key);
-    const next = affectsOpen ? nextRowInList(key) : null;
+    const opened = current.value !== null && sameKey(current.value.key, key) ? current.value : null;
+    const next = opened === null ? null : rowAfter(opened);
 
     const ok = takeOut
       ? await archive.takeOut([key])
@@ -71,7 +73,7 @@ export function useRowActions() {
     if (!ok) return false;
 
     if (
-      affectsOpen &&
+      opened !== null &&
       current.value !== null &&
       sameKey(current.value.key, key)
     ) {

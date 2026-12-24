@@ -45,6 +45,20 @@ describe("section copy", () => {
 });
 
 describe("groupSections", () => {
+  it("puts pull requests that asked at the same moment in the order of their numbers", () => {
+    const stack = [12, 10, 11].map((number) =>
+      makeTestRow({
+        key: { account_id: 1, id: `pr-${number}` },
+        number,
+        section: "needs_review",
+        updated_at: 5_000 + number,
+        asks: [makeTestAsk({ key: `ask-${number}`, kind: "review_requested", at: 4_000 })],
+      }),
+    );
+    const groups = groupSections(stack, [{ section: "needs_review", visible: true }]);
+    expect(groups[0]?.rows.map((row) => row.number)).toEqual([10, 11, 12]);
+  });
+
   const rows = [
     makeTestRow({ key: { account_id: 1, id: "a" }, section: "needs_review" }),
     makeTestRow({ key: { account_id: 1, id: "b" }, section: "needs_reply" }),

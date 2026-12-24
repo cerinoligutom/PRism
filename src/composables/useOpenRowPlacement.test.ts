@@ -1,17 +1,39 @@
-import { computed, nextTick, ref } from "vue";
+import { computed, nextTick, ref, type Ref } from "vue";
 import { describe, expect, it } from "vitest";
 
 import type { Row } from "@/api/types";
 import type { OpenPullRequestState } from "@/composables/useOpenPullRequest";
 import { sameKey } from "@/lib/keys";
+import { placeOf, putBack, type RowPlace } from "@/lib/rowPlace";
 import { makeTestRow } from "@/lib/testFixtures";
-import { useOpenRowPlacement, type OpenRowPin } from "./useOpenRowPlacement";
+import { useOpenRowPlacement } from "./useOpenRowPlacement";
 
 const KEY_A = { account_id: 1, id: "a" };
 const KEY_B = { account_id: 1, id: "b" };
 
 function row(id: string, title: string): Row {
   return makeTestRow({ key: { account_id: 1, id }, title });
+}
+
+function placementFor(
+  current: Ref<OpenPullRequestState | null>,
+  context: Ref<string>,
+  source: Ref<Row[]>,
+  live: Ref<Row[]> = source,
+) {
+  return useOpenRowPlacement<Row[], RowPlace>({
+    current,
+    contextKey: computed(() => context.value),
+    source: computed(() => source.value),
+    locate: (rows, key) => {
+      const index = rows.findIndex((item) => sameKey(item.key, key));
+      const found = rows[index];
+      return found === undefined ? null : { row: found, location: placeOf(rows, index) };
+    },
+    findLive: (key) => live.value.find((item) => sameKey(item.key, key)) ?? null,
+    apply: (rows, pin, liveRow) =>
+      pin === null ? rows.slice() : putBack(rows, liveRow ?? pin.row, pin.location),
+  });
 }
 
 describe("useOpenRowPlacement", () => {
@@ -21,23 +43,7 @@ describe("useOpenRowPlacement", () => {
     const source = ref<Row[]>([row("a", "A"), row("b", "B"), row("c", "C")]);
     const live = ref<Row[]>([row("a", "A"), row("b", "B"), row("c", "C")]);
 
-    const placement = useOpenRowPlacement<Row[], number>({
-      current: active,
-      contextKey: computed(() => context.value),
-      source: computed(() => source.value),
-      locate: (rows, key) => {
-        const index = rows.findIndex((item) => sameKey(item.key, key));
-        const found = rows[index];
-        return index < 0 || found === undefined ? null : { row: found, location: index };
-      },
-      findLive: (key) => live.value.find((item) => sameKey(item.key, key)) ?? null,
-      apply: (rows, pin: OpenRowPin<number> | null, liveRow: Row | null) => {
-        if (pin === null) return rows.slice();
-        const rest = rows.filter((item) => !sameKey(item.key, pin.key));
-        rest.splice(Math.min(pin.location, rest.length), 0, liveRow ?? pin.row);
-        return rest;
-      },
-    });
+    const placement = placementFor(active, context, source, live);
 
     expect(placement.displayed.value.map((item) => item.key.id)).toEqual(["a", "b", "c"]);
 
@@ -59,36 +65,19 @@ describe("useOpenRowPlacement", () => {
     const context = ref("one");
     const source = ref<Row[]>([row("a", "A"), row("b", "B"), row("c", "C")]);
 
-    const placement = useOpenRowPlacement<Row[], number>({
-      current: active,
-      contextKey: computed(() => context.value),
-      source: computed(() => source.value),
-      locate: (rows, key) => {
-        const index = rows.findIndex((item) => sameKey(item.key, key));
-        const found = rows[index];
-        return index < 0 || found === undefined ? null : { row: found, location: index };
-      },
-      findLive: (key) => source.value.find((item) => sameKey(item.key, key)) ?? null,
-      apply: (rows, pin: OpenRowPin<number> | null, liveRow: Row | null) => {
-        if (pin === null) return rows.slice();
-        const rest = rows.filter((item) => !sameKey(item.key, pin.key));
-        rest.splice(Math.min(pin.location, rest.length), 0, liveRow ?? pin.row);
-        return rest;
-      },
-    });
+    const placement = placementFor(active, context, source);
 
-    source.value = [row("c", "C"), row("b", "B"), row("a", "A")];
+    source.value = [row("b", "B"), row("a", "A"), row("c", "C")];
     await nextTick();
-    expect(placement.displayed.value.map((item) => item.key.id)).toEqual(["c", "b", "a"]);
+    expect(placement.displayed.value.map((item) => item.key.id)).toEqual(["a", "b", "c"]);
 
-    source.value = [row("b", "B"), row("c", "C"), row("a", "A")];
     context.value = "two";
     await nextTick();
-    expect(placement.displayed.value.map((item) => item.key.id)).toEqual(["b", "c", "a"]);
+    expect(placement.displayed.value.map((item) => item.key.id)).toEqual(["b", "a", "c"]);
 
     active.value = null;
     await nextTick();
-    expect(placement.displayed.value.map((item) => item.key.id)).toEqual(["b", "c", "a"]);
+    expect(placement.displayed.value.map((item) => item.key.id)).toEqual(["b", "a", "c"]);
     expect(placement.pin.value).toBeNull();
   });
 
@@ -97,23 +86,7 @@ describe("useOpenRowPlacement", () => {
     const context = ref("all");
     const source = ref<Row[]>([row("a", "A"), row("b", "B"), row("c", "C")]);
 
-    const placement = useOpenRowPlacement<Row[], number>({
-      current: active,
-      contextKey: computed(() => context.value),
-      source: computed(() => source.value),
-      locate: (rows, key) => {
-        const index = rows.findIndex((item) => sameKey(item.key, key));
-        const found = rows[index];
-        return index < 0 || found === undefined ? null : { row: found, location: index };
-      },
-      findLive: (key) => source.value.find((item) => sameKey(item.key, key)) ?? null,
-      apply: (rows, pin: OpenRowPin<number> | null, liveRow: Row | null) => {
-        if (pin === null) return rows.slice();
-        const rest = rows.filter((item) => !sameKey(item.key, pin.key));
-        rest.splice(Math.min(pin.location, rest.length), 0, liveRow ?? pin.row);
-        return rest;
-      },
-    });
+    const placement = placementFor(active, context, source);
 
     source.value = [row("b", "B"), row("c", "C")];
     await nextTick();

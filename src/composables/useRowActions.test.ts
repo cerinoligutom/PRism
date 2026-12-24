@@ -36,7 +36,8 @@ async function setup(options: {
   path?: string;
   inboxRows?: Row[];
   archiveRows?: Row[];
-  askB?: string;
+  /** What the page lists, when it isn't one row for each pull request. */
+  listed?: readonly { key: PullRequestKey; ask?: string }[];
 } = {}) {
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -55,17 +56,17 @@ async function setup(options: {
   await router.push(options.path ?? "/?pr=1:PR_a");
   await router.isReady();
   const holder: { actions: ReturnType<typeof useRowActions> | null } = { actions: null };
-  const rows = ref([KEY_A, KEY_B, KEY_C]);
+  const rows = ref(options.listed ?? [{ key: KEY_A }, { key: KEY_B }, { key: KEY_C }]);
   const Host = defineComponent({
     setup() {
       const actions = useRowActions();
       holder.actions = actions;
       return () => h("div", { class: "list-scroll" }, [
-        ...rows.value.map((key, index) =>
+        ...rows.value.map(({ key, ask }) =>
           h("div", {
             "data-row-key": `${key.account_id}:${key.id}`,
             "data-row-url": "https://github.com/acme/web/pull/1",
-            ...(index === 1 && options.askB !== undefined ? { "data-row-ask": options.askB } : {}),
+            ...(ask === undefined ? {} : { "data-row-ask": ask }),
           }),
         ),
       ]);
@@ -96,7 +97,9 @@ describe("useRowActions", () => {
   });
 
   it("archives an inbox row and shows the next row in the pane at its ask", async () => {
-    const { actions, router } = await setup({ askB: "ask-b" });
+    const { actions, router } = await setup({
+      listed: [{ key: KEY_A }, { key: KEY_B, ask: "ask-b" }, { key: KEY_C }],
+    });
     await expect(actions.archiveRow(KEY_A)).resolves.toBe(true);
     expect(backendMock.archive).toHaveBeenCalledWith([KEY_A]);
     expect(router.currentRoute.value.query.pr).toBe("1:PR_b");
@@ -117,6 +120,22 @@ describe("useRowActions", () => {
     expect(backendMock.archive).not.toHaveBeenCalled();
     expect(router.currentRoute.value.query.pr).toBe("1:PR_b");
     expect(archive.rows.map((item) => item.key.id)).toEqual(["PR_b", "PR_c"]);
+  });
+
+  it("goes from the open line to the next pull request when one has several lines", async () => {
+    const { actions, router } = await setup({
+      path: "/?pr=1:PR_a&ask=a2",
+      listed: [
+        { key: KEY_A, ask: "a1" },
+        { key: KEY_B, ask: "b1" },
+        { key: KEY_A, ask: "a2" },
+        { key: KEY_A, ask: "a3" },
+        { key: KEY_C, ask: "c1" },
+      ],
+    });
+    await expect(actions.archiveRow(KEY_A)).resolves.toBe(true);
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_c");
+    expect(router.currentRoute.value.query.ask).toBe("c1");
   });
 
   it("closes the pane when the open row is last in the list", async () => {

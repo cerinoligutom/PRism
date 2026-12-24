@@ -17,6 +17,7 @@ import {
 } from "@/composables/useOpenRowPlacement";
 import { keyText, sameKey } from "@/lib/keys";
 import { filterRows, groupRows, sortRows } from "@/lib/lists";
+import { placeOf, putBack, type RowPlace } from "@/lib/rowPlace";
 import { useAccountsStore } from "@/stores/accounts";
 import { useAppearanceStore } from "@/stores/appearance";
 import { useInboxStore } from "@/stores/inbox";
@@ -65,7 +66,7 @@ function locate(source: readonly Row[], key: PullRequestKey) {
   const index = source.findIndex((row) => sameKey(row.key, key));
   if (index < 0) return null;
   const row = source[index];
-  return row === undefined ? null : { row, location: index };
+  return row === undefined ? null : { row, location: placeOf(source, index) };
 }
 
 function findLive(key: PullRequestKey): Row | null {
@@ -74,17 +75,13 @@ function findLive(key: PullRequestKey): Row | null {
 
 function applyPin(
   source: readonly Row[],
-  pin: OpenRowPin<number> | null,
+  pin: OpenRowPin<RowPlace> | null,
   liveRow: Row | null,
 ): Row[] {
-  if (pin === null) return source.slice();
-  const without = source.filter((row) => !sameKey(row.key, pin.key));
-  const pinnedRow = liveRow ?? pin.row;
-  without.splice(Math.min(pin.location, without.length), 0, pinnedRow);
-  return without;
+  return pin === null ? source.slice() : putBack(source, liveRow ?? pin.row, pin.location);
 }
 
-const placement = useOpenRowPlacement<Row[], number>({
+const placement = useOpenRowPlacement<Row[], RowPlace>({
   current,
   contextKey,
   source: filteredSorted,
