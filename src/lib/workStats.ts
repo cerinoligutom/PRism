@@ -200,7 +200,9 @@ function changeAmount(
     return { amount: formatNumber(difference), from: formatNumber(previous) };
   }
   if (kind === "percent") {
-    return { amount: `${formatNumber(difference)}%`, from: `${formatNumber(previous)}%` };
+    // From 67% to 82% is 15 points, and 22%.
+    const amount = `${formatNumber(difference)} ${difference === 1 ? "point" : "points"}`;
+    return { amount, from: `${formatNumber(previous)}%` };
   }
   return {
     amount: durationParts(difference).main,

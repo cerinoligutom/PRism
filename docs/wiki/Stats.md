@@ -32,7 +32,7 @@ The page Stats is about the last 7 days, 30 days, 3 months or 12 months, and com
 
 A pull request is ready for review from the moment it's opened, or from when it last stopped being a draft. If you're asked to review a draft, your time starts once it's ready. A request to one of your teams doesn't count, because it doesn't say that it's your turn.
 
-Merging or reviewing more than before is green. Less is grey and never a warning, because a holiday isn't a problem. For the other four, better than before is green and worse is amber.
+Merging or reviewing more than before is green. Less is grey and never a warning, because a holiday isn't a problem. For the other four, better than before is green and worse is amber. The change of a share is in points: from 67% to 82% is up 15 points.
 
 Below are the same numbers by day, week or month, by repository and by person, and the pull requests themselves. A click on one opens it next to the page if PRism still has it, and otherwise on GitHub.
 

@@ -152,10 +152,10 @@ describe("workTiles", () => {
     expect(tiles[2]?.rest).toBe("%");
     expect(tiles[2]?.change).toMatchObject({
       direction: "up",
-      amount: "6%",
+      amount: "6 points",
       from: "72%",
       tone: "better",
-      label: "up 6% from 72%",
+      label: "up 6 points from 72%",
     });
 
     expect(tiles[3]?.value).toBe("1d");
@@ -184,6 +184,17 @@ describe("workTiles", () => {
       from: null,
       label: "same as before",
     });
+  });
+
+  it("counts the change of a share in points", () => {
+    const tiles = workTiles(
+      stats(
+        { merged_first_try: 50, merged_after_review: 100 },
+        { merged_first_try: 51, merged_after_review: 100 },
+      ),
+      true,
+    );
+    expect(tiles[2]?.change?.label).toBe("down 1 point from 51%");
   });
 
   it("keeps fewer merged or reviewed out of the warning colour", () => {
