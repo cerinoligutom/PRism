@@ -2,10 +2,11 @@
 import { computed } from "vue";
 
 import type { ReviewerState } from "@/api/types";
+import PRismCount from "@/components/ui/PRismCount.vue";
 import PRismFace from "@/components/ui/PRismFace.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { formatNumber } from "@/lib/format";
-import { orderReviewers, reviewersLabel } from "@/lib/signals";
+import { approvalsCount, orderReviewers, reviewersLabel } from "@/lib/signals";
 import ReviewersTip from "./ReviewersTip.vue";
 
 const props = withDefaults(
@@ -13,9 +14,11 @@ const props = withDefaults(
     reviewers: readonly ReviewerState[];
     now: number;
     places?: 3 | 4;
+    /** With the approvals out of everybody behind the faces. */
+    counted?: boolean;
     active?: boolean;
   }>(),
-  { places: 3, active: false },
+  { places: 3, counted: true, active: false },
 );
 
 const ordered = computed(() => orderReviewers(props.reviewers));
@@ -27,6 +30,7 @@ const more = computed(() =>
   ordered.value.length > props.places ? ordered.value.length - shown.value.length : null,
 );
 const many = computed(() => ordered.value.length > 2);
+const count = computed(() => (props.counted ? approvalsCount(props.reviewers) : null));
 const slimMore = computed(() => (ordered.value.length > 2 ? ordered.value.length - 1 : null));
 </script>
 
@@ -40,6 +44,7 @@ const slimMore = computed(() => (ordered.value.length > 2 ? ordered.value.length
       />
       <b v-if="more !== null" class="faces__more">+{{ formatNumber(more) }}</b>
       <b v-if="slimMore !== null" class="faces__more faces__more--slim">+{{ formatNumber(slimMore) }}</b>
+      <PRismCount v-if="count !== null" class="faces__count" :count="count" />
     </span>
     <template #content>
       <ReviewersTip :reviewers="props.reviewers" :now="props.now" />
@@ -71,6 +76,10 @@ const slimMore = computed(() => (ordered.value.length > 2 ? ordered.value.length
 
 .faces__more--slim {
   display: none;
+}
+
+.faces__count {
+  margin-left: 4px;
 }
 
 @container list (width < 780px) {

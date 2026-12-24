@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 
+import PRismCount from "@/components/ui/PRismCount.vue";
 import PRismFace from "@/components/ui/PRismFace.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { makeTestReviewerState } from "@/lib/testFixtures";
@@ -35,6 +36,17 @@ describe("ReviewersSignal", () => {
         .findComponent(PRismTooltip)
         .props("disabled"),
     ).toBe(false);
+  });
+
+  it("counts the approvals behind the faces, unless it's told not to", () => {
+    const reviewers = [
+      makeTestReviewerState("ada", "approved"),
+      makeTestReviewerState("ben", "pending"),
+    ];
+    const wrapper = mount(ReviewersSignal, { props: { reviewers, now: NOW } });
+    expect(wrapper.getComponent(PRismCount).text()).toBe("1/2");
+    const bare = mount(ReviewersSignal, { props: { reviewers, now: NOW, counted: false } });
+    expect(bare.findComponent(PRismCount).exists()).toBe(false);
   });
 
   it.each([

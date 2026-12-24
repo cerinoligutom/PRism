@@ -1,11 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { makeTestRow } from "@/lib/testFixtures";
-import { pullRequestName, pullRequestsText } from "./names";
+import { makeTestPerson, makeTestRow } from "@/lib/testFixtures";
+import { authorName, pullRequestName, pullRequestsText } from "./names";
 
 const FIRST = { account_id: 1, id: "PR_1" };
 const SECOND = { account_id: 1, id: "PR_2" };
 const ROW = makeTestRow({ key: FIRST, owner: "acme", repo: "web", number: 482 });
+
+describe("the author's name", () => {
+  it.each([
+    ["you for your own", { author: makeTestPerson("ada"), is_yours: true }, "you"],
+    ["the login of somebody else", { author: makeTestPerson("ada"), is_yours: false }, "ada"],
+    ["that the account is gone", { author: null, is_yours: false }, "A deleted account"],
+  ])("says %s", (_, row, expected) => {
+    expect(authorName(row)).toBe(expected);
+  });
+});
 
 describe("pull request names", () => {
   it("names one the way GitHub does", () => {

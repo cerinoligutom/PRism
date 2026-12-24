@@ -6,6 +6,7 @@ import {
   formatClock,
   formatDuration,
   formatExactTime,
+  formatFiles,
   formatNumber,
   formatRelativeAgo,
   formatShortTime,
@@ -91,6 +92,13 @@ describe("durationParts", () => {
     [38, { main: "38s", rest: null }],
   ])("splits %i seconds into its units", (seconds, expected) => {
     expect(durationParts(seconds)).toEqual(expected);
+  });
+});
+
+describe("formatFiles", () => {
+  it("counts one file and several", () => {
+    expect(formatFiles(1)).toBe("1 file");
+    expect(formatFiles(1290)).toBe("1,290 files");
   });
 });
 

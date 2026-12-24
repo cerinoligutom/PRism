@@ -87,6 +87,11 @@ export function formatNumber(value: number): string {
   return NUMBER_FORMAT.format(value);
 }
 
+/** How many files it changes, such as "12 files". */
+export function formatFiles(count: number): string {
+  return `${formatNumber(count)} ${count === 1 ? "file" : "files"}`;
+}
+
 /** Exact local date and time, for tooltips. */
 export function formatExactTime(unixSeconds: number): string {
   return new Intl.DateTimeFormat("en-AU", {
