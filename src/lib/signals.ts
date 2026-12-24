@@ -1,5 +1,5 @@
 import type { CheckCounts, ReviewerState, Row, ThreadCounts, Waiting } from "@/api/types";
-import { joinNames, strong, text, WAITING_EMPTY_TEXT, type AskSegment } from "./asks";
+import { joinNames, strong, text, type AskSegment } from "./asks";
 import { formatNumber, formatStatusTime, WEEK } from "./format";
 import { HIDDEN_REVIEWER } from "./names";
 
@@ -302,7 +302,9 @@ function waitingItemText(item: Waiting, row: Row): string {
 /** Null when there's nothing to say. */
 export function waitingText(row: Row): WaitingText | null {
   if (row.waiting.length === 0) {
-    return row.section === "waiting" ? { before: WAITING_EMPTY_TEXT, at: null, after: "" } : null;
+    return row.section === "waiting"
+      ? { before: "GitHub is still working out whether it can be merged", at: null, after: "" }
+      : null;
   }
   const texts = row.waiting.map((item) => waitingItemText(item, row));
   const known = row.waiting.flatMap((item, index) =>

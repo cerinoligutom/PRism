@@ -20,10 +20,6 @@
  * Floor: AA body text 4.5:1, large text 3:1. All four text tokens clear
  * AA on bg-3 / bg-4 in both themes. The status colours clear it on their own
  * tint and on bg-1 to bg-4.
- *
- * Font imports for Geist + JetBrains Mono live at the top of main.css so
- * they precede Tailwind's generated layer rules (CSS spec: @import must
- * come before all other rules).
  */
 
 :root {
@@ -43,7 +39,7 @@
 
   /* ------ Borders ------ *
    * Sit above bg-3 so input / card outlines read against the page; border-3
-   * doubles as the focus colour against bg-5 active states. */
+   * is the outline of a button under the pointer. */
   --border-1: #2a2a34;
   --border-2: #3d3d49;
   --border-3: #50505d;
@@ -60,15 +56,8 @@
   --accent-c: 0.14;
   --accent:        oklch(0.72 var(--accent-c) var(--accent-h));
   --accent-strong: oklch(0.78 var(--accent-c) var(--accent-h));
-  --accent-mute:   oklch(0.62 calc(var(--accent-c) * 0.7) var(--accent-h));
-  --accent-bg:     oklch(0.32 calc(var(--accent-c) * 0.4) var(--accent-h) / 0.25);
   --accent-fg:     oklch(0.18 0.04 var(--accent-h));
   --focus-ring:    oklch(0.72 var(--accent-c) var(--accent-h) / 0.5);
-  /* Row-level tint for rows that need attention. It carries the brand hue
-   * at low chroma so the accent dot still reads against the row. The light
-   * theme overrides it below. */
-  --attention-tint:       oklch(0.32 0.07 var(--accent-h) / 0.4);
-  --attention-tint-hover: oklch(0.36 0.09 var(--accent-h) / 0.5);
 
   /* ------ Semantic / status ------ */
   --success:    oklch(0.74 0.16 145);
@@ -81,8 +70,6 @@
   --info-bg:    oklch(0.72 0.12 240 / 0.14);
   --merged:     oklch(0.65 0.16 295);
   --merged-bg:  oklch(0.65 0.16 295 / 0.14);
-  --draft:      var(--text-mute);
-  --draft-bg:   rgba(255, 255, 255, 0.06);
 
   /* Marks: finished, undecided, an open thread and a warning fill. */
   --settled:     color-mix(in oklab, var(--success) 55%, var(--bg-1));
@@ -94,35 +81,23 @@
   --font-sans: "Mona Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --font-mono: SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
 
-  /* Rem-based so users' browser font-size preferences scale the app.
-   * Token names retain the legacy px hint for grep-ability.
+  /* The four small ones are 1px larger than their names.
    *
-   * Role mapping (use these as the canonical "which token for which surface"
-   * guide; component CSS doesn't need to add new tokens):
-   *
-   *   Token    Px   Role                              Example
-   *   --fs-9   10   Tiny mono chip (deprecated)       avatar fallback initials
-   *   --fs-10  11   Micro label / row metadata        PR row branch / +/- chip
-   *   --fs-11  12   Caption / h6 / mono pill          time label, density label
-   *   --fs-12  13   Body small / secondary text       set-row description, sync hint
-   *   --fs-13  14   Body / h5 / primary inline text   set-row name, PR row title, menu item
-   *   --fs-14  15   (legacy; avoid for new surfaces)
-   *   --fs-16  16   Section heading (h4)              panel section title, drawer header
-   *   --fs-20  20   Major heading (h3)
-   *   --fs-24  24   Panel title (h1 in panel)
-   *   --fs-32  32   Display / big numeral             stat tile value
-   *   --fs-48  48   Hero (unused) */
-  --fs-9:  0.625rem;   /* 10px */
-  --fs-10: 0.6875rem;  /* 11px */
-  --fs-11: 0.75rem;    /* 12px */
-  --fs-12: 0.8125rem;  /* 13px */
-  --fs-13: 0.875rem;   /* 14px - body */
-  --fs-14: 0.9375rem;  /* 15px */
-  --fs-16: 1rem;       /* 16px - section heading */
-  --fs-20: 1.25rem;    /* 20px */
-  --fs-24: 1.5rem;     /* 24px */
-  --fs-32: 2rem;       /* 32px */
-  --fs-48: 3rem;       /* 48px */
+   *   Token    Px   Role
+   *   --fs-10  11   Counts, times in a column, titles in the sidebar and in a popover
+   *   --fs-11  12   Second line of a row, explanations, 24px controls, code
+   *   --fs-12  13   Everything that's read, heads of groups and blocks, 28px controls
+   *   --fs-13  14   Title of a row, title of a group in the settings
+   *   --fs-16  16   Title of a page, a dialog, an empty state
+   *   --fs-20  20   Title of an opened pull request
+   *   --fs-24  24   Title of the welcome page */
+  --fs-10: 0.6875rem;
+  --fs-11: 0.75rem;
+  --fs-12: 0.8125rem;
+  --fs-13: 0.875rem;
+  --fs-16: 1rem;
+  --fs-20: 1.25rem;
+  --fs-24: 1.5rem;
 
   /* Line-height - Primer-aligned. `tight` for headings (1.25 = condensed),
    * `body` for prose (1.5 = default). `snug` is a PRism-specific in-between
@@ -136,7 +111,6 @@
   --r-2: 5px;
   --r-3: 7px;
   --r-4: 10px;
-  --r-5: 14px;
   --r-pill: 999px;
 
   /* ------ Spacing (4-base) ------ */
@@ -145,25 +119,10 @@
   --s-3: 12px;
   --s-4: 16px;
   --s-5: 20px;
-  --s-6: 24px;
-  --s-7: 32px;
-  --s-8: 40px;
-  --s-9: 56px;
-  --s-10: 72px;
 
   /* ------ Shadows ------ */
-  --shadow-1: 0 1px 0 rgba(0, 0, 0, 0.4);
   --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.35);
   --shadow-3: 0 12px 32px rgba(0, 0, 0, 0.45);
-  --shadow-window: 0 24px 64px rgba(0, 0, 0, 0.55), 0 4px 12px rgba(0, 0, 0, 0.35);
-
-  /* ------ Density (rows per dashboard) ------ */
-  --row-h-tight: 36px;
-  --row-h-comfortable: 48px;
-  --row-h-roomy: 64px;
-
-  /* ------ Layout ------ */
-  --sidebar-width: 232px;
 }
 
 /* ------ Light theme override ------ */
@@ -191,12 +150,8 @@
 
   --accent:        oklch(0.55 var(--accent-c) var(--accent-h));
   --accent-strong: oklch(0.48 var(--accent-c) var(--accent-h));
-  --accent-mute:   oklch(0.62 calc(var(--accent-c) * 0.6) var(--accent-h));
-  --accent-bg:     oklch(0.95 calc(var(--accent-c) * 0.3) var(--accent-h));
   --accent-fg:     #ffffff;
   --focus-ring:    oklch(0.55 var(--accent-c) var(--accent-h) / 0.4);
-  --attention-tint:       oklch(0.97 0.03 var(--accent-h) / 0.7);
-  --attention-tint-hover: oklch(0.95 0.04 var(--accent-h) / 0.85);
 
   --success:    oklch(0.5  0.16 145);
   --success-bg: oklch(0.94 0.05 145);
@@ -208,17 +163,14 @@
   --info-bg:    oklch(0.95 0.032 240);
   --merged:     oklch(0.5  0.18 295);
   --merged-bg:  oklch(0.95 0.04 295);
-  --draft-bg:   rgba(0, 0, 0, 0.05);
 
   --settled:     color-mix(in oklab, var(--success) 65%, var(--bg-1));
   --neutral:     #8a8a95;
   --thread-open: oklch(0.66 0.13 240);
   --warning-mark: oklch(0.66 0.15 72);
 
-  --shadow-1: 0 1px 0 rgba(0, 0, 0, 0.04);
   --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.08);
   --shadow-3: 0 12px 32px rgba(0, 0, 0, 0.12);
-  --shadow-window: 0 24px 64px rgba(0, 0, 0, 0.18), 0 4px 12px rgba(0, 0, 0, 0.08);
 }
 
 /* html is the rem anchor. Pinned to 16px so the rem scale is fully under
@@ -239,10 +191,7 @@ body {
   line-height: var(--lh-body);
 }
 
-/* Primer-shaped defaults for unstyled headings, paragraphs, and small text.
- * Components with explicit sizes (e.g. `.appearance-panel__title`) keep
- * their values via class-level specificity; these only apply when nothing
- * overrides them. Margins reset to 0 to match PRism's existing convention. */
+/* A heading takes its size from its class. */
 h1, h2, h3, h4, h5, h6 {
   margin: 0;
   font-weight: 600;
@@ -253,13 +202,6 @@ h1, h2, h3, h4, h5, h6 {
 h1, h2, h3 {
   letter-spacing: -0.01em;
 }
-
-h1 { font-size: var(--fs-32); }
-h2 { font-size: var(--fs-24); }
-h3 { font-size: var(--fs-20); }
-h4 { font-size: var(--fs-16); }
-h5 { font-size: var(--fs-13); }
-h6 { font-size: var(--fs-11); }
 
 p {
   margin: 0;

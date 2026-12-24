@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 
 import type { Account, AccountError, SignInPrompt, SignInTarget } from "@/api/types";
-import { accountErrorMessage } from "@/lib/accountErrors";
+import { accountErrorInfo } from "@/lib/accountErrors";
 import SignInFlow from "./SignInFlow.vue";
 
 const backendMock = vi.hoisted(() => ({
@@ -208,7 +208,7 @@ describe("SignInFlow", () => {
     await wrapper.get(".welcome__act button").trigger("click");
     await flushPromises();
     const alert = wrapper.get('[role="alert"]');
-    expect(alert.text()).toBe(accountErrorMessage(error));
+    expect(alert.text()).toBe(accountErrorInfo(error)?.message);
     const retry = wrapper.findAll(".welcome__act button").some(
       (button) => button.text() === "Try again",
     );

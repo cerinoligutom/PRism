@@ -9,7 +9,6 @@ import {
   formatShortTime,
   formatStatusTime,
   initials,
-  statusInfo,
 } from "./format";
 
 const NOW = 2_000_000;
@@ -103,19 +102,5 @@ describe("avatarSeed", () => {
   it("is stable and uses one of the eight palette slots", () => {
     expect(avatarSeed("ada")).toBe(avatarSeed("ada"));
     expect(avatarSeed("ada")).toMatch(/^av-[1-8]$/);
-  });
-});
-
-describe("statusInfo", () => {
-  it.each([
-    ["draft", "Draft", "draft"],
-    ["in_review", "In review", "open"],
-    ["changes_requested", "Changes requested", "changes"],
-    ["approved", "Approved", "approved"],
-    ["queued", "Queued", "queued"],
-    ["merged", "Merged", "merged"],
-    ["closed", "Closed", "closed"],
-  ] as const)("describes %s", (status, label, tone) => {
-    expect(statusInfo(status)).toEqual({ label, tone });
   });
 });

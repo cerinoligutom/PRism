@@ -8,10 +8,8 @@ import {
   segmentsText,
   strong,
   text,
-  waitingLine,
-  WAITING_EMPTY_TEXT,
 } from "./asks";
-import { makeTestAsk, makeTestPerson, makeTestWaiting } from "./testFixtures";
+import { makeTestAsk, makeTestPerson } from "./testFixtures";
 
 const NOW = 1_000_000;
 const ctx = { now: NOW, baseBranch: "main" };
@@ -158,7 +156,7 @@ describe("askLine reviews and checks", () => {
     expect(result.icon).toBe("hand");
   });
 
-  it("handles failed checks with names and danger tone", () => {
+  it("names the failed checks", () => {
     const result = line({
       kind: "checks_failed",
       person: null,
@@ -166,7 +164,6 @@ describe("askLine reviews and checks", () => {
       names: ["integration (postgres)", "lint"],
     });
     expect(result.icon).toBe("circle-x");
-    expect(result.tone).toBe("danger");
     expect(result.person).toBeNull();
     expect(result.segments[0]).toEqual({ kind: "strong", text: "2 checks failed" });
     expect(result.label).toContain("integration (postgres), lint");
@@ -175,7 +172,6 @@ describe("askLine reviews and checks", () => {
   it("uses the base branch for conflicts and behind", () => {
     const conflicts = line({ kind: "conflicts" });
     expect(conflicts.icon).toBe("triangle-alert");
-    expect(conflicts.tone).toBe("danger");
     expect(conflicts.label).toBe("Conflicts with main");
     expect(line({ kind: "conflicts", person: null }).label).toBe("Conflicts with main");
     const behind = line({ kind: "behind" });
@@ -210,7 +206,6 @@ describe("askLine reviews and checks", () => {
       excerpt: "Nice",
     });
     expect(approved.icon).toBe("circle-check");
-    expect(approved.tone).toBe("success");
     expect(approved.label).toBe('Approved by ada and ben-okafor "Nice"');
     const noApproval = line({ kind: "ready", names: [], person: null });
     expect(noApproval.label).toBe('Ready to merge "no approval needed"');
@@ -242,57 +237,5 @@ describe("isConversationKind", () => {
     for (const kind of ["ready", "checks_failed", "review_requested"] as const) {
       expect(isConversationKind(kind)).toBe(false);
     }
-  });
-});
-
-describe("waitingLine", () => {
-  it("names reviewers and when they were asked", () => {
-    const result = waitingLine(
-      makeTestWaiting({
-        kind: "review",
-        since: NOW - 86_400,
-        reviewers: [
-          { kind: "person", name: "emeka", avatar_url: null },
-          { kind: "team", name: "acme/platform", avatar_url: null },
-        ],
-      }),
-      { now: NOW },
-    );
-    expect(result.icon).toBe("hourglass");
-    expect(result.label).toBe("Waiting for emeka and acme/platform, asked 1d ago");
-  });
-
-  it("says needs another approval without reviewers", () => {
-    expect(waitingLine(makeTestWaiting({ kind: "review" }), { now: NOW }).label).toBe(
-      "Needs another approval",
-    );
-  });
-
-  it.each([
-    ["nobody_asked", "Nobody was asked to review it yet"],
-    ["auto_merge", "Merges by itself once everything passes"],
-    ["maintainer", "A maintainer has to merge it"],
-  ] as const)("describes %s", (kind, expected) => {
-    expect(waitingLine(makeTestWaiting({ kind }), { now: NOW }).label).toBe(expected);
-  });
-
-  it("describes checks, queue position and author waiting", () => {
-    expect(
-      waitingLine(makeTestWaiting({ kind: "checks", done: 12, total: 30 }), { now: NOW })
-        .label,
-    ).toBe("12 of 30 checks finished");
-    expect(
-      waitingLine(makeTestWaiting({ kind: "queue", done: 2 }), { now: NOW }).label,
-    ).toBe("Number 2 in the merge queue");
-    expect(
-      waitingLine(makeTestWaiting({ kind: "author" }), { now: NOW, author: "ada" }).label,
-    ).toBe("Waiting for ada to act on your review");
-    expect(waitingLine(makeTestWaiting({ kind: "author" }), { now: NOW }).label).toBe(
-      "Waiting for the author to act on your review",
-    );
-  });
-
-  it("keeps the empty waiting text", () => {
-    expect(WAITING_EMPTY_TEXT).toBe("GitHub is still working out whether it can be merged");
   });
 });

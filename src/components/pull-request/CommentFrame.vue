@@ -79,7 +79,6 @@ function onHeadClick(): void {
 .comment__avatar {
   width: 22px;
   height: 22px;
-  font-size: var(--fs-9);
 }
 
 .comment__main {

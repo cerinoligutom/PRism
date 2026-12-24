@@ -1,6 +1,4 @@
-/* Geist + JetBrains Mono are self-hosted via @fontsource - see the imports
- * at the top of src/main.ts. The @font-face declarations they inject are
- * picked up by the font-family stack defined in tokens.css. */
+/* Mona Sans is self-hosted, see the imports at the top of src/main.ts. */
 
 @import "tailwindcss";
 
@@ -32,8 +30,6 @@
 
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
-  --color-accent-mute: var(--accent-mute);
-  --color-accent-bg: var(--accent-bg);
   --color-accent-fg: var(--accent-fg);
 
   --color-success: var(--success);
@@ -54,15 +50,8 @@
   --radius-2: var(--r-2);
   --radius-3: var(--r-3);
   --radius-4: var(--r-4);
-  --radius-5: var(--r-5);
   --radius-pill: var(--r-pill);
 }
-
-/* Row density data-attribute -> CSS var consumed by .pr-row in primitives.css.
- * Components that want to respect density can use `height: var(--row-h)`. */
-:root[data-density="compact"]     { --row-h: var(--row-h-tight); }
-:root[data-density="comfortable"] { --row-h: var(--row-h-comfortable); }
-:root:not([data-density])         { --row-h: var(--row-h-comfortable); }
 
 /* App-level page rules. The window itself is provided by Tauri's native
  * chrome - no fake macOS title bar lives in the markup. */

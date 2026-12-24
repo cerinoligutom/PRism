@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountErrorInfo, accountErrorMessage } from "./accountErrors";
+import { accountErrorInfo } from "./accountErrors";
 
 describe("accountErrorInfo", () => {
   it.each([
@@ -35,12 +35,6 @@ describe("accountErrorInfo", () => {
       message: `${capitalised} refused access. Allow it for PRism and try again.`,
       retryable: true,
     });
-    expect(accountErrorMessage({ kind: "keychain_denied" }, os)).toBe(
-      `${capitalised} refused access. Allow it for PRism and try again.`,
-    );
-    if (os !== "macos") {
-      expect(accountErrorMessage({ kind: "keychain_denied" }, os)).not.toContain("keychain");
-    }
   });
 
   it("fills in the values in refused, scopes, login and keychain errors", () => {
@@ -91,7 +85,6 @@ describe("accountErrorInfo", () => {
 
   it("does not show a failure for a cancelled sign-in", () => {
     expect(accountErrorInfo({ kind: "cancelled" })).toBeNull();
-    expect(accountErrorMessage({ kind: "cancelled" })).toBeNull();
   });
 
   it("falls back to a plain sentence for unknown failures", () => {

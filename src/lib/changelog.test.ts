@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  BUNDLED_CHANGELOG_RAW,
   changelogHtml,
   changelogMarkdown,
   entriesSinceCurrent,
@@ -63,7 +62,6 @@ describe("changelog parsing", () => {
   });
 
   it("bundles the repository changelog and renders markdown", () => {
-    expect(BUNDLED_CHANGELOG_RAW).toContain("## [Unreleased]");
     const chunks = fullChangelogEntries();
     expect(chunks.length).toBeGreaterThan(0);
     expect(chunks[0]?.version).toBe(UNRELEASED_VERSION);

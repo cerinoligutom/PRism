@@ -59,8 +59,8 @@
 
 .prism-markdown h1 { font-size: var(--fs-20); }
 .prism-markdown h2 { font-size: var(--fs-16); }
-.prism-markdown h3 { font-size: var(--fs-14); }
-.prism-markdown h4 { font-size: var(--fs-13); }
+.prism-markdown h3 { font-size: var(--fs-13); }
+.prism-markdown h4,
 .prism-markdown h5 { font-size: var(--fs-12); }
 .prism-markdown h6 {
   font-size: var(--fs-12);

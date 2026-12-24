@@ -1,4 +1,4 @@
-import type { Ask, AskKind, Person, Waiting } from "@/api/types";
+import type { Ask, AskKind, Person } from "@/api/types";
 import { formatShortTime, nowSeconds } from "./format";
 import { DELETED_ACCOUNT } from "./names";
 
@@ -16,8 +16,6 @@ export type AskIcon =
   | "lock"
   | "circle-check";
 
-export type AskTone = "default" | "danger" | "success";
-
 export type SegmentKind = "text" | "strong" | "code" | "quote";
 
 export interface AskSegment {
@@ -34,7 +32,6 @@ export interface AskContext {
 
 export interface AskLine {
   readonly icon: AskIcon;
-  readonly tone: AskTone;
   readonly person: Person | null;
   readonly segments: readonly AskSegment[];
   /** The same line as one plain sentence, for screen readers and titles. */
@@ -44,19 +41,6 @@ export interface AskLine {
   readonly time: string;
   readonly at: number;
 }
-
-export interface WaitingContext {
-  readonly now?: number;
-  readonly author?: string | null;
-}
-
-export interface WaitingLine {
-  readonly icon: "hourglass";
-  readonly segments: readonly AskSegment[];
-  readonly label: string;
-}
-
-export const WAITING_EMPTY_TEXT = "GitHub is still working out whether it can be merged";
 
 const CONVERSATION_KINDS: ReadonlySet<AskKind> = new Set([
   "mention",
@@ -71,22 +55,22 @@ export function isConversationKind(kind: AskKind): boolean {
   return CONVERSATION_KINDS.has(kind);
 }
 
-const ASK_LOOK: Record<AskKind, { icon: AskIcon; tone: AskTone }> = {
-  mention: { icon: "at-sign", tone: "default" },
-  reply: { icon: "reply", tone: "default" },
-  thread: { icon: "message-square", tone: "default" },
-  comment: { icon: "message-square", tone: "default" },
-  follow_up: { icon: "message-square", tone: "default" },
-  review_requested: { icon: "eye", tone: "default" },
-  review_again: { icon: "eye", tone: "default" },
-  unsubmitted_review: { icon: "pencil", tone: "default" },
-  team_review: { icon: "users", tone: "default" },
-  changes_requested: { icon: "hand", tone: "default" },
-  checks_failed: { icon: "circle-x", tone: "danger" },
-  conflicts: { icon: "triangle-alert", tone: "danger" },
-  behind: { icon: "arrow-down-to-line", tone: "default" },
-  blocked: { icon: "lock", tone: "default" },
-  ready: { icon: "circle-check", tone: "success" },
+const ASK_ICONS: Record<AskKind, AskIcon> = {
+  mention: "at-sign",
+  reply: "reply",
+  thread: "message-square",
+  comment: "message-square",
+  follow_up: "message-square",
+  review_requested: "eye",
+  review_again: "eye",
+  unsubmitted_review: "pencil",
+  team_review: "users",
+  changes_requested: "hand",
+  checks_failed: "circle-x",
+  conflicts: "triangle-alert",
+  behind: "arrow-down-to-line",
+  blocked: "lock",
+  ready: "circle-check",
 };
 
 export const text = (value: string): AskSegment => ({ kind: "text", text: value });
@@ -302,7 +286,6 @@ function avatarPerson(ask: Ask): Person | null {
 
 /** Turn one ask into the icon, avatar, line segments, count and time shown everywhere. */
 export function askLine(ask: Ask, context: AskContext = {}): AskLine {
-  const look = ASK_LOOK[ask.kind];
   const segments = lineSegments(ask, context);
   const countLabel =
     CONVERSATION_KINDS.has(ask.kind) && ask.count > 1 ? `${ask.count} comments` : null;
@@ -310,60 +293,12 @@ export function askLine(ask: Ask, context: AskContext = {}): AskLine {
   const labelParts = [segmentLabel(segments)];
   if (countLabel !== null) labelParts.push(countLabel);
   return {
-    icon: look.icon,
-    tone: look.tone,
+    icon: ASK_ICONS[ask.kind],
     person: avatarPerson(ask),
     segments,
     label: labelParts.join(", "),
     countLabel,
     time: formatShortTime(ask.at, now),
     at: ask.at,
-  };
-}
-
-function reviewerNames(waiting: Waiting): string {
-  return joinNames(waiting.reviewers.map((reviewer) => reviewer.name));
-}
-
-/** Turn one waiting item into its hourglass line. */
-export function waitingLine(waiting: Waiting, context: WaitingContext = {}): WaitingLine {
-  const now = context.now ?? nowSeconds();
-  let message: string;
-  switch (waiting.kind) {
-    case "review": {
-      const names = reviewerNames(waiting);
-      message = names.length > 0 ? `Waiting for ${names}` : "Needs another approval";
-      if (waiting.since !== null) {
-        message += `, asked ${formatShortTime(waiting.since, now)} ago`;
-      }
-      break;
-    }
-    case "nobody_asked":
-      message = "Nobody was asked to review it yet";
-      break;
-    case "checks":
-      message = `${waiting.done} of ${waiting.total} checks finished`;
-      break;
-    case "auto_merge":
-      message = "Merges by itself once everything passes";
-      break;
-    case "maintainer":
-      message = "A maintainer has to merge it";
-      break;
-    case "queue":
-      message = `Number ${waiting.done} in the merge queue`;
-      break;
-    case "author": {
-      const author = context.author ?? "the author";
-      message = `Waiting for ${author} to act on your review`;
-      break;
-    }
-    default:
-      message = "";
-  }
-  return {
-    icon: "hourglass",
-    segments: [text(message)],
-    label: message,
   };
 }

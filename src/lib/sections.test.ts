@@ -6,7 +6,6 @@ import {
   groupSections,
   SECTION_INFO,
   SECTION_ORDER,
-  sectionExplanation,
   sectionName,
   splitOlderRows,
   summariseInbox,
@@ -39,7 +38,6 @@ describe("section copy", () => {
     expect(SECTION_INFO.merging.explanation).toBe("Yours, and in the merge queue.");
     for (const section of SECTION_ORDER) {
       expect(sectionName(section)).toBe(SECTION_INFO[section].name);
-      expect(sectionExplanation(section)).toBe(SECTION_INFO[section].explanation);
     }
   });
 });

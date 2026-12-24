@@ -6,7 +6,7 @@ See the "Components - three-layer primitives stack" section in [`CLAUDE.md`](../
 
 ## What lives here
 
-Components named `PRism*` (e.g. `PRismButton.vue`, `PRismBadge.vue`, `PRismDialog.vue`) that wrap the lower layers with:
+Components named `PRism*` (e.g. `PRismButton.vue`, `PRismLabel.vue`, `PRismDialog.vue`) that wrap the lower layers with:
 
 - A typed `<script setup lang="ts">` API using `defineProps<{ variant?: ... }>()`.
 - Explicit union types for variants (`"default" | "primary" | "ghost"`), not `string`.
@@ -15,7 +15,7 @@ Components named `PRism*` (e.g. `PRismButton.vue`, `PRismBadge.vue`, `PRismDialo
 
 ## What does NOT live here
 
-- App-level components (`AppShell`, `SidebarNav`, `StatusBar`) - they sit one layer up in `src/components/`.
+- App-level components (`AppShell`, `AppSidebar`, `SyncStatus`) - they sit in the other folders of `src/components/`.
 - View components - they live in `src/views/`.
 - One-off layout helpers used by exactly one parent - those are scoped CSS inside the parent.
 

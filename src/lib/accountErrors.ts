@@ -103,11 +103,3 @@ export function accountErrorInfo(
       return { message: SOMETHING_WRONG, retryable: true };
   }
 }
-
-/** The sentence for an account failure, or null when it was cancelled. */
-export function accountErrorMessage(
-  error: unknown,
-  os?: OsName,
-): string | null {
-  return accountErrorInfo(error, os)?.message ?? null;
-}

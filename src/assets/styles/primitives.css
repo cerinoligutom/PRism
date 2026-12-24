@@ -1,12 +1,6 @@
-/* PRism - shared UI primitives
- *
- * These are the reusable component classes. They're applied directly in
- * markup rather than via @apply or Vue scoped styles.
- *
- * The mac-window / mac-titlebar / mac-light classes are not included
- * because PRism uses native OS window chrome.
- */
-/* Icons (Lucide and filled brand icons) */
+/* PRism - shared classes, used directly in templates. */
+
+/* ------ Icons (Lucide and filled brand icons) ------ */
 .icon {
   width: 16px;
   height: 16px;
@@ -43,7 +37,6 @@
     transform: rotate(360deg);
   }
 }
-
 
 /* ------ Buttons ------ */
 .btn {
@@ -96,51 +89,6 @@
 .btn.btn-icon { width: 28px; padding: 0; flex: none; }
 .btn.btn-icon.btn-sm { width: 24px; }
 
-/* ------ Badges / pills ------ */
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: var(--r-1);
-  font-size: var(--fs-10);
-  font-weight: 500;
-  letter-spacing: 0.2px;
-  background: var(--bg-4);
-  color: var(--text-mute);
-  font-family: var(--font-mono);
-}
-.badge.badge-success { background: var(--success-bg); color: var(--success); }
-.badge.badge-danger  { background: var(--danger-bg);  color: var(--danger); }
-.badge.badge-warning { background: var(--warning-bg); color: var(--warning); }
-.badge.badge-info    { background: var(--info-bg);    color: var(--info); }
-.badge.badge-merged  { background: var(--merged-bg);  color: var(--merged); }
-.badge.badge-draft   { background: var(--draft-bg);   color: var(--draft); }
-.badge.badge-accent  { background: var(--accent-bg);  color: var(--accent-strong); }
-
-/* dot indicator */
-.dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--text-mute);
-  display: inline-block;
-}
-.dot.dot-success { background: var(--success); }
-.dot.dot-danger  { background: var(--danger); }
-.dot.dot-warning { background: var(--warning); }
-.dot.dot-info    { background: var(--info); }
-.dot.dot-pulse {
-  box-shadow: 0 0 0 0 currentColor;
-  animation: prism-pulse 2s infinite;
-}
-@keyframes prism-pulse {
-  0%   { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.3); }
-  70%  { box-shadow: 0 0 0 6px rgba(255, 255, 255, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
-}
-
 /* ------ Avatars ------ */
 .avatar {
   width: 20px;
@@ -161,12 +109,8 @@
 }
 .avatar.sm { width: 16px; height: 16px; font-size: 8px; }
 .avatar.lg { width: 28px; height: 28px; font-size: 11px; }
-.avatar.xl { width: 40px; height: 40px; font-size: 14px; }
-.avatar-stack { display: inline-flex; }
-.avatar-stack .avatar + .avatar { margin-left: -6px; }
 
-/* Placeholder avatar colour seeds. Real GitHub avatars will overwrite the
- * background-image once accounts wire up. */
+/* The colour behind the initials of somebody without a picture. */
 .av-1 { background: #e85d75; color: #fff; }
 .av-2 { background: #f4a261; color: #fff; }
 .av-3 { background: #2a9d8f; color: #fff; }
@@ -175,7 +119,6 @@
 .av-6 { background: #c77dff; color: #fff; }
 .av-7 { background: #06d6a0; color: #fff; }
 .av-8 { background: #f5b942; color: #fff; }
-.av-9 { background: #6c757d; color: #fff; }
 
 /* ------ Inputs ------ */
 .input {
@@ -193,14 +136,6 @@
 .input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--focus-ring); }
 .input:focus-visible { outline: none; }
 .input::placeholder { color: var(--text-faint); }
-
-/* ------ Cards ------ */
-.card {
-  background: var(--bg-2);
-  border: 1px solid var(--border-1);
-  border-radius: var(--r-3);
-  padding: var(--s-5);
-}
 
 /* ------ Toggle (switch) ------ */
 .toggle {
@@ -259,54 +194,8 @@
   border-color: color-mix(in oklab, var(--accent) 50%, var(--border-2));
   color: var(--accent-strong);
 }
-.chip .count {
-  color: var(--text-faint);
-  font-family: var(--font-mono);
-  font-size: 10px;
-}
-.chip.active .count { color: var(--accent-strong); opacity: 0.7; }
 
-/* ------ Sidebar nav ------ */
-.nav-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 36px;
-  padding: 0 12px;
-  border-radius: var(--r-2);
-  color: var(--text-mute);
-  font-size: var(--fs-13);
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.12s, color 0.12s;
-  text-decoration: none;
-}
-.nav-item:hover { background: var(--bg-3); color: var(--text); }
-.nav-item.active { background: var(--bg-3); color: var(--text-strong); }
-.nav-item.active::before {
-  content: "";
-  width: 3px;
-  height: 14px;
-  background: var(--accent);
-  border-radius: 2px;
-  margin-right: -7px;
-  margin-left: -10px;
-}
-.nav-item .count {
-  margin-left: auto;
-  font-family: var(--font-mono);
-  font-size: var(--fs-11);
-  color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
-}
-.nav-item .count.has-attention { color: var(--accent); }
-.nav-item .nav-icon {
-  color: var(--text-faint);
-  display: inline-flex;
-}
-.nav-item.active .nav-icon { color: var(--accent); }
-
-/* Sidebar and settings navigation links. */
+/* ------ Links in the sidebar and in the settings ------ */
 .sidebar__link {
   display: flex;
   align-items: center;
@@ -331,47 +220,11 @@
   white-space: nowrap;
 }
 
-/* ------ Section headers ------ */
-.section-title {
-  font-size: var(--fs-12);
-  font-weight: 600;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  color: var(--text-mute);
-  font-family: var(--font-mono);
-}
-
-/* ------ Mono numbers ------ */
-.mono,
-.num {
+/* ------ Code, paths, branches and commits ------ */
+.mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 11px;
-}
-
-/* ------ Repo/branch chips ------ */
-.repo-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-mute);
-}
-.repo-chip .org { color: var(--text-faint); }
-.repo-chip .slash { color: var(--text-faint); margin: 0 1px; }
-.repo-chip .repo { color: var(--text); }
-.branch-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-mute);
-  background: var(--bg-3);
-  padding: 1px 6px;
-  border-radius: var(--r-1);
-  border: 1px solid var(--border-1);
 }
 
 /* ------ Kbd ------ */
@@ -387,16 +240,7 @@ kbd {
   line-height: 1.2;
 }
 
-/* ------ PR row state strip (left edge accent) ------ */
-.row-strip-needs    { background: var(--info); }
-.row-strip-approved { background: var(--success); }
-.row-strip-changes  { background: var(--danger); }
-.row-strip-stale    { background: var(--warning); }
-.row-strip-draft    { background: var(--draft); }
-.row-strip-merged   { background: var(--merged); }
-.row-strip-none     { background: transparent; }
-
-/* ------ Segmented control (density toggle, group selector, sort) ------ */
+/* ------ Segmented control ------ */
 .segmented {
   display: inline-flex;
   background: var(--bg-2);
@@ -428,33 +272,6 @@ kbd {
   outline-offset: -2px;
 }
 
-/* ------ Settings rows ------
- * Two-column label/value primitive shared by every Settings panel
- * (Appearance / Notifications / About). The `.set-row__name` is the
- * primary label; `.set-row__desc` is the secondary one-liner under it.
- * Panel-specific modifiers (e.g. `.set-row--muted` for the cascading
- * disabled state when a master toggle is OFF) stay in the consumer. */
-.set-row {
-  background: var(--bg-2);
-  padding: 14px 18px;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: var(--s-4);
-  align-items: center;
-}
-.set-row__name {
-  font-size: var(--fs-13);
-  color: var(--text);
-  font-weight: 500;
-}
-.set-row__desc {
-  font-size: var(--fs-12);
-  color: var(--text-mute);
-  margin-top: 2px;
-  line-height: 1.45;
-  max-width: 540px;
-}
-
 /* ------ In-app scrollbars ------ */
 .scroll::-webkit-scrollbar { width: 10px; height: 10px; }
 .scroll::-webkit-scrollbar-thumb {
@@ -469,6 +286,7 @@ kbd {
   border: 2px solid transparent;
 }
 
+/* ------ Shows more text or more lines ------ */
 .text-button {
   padding: 0;
   border: 0;

@@ -4,7 +4,6 @@ import changelogRaw from "../../CHANGELOG.md?raw";
 import { renderMarkdown } from "./markdown";
 
 export const UNRELEASED_VERSION = "Unreleased";
-export const BUNDLED_CHANGELOG_RAW = changelogRaw;
 
 export interface ChangelogEntry {
   readonly version: string;

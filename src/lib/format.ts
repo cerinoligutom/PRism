@@ -92,24 +92,3 @@ export function avatarSeed(login: string): string {
   const slot = (Math.abs(hash) % 8) + 1;
   return `av-${slot}`;
 }
-
-export type StatusTone = "open" | "draft" | "approved" | "changes" | "queued" | "merged" | "closed";
-
-export interface StatusInfo {
-  readonly label: string;
-  readonly tone: StatusTone;
-}
-
-const STATUS_INFO: Record<Status, StatusInfo> = {
-  draft: { label: "Draft", tone: "draft" },
-  in_review: { label: "In review", tone: "open" },
-  changes_requested: { label: "Changes requested", tone: "changes" },
-  approved: { label: "Approved", tone: "approved" },
-  queued: { label: "Queued", tone: "queued" },
-  merged: { label: "Merged", tone: "merged" },
-  closed: { label: "Closed", tone: "closed" },
-};
-
-export function statusInfo(status: Status): StatusInfo {
-  return STATUS_INFO[status];
-}

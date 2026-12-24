@@ -66,10 +66,6 @@ export function sectionName(section: Section): string {
   return SECTION_INFO[section].name;
 }
 
-export function sectionExplanation(section: Section): string {
-  return SECTION_INFO[section].explanation;
-}
-
 /** When the latest thing it asks of you came up. The row shows that time, `updated_at` it doesn't. */
 function lastAskedAt(row: Row): number {
   return row.asks.length === 0 ? row.updated_at : Math.max(...row.asks.map((ask) => ask.at));

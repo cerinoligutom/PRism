@@ -219,18 +219,18 @@ Australian English in prose, documentation, comments, and code identifiers.
 
 PRism's UI is layered, lowest to highest:
 
-1. **CSS primitives** in [`src/assets/styles/primitives.css`](src/assets/styles/primitives.css) — `.btn`, `.badge`, `.avatar`, `.nav-item`, etc. The bespoke equivalent of Tailwind utilities.
+1. **CSS primitives** in [`src/assets/styles/primitives.css`](src/assets/styles/primitives.css) — `.btn`, `.avatar`, `.chip`, `.sidebar__link`, etc. The bespoke equivalent of Tailwind utilities.
 2. **Headless behaviour** from [Reka UI](https://reka-ui.com/) — `DialogRoot`, `SwitchRoot`, `PopoverRoot`, `RadioGroupRoot`, etc. Provides focus management, keyboard handling, ARIA wiring.
-3. **Vue component primitives** in `src/components/ui/`, named `PRism*` (e.g. `PRismButton.vue`, `PRismBadge.vue`, `PRismDialog.vue`). Wrap layers 1 and 2 with a typed `<script setup lang="ts">` API and `defineProps<{ variant?: ... }>()`.
+3. **Vue component primitives** in `src/components/ui/`, named `PRism*` (e.g. `PRismButton.vue`, `PRismLabel.vue`, `PRismDialog.vue`). Wrap layers 1 and 2 with a typed `<script setup lang="ts">` API and `defineProps<{ variant?: ... }>()`.
 
 **Rules:**
 
-- **Reach for a `PRism*` primitive first** when you need a button, badge, avatar, input, card, chip, dialog, etc. If one doesn't exist, decide whether to add it (see below) or use the underlying CSS / Reka primitive directly.
+- **Reach for a `PRism*` primitive first** when you need a button, label, avatar, input, empty state, dialog, etc. If one doesn't exist, decide whether to add it (see below) or use the underlying CSS / Reka primitive directly.
 - **Extract a new primitive when a pattern is about to appear in three places.** Two places is borderline; one place is premature. The point is centralising shared behaviour, not pre-building everything.
 - **Component API surface:** `defineProps<{ ... }>()` with explicit unions (`variant?: "default" | "primary" | "ghost"`) rather than `string`. Use `withDefaults` for default values. Slots for content; props for variants and behaviour flags.
 - **Where applicable, let the primitive render different elements via a prop** (`to` → `RouterLink`, `href` → `<a>`, default → `<button>`) so call sites read like `<PRismButton to="/settings">` instead of nesting `RouterLink` + class chains.
-- **Keep `PRism*` primitives styled via the CSS primitives layer** (`.btn`, `.badge`, etc.) — don't reintroduce hex codes or pixel values. New variants extend the CSS primitives first, then the Vue prop type.
-- **App-level components** (the shell, the inbox, the detail pane, views) sit on top of `PRism*` primitives. They live in `src/components/{shell,inbox,detail,settings}/` or `src/views/`, not `src/components/ui/`.
+- **Keep `PRism*` primitives styled via the CSS primitives layer** (`.btn`, `.avatar`, etc.) — don't reintroduce hex codes or pixel values. New variants extend the CSS primitives first, then the Vue prop type.
+- **App-level components** (the shell, the inbox, the opened pull request, views) sit on top of `PRism*` primitives. They live in the other folders of `src/components/` or in `src/views/`, not in `src/components/ui/`.
 
 ### Tooltips
 
@@ -240,13 +240,13 @@ PRism's UI is layered, lowest to highest:
 ### CSS and styling
 
 - **Prefer Tailwind utilities.** Layout, spacing, colour, typography, sizing — all default to Tailwind classes (`flex`, `gap-3`, `bg-surface`, `text-fg-mute`, `border-border-faint`). The Tailwind theme in [`src/assets/styles/main.css`](src/assets/styles/main.css) already aliases every design token, so utilities like `text-accent`, `bg-surface-raised`, `text-fg-strong` resolve against the OKLCH-backed CSS variables.
-- **Reuse the design-system primitives** in [`src/assets/styles/primitives.css`](src/assets/styles/primitives.css) before writing new CSS. Buttons, badges, dots, avatars, inputs, cards, chips, nav-items, kbd, repo / branch chips are already defined. Use these directly in markup — don't reinvent them with Tailwind chains.
+- **Reuse the design-system primitives** in [`src/assets/styles/primitives.css`](src/assets/styles/primitives.css) before writing new CSS. Icons, buttons, avatars, inputs, switches, chips, sidebar links, segmented controls and kbd are already defined. Use these directly in markup — don't reinvent them with Tailwind chains.
 - **If you still need custom CSS, name it with [BEM](https://getbem.com/naming/).**
   - **Block** — the standalone component: `account-card`, `sync-banner`.
   - **Element** — a part of the block, joined with `__`: `account-card__avatar`, `sync-banner__icon`.
   - **Modifier** — a variation, joined with `--`: `account-card--expired`, `sync-banner--info`.
 - **Don't nest custom selectors deeper than one level.** BEM removes the need; if you reach for `.parent .child`, the child should be its own block or an element of the parent.
-- **`primitives.css` is exempt from BEM** (`.btn`, `.btn-primary`, `.badge`, `.nav-item.active`). Treat it like Tailwind: a utility layer to be consumed.
+- **`primitives.css` is exempt from BEM** (`.btn`, `.btn-primary`, `.chip.active`). Treat it like Tailwind: a utility layer to be consumed.
 - **Never hardcode colour / size values in custom CSS.** Use Tailwind utilities (resolving to design tokens), or read the CSS variables directly (`var(--accent)`, `var(--s-3)`, `var(--r-2)`). Magic hex codes and pixel values that bypass the token layer don't survive review.
 
 ### Rust
