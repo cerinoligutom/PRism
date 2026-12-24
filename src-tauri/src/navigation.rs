@@ -28,18 +28,12 @@ fn is_own_page(url: &Url, dev_url: Option<&Url>) -> bool {
     }
 }
 
-/// Hands a page to the browser, or an address to the mail app.
+/// Hands a page to the browser, or an address to the mail app, using the same
+/// check as the window's own `open_url` command.
 fn open_outside(url: &Url) {
-    if !matches!(url.scheme(), "http" | "https" | "mailto") {
-        return;
-    }
     let url = url.to_string();
-    // Off the main thread, like the opener plugin's own command. Tauri holds a
-    // lock on its plugins until the webview has its answer.
-    tauri::async_runtime::spawn_blocking(move || {
-        if let Err(err) = tauri_plugin_opener::open_url(&url, None::<&str>) {
-            tracing::warn!(%err, "couldn't open a link outside PRism");
-        }
+    tauri::async_runtime::spawn(async move {
+        let _ = crate::links::open(url).await;
     });
 }
 

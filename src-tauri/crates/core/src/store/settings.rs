@@ -1,6 +1,6 @@
 use rusqlite::{OptionalExtension, params};
 
-use super::{Store, StoreError, to_json};
+use super::{Store, StoreError, parse_found, to_json};
 use crate::model::{AccountId, Repository, Settings};
 
 impl Store {
@@ -114,21 +114,57 @@ impl Store {
         name: &str,
         tracked: bool,
     ) -> Result<(), StoreError> {
-        let conn = self.lock();
+        let mut conn = self.lock();
+        let tx = conn.transaction()?;
         if tracked {
-            conn.execute(
+            tx.execute(
                 "INSERT INTO tracked_repositories (account_id, owner, name)
                  VALUES (?1, ?2, ?3)
                  ON CONFLICT DO NOTHING",
                 params![account, owner, name],
             )?;
-        } else {
-            conn.execute(
-                "DELETE FROM tracked_repositories
-                  WHERE account_id = ?1 AND owner = ?2 AND name = ?3",
-                params![account, owner, name],
-            )?;
+            tx.commit()?;
+            return Ok(());
         }
+        tx.execute(
+            "DELETE FROM tracked_repositories
+              WHERE account_id = ?1 AND owner = ?2 AND name = ?3",
+            params![account, owner, name],
+        )?;
+        let rows: Vec<(String, String)> = {
+            let mut stmt = tx.prepare(
+                "SELECT id, found FROM pull_requests
+                  WHERE account_id = ?1 AND owner = ?2 AND repo = ?3",
+            )?;
+            let rows = stmt.query_map(params![account, owner, name], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?;
+            let mut found = Vec::new();
+            for row in rows {
+                found.push(row?);
+            }
+            found
+        };
+        for (id, raw) in rows {
+            let mut found = parse_found(&raw);
+            if !found.tracked {
+                continue;
+            }
+            if !found.involved && !found.team_review {
+                tx.execute(
+                    "DELETE FROM pull_requests WHERE account_id = ?1 AND id = ?2",
+                    params![account, id],
+                )?;
+            } else {
+                found.tracked = false;
+                let document = to_json(&found)?;
+                tx.execute(
+                    "UPDATE pull_requests SET found = ?3 WHERE account_id = ?1 AND id = ?2",
+                    params![account, id, document],
+                )?;
+            }
+        }
+        tx.commit()?;
         Ok(())
     }
 

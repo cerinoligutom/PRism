@@ -46,6 +46,7 @@ tauri-plugin-opener = "2"
 tauri-plugin-notification = "2.8.1"
 tauri-plugin-updater = "2.10.1"
 tauri-plugin-deep-link = "2.6.3"
+tauri-plugin-window-state = "2.5.1"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -68,6 +69,10 @@ crc32fast = "1.5"
 # This hands the link to the running one instead.
 [target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
 tauri-plugin-single-instance = { version = "2.4.2", features = ["deep-link"] }
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "test-util"] }
 
 [profile.release]
 codegen-units = 1

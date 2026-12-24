@@ -212,6 +212,73 @@ fn tracking_is_unique_without_regard_to_case() {
 }
 
 #[test]
+fn untracking_removes_the_mark_and_forgets_only_tracked_pull_requests() {
+    let store = Store::in_memory();
+    let ada = account(&store, "ada");
+    store.track_repository(ada.id, "Acme", "Web", true).unwrap();
+    let mut involved = pull_request("PR_1", 1);
+    involved.title = "Involved".into();
+    let mut tracked_only = pull_request("PR_2", 2);
+    tracked_only.title = "Tracked only".into();
+    let mut other = pull_request("PR_3", 3);
+    other.owner = "acme".into();
+    other.repo = "other".into();
+    store
+        .save_fetched(
+            ada.id,
+            &[fetched(involved), fetched(tracked_only), fetched(other)],
+            NOW,
+        )
+        .unwrap();
+    store
+        .save_found(
+            ada.id,
+            &[
+                ("PR_1".into(), found(true, false, true)),
+                ("PR_2".into(), found(false, false, true)),
+                ("PR_3".into(), found(false, false, true)),
+            ],
+        )
+        .unwrap();
+    store
+        .record_asks(
+            &[row(key(ada.id, "PR_2"), vec![ask("a", AskKind::Mention)])],
+            &HashSet::new(),
+            NOW,
+        )
+        .unwrap();
+
+    store
+        .track_repository(ada.id, "ACME", "WEB", false)
+        .unwrap();
+
+    assert!(store.tracked_repositories(ada.id).unwrap().is_empty());
+    let known = store.known(ada.id).unwrap();
+    assert_eq!(known.len(), 2);
+    assert_eq!(known[0].id, "PR_1");
+    assert_eq!(known[0].found, found(true, false, false));
+    assert_eq!(known[1].id, "PR_3");
+    assert_eq!(known[1].found, found(false, false, true));
+    assert!(store.pull_request(&key(ada.id, "PR_2")).unwrap().is_none());
+    let bodies: i64 = raw(&store)
+        .query_row(
+            "SELECT COUNT(*) FROM bodies WHERE pull_request_id = 'PR_2'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(bodies, 0);
+    let asks: i64 = raw(&store)
+        .query_row(
+            "SELECT COUNT(*) FROM asks WHERE pull_request_id = 'PR_2'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(asks, 0);
+}
+
+#[test]
 fn repository_names_with_quotes_percent_and_non_ascii_round_trip() {
     let store = Store::in_memory();
     let ada = account(&store, "ada");

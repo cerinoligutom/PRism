@@ -13,6 +13,7 @@ pub mod derive;
 pub mod github;
 pub mod model;
 pub mod outlet;
+pub mod prism;
 pub mod store;
 pub mod sync;
 
