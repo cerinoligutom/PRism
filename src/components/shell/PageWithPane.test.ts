@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { Row } from "@/api/types";
 import { makeTestRow } from "@/lib/testFixtures";
 
 vi.mock("@/api", () => ({ backend: {} }));
@@ -19,16 +20,24 @@ const Pane = defineComponent({
 
 const ROW = makeTestRow({ key: { account_id: 1, id: "PR_1" } });
 
-async function setup(path = "/?pr=1:PR_1") {
+async function setup(
+  path = "/?pr=1:PR_1",
+  options: { inboxRows?: readonly Row[]; pageRows?: readonly Row[] } = {},
+) {
   const pinia = createPinia();
   setActivePinia(pinia);
-  useInboxStore().inbox = { revision: 1, rows: [ROW], new_count: 0 };
+  useInboxStore().inbox = {
+    revision: 1,
+    rows: [...(options.inboxRows ?? [ROW])],
+    new_count: 0,
+  };
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: "/", component: Pane }],
   });
   await router.push(path);
   const wrapper = mount(PageWithPane, {
+    props: options.pageRows === undefined ? {} : { rows: options.pageRows },
     slots: { default: '<div class="list">List</div>' },
     global: { plugins: [pinia, router], stubs: { PullRequestPane: Pane } },
   });
@@ -62,6 +71,15 @@ describe("PageWithPane", () => {
       ask: "stream:C_1",
       row: ROW,
     });
+  });
+
+  it("prefers the page rows over the inbox for the pane title", async () => {
+    const pageRow = makeTestRow({ key: { account_id: 1, id: "PR_1" }, title: "Archived row" });
+    const { wrapper } = await setup("/?pr=1:PR_1", {
+      inboxRows: [],
+      pageRows: [pageRow],
+    });
+    expect(wrapper.getComponent(Pane).props("row")).toEqual(pageRow);
   });
 
   it("opens a pull request that isn't in the inbox", async () => {

@@ -343,9 +343,14 @@ describe("ListView", () => {
     wrapper.unmount();
   });
 
-  it("says when a saved view no longer exists", async () => {
+  it("shows only the message when a saved view no longer exists", async () => {
     const { wrapper } = await setup("/view/missing");
     expect(wrapper.text()).toContain("This view doesn't exist any more.");
+    expect(wrapper.find(".list__head").exists()).toBe(false);
+    expect(wrapper.find(".list__summary").exists()).toBe(false);
+    expect(wrapper.find("[data-search-input]").exists()).toBe(false);
+    expect(wrapper.find(".list__toolbar").exists()).toBe(false);
+    expect(wrapper.findAll("button")).toHaveLength(0);
     wrapper.unmount();
   });
 

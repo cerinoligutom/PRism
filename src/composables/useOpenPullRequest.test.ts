@@ -99,6 +99,17 @@ describe("useOpenPullRequest", () => {
     expect(holder.api?.current.value).toBeNull();
   });
 
+  it("replaces the history entry when asked, so Back still closes the pane", async () => {
+    const { router, holder } = await harness();
+    await holder.api?.open(KEY, "reply:0");
+    await holder.api?.open(OTHER, null, { replace: true });
+    expect(router.currentRoute.value.query.pr).toBe("2:PR_kwDO_abc");
+    expect(router.currentRoute.value.query.ask).toBeUndefined();
+    router.back();
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBeUndefined();
+  });
+
   it("reloads with the pane open from the route query", async () => {
     const { router, holder } = await harness();
     await router.push("/?pr=1:PR_1&ask=reply:0");

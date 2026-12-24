@@ -15,6 +15,7 @@ import { SECTION_ORDER } from "@/lib/sections";
 import { person, PEOPLE, reviewerOf, reviewerState, TEAM_ACME } from "./people";
 import {
   DAY,
+  defaultArchiveRows,
   defaultRows,
   HOUR,
   makeRow,
@@ -456,12 +457,14 @@ function twoAccountRows(now: number): Row[] {
 function buildState(scenario: ScenarioName, now: number): DemoState {
   let accounts: Account[] = account1();
   let rows: Row[] = baseRows(now);
+  let archived: Row[] = defaultArchiveRows(now, 1);
   let statuses: SyncStatus[] = [status(1, now)];
   let repos = repositories();
 
   switch (scenario) {
     case "empty":
       rows = [];
+      archived = [];
       break;
     case "quiet":
       rows = quietRows(now);
@@ -469,11 +472,13 @@ function buildState(scenario: ScenarioName, now: number): DemoState {
     case "new":
       accounts = [];
       rows = [];
+      archived = [];
       statuses = [];
       repos = [];
       break;
     case "first-sync":
       rows = [];
+      archived = [];
       statuses = [
         status(1, now, {
           phase: "syncing",
@@ -518,10 +523,12 @@ function buildState(scenario: ScenarioName, now: number): DemoState {
     case "two-accounts":
       accounts = [makeAccount(1, "ada", "Personal"), makeAccount(2, "ben-okafor", "Work")];
       rows = twoAccountRows(now);
+      archived = defaultArchiveRows(now, 1);
       statuses = [status(1, now), status(2, now, { last_synced_at: now - 90 })];
       break;
     case "many":
       rows = manyRows(now, 1);
+      archived = [];
       break;
     case "default":
     default:
@@ -535,7 +542,7 @@ function buildState(scenario: ScenarioName, now: number): DemoState {
     accounts,
     repositories: repos,
     rows,
-    archived: [],
+    archived,
     settings: defaultSettings(),
     statuses,
     unseen: new Set(),

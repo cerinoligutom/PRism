@@ -90,12 +90,16 @@ describe("demo scenarios", () => {
     expect(new Set(waitings.map((waiting) => waiting.kind))).toEqual(
       new Set(DEFAULT_WAITING_KINDS),
     );
-    expect(new Set(rows.map((row) => row.status))).toEqual(new Set(DEFAULT_STATUSES));
-    expect(new Set(rows.map((row) => row.checks.state))).toEqual(
+    const archived = await backend.getArchive();
+    expect(new Set(rows.map((row) => row.state))).toEqual(new Set(["open"]));
+    expect(new Set([...rows, ...archived].map((row) => row.status))).toEqual(
+      new Set(DEFAULT_STATUSES),
+    );
+    expect(new Set([...rows, ...archived].map((row) => row.checks.state))).toEqual(
       new Set(DEFAULT_CHECK_STATES),
     );
-    expect(new Set(rows.map((row) => row.state))).toEqual(
-      new Set(["open", "merged", "closed"]),
+    expect(new Set(archived.map((row) => row.state))).toEqual(
+      new Set(["merged", "closed"]),
     );
     expect(rows.map((row) => row.title)).toContain("Cache GraphQL answers by cursor pair");
     expect(rows.map((row) => row.title)).toContain("Remember the column widths");
@@ -230,7 +234,21 @@ describe("demo behaviour", () => {
     expect(archived[0]?.archived_at).not.toBeNull();
     await backend.unarchive([row.key]);
     expect((await backend.getInbox()).rows.some((item) => item.key.id === row.key.id)).toBe(true);
-    expect(await backend.getArchive()).toEqual([]);
+    expect(
+      (await backend.getArchive()).some((item) => item.key.id === row.key.id),
+    ).toBe(false);
+  });
+
+  it("takes a merged row out of the archive without putting it in the inbox", async () => {
+    const backend = createDemoBackend("default");
+    const archived = await backend.getArchive();
+    const merged = archived.find((row) => row.state === "merged");
+    if (merged === undefined) throw new Error("missing archived row");
+    await backend.unarchive([merged.key]);
+    expect((await backend.getArchive()).some((row) => row.key.id === merged.key.id)).toBe(false);
+    expect((await backend.getInbox()).rows.some((row) => row.key.id === merged.key.id)).toBe(false);
+    await backend.archive([merged.key]);
+    expect((await backend.getArchive()).some((row) => row.key.id === merged.key.id)).toBe(true);
   });
 
   it("checks and saves settings, including dot signals", async () => {

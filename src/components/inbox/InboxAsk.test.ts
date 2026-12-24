@@ -2,6 +2,7 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
+import { formatExactTime } from "@/lib/format";
 import { makeTestAsk, makeTestPerson, makeTestRow, makeTestWaiting } from "@/lib/testFixtures";
 import InboxAsk from "./InboxAsk.vue";
 import InboxWaiting from "./InboxWaiting.vue";
@@ -35,17 +36,27 @@ describe("InboxAsk", () => {
     expect(wrapper.findAllComponents(PRismTooltip)).toHaveLength(0);
   });
 
-  it("mounts the path tooltip only when the row is active", () => {
+  it("mounts the path and time tooltips only when the row is active", () => {
     const ask = makeTestAsk({
       kind: "reply",
+      at: NOW - 4 * 3600,
       thread: "t1",
       path: "src/worker.rs",
       line: 12,
     });
-    const wrapper = mount(InboxAsk, {
+    const inactive = mount(InboxAsk, {
+      props: { ask, baseBranch: "main", now: NOW, active: false },
+    });
+    expect(inactive.findAllComponents(PRismTooltip)).toHaveLength(0);
+    const active = mount(InboxAsk, {
       props: { ask, baseBranch: "main", now: NOW, active: true },
     });
-    expect(wrapper.findAllComponents(PRismTooltip)).toHaveLength(1);
+    const tooltips = active.findAllComponents(PRismTooltip);
+    expect(tooltips).toHaveLength(2);
+    expect(tooltips.map((item) => item.props("text"))).toContain("src/worker.rs:12");
+    expect(tooltips.map((item) => item.props("text"))).toContain(
+      formatExactTime(ask.at),
+    );
   });
 
   it("uses danger and success tones", () => {
@@ -69,20 +80,20 @@ describe("InboxAsk", () => {
     expect(success.get("button").classes()).toContain("ask--ok");
   });
 
-  it("opens the ask or GitHub on click", async () => {
+  it("opens the ask or its URL on click", async () => {
     const ask = makeTestAsk({ key: "a1", kind: "reply" });
     const wrapper = mount(InboxAsk, {
       props: { ask, baseBranch: "main", now: NOW, active: false },
     });
     await wrapper.get("button").trigger("click");
     expect(wrapper.emitted("open")?.[0]).toEqual(["a1"]);
-    expect(wrapper.emitted("open-github")).toBeUndefined();
+    expect(wrapper.emitted("open-url")).toBeUndefined();
 
     await wrapper.get("button").trigger("click", { ctrlKey: true });
-    expect(wrapper.emitted("open-github")?.[0]).toEqual([ask.url]);
+    expect(wrapper.emitted("open-url")?.[0]).toEqual([ask.url]);
 
     await wrapper.get("button").trigger("auxclick", { button: 1 });
-    expect(wrapper.emitted("open-github")).toHaveLength(2);
+    expect(wrapper.emitted("open-url")).toHaveLength(2);
   });
 });
 

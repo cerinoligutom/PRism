@@ -27,11 +27,12 @@ const shortcuts: readonly { readonly keys: readonly string[]; readonly label: st
   { keys: ["k", "\u2191"], label: "Previous pull request" },
   { keys: ["Enter"], label: "Open the pane" },
   { keys: ["o"], label: "Open on GitHub" },
+  { keys: ["u"], label: "Open on Unravel" },
   { keys: ["d"], label: "Mark the first conversation as done" },
-  { keys: ["e"], label: "Archive" },
+  { keys: ["e"], label: "Archive or take out of the archive" },
   { keys: ["/", `${modifier} K`], label: "Search or filter" },
   { keys: ["Esc"], label: "Leave the search field or close the pane" },
-  { keys: [`${modifier} R`], label: "Sync now" },
+  { keys: [`${modifier} R`, "F5"], label: "Sync now" },
   { keys: ["?"], label: "Show this dialog" },
 ];
 </script>

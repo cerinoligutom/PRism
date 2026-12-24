@@ -152,12 +152,12 @@ describe("splitOlderRows", () => {
 describe("emptySectionsText", () => {
   it("names one, two or more empty sections", () => {
     expect(emptySectionsText([])).toBe("");
-    expect(emptySectionsText(["merging"])).toBe("Nothing in Merging.");
+    expect(emptySectionsText(["merging"])).toBe("Empty: Merging");
     expect(emptySectionsText(["merging", "team_review"])).toBe(
-      "Nothing in Merging or Needs your teams' review.",
+      "Empty: Merging and Needs your teams' review",
     );
     expect(emptySectionsText(["drafts", "waiting", "merging"])).toBe(
-      "Nothing in Your drafts, Waiting for review or checks or Merging.",
+      "Empty: Your drafts, Waiting for review or checks and Merging",
     );
   });
 });

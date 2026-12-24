@@ -186,7 +186,9 @@ describe("InboxView", () => {
     ]);
     expect(wrapper.findAll("button.ask:not(.ask__more)")).toHaveLength(2);
     expect(wrapper.get("button.ask__more").text()).toBe("1 more");
-    expect(wrapper.get(".empties").text()).toContain("Nothing in Needs your review, Needs action");
+    expect(wrapper.get(".empties").text()).toBe(
+      "Empty: Needs your review, Needs action, Ready to merge, Needs your teams' review, Your drafts and Merging",
+    );
     expect(wrapper.findAll(".section__columns")).toHaveLength(1);
     wrapper.unmount();
   });
@@ -196,7 +198,9 @@ describe("InboxView", () => {
     if (waiting === undefined) return;
     const { wrapper } = await setup({ rows: [waiting] });
     expect(wrapper.get(".list__friendly").text()).toBe("Nothing needs you right now.");
-    expect(wrapper.get(".empties").text()).toContain("Nothing in Needs your reply");
+    expect(wrapper.get(".empties").text()).toBe(
+      "Empty: Needs your reply, Needs your review, Needs action, Ready to merge, Needs your teams' review, Your drafts and Merging",
+    );
     expect(wrapper.get(".list__summary").text()).toBe("0 need you, 1 waits for others");
     wrapper.unmount();
   });
@@ -303,6 +307,11 @@ describe("InboxView", () => {
     expect(backendMock.openUrl).toHaveBeenCalledTimes(2);
 
     await wrapper.get("article.row").trigger("mouseenter");
+    const unravel = wrapper.get('button[aria-label="Open on Unravel"]');
+    await unravel.trigger("click");
+    expect(backendMock.openUrl).toHaveBeenLastCalledWith(
+      "https://www.unravel.sh/acme/web/pull/1",
+    );
     const archive = wrapper.get('button[aria-label="Archive"]');
     await archive.trigger("click");
     await settle();
@@ -331,6 +340,25 @@ describe("InboxView", () => {
     wrapper.unmount();
   });
 
+  it("works the list out anew when the search changes while the pane is open", async () => {
+    const { wrapper, inbox } = await setup();
+    await wrapper.get("[data-row-title]").trigger("click");
+    await settle();
+    expect(sectionTitleFor(wrapper, "First PR")).toContain("Needs your reply");
+
+    const moved = makeRows().map((row) =>
+      row.key.id === "a" ? { ...row, section: "waiting" as const } : row,
+    );
+    inbox.inbox = { revision: 2, rows: moved, new_count: 1 };
+    await nextTick();
+    expect(sectionTitleFor(wrapper, "First PR")).toContain("Needs your reply");
+
+    await wrapper.get("[data-search-input]").setValue("first");
+    await nextTick();
+    expect(sectionTitleFor(wrapper, "First PR")).toContain("Waiting for review");
+    wrapper.unmount();
+  });
+
   it("keeps showing the open row even when it leaves the inbox", async () => {
     const { wrapper, inbox } = await setup();
     await wrapper.get("[data-row-title]").trigger("click");
@@ -342,4 +370,75 @@ describe("InboxView", () => {
     expect(wrapper.find(".detail").exists()).toBe(true);
     wrapper.unmount();
   });
+
+  it("keeps the summary for all rows, switches to matches while searching, and hides hints", async () => {
+    const waiting = makeRows()[1];
+    if (waiting === undefined) return;
+    const secondWaiting = makeTestRow({
+      key: { account_id: 1, id: "c" },
+      title: "Third PR",
+      section: "waiting",
+      updated_at: NOW - 9000,
+      is_new: false,
+    });
+    const { wrapper } = await setup({ rows: [waiting, secondWaiting] });
+    expect(wrapper.get(".list__summary").text()).toBe("0 need you, 2 wait for others");
+    expect(wrapper.find(".list__friendly").exists()).toBe(true);
+    expect(wrapper.find(".empties").exists()).toBe(true);
+
+    const input = wrapper.get("[data-search-input]");
+    await input.setValue("second");
+    await nextTick();
+    expect(wrapper.get(".list__summary").text()).toBe("1 of 2 match");
+    expect(wrapper.find(".list__friendly").exists()).toBe(false);
+    expect(wrapper.find(".empties").exists()).toBe(false);
+
+    await input.setValue("nothing");
+    await nextTick();
+    expect(wrapper.get(".list__summary").text()).toBe("0 of 2 match");
+    expect(wrapper.find(".list__friendly").exists()).toBe(false);
+    expect(wrapper.find(".empties").exists()).toBe(false);
+    expect(wrapper.text()).toContain("Nothing matches");
+    wrapper.unmount();
+  });
+
+  it("shows no summary when there are no rows", async () => {
+    const empty = await setup({ rows: [] });
+    expect(empty.wrapper.find(".list__summary").exists()).toBe(false);
+    empty.wrapper.unmount();
+
+    const loading = await setup({
+      rows: [],
+      statuses: [status({ last_synced_at: null, progress: { done: 12, total: 30 } })],
+    });
+    expect(loading.wrapper.find(".list__summary").exists()).toBe(false);
+    loading.wrapper.unmount();
+  });
+
+  it("points at the other lists when rows exist but none are in a shown section", async () => {
+    const hidden = makeTestRow({
+      key: { account_id: 1, id: "hidden" },
+      title: "Involved PR",
+      section: null,
+      is_new: false,
+      waiting: [],
+      lists: {
+        authored: false,
+        review_requested: false,
+        assigned: false,
+        involved: true,
+        tracked: false,
+      },
+    });
+    const { wrapper } = await setup({ rows: [hidden] });
+    expect(wrapper.text()).toContain("Nothing needs you right now");
+    expect(wrapper.text()).toContain(
+      "Your other pull requests are in the lists on the left.",
+    );
+    expect(wrapper.text()).not.toContain("No open pull requests");
+    expect(wrapper.find(".list__friendly").exists()).toBe(false);
+    expect(wrapper.find(".empties").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
 });

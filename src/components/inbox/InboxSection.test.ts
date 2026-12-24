@@ -1,14 +1,26 @@
+import { defineComponent, h, nextTick } from "vue";
 import { mount } from "@vue/test-utils";
-import { describe, expect, it } from "vitest";
+import { createPinia, setActivePinia } from "pinia";
+import { createMemoryHistory, createRouter } from "vue-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Row } from "@/api/types";
 import { groupSections } from "@/lib/sections";
 import { makeTestAsk, makeTestRow } from "@/lib/testFixtures";
-import InboxRow from "./InboxRow.vue";
+
+const backendMock = vi.hoisted(() => ({
+  openUrl: vi.fn(),
+  archive: vi.fn(),
+  unarchive: vi.fn(),
+}));
+
+vi.mock("@/api", () => ({ backend: backendMock }));
+
 import InboxSection from "./InboxSection.vue";
 
 const NOW = 2_000_000;
 const DAY = 86_400;
+const Empty = defineComponent({ render: () => h("div") });
 
 function row(id: string, updatedDaysAgo: number, isNew = false): Row {
   return makeTestRow({
@@ -28,51 +40,62 @@ function group(rows: Row[]) {
   return first;
 }
 
+async function mountSection(props: {
+  group: ReturnType<typeof group>;
+  folded?: boolean;
+  openKey?: string | null;
+}) {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: "/", component: Empty }],
+  });
+  await router.push("/");
+  await router.isReady();
+  const wrapper = mount(InboxSection, {
+    props: {
+      group: props.group,
+      showColumns: true,
+      folded: props.folded ?? false,
+      recentDays: 30,
+      now: NOW,
+      compact: false,
+      openKey: props.openKey ?? null,
+    },
+    global: { plugins: [pinia, router] },
+  });
+  await nextTick();
+  return { wrapper, router };
+}
+
 describe("InboxSection", () => {
-  it("renders a heading, rows in a list and the column labels", () => {
-    const rowsForSection = [row("fresh", 1), row("other", 2)];
-    const wrapper = mount(InboxSection, {
-      props: {
-        group: group(rowsForSection),
-        showColumns: true,
-        folded: false,
-        recentDays: 30,
-        now: NOW,
-        compact: false,
-        openKey: null,
-      },
+  beforeEach(() => {
+    vi.clearAllMocks();
+    backendMock.openUrl.mockResolvedValue(undefined);
+  });
+
+  it("renders a heading, rows in a list and the column labels", async () => {
+    const { wrapper } = await mountSection({
+      group: group([row("fresh", 1), row("other", 2)]),
     });
     expect(wrapper.get("h2").text()).toContain("Waiting for review or checks");
     expect(wrapper.get("h2").text()).toContain("2");
-    expect(wrapper.find('button[aria-label="About Waiting for review or checks"]').exists()).toBe(
-      true,
-    );
+    expect(
+      wrapper.find('button[aria-label="About Waiting for review or checks"]').exists(),
+    ).toBe(true);
     expect(wrapper.get(".section__columns").text()).toContain("Threads");
-    expect(wrapper.findAll("ul.section__rows > li")).toHaveLength(2);
+    expect(wrapper.findAll("ul.list-rows > li")).toHaveLength(2);
     expect(wrapper.get(".section__toggle").attributes("aria-expanded")).toBe("true");
   });
 
   it("folds old rows behind Show, unless they are new", async () => {
-    const rowsForSection = [
-      row("fresh", 1),
-      row("old", 40),
-      row("old-new", 45, true),
-    ];
-    const wrapper = mount(InboxSection, {
-      props: {
-        group: group(rowsForSection),
-        showColumns: false,
-        folded: false,
-        recentDays: 30,
-        now: NOW,
-        compact: false,
-        openKey: null,
-      },
+    const { wrapper } = await mountSection({
+      group: group([row("fresh", 1), row("old", 40), row("old-new", 45, true)]),
     });
-    expect(wrapper.findAll("[data-row-key]").map((item) => item.attributes("data-row-key"))).toEqual([
-      "1:fresh",
-      "1:old-new",
-    ]);
+    expect(
+      wrapper.findAll("[data-row-key]").map((item) => item.attributes("data-row-key")),
+    ).toEqual(["1:fresh", "1:old-new"]);
     const older = wrapper.get(".section__older");
     expect(older.text()).toContain("1 more without an update in 30 days.");
     await older.get("button").trigger("click");
@@ -81,40 +104,26 @@ describe("InboxSection", () => {
   });
 
   it("toggles folding and hides the body when folded", async () => {
-    const wrapper = mount(InboxSection, {
-      props: {
-        group: group([row("fresh", 1)]),
-        showColumns: false,
-        folded: true,
-        recentDays: 30,
-        now: NOW,
-        compact: false,
-        openKey: null,
-      },
+    const { wrapper } = await mountSection({
+      group: group([row("fresh", 1)]),
+      folded: true,
     });
-    expect(wrapper.find("ul.section__rows").exists()).toBe(false);
+    expect(wrapper.find("ul.list-rows").exists()).toBe(false);
     expect(wrapper.get(".section__toggle").attributes("aria-expanded")).toBe("false");
     await wrapper.get(".section__toggle").trigger("click");
     expect(wrapper.emitted("toggle")?.[0]).toEqual(["waiting"]);
   });
 
-  it("forwards row events", async () => {
+  it("opens the pane when a row title is clicked", async () => {
     const item = row("fresh", 1);
     item.asks = [makeTestAsk({ key: "a1", kind: "reply" })];
-    const wrapper = mount(InboxSection, {
-      props: {
-        group: group([item]),
-        showColumns: false,
-        folded: false,
-        recentDays: 30,
-        now: NOW,
-        compact: false,
-        openKey: "1:fresh",
-      },
+    const { wrapper, router } = await mountSection({
+      group: group([item]),
+      openKey: "1:fresh",
     });
-    const rowComponent = wrapper.findComponent(InboxRow);
-    expect(rowComponent.props("open")).toBe(true);
+    expect(wrapper.get("article.row").classes()).toContain("row--open");
     await wrapper.get("[data-row-title]").trigger("click");
-    expect(wrapper.emitted("open")?.[0]).toEqual([{ account_id: 1, id: "fresh" }]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(router.currentRoute.value.query.pr).toBe("1:fresh");
   });
 });

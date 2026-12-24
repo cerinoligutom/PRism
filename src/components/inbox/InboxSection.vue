@@ -2,10 +2,9 @@
 import { computed, ref } from "vue";
 import { ChevronDown, ChevronRight, Info } from "@lucide/vue";
 
-import type { PullRequestKey, Row, Section } from "@/api/types";
-import InboxRow from "@/components/inbox/InboxRow.vue";
+import type { Row, Section } from "@/api/types";
+import ListRows from "@/components/shell/ListRows.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
-import { keyText } from "@/lib/keys";
 import { splitOlderRows, type SectionGroup } from "@/lib/sections";
 
 const props = defineProps<{
@@ -20,10 +19,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   toggle: [section: Section];
-  open: [key: PullRequestKey];
-  "open-ask": [key: PullRequestKey, askKey: string];
-  "open-github": [url: string];
-  archive: [key: PullRequestKey];
 }>();
 
 const showOlder = ref(false);
@@ -76,20 +71,12 @@ const olderLabel = computed(
     </header>
 
     <div v-if="!props.folded" :id="bodyId">
-      <ul class="section__rows">
-        <li v-for="row in displayedRows" :key="keyText(row.key)">
-          <InboxRow
-            :row="row"
-            :now="props.now"
-            :compact="props.compact"
-            :open="props.openKey === keyText(row.key)"
-            @open="(key) => emit('open', key)"
-            @open-ask="(key, askKey) => emit('open-ask', key, askKey)"
-            @open-github="(url) => emit('open-github', url)"
-            @archive="(key) => emit('archive', key)"
-          />
-        </li>
-      </ul>
+      <ListRows
+        :rows="displayedRows"
+        :now="props.now"
+        :compact="props.compact"
+        :open-key="props.openKey"
+      />
       <div v-if="split.older.length > 0 && !showOlder" class="section__older">
         {{ olderLabel }}
         <button type="button" @click="showOlder = true">Show</button>
@@ -99,21 +86,6 @@ const olderLabel = computed(
 </template>
 
 <style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon--sm {
-  width: 14px;
-  height: 14px;
-}
 
 .section__head {
   position: sticky;
@@ -198,12 +170,6 @@ const olderLabel = computed(
   column-gap: 14px;
   font-size: var(--fs-10);
   color: var(--text-faint);
-}
-
-.section__rows {
-  list-style: none;
-  margin: 0;
-  padding: 0;
 }
 
 .section__older {

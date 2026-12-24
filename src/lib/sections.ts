@@ -156,7 +156,7 @@ export function splitOlderRows(
 export function emptySectionsText(sections: readonly Section[]): string {
   const names = sections.map((section) => sectionName(section));
   if (names.length === 0) return "";
-  if (names.length === 1) return `Nothing in ${names[0]}.`;
-  if (names.length === 2) return `Nothing in ${names[0]} or ${names[1]}.`;
-  return `Nothing in ${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}.`;
+  if (names.length === 1) return `Empty: ${names[0]}`;
+  if (names.length === 2) return `Empty: ${names[0]} and ${names[1]}`;
+  return `Empty: ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }

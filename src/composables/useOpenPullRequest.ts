@@ -21,6 +21,11 @@ export function parsePrQuery(value: unknown): PullRequestKey | null {
   return keyFromText(text);
 }
 
+export interface OpenPullRequestOptions {
+  /** Replace the current history entry instead of adding one. */
+  readonly replace?: boolean;
+}
+
 export function useOpenPullRequest() {
   const route = useRoute();
   const router = useRouter();
@@ -44,11 +49,17 @@ export function useOpenPullRequest() {
     return result;
   }
 
-  async function open(key: PullRequestKey, ask?: string | null): Promise<void> {
+  async function open(
+    key: PullRequestKey,
+    ask?: string | null,
+    options: OpenPullRequestOptions = {},
+  ): Promise<void> {
     const query = baseQuery();
     query.pr = keyText(key);
     if (ask !== undefined && ask !== null && ask.length > 0) query.ask = ask;
-    await router.push({ path: route.path, query, hash: route.hash });
+    const location = { path: route.path, query, hash: route.hash };
+    if (options.replace === true) await router.replace(location);
+    else await router.push(location);
   }
 
   async function close(): Promise<void> {

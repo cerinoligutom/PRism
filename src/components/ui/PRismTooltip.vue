@@ -68,6 +68,7 @@ withDefaults(defineProps<Props>(), {
   border-radius: var(--r-2);
   font-size: var(--fs-12);
   line-height: var(--lh-body);
+  white-space: pre-line;
   max-width: 260px;
   box-shadow: var(--shadow-2);
   z-index: 80;

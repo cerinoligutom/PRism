@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef } from "vue";
 
 import { backend } from "@/api";
 import type { Inbox, PullRequestKey, Row } from "@/api/types";
@@ -10,7 +10,7 @@ function emptyInbox(): Inbox {
 }
 
 export const useInboxStore = defineStore("inbox", () => {
-  const inbox = ref<Inbox>(emptyInbox());
+  const inbox = shallowRef<Inbox>(emptyInbox());
   const loaded = ref(false);
   const loading = ref(false);
   const started = ref(false);

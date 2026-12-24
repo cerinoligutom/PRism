@@ -2,6 +2,8 @@
 export type ListEmptyState =
   | { readonly kind: "loading"; readonly progress: { readonly done: number; readonly total: number } | null }
   | { readonly kind: "none" }
+  | { readonly kind: "other-lists" }
+  | { readonly kind: "archive"; readonly afterDays: number }
   | { readonly kind: "search" };
 </script>
 
@@ -19,6 +21,13 @@ const percent = computed<number>(() => {
   const { done, total } = props.state.progress;
   if (total <= 0) return 0;
   return Math.min(100, Math.max(0, Math.round((done / total) * 100)));
+});
+
+const archiveText = computed<string>(() => {
+  if (props.state.kind !== "archive") return "";
+  if (props.state.afterDays <= 0) return "Pull requests you archive show up here.";
+  const days = props.state.afterDays;
+  return `Pull requests that were merged or closed move here after ${days} ${days === 1 ? "day" : "days"} without an update.`;
 });
 </script>
 
@@ -45,6 +54,14 @@ const percent = computed<number>(() => {
     <template v-else-if="props.state.kind === 'none'">
       <h2 class="empty__title">No open pull requests</h2>
       <p class="empty__text">The ones you write, review or are mentioned in show up here.</p>
+    </template>
+    <template v-else-if="props.state.kind === 'other-lists'">
+      <h2 class="empty__title">Nothing needs you right now</h2>
+      <p class="empty__text">Your other pull requests are in the lists on the left.</p>
+    </template>
+    <template v-else-if="props.state.kind === 'archive'">
+      <h2 class="empty__title">The archive is empty</h2>
+      <p class="empty__text">{{ archiveText }}</p>
     </template>
     <template v-else>
       <h2 class="empty__title">Nothing matches</h2>

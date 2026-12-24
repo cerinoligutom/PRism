@@ -904,7 +904,7 @@ function olderWaitingRows(now: number, accountId: number): RowSeed[] {
   }));
 }
 
-function draftAndClosedRows(now: number, accountId: number): RowSeed[] {
+function draftAndOpenInvolvedRows(now: number, accountId: number): RowSeed[] {
   return [
     {
       id: "PR_kwDO_mock_1210",
@@ -985,7 +985,12 @@ function draftAndClosedRows(now: number, accountId: number): RowSeed[] {
       ],
       lists: { review_requested: true, involved: true },
     },
-    {
+  ];
+}
+
+export function defaultArchiveRows(now: number, accountId: number): Row[] {
+  const seeds: RowSeed[] = [    {
+      archivedAt: now - 2 * DAY,
       id: "PR_kwDO_mock_450",
       accountId,
       owner: "acme",
@@ -1011,6 +1016,7 @@ function draftAndClosedRows(now: number, accountId: number): RowSeed[] {
       lists: { authored: true, involved: true },
     },
     {
+      archivedAt: now - DAY,
       id: "PR_kwDO_mock_1150",
       accountId,
       owner: "acme",
@@ -1035,6 +1041,7 @@ function draftAndClosedRows(now: number, accountId: number): RowSeed[] {
       lists: { authored: true, involved: true },
     },
   ];
+  return seeds.map((seed) => makeRow(seed));
 }
 
 export function defaultRows(now: number, accountId: number): Row[] {
@@ -1044,7 +1051,7 @@ export function defaultRows(now: number, accountId: number): Row[] {
     ...actionRows(now, accountId),
     ...readyRows(now, accountId),
     ...waitingRows(now, accountId),
-    ...draftAndClosedRows(now, accountId),
+    ...draftAndOpenInvolvedRows(now, accountId),
   ];
   return seeds.map((seed) => makeRow(seed));
 }

@@ -3,6 +3,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router"
 import { welcomeRedirect } from "@/lib/routing";
 import { useAccountsStore } from "@/stores/accounts";
 import ActivityView from "@/views/ActivityView.vue";
+import ArchiveView from "@/views/ArchiveView.vue";
 import InboxView from "@/views/InboxView.vue";
 import ListView from "@/views/ListView.vue";
 import SettingsView from "@/views/SettingsView.vue";
@@ -49,6 +50,11 @@ const routes: RouteRecordRaw[] = [
     path: "/view/:id",
     name: "view",
     component: ListView,
+  },
+  {
+    path: "/archive",
+    name: "archive",
+    component: ArchiveView,
   },
   {
     path: "/settings",

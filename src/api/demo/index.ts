@@ -165,6 +165,7 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
   if (demoUpdate && typeof window !== "undefined") {
     window.setTimeout(() => events.emitUpdate(DEMO_UPDATE), 300);
   }
+  const withdrawn = new Map<string, Row>();
 
   function commitInbox(): void {
     state.revision += 1;
@@ -243,6 +244,9 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
     state.accounts.splice(index, 1);
     state.rows = state.rows.filter((row) => row.key.account_id !== accountId);
     state.archived = state.archived.filter((row) => row.key.account_id !== accountId);
+    for (const key of Array.from(withdrawn.keys())) {
+      if (key.startsWith(`${accountId}:`)) withdrawn.delete(key);
+    }
     state.statuses = state.statuses.filter((entry) => entry.account_id !== accountId);
     commitInbox();
     emitSync();
@@ -342,12 +346,21 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
     const now = liveNow();
     for (const key of keys) {
       const index = state.rows.findIndex((row) => sameKey(row.key, key));
-      if (index < 0) continue;
-      const [removed] = state.rows.splice(index, 1);
-      if (removed === undefined) continue;
-      removed.archived_at = now;
-      state.archived.unshift(removed);
-      changed = true;
+      if (index >= 0) {
+        const [removed] = state.rows.splice(index, 1);
+        if (removed === undefined) continue;
+        removed.archived_at = now;
+        state.archived.unshift(removed);
+        changed = true;
+        continue;
+      }
+      const stored = withdrawn.get(`${key.account_id}:${key.id}`);
+      if (stored !== undefined) {
+        withdrawn.delete(`${key.account_id}:${key.id}`);
+        stored.archived_at = now;
+        state.archived.unshift(stored);
+        changed = true;
+      }
     }
     if (changed) {
       syncMarks(state);
@@ -363,7 +376,11 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
       const [restored] = state.archived.splice(index, 1);
       if (restored === undefined) continue;
       restored.archived_at = null;
-      state.rows.push(restored);
+      if (restored.state === "open") {
+        state.rows.push(restored);
+      } else {
+        withdrawn.set(`${key.account_id}:${key.id}`, restored);
+      }
       changed = true;
     }
     if (changed) {

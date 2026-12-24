@@ -19,6 +19,7 @@ import type { Ask } from "@/api/types";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { askLine, type AskIcon } from "@/lib/asks";
+import { formatExactTime } from "@/lib/format";
 
 const props = defineProps<{
   ask: Ask;
@@ -30,7 +31,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   open: [askKey: string];
-  "open-github": [url: string];
+  "open-url": [url: string];
 }>();
 
 const ASK_ICONS: Record<AskIcon, Component> = {
@@ -63,7 +64,7 @@ function onClick(event: MouseEvent): void {
   event.stopPropagation();
   if (event.metaKey || event.ctrlKey) {
     event.preventDefault();
-    emit("open-github", props.ask.url);
+    emit("open-url", props.ask.url);
     return;
   }
   emit("open", props.ask.key);
@@ -72,7 +73,7 @@ function onClick(event: MouseEvent): void {
 function onAuxClick(event: MouseEvent): void {
   event.stopPropagation();
   event.preventDefault();
-  emit("open-github", props.ask.url);
+  emit("open-url", props.ask.url);
 }
 </script>
 
@@ -120,27 +121,19 @@ function onAuxClick(event: MouseEvent): void {
         <template v-else>{{ segment.text }}</template>
       </template>
     </span>
-    <span class="ask__time">{{ line.time }}</span>
+    <PRismTooltip
+      v-if="props.active"
+      :text="formatExactTime(props.ask.at)"
+      :as-child="true"
+    >
+      <span class="ask__time">{{ line.time }}</span>
+    </PRismTooltip>
+    <span v-else class="ask__time">{{ line.time }}</span>
     <span v-if="line.countLabel !== null" class="ask__count">{{ line.countLabel }}</span>
   </button>
 </template>
 
 <style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon--sm {
-  width: 14px;
-  height: 14px;
-}
 
 .ask {
   display: flex;
@@ -207,6 +200,7 @@ function onAuxClick(event: MouseEvent): void {
 .ask__quote {
   color: var(--text);
   quotes: none;
+  margin-left: 0.3em;
 }
 
 .ask__time {

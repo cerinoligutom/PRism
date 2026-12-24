@@ -32,8 +32,9 @@ describe("KeyboardShortcutsDialog", () => {
       "Previous pull request",
       "Open the pane",
       "Open on GitHub",
+      "Open on Unravel",
       "Mark the first conversation as done",
-      "Archive",
+      "Archive or take out of the archive",
       "Search or filter",
       "Leave the search field or close the pane",
       "Sync now",
@@ -41,6 +42,7 @@ describe("KeyboardShortcutsDialog", () => {
     ]) {
       expect(text).toContain(label);
     }
+    expect(text).toContain("F5");
     const close = Array.from(document.body.querySelectorAll("button")).find(
       (button) => button.textContent?.trim() === "Close",
     );

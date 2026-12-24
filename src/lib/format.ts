@@ -35,6 +35,14 @@ export function formatRelativeAgo(
   return short === "now" ? "now" : `${short} ago`;
 }
 
+/** Exact local date and time, for tooltips. */
+export function formatExactTime(unixSeconds: number): string {
+  return new Intl.DateTimeFormat("en-AU", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(unixSeconds * 1000));
+}
+
 /** Local wall clock as `HH:MM`. */
 export function formatClock(unixSeconds: number): string {
   const date = new Date(unixSeconds * 1000);

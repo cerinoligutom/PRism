@@ -1,12 +1,13 @@
-import { defineComponent, h, nextTick } from "vue";
-import { mount } from "@vue/test-utils";
+import { defineComponent, h, nextTick, ref, type Ref } from "vue";
+import { mount, type VueWrapper } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
-import { createMemoryHistory, createRouter } from "vue-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryHistory, createRouter, useRoute, type Router } from "vue-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Inbox, PullRequestKey, Row } from "@/api/types";
 import { makeTestAsk, makeTestRow } from "@/lib/testFixtures";
 import { keyText } from "@/lib/keys";
+import { unravelUrl } from "@/lib/links";
 
 const backendMock = vi.hoisted(() => ({
   getInbox: vi.fn<() => Promise<Inbox>>(),
@@ -15,7 +16,8 @@ const backendMock = vi.hoisted(() => ({
   markDone: vi.fn<(key: PullRequestKey, asks: readonly string[]) => Promise<void>>(),
   undoDone: vi.fn(),
   archive: vi.fn<(keys: readonly PullRequestKey[]) => Promise<void>>(),
-  unarchive: vi.fn(),
+  unarchive: vi.fn<(keys: readonly PullRequestKey[]) => Promise<void>>(),
+  getArchive: vi.fn<() => Promise<Row[]>>(),
   on: vi.fn(() => () => undefined),
   getSyncStatus: vi.fn(),
   syncNow: vi.fn<() => Promise<void>>(),
@@ -24,32 +26,36 @@ const backendMock = vi.hoisted(() => ({
 
 vi.mock("@/api", () => ({ backend: backendMock }));
 
+import { useArchiveStore } from "@/stores/archive";
 import { useInboxStore } from "@/stores/inbox";
 import { useSyncStore } from "@/stores/sync";
 import { useKeyboardShortcuts } from "./useKeyboardShortcuts";
 
 const KEY_A: PullRequestKey = { account_id: 1, id: "PR_a" };
 const KEY_B: PullRequestKey = { account_id: 1, id: "PR_b" };
+const KEY_C: PullRequestKey = { account_id: 1, id: "PR_c" };
 
-function rows(): Row[] {
+function row(key: PullRequestKey, number: number, title: string): Row {
+  return makeTestRow({
+    key,
+    title,
+    owner: "acme",
+    repo: "web",
+    number,
+    url: `https://github.com/acme/web/pull/${number}`,
+    asks: [makeTestAsk({ key: `done-${number}`, kind: "reply" })],
+  });
+}
+
+function defaultRows(): Row[] {
   return [
-    makeTestRow({
-      key: KEY_A,
-      title: "First row",
-      asks: [
-        makeTestAsk({ key: "review", kind: "review_requested" }),
-        makeTestAsk({ key: "reply-1", kind: "reply" }),
-      ],
-    }),
-    makeTestRow({ key: KEY_B, title: "Second row", asks: [] }),
+    row(KEY_A, 1, "First row"),
+    row(KEY_B, 2, "Second row"),
+    row(KEY_C, 3, "Third row"),
   ];
 }
 
-function keydown(
-  target: EventTarget,
-  key: string,
-  init: KeyboardEventInit = {},
-): KeyboardEvent {
+function keydown(target: EventTarget, key: string, init: KeyboardEventInit = {}): KeyboardEvent {
   const event = new KeyboardEvent("keydown", {
     key,
     bubbles: true,
@@ -60,24 +66,44 @@ function keydown(
   return event;
 }
 
-async function setup(initialPath = "/") {
+function settle(ms = 30): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+interface Harness {
+  wrapper: VueWrapper;
+  router: Router;
+  rows: Ref<Row[]>;
+  state: { shortcutsOpened: number; searchFocused: number };
+}
+
+const mounted: VueWrapper[] = [];
+
+async function setup(
+  initialPath = "/",
+  initialRows: Row[] = defaultRows(),
+): Promise<Harness> {
   const pinia = createPinia();
   setActivePinia(pinia);
   const inbox = useInboxStore();
-  inbox.inbox = { revision: 1, rows: rows(), new_count: 0 };
+  inbox.inbox = { revision: 1, rows: initialRows, new_count: 0 };
+  const archive = useArchiveStore();
+  archive.rows = initialRows.map((item) => ({ ...item, archived_at: 1_000 }));
   const sync = useSyncStore();
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: "/", component: defineComponent({ render: () => h("div") }) },
-      { path: "/plain", component: defineComponent({ render: () => h("div") }) },
+      { path: "/", name: "inbox", component: defineComponent({ render: () => h("div") }) },
+      { path: "/archive", name: "archive", component: defineComponent({ render: () => h("div") }) },
     ],
   });
   await router.push(initialPath);
   await router.isReady();
-  const state = { shortcutsOpened: 0, searchFocused: 0, rowClicks: [] as string[] };
+  const rows = ref<Row[]>(initialRows);
+  const state = { shortcutsOpened: 0, searchFocused: 0 };
   const Host = defineComponent({
     setup() {
+      const route = useRoute();
       useKeyboardShortcuts({
         openShortcuts: () => {
           state.shortcutsOpened += 1;
@@ -91,29 +117,33 @@ async function setup(initialPath = "/") {
               state.searchFocused += 1;
             },
           }),
-          ...rows().map((row) =>
+          ...rows.value.map((item) =>
             h(
               "article",
               {
-                "data-row-key": keyText(row.key),
-                "data-row-url": row.url,
+                "data-row-key": keyText(item.key),
+                "data-row-url": item.url,
+                "data-row-unravel": unravelUrl(item),
+                "data-row-done-ask": item.asks[0]?.key ?? "",
               },
               [
                 h(
                   "a",
                   {
                     "data-row-title": "",
-                    href: row.url,
-                    onClick: (event: Event) => {
-                      event.preventDefault();
-                      state.rowClicks.push(row.key.id);
-                    },
+                    href: item.url,
+                    onClick: (event: Event) => event.preventDefault(),
                   },
-                  row.title,
+                  item.title,
                 ),
               ],
             ),
           ),
+          route.query.pr
+            ? h("aside", { class: "detail" }, [
+                h("div", { "data-pane-scroll": "", tabindex: "0" }, "pane"),
+              ])
+            : null,
         ]);
     },
   });
@@ -121,114 +151,261 @@ async function setup(initialPath = "/") {
     attachTo: document.body,
     global: { plugins: [pinia, router] },
   });
+  mounted.push(wrapper);
   await nextTick();
-  return { wrapper, router, inbox, sync, state };
+  void sync;
+  return { wrapper, router, rows, state };
+}
+
+async function titleOf(key: PullRequestKey): Promise<HTMLElement> {
+  const element = document.querySelector<HTMLElement>(
+    `[data-row-key="${keyText(key)}"] [data-row-title]`,
+  );
+  if (element === null) throw new Error("missing row title");
+  return element;
 }
 
 describe("useKeyboardShortcuts", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     document.body.innerHTML = "";
+    document.title = "PRism";
     backendMock.markDone.mockResolvedValue(undefined);
     backendMock.archive.mockResolvedValue(undefined);
-    backendMock.openUrl.mockResolvedValue(undefined);
+    backendMock.unarchive.mockResolvedValue(undefined);
     backendMock.syncNow.mockResolvedValue(undefined);
+    backendMock.openUrl.mockResolvedValue(undefined);
   });
 
-  it("moves between row titles with j/k and the arrows, and opens with Enter", async () => {
-    const { wrapper, state } = await setup();
-    const titles = wrapper.findAll("[data-row-title]");
-    expect(titles).toHaveLength(2);
+  afterEach(() => {
+    while (mounted.length > 0) mounted.pop()?.unmount();
+    document.body.innerHTML = "";
+  });
+
+  it("moves through rows with j/k and the arrow keys", async () => {
+    await setup();
+    keydown(window, "j");
+    expect(document.activeElement).toBe(await titleOf(KEY_A));
+    keydown(window, "ArrowDown");
+    expect(document.activeElement).toBe(await titleOf(KEY_B));
+    keydown(window, "k");
+    expect(document.activeElement).toBe(await titleOf(KEY_A));
+    keydown(window, "ArrowUp");
+    expect(document.activeElement).toBe(await titleOf(KEY_A));
+    keydown(window, "k");
+    expect(document.activeElement).toBe(await titleOf(KEY_A));
+  });
+
+  it("starts j at the top or at the open row when nothing has focus", async () => {
+    const { router } = await setup("/?pr=1:PR_b");
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_b");
+    keydown(window, "j");
+    expect(document.activeElement).toBe(await titleOf(KEY_C));
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_c");
+
+    const second = await setup("/");
+    keydown(window, "j");
+    expect(document.activeElement).toBe(await titleOf(KEY_A));
+    void second;
+  });
+
+  it("shows the next pull request while the pane is open, replacing history", async () => {
+    const { router } = await setup();
+    keydown(window, "j");
+    keydown(window, "Enter");
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_a");
+    expect(document.activeElement?.hasAttribute("data-pane-scroll")).toBe(true);
 
     keydown(window, "j");
-    expect(document.activeElement).toBe(titles[0]?.element);
-    keydown(window, "ArrowDown");
-    expect(document.activeElement).toBe(titles[1]?.element);
-    keydown(window, "k");
-    expect(document.activeElement).toBe(titles[0]?.element);
-    keydown(window, "ArrowUp");
-    expect(document.activeElement).toBe(titles[0]?.element);
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_b");
+    expect(document.activeElement).toBe(await titleOf(KEY_B));
 
-    keydown(window, "Enter");
-    expect(state.rowClicks).toEqual(["PR_a"]);
-    wrapper.unmount();
+    router.back();
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBeUndefined();
   });
 
-  it("opens GitHub with o and archives with e", async () => {
-    const { wrapper } = await setup();
+  it("leaves arrow keys to scroll inside the pane", async () => {
+    const { router } = await setup();
+    keydown(window, "j");
+    keydown(window, "Enter");
+    await settle();
+    const pane = document.querySelector<HTMLElement>("[data-pane-scroll]");
+    if (pane === null) throw new Error("missing pane");
+    pane.focus();
+    const event = keydown(pane, "ArrowDown");
+    expect(event.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(pane);
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_a");
+  });
+
+  it("takes no keys on a page without rows", async () => {
+    await setup("/", []);
+    const down = keydown(window, "ArrowDown");
+    const up = keydown(window, "ArrowUp");
+    const j = keydown(window, "j");
+    expect(down.defaultPrevented).toBe(false);
+    expect(up.defaultPrevented).toBe(false);
+    expect(j.defaultPrevented).toBe(false);
+  });
+
+  it("opens the pane with Enter and returns focus to the row with Escape", async () => {
+    const { router } = await setup();
+    keydown(window, "j");
+    keydown(window, "Enter");
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_a");
+    expect(document.activeElement?.hasAttribute("data-pane-scroll")).toBe(true);
+
+    keydown(window, "Escape");
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBeUndefined();
+    expect(document.activeElement).toBe(await titleOf(KEY_A));
+  });
+
+  it("opens GitHub and Unravel from a row and from the pane", async () => {
+    const { router } = await setup();
     keydown(window, "j");
     keydown(window, "o");
-    await nextTick();
-    expect(backendMock.openUrl).toHaveBeenCalledWith(
-      "https://github.com/acme/web/pull/1",
+    expect(backendMock.openUrl).toHaveBeenLastCalledWith("https://github.com/acme/web/pull/1");
+    keydown(window, "u");
+    expect(backendMock.openUrl).toHaveBeenLastCalledWith(
+      "https://www.unravel.sh/acme/web/pull/1",
     );
 
-    keydown(window, "e");
-    await nextTick();
-    expect(backendMock.archive).toHaveBeenCalledWith([KEY_A]);
-    wrapper.unmount();
+    keydown(window, "Enter");
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_a");
+    backendMock.openUrl.mockClear();
+    keydown(window, "o");
+    expect(backendMock.openUrl).toHaveBeenCalledWith("https://github.com/acme/web/pull/1");
+    keydown(window, "u");
+    expect(backendMock.openUrl).toHaveBeenCalledWith(
+      "https://www.unravel.sh/acme/web/pull/1",
+    );
   });
 
-  it("marks the first conversation ask as done with d", async () => {
-    const { wrapper } = await setup();
+  it("marks the first conversation done with d from the row or pane", async () => {
+    const { router } = await setup();
     keydown(window, "j");
     keydown(window, "d");
     await nextTick();
-    expect(backendMock.markDone).toHaveBeenCalledWith(KEY_A, ["reply-1"]);
-    wrapper.unmount();
+    expect(backendMock.markDone).toHaveBeenCalledWith(KEY_A, ["done-1"]);
+
+    keydown(window, "Enter");
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_a");
+    keydown(window, "d");
+    await nextTick();
+    expect(backendMock.markDone).toHaveBeenCalledTimes(2);
+  });
+
+  it("archives three rows with three e presses and moves focus along", async () => {
+    await setup();
+    keydown(window, "j");
+    keydown(window, "e");
+    keydown(window, "e");
+    keydown(window, "e");
+    await settle();
+    expect(backendMock.archive.mock.calls.map((call) => call[0]?.[0]?.id)).toEqual([
+      "PR_a",
+      "PR_b",
+      "PR_c",
+    ]);
+    expect(document.activeElement).toBe(await titleOf(KEY_B));
+  });
+
+  it("moves focus to the next row when d removes the current row", async () => {
+    const { rows } = await setup();
+    backendMock.markDone.mockImplementation(async () => {
+      rows.value = rows.value.filter((item) => item.key.id !== "PR_a");
+      await nextTick();
+    });
+    keydown(window, "j");
+    keydown(window, "d");
+    await settle(120);
+    expect(document.activeElement).toBe(await titleOf(KEY_B));
+  });
+
+  it("archives the open row with e from the pane and shows the row that takes its place", async () => {
+    const { router } = await setup();
+    keydown(window, "j");
+    keydown(window, "Enter");
+    await settle();
+    keydown(window, "e");
+    await settle();
+    expect(backendMock.archive).toHaveBeenCalledWith([KEY_A]);
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_b");
+  });
+
+  it("takes out of the archive with e on the archive page", async () => {
+    const { router } = await setup("/archive");
+    keydown(window, "j");
+    keydown(window, "e");
+    await settle(60);
+    expect(backendMock.unarchive).toHaveBeenCalledWith([KEY_A]);
+    expect(backendMock.archive).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.path).toBe("/archive");
   });
 
   it("focuses the search field with / and with the platform chord", async () => {
-    const { wrapper, state } = await setup();
+    const { state } = await setup();
     keydown(window, "/");
     expect(state.searchFocused).toBe(1);
-    document.body.focus();
+    (document.activeElement as HTMLElement | null)?.blur();
     keydown(window, "k", { metaKey: true });
     expect(state.searchFocused).toBe(2);
-    document.body.focus();
+    (document.activeElement as HTMLElement | null)?.blur();
     keydown(window, "k", { ctrlKey: true });
     expect(state.searchFocused).toBe(3);
-    wrapper.unmount();
   });
 
-  it("closes the pane with Escape", async () => {
-    const { wrapper, router } = await setup("/?pr=1:PR_a");
-    expect(router.currentRoute.value.query.pr).toBe("1:PR_a");
-    keydown(window, "Escape");
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(router.currentRoute.value.query.pr).toBeUndefined();
-    wrapper.unmount();
-  });
-
-  it("opens the shortcuts dialog with ? and syncs with the platform chord", async () => {
-    const { wrapper, state } = await setup();
+  it("opens the shortcuts dialog with ?", async () => {
+    const { state } = await setup();
     keydown(window, "?");
     expect(state.shortcutsOpened).toBe(1);
-
-    keydown(window, "r", { metaKey: true });
-    await nextTick();
-    expect(backendMock.syncNow).toHaveBeenCalledOnce();
-    keydown(window, "r", { ctrlKey: true });
-    await nextTick();
-    expect(backendMock.syncNow).toHaveBeenCalledTimes(2);
-    wrapper.unmount();
   });
 
-  it("ignores shortcuts while typing in a field or with a dialog open", async () => {
-    const { wrapper, state } = await setup();
-    const input = wrapper.get("input");
-    const event = keydown(input.element, "j");
-    expect(event.defaultPrevented).toBe(false);
-    expect(document.activeElement).not.toBe(wrapper.get("[data-row-title]").element);
+  it("syncs with Cmd/Ctrl+R and F5 everywhere, even while typing or in a dialog", async () => {
+    await setup();
+    const input = document.querySelector<HTMLElement>("[data-search-input]");
+    if (input === null) throw new Error("missing search");
+    const chord = keydown(input, "r", { metaKey: true });
+    expect(chord.defaultPrevented).toBe(true);
+    expect(backendMock.syncNow).toHaveBeenCalledTimes(1);
+
+    const ctrl = keydown(window, "r", { ctrlKey: true });
+    expect(ctrl.defaultPrevented).toBe(true);
+    expect(backendMock.syncNow).toHaveBeenCalledTimes(2);
+
+    const f5 = keydown(window, "F5");
+    expect(f5.defaultPrevented).toBe(true);
+    expect(backendMock.syncNow).toHaveBeenCalledTimes(3);
 
     const dialog = document.createElement("div");
     dialog.setAttribute("role", "dialog");
     document.body.appendChild(dialog);
-    keydown(window, "j");
-    expect(document.activeElement).not.toBe(wrapper.get("[data-row-title]").element);
+    const inDialog = keydown(dialog, "r", { metaKey: true });
+    expect(inDialog.defaultPrevented).toBe(true);
+    expect(backendMock.syncNow).toHaveBeenCalledTimes(4);
+  });
+
+  it("ignores bare shortcuts while typing in a field or with a dialog open", async () => {
+    const { state } = await setup();
+    const input = document.querySelector<HTMLElement>("[data-search-input]");
+    if (input === null) throw new Error("missing search");
+    input.focus();
+    const inInput = keydown(input, "j");
+    expect(inInput.defaultPrevented).toBe(false);
+    expect(document.activeElement).toBe(input);
+
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.appendChild(dialog);
     keydown(window, "?");
     expect(state.shortcutsOpened).toBe(0);
-    dialog.remove();
-    wrapper.unmount();
   });
 });

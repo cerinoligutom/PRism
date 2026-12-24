@@ -34,6 +34,34 @@ describe("ListEmpty", () => {
     );
   });
 
+  it("says nothing needs you and points at the lists", () => {
+    const wrapper = mount(ListEmpty, { props: { state: { kind: "other-lists" } } });
+    expect(wrapper.get(".empty__title").text()).toBe("Nothing needs you right now");
+    expect(wrapper.get(".empty__text").text()).toBe(
+      "Your other pull requests are in the lists on the left.",
+    );
+  });
+
+  it("describes an empty archive with the configured retention", () => {
+    const withDays = mount(ListEmpty, {
+      props: { state: { kind: "archive", afterDays: 30 } },
+    });
+    expect(withDays.get(".empty__title").text()).toBe("The archive is empty");
+    expect(withDays.get(".empty__text").text()).toBe(
+      "Pull requests that were merged or closed move here after 30 days without an update.",
+    );
+    const oneDay = mount(ListEmpty, {
+      props: { state: { kind: "archive", afterDays: 1 } },
+    });
+    expect(oneDay.get(".empty__text").text()).toBe(
+      "Pull requests that were merged or closed move here after 1 day without an update.",
+    );
+    const off = mount(ListEmpty, {
+      props: { state: { kind: "archive", afterDays: 0 } },
+    });
+    expect(off.get(".empty__text").text()).toBe("Pull requests you archive show up here.");
+  });
+
   it("shows nothing matches and clears the search", async () => {
     const wrapper = mount(ListEmpty, { props: { state: { kind: "search" } } });
     expect(wrapper.text()).toContain("Nothing matches");

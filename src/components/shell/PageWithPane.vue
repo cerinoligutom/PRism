@@ -7,6 +7,14 @@ import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
 import { keyText, sameKey } from "@/lib/keys";
 import { useInboxStore } from "@/stores/inbox";
 
+const props = withDefaults(
+  defineProps<{
+    /** Rows from the page, so a pane for an archived or listed row has a title at once. */
+    rows?: readonly Row[];
+  }>(),
+  { rows: undefined },
+);
+
 const MIN_LIST = 380;
 const MIN_PANE = 440;
 const DEFAULT_RATIO = 5 / 11;
@@ -20,6 +28,10 @@ const { current } = useOpenPullRequest();
 const row = computed<Row | null>(() => {
   const open = current.value;
   if (open === null) return null;
+  if (props.rows !== undefined) {
+    const fromPage = props.rows.find((item) => sameKey(item.key, open.key));
+    if (fromPage !== undefined) return fromPage;
+  }
   return inbox.rows.find((item) => sameKey(item.key, open.key)) ?? null;
 });
 

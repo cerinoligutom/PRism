@@ -3,10 +3,13 @@ import { describe, expect, it } from "vitest";
 
 import type { Row } from "@/api/types";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
+import { formatExactTime } from "@/lib/format";
+import { unravelUrl } from "@/lib/links";
 import { makeTestAsk, makeTestPerson, makeTestRow, makeTestWaiting } from "@/lib/testFixtures";
 import InboxRow from "./InboxRow.vue";
 
 const NOW = 1_000_000;
+const DAY = 86_400;
 
 function replyAsk(key: string, path = "src/worker.rs") {
   return makeTestAsk({
@@ -23,6 +26,16 @@ function replyAsk(key: string, path = "src/worker.rs") {
   });
 }
 
+const LABELS = [
+  "performance",
+  "frontend",
+  "backend",
+  "docs",
+  "dependencies",
+  "security",
+  "tests",
+].map((name, index) => ({ name, color: `a371f${index}` }));
+
 function sampleRow(overrides: Partial<Row> = {}): Row {
   return makeTestRow({
     key: { account_id: 1, id: "PR_1" },
@@ -35,13 +48,13 @@ function sampleRow(overrides: Partial<Row> = {}): Row {
     status: "changes_requested",
     status_since: NOW - 4 * 3600,
     updated_at: NOW - 4 * 3600,
-    opened_at: NOW - 3 * 86_400,
+    opened_at: NOW - 3 * DAY,
     url: "https://github.com/acme/web/pull/482",
     additions: 847,
     deletions: 203,
     head_branch: "perf/cache-pairs",
     base_branch: "main",
-    labels: [{ name: "performance", color: "a371f7" }],
+    labels: [LABELS[0] ?? { name: "performance", color: "a371f7" }],
     threads: { needs_you: 2, open: 3, resolved: 7 },
     reviewers: [
       {
@@ -50,6 +63,12 @@ function sampleRow(overrides: Partial<Row> = {}): Row {
         progress: "changes_requested",
         at: NOW - 4 * 3600,
       },
+      {
+        reviewer: { kind: "person", name: "ada", avatar_url: null },
+        is_you: false,
+        progress: "approved",
+        at: NOW - 3 * 3600,
+      },
     ],
     checks: { state: "passed", total: 12, passed: 12, failed: 0, running: 0 },
     asks: [replyAsk("a1"), replyAsk("a2"), replyAsk("a3")],
@@ -57,14 +76,23 @@ function sampleRow(overrides: Partial<Row> = {}): Row {
   });
 }
 
-function mountRow(row = sampleRow(), compact = false, open = false) {
+function mountRow(
+  row = sampleRow(),
+  options: { compact?: boolean; open?: boolean; archived?: boolean } = {},
+) {
   return mount(InboxRow, {
-    props: { row, now: NOW, compact, open },
+    props: {
+      row,
+      now: NOW,
+      compact: options.compact ?? false,
+      open: options.open ?? false,
+      archived: options.archived ?? false,
+    },
   });
 }
 
 describe("InboxRow", () => {
-  it("shows the title, labels, meta and stats", () => {
+  it("shows the title, labels, meta, gaps and stats", () => {
     const wrapper = mountRow();
     const title = wrapper.get("[data-row-title]");
     expect(title.text()).toBe("Cache GraphQL answers by cursor pair");
@@ -73,35 +101,42 @@ describe("InboxRow", () => {
       "Cache GraphQL answers by cursor pair, new",
     );
     expect(wrapper.text()).toContain("performance");
-    expect(wrapper.get(".row__meta").text()).toContain("acme/web");
-    expect(wrapper.get(".row__meta").text()).toContain("#482");
-    expect(wrapper.get(".row__meta").text()).toContain("you");
-    expect(wrapper.get(".row__meta").text()).toContain("+847");
-    expect(wrapper.get(".row__meta").text()).toContain("-203");
+    const meta = wrapper.get(".row__meta").text();
+    expect(meta).toContain("acme/web");
+    expect(meta).toContain("#482");
+    expect(meta).toContain("you");
+    expect(meta).toContain("+847 -203");
     expect(wrapper.get(".row__stats").text()).toContain("5 open");
     expect(wrapper.get(".row__stats").text()).toContain("Changes requested");
-    expect(wrapper.findAll('[role="img"]').map((item) => item.attributes("aria-label"))).toContain(
-      "Reviewers: ben-okafor changes requested",
-    );
-    expect(wrapper.findAll('[role="img"]').map((item) => item.attributes("aria-label"))).toContain(
-      "Checks passed: 12 of 12",
-    );
+    expect(
+      wrapper.findAll('[role="img"]').map((item) => item.attributes("aria-label")),
+    ).toContain("Reviewers: ben-okafor changes requested, ada approved");
+    expect(
+      wrapper.findAll('[role="img"]').map((item) => item.attributes("aria-label")),
+    ).toContain("Checks passed: 12 of 12");
+    const article = wrapper.get("article");
+    expect(article.attributes("data-row-key")).toBe("1:PR_1");
+    expect(article.attributes("data-row-url")).toBe("https://github.com/acme/web/pull/482");
+    expect(article.attributes("data-row-unravel")).toBe(unravelUrl(sampleRow()));
+    expect(article.attributes("data-row-done-ask")).toBe("a1");
   });
 
-  it("shows the first two asks and an N more button, or one when compact", async () => {
+  it("shows the first two asks and an N more button, or one inline when compact", async () => {
     const comfortable = mountRow();
     expect(comfortable.findAll("button.ask:not(.ask__more)")).toHaveLength(2);
     expect(comfortable.get("button.ask__more").text()).toBe("1 more");
 
-    const compact = mountRow(sampleRow(), true);
+    const compact = mountRow(sampleRow(), { compact: true });
     expect(compact.findAll("button.ask:not(.ask__more)")).toHaveLength(1);
-    expect(compact.get("button.ask__more").text()).toBe("2 more");
+    expect(compact.find("button.ask__more").exists()).toBe(false);
+    expect(compact.get("button.ask__more-inline").text()).toBe("2 more");
+    expect(compact.get(".row__asks").classes()).toContain("row__asks--compact");
 
-    await compact.get("button.ask__more").trigger("click");
+    await compact.get("button.ask__more-inline").trigger("click");
     expect(compact.emitted("open")?.[0]).toEqual([{ account_id: 1, id: "PR_1" }]);
   });
 
-  it("opens the row, opens an ask at that ask and opens GitHub with a chord", async () => {
+  it("opens the row, opens an ask at that ask and opens URLs with a chord", async () => {
     const wrapper = mountRow();
     await wrapper.get("[data-row-title]").trigger("click");
     expect(wrapper.emitted("open")?.[0]).toEqual([{ account_id: 1, id: "PR_1" }]);
@@ -115,17 +150,33 @@ describe("InboxRow", () => {
     expect(wrapper.emitted("open-ask")?.length).toBe(1);
 
     await ask?.trigger("click", { metaKey: true });
-    expect(wrapper.emitted("open-github")?.[0]).toEqual([
+    expect(wrapper.emitted("open-url")?.[0]).toEqual([
       "https://github.com/acme/web/pull/482#ask-a1",
     ]);
 
     await wrapper.get("[data-row-title]").trigger("click", { ctrlKey: true });
-    expect(wrapper.emitted("open-github")?.[1]).toEqual([
+    expect(wrapper.emitted("open-url")?.[1]).toEqual([
       "https://github.com/acme/web/pull/482",
     ]);
 
     await wrapper.get("article").trigger("auxclick", { button: 1 });
-    expect(wrapper.emitted("open-github")?.length).toBeGreaterThanOrEqual(2);
+    expect(wrapper.emitted("open-url")?.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("shows two labels at most, then +N with the other names", async () => {
+    const wrapper = mountRow(sampleRow({ labels: LABELS }));
+    expect(wrapper.findAll(".label").map((item) => item.text())).toEqual([
+      "performance",
+      "frontend",
+    ]);
+    expect(wrapper.get(".row__more--wide").text()).toBe("+5");
+    expect(wrapper.get(".row__more--narrow").text()).toBe("+6");
+    expect(wrapper.findAllComponents(PRismTooltip)).toHaveLength(0);
+
+    await wrapper.get("article").trigger("mouseenter");
+    const texts = wrapper.findAllComponents(PRismTooltip).map((item) => item.props("text"));
+    expect(texts).toContain("backend, docs, dependencies, security, tests");
+    expect(texts).toContain("frontend, backend, docs, dependencies, security, tests");
   });
 
   it("shows what it waits for when there are no asks", () => {
@@ -135,7 +186,7 @@ describe("InboxRow", () => {
         waiting: [
           makeTestWaiting({
             kind: "review",
-            since: NOW - 86_400,
+            since: NOW - DAY,
             reviewers: [{ kind: "person", name: "emeka", avatar_url: null }],
           }),
         ],
@@ -154,19 +205,33 @@ describe("InboxRow", () => {
     );
   });
 
-  it("offers GitHub and Archive on hover or focus without mounting tooltips first", async () => {
+  it("mounts row tooltips only on hover or focus and fills them with detail", async () => {
     const wrapper = mountRow();
     expect(wrapper.find('button[aria-label="Open on GitHub"]').exists()).toBe(false);
-    expect(wrapper.find('button[aria-label="Archive"]').exists()).toBe(false);
     expect(wrapper.findAllComponents(PRismTooltip)).toHaveLength(0);
 
     await wrapper.get("article").trigger("mouseenter");
-    expect(wrapper.find('button[aria-label="Open on GitHub"]').exists()).toBe(true);
-    expect(wrapper.find('button[aria-label="Archive"]').exists()).toBe(true);
-    expect(wrapper.findAllComponents(PRismTooltip).length).toBeGreaterThan(0);
+    const buttons = wrapper.findAll(".row__action");
+    expect(buttons.map((button) => button.attributes("aria-label"))).toEqual([
+      "Open on Unravel",
+      "Open on GitHub",
+      "Archive",
+    ]);
+    const texts = wrapper.findAllComponents(PRismTooltip).map((item) => item.props("text"));
+    expect(texts).toContain("Open on Unravel");
+    expect(texts).toContain("Open on GitHub");
+    expect(texts).toContain("Archive");
+    expect(texts).toContain("2 need you, 3 open, 7 resolved");
+    expect(texts).toContain("ben-okafor requested changes\nada approved");
+    expect(texts).toContain("12 of 12 passed");
+    expect(texts).toContain(formatExactTime(NOW - 3 * DAY));
+    expect(texts).toContain(formatExactTime(NOW - 4 * 3600));
+    expect(texts).toContain("src/worker.rs:12");
 
+    await wrapper.get('button[aria-label="Open on Unravel"]').trigger("click");
+    expect(wrapper.emitted("open-url")?.[0]).toEqual([unravelUrl(sampleRow())]);
     await wrapper.get('button[aria-label="Open on GitHub"]').trigger("click");
-    expect(wrapper.emitted("open-github")?.[0]).toEqual([
+    expect(wrapper.emitted("open-url")?.[1]).toEqual([
       "https://github.com/acme/web/pull/482",
     ]);
     await wrapper.get('button[aria-label="Archive"]').trigger("click");
@@ -177,5 +242,24 @@ describe("InboxRow", () => {
 
     await wrapper.get("[data-row-title]").trigger("focusin");
     expect(wrapper.find('button[aria-label="Archive"]').exists()).toBe(true);
+  });
+
+  it("renders archived rows without asks, waits or Archive, with archived time", async () => {
+    const archivedRow = sampleRow({
+      state: "merged",
+      status: "merged",
+      archived_at: NOW - 2 * DAY,
+      asks: [replyAsk("a1")],
+      waiting: [makeTestWaiting({ kind: "review" })],
+    });
+    const wrapper = mountRow(archivedRow, { archived: true });
+    expect(wrapper.find(".row__asks").exists()).toBe(false);
+    expect(wrapper.get(".status").text()).toContain("Merged");
+    expect(wrapper.get(".status__time").text()).toBe("archived 2d ago");
+    await wrapper.get("article").trigger("mouseenter");
+    expect(wrapper.find('button[aria-label="Archive"]').exists()).toBe(false);
+    expect(wrapper.find('button[aria-label="Take out of the archive"]').exists()).toBe(true);
+    await wrapper.get('button[aria-label="Take out of the archive"]').trigger("click");
+    expect(wrapper.emitted("take-out")?.[0]).toEqual([{ account_id: 1, id: "PR_1" }]);
   });
 });

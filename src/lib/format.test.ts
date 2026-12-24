@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   avatarSeed,
   formatClock,
+  formatExactTime,
   formatRelativeAgo,
   formatShortTime,
   initials,
@@ -39,6 +40,15 @@ describe("formatRelativeAgo", () => {
 
   it("uses a plain dash for a missing timestamp", () => {
     expect(formatRelativeAgo(null, NOW)).toBe("-");
+  });
+});
+
+describe("formatExactTime", () => {
+  it("formats the local date and time", () => {
+    const stamp = new Date(2026, 0, 2, 15, 7, 0).getTime() / 1000;
+    const text = formatExactTime(stamp);
+    expect(text).toContain("2026");
+    expect(text).toContain("3:07");
   });
 });
 

@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, type Component } from "vue";
 import {
-  Archive,
-  ExternalLink,
   GitMerge,
   GitPullRequest,
   GitPullRequestClosed,
@@ -12,26 +10,41 @@ import {
 import type { Label, PullRequestKey, Row } from "@/api/types";
 import ChecksStat from "@/components/inbox/ChecksStat.vue";
 import InboxAsk from "@/components/inbox/InboxAsk.vue";
+import InboxRowActions from "@/components/inbox/InboxRowActions.vue";
 import InboxWaiting from "@/components/inbox/InboxWaiting.vue";
 import ReviewersStat from "@/components/inbox/ReviewersStat.vue";
 import ThreadStat from "@/components/inbox/ThreadStat.vue";
-import { formatRelativeAgo, formatShortTime, statusInfo } from "@/lib/format";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
+import { isConversationKind } from "@/lib/asks";
+import {
+  formatExactTime,
+  formatRelativeAgo,
+  formatShortTime,
+  statusInfo,
+} from "@/lib/format";
 import { keyText } from "@/lib/keys";
+import { unravelUrl } from "@/lib/links";
 
-const props = defineProps<{
-  row: Row;
-  now: number;
-  open: boolean;
-  compact: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    row: Row;
+    now: number;
+    open: boolean;
+    compact: boolean;
+    archived?: boolean;
+  }>(),
+  { archived: false },
+);
 
 const emit = defineEmits<{
   open: [key: PullRequestKey];
   "open-ask": [key: PullRequestKey, askKey: string];
-  "open-github": [url: string];
+  "open-url": [url: string];
   archive: [key: PullRequestKey];
+  "take-out": [key: PullRequestKey];
 }>();
 
+const actionsUnravel = computed(() => unravelUrl(props.row));
 const hovered = ref(false);
 const focused = ref(false);
 const active = computed(() => hovered.value || focused.value);
@@ -54,15 +67,41 @@ const stateIcon = computed<Component>(() => {
   }
 });
 
-const shownAsks = computed(() =>
-  props.row.asks.slice(0, props.compact ? 1 : 2),
+const shownAsks = computed(() => props.row.asks.slice(0, props.compact ? 1 : 2));
+const moreCount = computed(() => Math.max(0, props.row.asks.length - shownAsks.value.length));
+
+const firstLabel = computed<Label | null>(() => props.row.labels[0] ?? null);
+const secondLabel = computed<Label | null>(() => props.row.labels[1] ?? null);
+const wideMoreCount = computed(() => Math.max(0, props.row.labels.length - 2));
+const narrowMoreCount = computed(() => Math.max(0, props.row.labels.length - 1));
+const wideMoreText = computed(() =>
+  props.row.labels.slice(2).map((label) => label.name).join(", "),
+);
+const narrowMoreText = computed(() =>
+  props.row.labels.slice(1).map((label) => label.name).join(", "),
 );
 
-const moreCount = computed(() => Math.max(0, props.row.asks.length - shownAsks.value.length));
+const firstConversationAsk = computed(
+  () => props.row.asks.find((ask) => isConversationKind(ask.kind))?.key ?? "",
+);
 
 const titleLabel = computed(() =>
   props.row.is_new ? `${props.row.title}, new` : props.row.title,
 );
+
+const statusTimeText = computed<string>(() => {
+  if (props.archived) {
+    return `archived ${formatRelativeAgo(props.row.archived_at, props.now)}`;
+  }
+  return `for ${formatShortTime(props.row.status_since, props.now)}`;
+});
+
+const statusTimeTooltip = computed<string>(() => {
+  const at = props.archived
+    ? (props.row.archived_at ?? props.row.updated_at)
+    : props.row.status_since;
+  return formatExactTime(at);
+});
 
 function labelStyle(label: Label): string {
   return `--label: #${label.color}`;
@@ -71,7 +110,7 @@ function labelStyle(label: Label): string {
 function onRowClick(event: MouseEvent): void {
   if (event.metaKey || event.ctrlKey) {
     event.preventDefault();
-    emit("open-github", props.row.url);
+    emit("open-url", props.row.url);
     return;
   }
   emit("open", props.row.key);
@@ -79,22 +118,22 @@ function onRowClick(event: MouseEvent): void {
 
 function onRowAuxClick(event: MouseEvent): void {
   event.preventDefault();
-  emit("open-github", props.row.url);
+  emit("open-url", props.row.url);
 }
 
 function onAskOpen(askKey: string): void {
   emit("open-ask", props.row.key, askKey);
 }
 
-function onOpenGithub(url: string): void {
-  emit("open-github", url);
+function onOpenUrl(url: string): void {
+  emit("open-url", url);
 }
 
 function onMoreClick(event: MouseEvent): void {
   event.stopPropagation();
   if (event.metaKey || event.ctrlKey) {
     event.preventDefault();
-    emit("open-github", props.row.url);
+    emit("open-url", props.row.url);
     return;
   }
   emit("open", props.row.key);
@@ -116,6 +155,8 @@ function onFocusOut(event: FocusEvent): void {
     :class="{ 'row--new': props.row.is_new, 'row--open': props.open }"
     :data-row-key="keyText(props.row.key)"
     :data-row-url="props.row.url"
+    :data-row-unravel="actionsUnravel"
+    :data-row-done-ask="firstConversationAsk"
     @mouseenter="hovered = true"
     @mouseleave="hovered = false"
     @focusin="focused = true"
@@ -145,13 +186,27 @@ function onFocusOut(event: FocusEvent): void {
         >
           {{ props.row.title }}
         </a>
-        <span
-          v-for="label in props.row.labels"
-          :key="label.name"
-          class="label"
-          :style="labelStyle(label)"
-        >
-          {{ label.name }}
+        <span v-if="firstLabel !== null" class="row__labels">
+          <span class="label" :style="labelStyle(firstLabel)">{{ firstLabel.name }}</span>
+          <span
+            v-if="secondLabel !== null"
+            class="label row__label--second"
+            :style="labelStyle(secondLabel)"
+          >
+            {{ secondLabel.name }}
+          </span>
+          <template v-if="wideMoreCount > 0">
+            <PRismTooltip v-if="active" :text="wideMoreText" :as-child="true">
+              <span class="row__more row__more--wide">+{{ wideMoreCount }}</span>
+            </PRismTooltip>
+            <span v-else class="row__more row__more--wide">+{{ wideMoreCount }}</span>
+          </template>
+          <template v-if="narrowMoreCount > 0">
+            <PRismTooltip v-if="active" :text="narrowMoreText" :as-child="true">
+              <span class="row__more row__more--narrow">+{{ narrowMoreCount }}</span>
+            </PRismTooltip>
+            <span v-else class="row__more row__more--narrow">+{{ narrowMoreCount }}</span>
+          </template>
         </span>
       </div>
       <div class="row__meta">
@@ -159,36 +214,49 @@ function onFocusOut(event: FocusEvent): void {
         <span class="mono">#{{ props.row.number }}</span>
         <span aria-hidden="true">&middot;</span>
         <span class="row__author">{{ authorLogin }}</span>
-        <span class="opened">
+        <PRismTooltip
+          v-if="active"
+          :text="formatExactTime(props.row.opened_at)"
+          :as-child="true"
+        >
+          <span class="opened">
+            <span aria-hidden="true">&middot;&ensp;</span>opened
+            {{ formatRelativeAgo(props.row.opened_at, props.now) }}
+          </span>
+        </PRismTooltip>
+        <span v-else class="opened">
           <span aria-hidden="true">&middot;&ensp;</span>opened
           {{ formatRelativeAgo(props.row.opened_at, props.now) }}
         </span>
         <span class="row__size mono">
           <span aria-hidden="true">&middot;&ensp;</span>
-          <span class="add">+{{ props.row.additions }}</span>
-          <span class="del">-{{ props.row.deletions }}</span>
+          <span class="add">+{{ props.row.additions }}</span>{{ " " }}<span class="del">-{{ props.row.deletions }}</span>
         </span>
         <span class="compact-stats">
-          <ThreadStat :threads="props.row.threads" mini />
-          <ReviewersStat :reviewers="props.row.reviewers" />
-          <ChecksStat :checks="props.row.checks" />
+          <ThreadStat :threads="props.row.threads" :active="active" mini />
+          <ReviewersStat :reviewers="props.row.reviewers" :active="active" />
+          <ChecksStat :checks="props.row.checks" :active="active" />
         </span>
       </div>
     </div>
 
     <div class="row__stats">
-      <span><ThreadStat :threads="props.row.threads" /></span>
-      <span><ReviewersStat :reviewers="props.row.reviewers" /></span>
-      <span><ChecksStat :checks="props.row.checks" /></span>
+      <span><ThreadStat :threads="props.row.threads" :active="active" /></span>
+      <span><ReviewersStat :reviewers="props.row.reviewers" :active="active" /></span>
+      <span><ChecksStat :checks="props.row.checks" :active="active" /></span>
       <span class="status">
         <span :class="statusToneClass">{{ status.label }}</span>
-        <span class="status__time">for {{ formatShortTime(props.row.status_since, props.now) }}</span>
+        <PRismTooltip v-if="active" :text="statusTimeTooltip" :as-child="true">
+          <span class="status__time">{{ statusTimeText }}</span>
+        </PRismTooltip>
+        <span v-else class="status__time">{{ statusTimeText }}</span>
       </span>
     </div>
 
     <div
-      v-if="shownAsks.length > 0 || props.row.waiting.length > 0 || props.row.section === 'waiting'"
+      v-if="!props.archived && (shownAsks.length > 0 || props.row.waiting.length > 0 || props.row.section === 'waiting')"
       class="row__asks"
+      :class="{ 'row__asks--compact': props.compact }"
     >
       <InboxAsk
         v-for="ask in shownAsks"
@@ -198,58 +266,43 @@ function onFocusOut(event: FocusEvent): void {
         :now="props.now"
         :active="active"
         @open="onAskOpen"
-        @open-github="onOpenGithub"
+        @open-url="onOpenUrl"
       />
       <button
-        v-if="moreCount > 0"
+        v-if="moreCount > 0 && props.compact"
+        type="button"
+        class="ask__more-inline"
+        @click="onMoreClick"
+        @auxclick.middle.stop.prevent="onOpenUrl(props.row.url)"
+      >
+        {{ moreCount }} more
+      </button>
+      <button
+        v-if="moreCount > 0 && !props.compact"
         type="button"
         class="ask ask__more"
         @click="onMoreClick"
-        @auxclick.middle.stop.prevent="onOpenGithub(props.row.url)"
+        @auxclick.middle.stop.prevent="onOpenUrl(props.row.url)"
       >
         {{ moreCount }} more
       </button>
       <InboxWaiting v-if="props.row.asks.length === 0" :row="props.row" :now="props.now" />
     </div>
 
-    <div v-if="active" class="row__actions" @click.stop @auxclick.middle.stop>
-      <button
-        type="button"
-        class="row__action"
-        aria-label="Open on GitHub"
-        @click="onOpenGithub(props.row.url)"
-      >
-        <ExternalLink class="icon icon--sm" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        class="row__action"
-        aria-label="Archive"
-        @click="emit('archive', props.row.key)"
-      >
-        <Archive class="icon icon--sm" aria-hidden="true" />
-      </button>
-    </div>
+    <InboxRowActions
+      v-if="active"
+      :row-key="props.row.key"
+      :url="props.row.url"
+      :unravel="actionsUnravel"
+      :archived="props.archived"
+      @open-url="onOpenUrl"
+      @archive="emit('archive', $event)"
+      @take-out="emit('take-out', $event)"
+    />
   </article>
 </template>
 
 <style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon--sm {
-  width: 14px;
-  height: 14px;
-}
-
 .row {
   position: relative;
   display: grid;
@@ -259,6 +312,7 @@ function onFocusOut(event: FocusEvent): void {
   border-bottom: 1px solid var(--border-1);
   content-visibility: auto;
   contain-intrinsic-size: auto 84px;
+  cursor: default;
 }
 
 .row:hover {
@@ -306,6 +360,7 @@ function onFocusOut(event: FocusEvent): void {
 }
 
 .row__title-link {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -318,6 +373,16 @@ function onFocusOut(event: FocusEvent): void {
 
 .row--new .row__title-link {
   font-weight: 600;
+}
+
+.row__labels {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1000 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
 }
 
 .row__meta {
@@ -365,55 +430,46 @@ function onFocusOut(event: FocusEvent): void {
   min-width: 0;
 }
 
-.row__actions {
-  position: absolute;
-  top: 7px;
-  right: 12px;
-  z-index: 1;
-  display: flex;
+.row__asks--compact {
+  flex-direction: row;
+  align-items: center;
   gap: 2px;
-  padding: 2px;
-  border-radius: var(--r-2);
-  border: 1px solid var(--border-1);
-  background: var(--bg-1);
-  box-shadow: var(--shadow-1);
 }
 
-.row__action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-1);
-  background: transparent;
-  color: var(--text-faint);
-  cursor: pointer;
-}
-
-.row__action:hover {
-  background: var(--bg-3);
-  color: var(--text);
-}
-
-.row__action:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
-.label {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
+.row__labels .label {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: inline-block;
   height: 17px;
+  line-height: 17px;
   padding: 0 7px;
   border-radius: var(--r-pill);
   font-size: var(--fs-10);
   font-weight: 500;
   color: color-mix(in oklab, var(--label), var(--text-strong) 45%);
   background: color-mix(in oklab, var(--label) 16%, transparent);
+}
+
+.row__more {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 7px;
+  border-radius: var(--r-pill);
+  background: var(--bg-4);
+  color: var(--text-mute);
+  font-size: var(--fs-10);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.row__more--narrow {
+  display: none;
 }
 
 .ask__more {
@@ -433,6 +489,24 @@ function onFocusOut(event: FocusEvent): void {
 }
 
 .ask__more:hover {
+  background: var(--bg-4);
+}
+
+.ask__more-inline {
+  flex: none;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r-2);
+  background: none;
+  font-family: var(--font-sans);
+  font-size: var(--fs-11);
+  color: var(--text-faint);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ask__more-inline:hover {
   background: var(--bg-4);
 }
 
@@ -542,6 +616,18 @@ function onFocusOut(event: FocusEvent): void {
   .row__size {
     display: none;
   }
+
+  .row__labels .row__label--second {
+    display: none;
+  }
+
+  .row__labels .row__more--wide {
+    display: none;
+  }
+
+  .row__labels .row__more--narrow {
+    display: inline-flex;
+  }
 }
 
 :root[data-density="compact"] .row {
@@ -570,6 +656,18 @@ function onFocusOut(event: FocusEvent): void {
 :root[data-density="compact"] .opened,
 :root[data-density="compact"] .row__size {
   display: none;
+}
+
+:root[data-density="compact"] .row__labels .row__label--second {
+  display: none;
+}
+
+:root[data-density="compact"] .row__labels .row__more--wide {
+  display: none;
+}
+
+:root[data-density="compact"] .row__labels .row__more--narrow {
+  display: inline-flex;
 }
 
 :root[data-density="compact"] .row__asks {

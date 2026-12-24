@@ -17,6 +17,7 @@ export default defineConfig({
   test: {
     environment: "happy-dom",
     include: ["src/**/*.test.ts"],
+    setupFiles: ["src/testing/fixedClock.ts"],
   },
   clearScreen: false,
   server: {
