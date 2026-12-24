@@ -152,6 +152,13 @@ describe("search tokens", () => {
     expect(matches("-is:stale", row())).toBe(true);
   });
 
+  it.each(["is:", "is:f", "IS:FAIL", "-is:", "author:", "repo:", 'label:"', "web is:dra"])(
+    "filters nothing with %s, which is still being typed",
+    (text) => {
+      expect(matches(text, row())).toBe(true);
+    },
+  );
+
   it("treats unknown tokens as ordinary words", () => {
     const item = row({ title: "Fix foo:bar and is:banana" });
     expect(matches("foo:bar", item)).toBe(true);

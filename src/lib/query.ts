@@ -72,6 +72,15 @@ function normalise(value: string): string {
     .toLowerCase();
 }
 
+/** `is:fai` filters nothing yet, otherwise the list goes blank on the way to `is:failing`. */
+function isUnfinished(key: SearchKey, value: string): boolean {
+  if (value.length === 0) return true;
+  if (key !== "is") return false;
+  const typed = value.toLowerCase();
+  return !IS_VALUES.has(typed) && [...IS_VALUES].some((known) => known.startsWith(typed));
+}
+
+/** Null for a filter that's still being typed. */
 function parseToken(rawToken: string): Token | null {
   let body = rawToken;
   let negated = false;
@@ -85,7 +94,8 @@ function parseToken(rawToken: string): Token | null {
     const rawValue = body.slice(colon + 1);
     const value = unquote(rawValue);
     const searchKey = asSearchKey(key);
-    if (searchKey !== null && value.length > 0) {
+    if (searchKey !== null) {
+      if (isUnfinished(searchKey, value)) return null;
       if (searchKey === "is" && !IS_VALUES.has(value.toLowerCase())) {
         return { kind: "plain", value: unquote(body), negated };
       }
