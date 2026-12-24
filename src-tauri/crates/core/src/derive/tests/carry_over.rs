@@ -92,12 +92,34 @@ fn mergeable_and_merge_state_carry_over_for_the_same_head_sha_when_unknown() {
 }
 
 #[test]
-fn conflicting_since_starts_when_conflicts_are_seen_and_clears_with_them() {
-    let mut next = mine("p");
-    next.mergeable = Mergeable::Conflicting;
-    derive_carry_over(None, &mut next, 1234);
-    assert_eq!(next.observed.conflicting_since, Some(1234));
+fn conflicts_count_from_now_only_if_there_were_none_before() {
+    let last_time = |mergeable| {
+        let mut previous = mine("p");
+        previous.mergeable = mergeable;
+        Some(previous)
+    };
+    for (previous, updated_at, expected) in [
+        (None, 300, 300),
+        (None, 5000, 1234),
+        (last_time(Mergeable::Unknown), 300, 300),
+        (last_time(Mergeable::Unknown), 5000, 1234),
+        (last_time(Mergeable::Yes), 300, 1234),
+    ] {
+        let before = previous.as_ref().map(|previous| previous.mergeable);
+        let mut next = mine("p");
+        next.updated_at = updated_at;
+        next.mergeable = Mergeable::Conflicting;
+        derive_carry_over(previous.as_ref(), &mut next, 1234);
+        assert_eq!(
+            next.observed.conflicting_since,
+            Some(expected),
+            "{before:?}, updated at {updated_at}"
+        );
+    }
+}
 
+#[test]
+fn conflicting_since_stays_as_long_as_there_are_conflicts() {
     let mut previous = mine("p");
     previous.mergeable = Mergeable::Conflicting;
     previous.observed.conflicting_since = Some(500);

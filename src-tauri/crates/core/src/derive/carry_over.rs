@@ -25,13 +25,24 @@ pub(crate) fn carry_over(previous: Option<&PullRequest>, next: &mut PullRequest,
         }
     }
 
-    next.observed.conflicting_since = if next.mergeable == Mergeable::Conflicting {
-        previous
-            .and_then(|previous| previous.observed.conflicting_since)
-            .or(Some(now))
+    next.observed.conflicting_since = carry_conflicting_since(previous, next, now);
+}
+
+fn carry_conflicting_since(
+    previous: Option<&PullRequest>,
+    next: &PullRequest,
+    now: Timestamp,
+) -> Option<Timestamp> {
+    if next.mergeable != Mergeable::Conflicting {
+        return None;
+    }
+    let known = previous.and_then(|previous| previous.observed.conflicting_since);
+    let had_none = previous.is_some_and(|previous| previous.mergeable == Mergeable::Yes);
+    known.or(Some(if had_none {
+        now
     } else {
-        None
-    };
+        now.min(next.updated_at)
+    }))
 }
 
 fn carry_head_since(

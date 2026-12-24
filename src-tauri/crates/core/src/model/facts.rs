@@ -309,7 +309,8 @@ pub struct Observed {
     /// For each resolved thread, by id: when its last comment was written at the
     /// time PRism first saw it resolved. Anything later was written afterwards.
     pub resolved: BTreeMap<String, Timestamp>,
-    /// When PRism first saw the conflicts.
+    /// When PRism first saw the conflicts, or when the pull request was last
+    /// updated if that was earlier and they may have been there all along.
     pub conflicting_since: Option<Timestamp>,
     /// When PRism first saw the head commit, or when the pull request was last
     /// updated if that was earlier.
