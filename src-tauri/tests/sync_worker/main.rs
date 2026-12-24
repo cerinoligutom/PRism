@@ -7,311 +7,45 @@
 //!    and SQLite persistence (including the derived latest-status-change).
 //! 2. The per-account isolation contract: one account erroring does not stop
 //!    another account's task — using the worker's own `EmitSink` / `WorkerHandle`.
-//! 3. The 20% rate-budget guard: a 50-repo simulated cycle stays under the
-//!    threshold; below threshold the worker emits a warning and skips.
-//! 4. A 401 from upstream maps to the `Unauthorized` outcome and fires the
+//! 3. A 401 from upstream maps to the `Unauthorized` outcome and fires the
 //!    reauth notifier exactly once.
 
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use prism_lib::auth::keychain::{KeychainBackend, MockKeychain};
 use prism_lib::auth::oauth::OAuthClient;
-use prism_lib::auth::store::{Account, AccountStore, SqlAccountStore};
+use prism_lib::auth::store::Account;
 use prism_lib::auth::tokens::Credential;
 use prism_lib::auth::KeychainTokenSource;
-use prism_lib::db::{open_at, DbHandle};
-use prism_lib::github::{
-    AccountHandle, EtagStore, GitHubClient, GitHubError, InMemoryEtagStore, StaticTokenSource,
-};
-use prism_lib::notify::{BadgeSink, Notification, NotificationSink, NotificationSinkHandle};
-use prism_lib::sync::{
-    new_activity_buffer, AccountSyncState, ActivityBuffer, ClientFactory, CycleOutcome, EmitSink,
-    ReauthNotifier, SchedulerConfig, SkipReason, SyncStateMap, WorkerContext,
-};
+use prism_lib::github::GitHubClient;
+use prism_lib::sync::{AccountSyncState, ClientFactory, CycleOutcome, SchedulerConfig};
 use rusqlite::params;
 use secrecy::{ExposeSecret, SecretString};
-use tempfile::TempDir;
-use url::Url;
-use wiremock::matchers::{body_string_contains, header, method, path};
+use wiremock::matchers::{any, body_string_contains, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
-const PR_DETAIL_FIXTURE: &str = include_str!("fixtures/pr_detail.json");
-const REST_TIMELINE_FIXTURE: &str = include_str!("fixtures/timeline_full_lifecycle.json");
-const DISCOVERY_EMPTY_FIXTURE: &str = include_str!("fixtures/discovery_empty.json");
-const DISCOVERY_ONE_AUTHORED_FIXTURE: &str = include_str!("fixtures/discovery_one_authored.json");
+mod accounts;
+mod changes;
+mod failures;
+mod github;
+mod harness;
+mod lifecycle;
+mod missed;
+mod repositories;
+mod seen;
+mod tracked;
+mod world;
 
-#[derive(Default)]
-struct CapturingEmitter {
-    events: Mutex<Vec<(String, serde_json::Value)>>,
-}
-
-impl CapturingEmitter {
-    fn new() -> Arc<Self> {
-        Arc::new(Self::default())
-    }
-
-    fn count(&self, name: &str) -> usize {
-        self.events
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(n, _)| n == name)
-            .count()
-    }
-
-    fn payloads(&self, name: &str) -> Vec<serde_json::Value> {
-        self.events
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(n, _)| n == name)
-            .map(|(_, p)| p.clone())
-            .collect()
-    }
-}
-
-impl EmitSink for CapturingEmitter {
-    fn emit(&self, event: &str, payload: &serde_json::Value) {
-        self.events
-            .lock()
-            .unwrap()
-            .push((event.to_string(), payload.clone()));
-    }
-}
-
-#[derive(Default)]
-struct CountingReauth {
-    fired: AtomicUsize,
-}
-
-impl CountingReauth {
-    fn new() -> Arc<Self> {
-        Arc::new(Self::default())
-    }
-
-    fn count(&self) -> usize {
-        self.fired.load(Ordering::Relaxed)
-    }
-}
-
-impl ReauthNotifier for CountingReauth {
-    fn notify(&self, _account: &Account) {
-        self.fired.fetch_add(1, Ordering::Relaxed);
-    }
-}
-
-/// In-process `BadgeSink` that counts refresh calls. The worker invokes this
-/// once per cycle after the auto-archive sweep; tests assert the call lands
-/// without booting Tauri.
-#[derive(Default)]
-struct CountingBadge {
-    refreshed: AtomicUsize,
-}
-
-impl CountingBadge {
-    fn new() -> Arc<Self> {
-        Arc::new(Self::default())
-    }
-}
-
-impl BadgeSink for CountingBadge {
-    fn refresh(&self) {
-        self.refreshed.fetch_add(1, Ordering::Relaxed);
-    }
-}
-
-/// Build a `ClientFactory` that points every account at the mock server.
-struct MockServerFactory {
-    rest: Url,
-    graphql: Url,
-    etags: Arc<dyn EtagStore>,
-}
-
-impl ClientFactory for MockServerFactory {
-    fn build(&self, account: &Account) -> Result<GitHubClient, GitHubError> {
-        GitHubClient::builder()
-            .account(AccountHandle::new(
-                account.id,
-                account.host.clone(),
-                account.label.clone(),
-            ))
-            .token_source(Arc::new(StaticTokenSource::new("ghp_test_pat")))
-            .etag_store(self.etags.clone())
-            .base_rest_url(self.rest.clone())
-            .base_graphql_url(self.graphql.clone())
-            .build()
-    }
-}
-
-/// Captures every dispatched [`Notification`] so tests can assert on the
-/// triggers produced by a sync cycle. Cheap to clone (an `Arc<Self>`).
-#[derive(Default)]
-struct RecordingNotificationSink {
-    dispatched: Mutex<Vec<Notification>>,
-}
-
-impl RecordingNotificationSink {
-    fn new() -> Arc<Self> {
-        Arc::new(Self::default())
-    }
-
-    fn count(&self) -> usize {
-        self.dispatched.lock().unwrap().len()
-    }
-
-    fn snapshot(&self) -> Vec<Notification> {
-        self.dispatched.lock().unwrap().clone()
-    }
-}
-
-impl NotificationSink for RecordingNotificationSink {
-    fn dispatch(&self, notification: &Notification) {
-        self.dispatched.lock().unwrap().push(notification.clone());
-    }
-}
-
-struct Harness {
-    _tmp: TempDir,
-    db: DbHandle,
-    accounts: Arc<dyn AccountStore>,
-    state: SyncStateMap,
-    emit: Arc<CapturingEmitter>,
-    reauth: Arc<CountingReauth>,
-    badge: Arc<CountingBadge>,
-    config: Arc<SchedulerConfig>,
-    factory: Arc<MockServerFactory>,
-    activity: ActivityBuffer,
-    notify_sink: Arc<RecordingNotificationSink>,
-}
-
-impl Harness {
-    fn ctx(&self) -> WorkerContext {
-        let sink: NotificationSinkHandle = self.notify_sink.clone();
-        WorkerContext {
-            db: self.db.clone(),
-            accounts: self.accounts.clone(),
-            clients: self.factory.clone(),
-            config: self.config.clone(),
-            state: self.state.clone(),
-            emit: self.emit.clone(),
-            reauth: self.reauth.clone(),
-            badge: self.badge.clone(),
-            activity: self.activity.clone(),
-            notify_sink: sink,
-        }
-    }
-}
-
-fn setup_harness(server: &MockServer) -> Harness {
-    let tmp = TempDir::new().expect("tempdir");
-    let db = open_at(&tmp.path().join("prism.sqlite")).expect("open db");
-    let accounts_store: Arc<dyn AccountStore> = Arc::new(SqlAccountStore::new(db.clone()));
-
-    let base = Url::parse(&server.uri()).unwrap();
-    Harness {
-        _tmp: tmp,
-        db,
-        accounts: accounts_store,
-        state: SyncStateMap::new(),
-        emit: CapturingEmitter::new(),
-        reauth: CountingReauth::new(),
-        badge: CountingBadge::new(),
-        config: Arc::new(SchedulerConfig::default()),
-        factory: Arc::new(MockServerFactory {
-            rest: base.join("/").unwrap(),
-            graphql: base.join("/graphql").unwrap(),
-            etags: Arc::new(InMemoryEtagStore::new()),
-        }),
-        activity: new_activity_buffer(),
-        notify_sink: RecordingNotificationSink::new(),
-    }
-}
-
-fn seed_account(h: &Harness, id: u64, login: &str) -> Account {
-    let account = Account {
-        id,
-        label: format!("Acct {id}"),
-        host: "github.com".into(),
-        login: login.into(),
-        scopes: vec!["repo".into()],
-        expires_at: None,
-        avatar_url: None,
-    };
-    h.accounts.upsert(account.clone()).unwrap();
-    account
-}
-
-fn seed_repo_with_pr(
-    h: &Harness,
-    repo_id: i64,
-    account_id: u64,
-    owner: &str,
-    name: &str,
-    pr_id: i64,
-    number: i64,
-) {
-    let conn = h.db.lock().unwrap();
-    conn.execute(
-        "INSERT OR IGNORE INTO repos (id, account_id, owner, name, visibility)
-           VALUES (?1, ?2, ?3, ?4, 'public')",
-        params![repo_id, account_id as i64, owner, name],
-    )
-    .unwrap();
-    conn.execute(
-        "INSERT OR IGNORE INTO pull_requests
-            (id, repo_id, number, title, state, is_draft, author_login,
-             created_at, updated_at, base_ref, head_ref)
-            VALUES (?1, ?2, ?3, 'placeholder', 'open', 0, '', 0, 0, 'main', 'feature')",
-        params![pr_id, repo_id, number],
-    )
-    .unwrap();
-}
-
-fn rate_headers(remaining: u64, limit: u64) -> ResponseTemplate {
-    ResponseTemplate::new(200)
-        .insert_header("x-ratelimit-limit", limit.to_string())
-        .insert_header("x-ratelimit-remaining", remaining.to_string())
-        .insert_header(
-            "x-ratelimit-used",
-            (limit.saturating_sub(remaining)).to_string(),
-        )
-        .insert_header("x-ratelimit-reset", "9999999999")
-}
-
-/// Same as [`rate_headers`] but tags the response with an explicit
-/// `x-ratelimit-resource` so the worker routes the accounting into the named
-/// sub-bucket. Used by the budget-guard tests, which now gate on whichever
-/// resource the next call will hit (search for discovery, graphql for PR
-/// detail, core for timeline) - see issue #235.
-fn rate_headers_for(resource: &str, remaining: u64, limit: u64) -> ResponseTemplate {
-    rate_headers(remaining, limit).insert_header("x-ratelimit-resource", resource)
-}
-
-/// Mount an empty `DiscoverPrs` mock that catches every discovery search query.
-/// Use this in tests that aren't asserting on discovery behaviour - the cycle's
-/// discovery phase still runs three queries, all of which now return zero PRs.
-async fn mount_empty_discovery(server: &MockServer) {
-    Mock::given(method("POST"))
-        .and(path("/graphql"))
-        .and(body_string_contains("DiscoverPrs"))
-        .respond_with(rate_headers(5000, 5000).set_body_raw(
-            DISCOVERY_EMPTY_FIXTURE.as_bytes().to_vec(),
-            "application/json",
-        ))
-        .mount(server)
-        .await;
-}
+use harness::*;
 
 #[tokio::test]
 async fn one_cycle_persists_pr_detail_and_latest_status_change() {
     let server = MockServer::start().await;
     let harness = setup_harness(&server);
     let account = seed_account(&harness, 1, "alice");
-    seed_repo_with_pr(&harness, 100, 1, "owner", "repo", 999, 42);
 
-    mount_empty_discovery(&server).await;
+    mount_discovery_of_one(&server, "author:@me").await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_string_contains("PrDetail"))
@@ -339,7 +73,6 @@ async fn one_cycle_persists_pr_detail_and_latest_status_change() {
     let report = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
 
     assert_eq!(report.outcome, CycleOutcome::Completed);
-    assert_eq!(report.repos_visited, 1);
     assert_eq!(report.prs_visited, 1);
 
     // Verify the PR row was upserted with the GraphQL detail title.
@@ -578,117 +311,6 @@ async fn one_cycle_persists_pr_detail_and_latest_status_change() {
 }
 
 #[tokio::test]
-async fn cycle_skips_below_rate_budget_guard() {
-    // Seed the search bucket below 20% before running the cycle. The cycle's
-    // entry guard now gates on the bucket the next call hits - discovery
-    // hits Search first, so we seed `search` to reproduce the skip. See
-    // issue #235.
-    let server = MockServer::start().await;
-    let harness = setup_harness(&server);
-    let account = seed_account(&harness, 7, "bob");
-    seed_repo_with_pr(&harness, 200, 7, "owner", "repo", 7000, 42);
-
-    Mock::given(method("GET"))
-        .and(path("/seed"))
-        .respond_with(rate_headers_for("search", 3, 30))
-        .mount(&server)
-        .await;
-
-    let client = harness.factory.build(&account).unwrap();
-    let _ = client.get_conditional("/seed").await;
-    let snap = client.rate().snapshot();
-    assert_eq!(snap.for_resource("search").remaining, 3);
-
-    let ctx = harness.ctx();
-    let report = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
-
-    match &report.outcome {
-        CycleOutcome::Skipped {
-            reason: SkipReason::RateBudgetGuard { rate_remaining_pct },
-        } => {
-            assert!(
-                *rate_remaining_pct < 20,
-                "rate_remaining_pct {rate_remaining_pct} should be below guard"
-            );
-        }
-        other => panic!("expected RateBudgetGuard, got {other:?}"),
-    }
-    assert!(harness.emit.count("sync://rate-limit-warning") >= 1);
-
-    // The emitted rate-limit payload tags the offending resource so the
-    // status bar can render "search budget low" instead of the generic
-    // "rate limited".
-    let payloads = harness.emit.payloads("sync://rate-limit-warning");
-    let last = payloads.last().expect("payload present");
-    assert_eq!(
-        last.get("resource").and_then(|v| v.as_str()),
-        Some("search")
-    );
-}
-
-#[tokio::test]
-async fn fifty_repo_cycle_stays_under_twenty_percent_of_budget() {
-    // The acceptance criterion: at the default 60s interval, one cycle
-    // against 50 repos must consume less than 20% of the per-account budget.
-    // With 1 PR per repo and 2 requests per PR (detail + timeline), that's
-    // 100 requests against 5000 — 2% used, comfortably under the 20% cap.
-    let server = MockServer::start().await;
-    let harness = setup_harness(&server);
-    let account = seed_account(&harness, 1, "alice");
-
-    for i in 0..50 {
-        seed_repo_with_pr(
-            &harness,
-            1000 + i,
-            1,
-            &format!("owner{i}"),
-            "repo",
-            10_000 + i,
-            i + 1,
-        );
-    }
-
-    // Mocks: serve the same fixtures for every repo path. Each response
-    // decrements `remaining` so the assertion below operates on a real delta.
-    // wiremock can't decrement automatically, so we set the final headers to
-    // 4900 remaining (100 requests consumed, exactly 2%).
-    mount_empty_discovery(&server).await;
-    Mock::given(method("POST"))
-        .and(path("/graphql"))
-        .and(body_string_contains("PrDetail"))
-        .respond_with(
-            rate_headers(4900, 5000)
-                .set_body_raw(PR_DETAIL_FIXTURE.as_bytes().to_vec(), "application/json"),
-        )
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .respond_with(rate_headers(4900, 5000).set_body_raw(
-            REST_TIMELINE_FIXTURE.as_bytes().to_vec(),
-            "application/json",
-        ))
-        .mount(&server)
-        .await;
-
-    let ctx = harness.ctx();
-    let client = harness.factory.build(&account).unwrap();
-    let report = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
-
-    assert_eq!(report.outcome, CycleOutcome::Completed);
-    assert_eq!(report.repos_visited, 50);
-    assert_eq!(report.prs_visited, 50);
-
-    // Final budget snapshot: at least 80% remaining => under 20% consumed.
-    let snap = client.rate().snapshot();
-    assert!(snap.limit > 0, "limit observed");
-    let pct_remaining = (snap.remaining * 100) / snap.limit;
-    assert!(
-        pct_remaining >= 80,
-        "expected ≥80% budget remaining for a 50-repo cycle, got {pct_remaining}%",
-    );
-}
-
-#[tokio::test]
 async fn unauthorized_outcome_fires_reauth_notifier() {
     let server = MockServer::start().await;
     let harness = setup_harness(&server);
@@ -697,7 +319,7 @@ async fn unauthorized_outcome_fires_reauth_notifier() {
 
     Mock::given(method("POST"))
         .and(path("/graphql"))
-        .and(header("authorization", "Bearer ghp_test_pat"))
+        .and(header("authorization", "Bearer alice"))
         .respond_with(ResponseTemplate::new(401))
         .mount(&server)
         .await;
@@ -723,44 +345,14 @@ async fn one_account_failing_does_not_stop_another() {
     let harness = setup_harness(&server);
     let account_a = seed_account(&harness, 1, "alice");
     let account_b = seed_account(&harness, 2, "bob");
-    seed_repo_with_pr(&harness, 100, 1, "owner-a", "repo", 1000, 1);
-    seed_repo_with_pr(&harness, 200, 2, "owner-b", "repo", 2000, 1);
 
-    // Both accounts run a discovery phase first; mount an empty response so
-    // the cycle proceeds into the per-repo enrichment loop where the
-    // differentiation below kicks in.
-    mount_empty_discovery(&server).await;
-    // Account A: 500 on PR detail → fails as Server { 500 }.
     Mock::given(method("POST"))
         .and(path("/graphql"))
-        .and(body_string_contains("PrDetail"))
-        .and(wiremock::matchers::body_partial_json(serde_json::json!({
-            "variables": { "owner": "owner-a" }
-        })))
+        .and(header("authorization", "Bearer alice"))
         .respond_with(ResponseTemplate::new(500))
         .mount(&server)
         .await;
-    // Account B: PR detail OK + timeline OK.
-    Mock::given(method("POST"))
-        .and(path("/graphql"))
-        .and(body_string_contains("PrDetail"))
-        .and(wiremock::matchers::body_partial_json(serde_json::json!({
-            "variables": { "owner": "owner-b" }
-        })))
-        .respond_with(
-            rate_headers(4999, 5000)
-                .set_body_raw(PR_DETAIL_FIXTURE.as_bytes().to_vec(), "application/json"),
-        )
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path("/repos/owner-b/repo/issues/1/timeline"))
-        .respond_with(rate_headers(4998, 5000).set_body_raw(
-            REST_TIMELINE_FIXTURE.as_bytes().to_vec(),
-            "application/json",
-        ))
-        .mount(&server)
-        .await;
+    mount_empty_discovery(&server).await;
 
     let ctx = harness.ctx();
     let report_a = prism_lib::sync::worker::run_one_cycle(
@@ -787,27 +379,19 @@ async fn one_account_failing_does_not_stop_another() {
 }
 
 #[tokio::test]
-async fn empty_discovery_with_no_repos_skips_as_no_repos_configured() {
-    // A freshly added account whose discovery phase returns zero PRs - and
-    // therefore inserts zero repos - should fall through to the
-    // `Skipped { NoReposConfigured }` outcome and still emit a `Synced` status
-    // so the UI clears any prior error state.
+async fn an_account_without_pull_requests_syncs() {
+    // A freshly added account whose discovery phase returns zero PRs still
+    // ends up `Synced`, so the UI clears any prior error state.
     let server = MockServer::start().await;
     let harness = setup_harness(&server);
     let account = seed_account(&harness, 1, "alice");
-    // Intentionally no repos seeded; discovery returns empty.
     mount_empty_discovery(&server).await;
 
     let ctx = harness.ctx();
     let client = harness.factory.build(&account).unwrap();
     let report = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
 
-    assert!(matches!(
-        report.outcome,
-        CycleOutcome::Skipped {
-            reason: SkipReason::NoReposConfigured
-        }
-    ));
+    assert_eq!(report.outcome, CycleOutcome::Completed);
     let state: AccountSyncState = harness.state.snapshot(1).expect("state");
     assert_eq!(state.phase, prism_lib::sync::SyncPhase::Synced);
 }
@@ -818,7 +402,7 @@ async fn add_account_hot_spawns_a_new_per_account_task() {
     // Then hot-add an account via the public WorkerHandle::add_account hook
     // and verify (a) refresh_account now finds it, and (b) the state map
     // has a baseline entry for the new id.
-    let server = MockServer::start().await;
+    let server = server_for_worker().await;
     let harness = setup_harness(&server);
     let ctx = harness.ctx();
     let worker = prism_lib::sync::spawn_worker(ctx);
@@ -836,9 +420,8 @@ async fn add_account_hot_spawns_a_new_per_account_task() {
 
     // refresh_account succeeds → the slot exists.
     assert!(worker.refresh_account(7));
-    // State map seeded with the baseline.
-    let state = harness.state.snapshot(7).expect("baseline state seeded");
-    assert_eq!(state.phase, prism_lib::sync::SyncPhase::Idle);
+    // The state map has a baseline, or already what the first cycle made of it.
+    assert!(harness.state.snapshot(7).is_some());
 
     worker.shutdown();
 }
@@ -854,7 +437,7 @@ async fn on_token_updated_nudges_the_account_loop() {
     // contract `refresh_account` already documents; the test pins the
     // listener wiring so a future refactor doesn't silently break re-auth.
     use prism_lib::auth::commands::AccountChangeListener;
-    let server = MockServer::start().await;
+    let server = server_for_worker().await;
     let harness = setup_harness(&server);
     let ctx = harness.ctx();
     let worker = prism_lib::sync::spawn_worker(ctx);
@@ -879,7 +462,7 @@ async fn on_token_updated_nudges_the_account_loop() {
 #[tokio::test]
 async fn remove_account_cancels_task_and_clears_state() {
     // Hot-add then hot-remove: the slot disappears and the state map forgets.
-    let server = MockServer::start().await;
+    let server = server_for_worker().await;
     let harness = setup_harness(&server);
     // Spawn first (empty store) so the hot-add path is exercised explicitly,
     // not the startup auto-discovery branch.
@@ -899,6 +482,30 @@ async fn remove_account_cancels_task_and_clears_state() {
 }
 
 #[tokio::test]
+async fn removing_an_account_stops_its_running_sync() {
+    let server = server_for_worker().await;
+    let harness = setup_harness(&server);
+    seed_account(&harness, 1, "alice");
+    // It would still be waiting for GitHub when the test gives up.
+    Mock::given(any())
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(60)))
+        .mount(&server)
+        .await;
+    let worker = prism_lib::sync::spawn_worker(harness.ctx());
+    let latest_activity_is = |kind: &'static str| {
+        let activity = harness.emit.payloads("sync://activity");
+        activity.last().is_some_and(|event| event["kind"] == kind)
+    };
+    wait_until(|| latest_activity_is("phase_started")).await;
+
+    assert!(worker.remove_account(1));
+
+    // The status bar takes a sync for running until it hears that it's over.
+    wait_until(|| latest_activity_is("cycle_completed")).await;
+    assert!(harness.state.snapshot(1).is_none());
+}
+
+#[tokio::test]
 async fn manual_interval_parks_loop_until_refresh_nudge() {
     // Issue #358: with the Manual sentinel (interval_seconds == 0), the
     // per-account loop runs its startup cycle and then parks. No further
@@ -906,7 +513,7 @@ async fn manual_interval_parks_loop_until_refresh_nudge() {
     // both halves: the post-cycle state lands as Synced with no "next in"
     // hint, and only a `refresh_account` call produces a second Syncing
     // emission.
-    let server = MockServer::start().await;
+    let server = server_for_worker().await;
     let mut harness = setup_harness(&server);
     harness.config = Arc::new(SchedulerConfig::new(prism_lib::sync::MANUAL_INTERVAL_SECS));
     let _account = seed_account(&harness, 1, "alice");
@@ -984,6 +591,35 @@ async fn manual_interval_parks_loop_until_refresh_nudge() {
 }
 
 #[tokio::test]
+async fn a_new_interval_applies_to_the_wait_in_progress() {
+    // Issue #500: nothing woke the loop, so after Manual mode it never synced
+    // again by itself.
+    let server = server_for_worker().await;
+    let mut harness = setup_harness(&server);
+    harness.config = Arc::new(SchedulerConfig::new(prism_lib::sync::MANUAL_INTERVAL_SECS));
+    seed_account(&harness, 1, "alice");
+    mount_empty_discovery(&server).await;
+    let worker = prism_lib::sync::spawn_worker(harness.ctx());
+    let next_sync = || harness.state.snapshot(1).unwrap().next_sync_in_seconds;
+
+    // The first of these says that the sync is over, the second that the wait
+    // has begun.
+    let is_synced = |status: &serde_json::Value| status["phase"] == "synced";
+    let statuses = || harness.emit.payloads(prism_lib::sync::SYNC_STATUS_EVENT);
+    wait_until(|| statuses().iter().filter(|status| is_synced(status)).count() == 2).await;
+    assert_eq!(next_sync(), None);
+
+    worker.config().set_interval(300);
+    wait_until(|| next_sync().is_some()).await;
+
+    worker
+        .config()
+        .set_interval(prism_lib::sync::MANUAL_INTERVAL_SECS);
+    wait_until(|| next_sync().is_none()).await;
+    worker.shutdown();
+}
+
+#[tokio::test]
 async fn discovery_upserts_repo_pr_and_relation_then_runs_enrichment() {
     // End-to-end Wave 2-A flow: an Authored discovery hit auto-seeds the repo,
     // upserts the PR row, writes a relation with is_authored=1, and the
@@ -993,26 +629,7 @@ async fn discovery_upserts_repo_pr_and_relation_then_runs_enrichment() {
     let account = seed_account(&harness, 1, "alice");
     // No repos seeded - discovery will create the repo row from the search result.
 
-    // Authored returns one PR; the other two queries return empty.
-    Mock::given(method("POST"))
-        .and(path("/graphql"))
-        .and(body_string_contains("DiscoverPrs"))
-        .and(body_string_contains("author:@me"))
-        .respond_with(rate_headers(4999, 5000).set_body_raw(
-            DISCOVERY_ONE_AUTHORED_FIXTURE.as_bytes().to_vec(),
-            "application/json",
-        ))
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .and(path("/graphql"))
-        .and(body_string_contains("DiscoverPrs"))
-        .respond_with(rate_headers(4998, 5000).set_body_raw(
-            DISCOVERY_EMPTY_FIXTURE.as_bytes().to_vec(),
-            "application/json",
-        ))
-        .mount(&server)
-        .await;
+    mount_discovery_of_one(&server, "author:@me").await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_string_contains("PrDetail"))
@@ -1036,16 +653,14 @@ async fn discovery_upserts_repo_pr_and_relation_then_runs_enrichment() {
     let report = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
 
     assert_eq!(report.outcome, CycleOutcome::Completed);
-    assert_eq!(
-        report.repos_visited, 1,
-        "discovery should have auto-seeded one repo"
-    );
 
     let conn = harness.db.lock().unwrap();
     let (owner, name): (String, String) = conn
-        .query_row("SELECT owner, name FROM repos WHERE id = 100", [], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })
+        .query_row(
+            "SELECT owner, name FROM repos WHERE github_id = 100",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
         .unwrap();
     assert_eq!(owner, "owner");
     assert_eq!(name, "repo");
@@ -1062,70 +677,6 @@ async fn discovery_upserts_repo_pr_and_relation_then_runs_enrichment() {
     assert_eq!(is_auth, 1);
     assert_eq!(is_req, 0);
     assert_eq!(is_inv, 0);
-}
-
-#[tokio::test]
-async fn end_of_cycle_pruning_drops_stale_relations() {
-    // Seed a stale relation row (relation_observed_at far in the past). The next
-    // cycle must prune it once enrichment finishes, since discovery didn't
-    // re-stamp it.
-    let server = MockServer::start().await;
-    let harness = setup_harness(&server);
-    let account = seed_account(&harness, 1, "alice");
-    seed_repo_with_pr(&harness, 100, 1, "owner", "repo", 999, 42);
-
-    // Pre-seed a relation with an ancient timestamp.
-    harness
-        .db
-        .lock()
-        .unwrap()
-        .execute(
-            "INSERT INTO pull_request_viewer_relations
-                (account_id, pull_request_id, is_authored, is_review_requested,
-                 is_involved, relation_observed_at)
-                VALUES (1, 999, 1, 0, 0, 1)",
-            [],
-        )
-        .unwrap();
-
-    mount_empty_discovery(&server).await;
-    Mock::given(method("POST"))
-        .and(path("/graphql"))
-        .and(body_string_contains("PrDetail"))
-        .respond_with(
-            rate_headers(4999, 5000)
-                .set_body_raw(PR_DETAIL_FIXTURE.as_bytes().to_vec(), "application/json"),
-        )
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path("/repos/owner/repo/issues/42/timeline"))
-        .respond_with(rate_headers(4998, 5000).set_body_raw(
-            REST_TIMELINE_FIXTURE.as_bytes().to_vec(),
-            "application/json",
-        ))
-        .mount(&server)
-        .await;
-
-    let ctx = harness.ctx();
-    let client = harness.factory.build(&account).unwrap();
-    let report = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
-    assert_eq!(report.outcome, CycleOutcome::Completed);
-
-    let survivors: i64 = harness
-        .db
-        .lock()
-        .unwrap()
-        .query_row(
-            "SELECT COUNT(*) FROM pull_request_viewer_relations",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(
-        survivors, 0,
-        "stale relation row must be pruned post-enrichment"
-    );
 }
 
 #[tokio::test]
@@ -1183,9 +734,7 @@ async fn end_of_cycle_runs_auto_archive_sweep() {
     let ctx = harness.ctx();
     let client = harness.factory.build(&account).unwrap();
     let report = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
-    // Account 1 has no repos so discovery completes empty and the cycle
-    // skips with NoReposConfigured - the sweep still runs.
-    assert!(matches!(report.outcome, CycleOutcome::Skipped { .. }));
+    assert_eq!(report.outcome, CycleOutcome::Completed);
 
     let (closed_archived_at, open_archived_at): (Option<i64>, Option<i64>) = {
         let conn = harness.db.lock().unwrap();
@@ -1289,26 +838,6 @@ fn pr_detail_body_with_threads_and_issue_comments(
     reviews: &[ReviewFixture<'_>],
     issue_comments_total: i64,
 ) -> String {
-    pr_detail_body_with_threads_at(
-        threads,
-        reviews,
-        issue_comments_total,
-        "2026-05-19T11:00:00Z",
-    )
-}
-
-/// Variant that lets tests advance the PR's `updatedAt` between cycles -
-/// matches the real-world contract that GitHub bumps `updated_at` when
-/// review threads / reviews change. The default helper above pins it to a
-/// fixed value for single-cycle tests; this one is for two-cycle scenarios
-/// that need the marker to move so the issue #232 skip path doesn't elide
-/// the second fetch.
-fn pr_detail_body_with_threads_at(
-    threads: &[ThreadFixture<'_>],
-    reviews: &[ReviewFixture<'_>],
-    issue_comments_total: i64,
-    updated_at: &str,
-) -> String {
     let thread_nodes: Vec<String> = threads
         .iter()
         .map(|t| {
@@ -1372,6 +901,7 @@ fn pr_detail_body_with_threads_at(
                 "repository": {{
                     "pullRequest": {{
                         "id": "PR_test",
+                        "fullDatabaseId": "999",
                         "number": 42,
                         "title": "Threaded PR",
                         "isDraft": false,
@@ -1380,7 +910,7 @@ fn pr_detail_body_with_threads_at(
                         "mergeable": "MERGEABLE",
                         "url": "https://github.com/owner/repo/pull/42",
                         "createdAt": "2026-05-18T10:00:00Z",
-                        "updatedAt": "{updated_at}",
+                        "updatedAt": "2026-05-19T11:00:00Z",
                         "author": {{ "login": "alice" }},
                         "baseRefName": "main",
                         "headRefName": "feat/threads",
@@ -1406,7 +936,6 @@ fn pr_detail_body_with_threads_at(
         }}"#,
         thread_nodes.join(","),
         review_nodes.join(","),
-        updated_at = updated_at,
     )
 }
 
@@ -1421,9 +950,8 @@ async fn conversation_depth_persists_mixed_thread_states_and_prunes_on_next_cycl
     let server = MockServer::start().await;
     let harness = setup_harness(&server);
     let account = seed_account(&harness, 1, "alice");
-    seed_repo_with_pr(&harness, 100, 1, "owner", "repo", 999, 42);
 
-    mount_empty_discovery(&server).await;
+    mount_discovery_of_one(&server, "author:@me").await;
     Mock::given(method("GET"))
         .and(path("/repos/owner/repo/issues/42/timeline"))
         .respond_with(rate_headers(4998, 5000).set_body_raw(
@@ -1522,10 +1050,8 @@ async fn conversation_depth_persists_mixed_thread_states_and_prunes_on_next_cycl
 
     // Cycle 2: drop PRRT_drop + PRR_drop; resolve the previously-unresolved
     // thread; flip the previously-resolved thread back to unresolved; bump
-    // issue_comments_count to 8. Bump `updatedAt` so the issue #232 skip
-    // path doesn't elide the second fetch - the real GitHub contract is
-    // that thread / review changes bump `updated_at`.
-    let cycle2_body = pr_detail_body_with_threads_at(
+    // issue_comments_count to 8.
+    let cycle2_body = pr_detail_body_with_threads_and_issue_comments(
         &[
             ThreadFixture {
                 node_id: "PRRT_unresolved",
@@ -1551,7 +1077,6 @@ async fn conversation_depth_persists_mixed_thread_states_and_prunes_on_next_cycl
             author: "bob",
         }],
         8,
-        "2026-05-19T12:00:00Z",
     );
     Mock::given(method("POST"))
         .and(path("/graphql"))
@@ -1562,19 +1087,7 @@ async fn conversation_depth_persists_mixed_thread_states_and_prunes_on_next_cycl
         .mount(&server)
         .await;
 
-    // Simulate discovery seeing a newer `updated_at` for this PR (the M7 skip
-    // path keys off the discovery-just-written value; with mounted empty
-    // discovery we set it directly so the second cycle still fetches detail).
-    harness
-        .db
-        .lock()
-        .unwrap()
-        .execute(
-            "UPDATE pull_requests SET updated_at = ?1 WHERE id = 999",
-            params![1_780_000_000_i64],
-        )
-        .unwrap();
-
+    outdate(&harness);
     let report = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
     assert_eq!(report.outcome, CycleOutcome::Completed);
 
@@ -1662,26 +1175,8 @@ async fn sync_cycle_persists_review_comments_so_involvement_bucket_lights_up() {
     let server = MockServer::start().await;
     let harness = setup_harness(&server);
     let account = seed_account(&harness, 1, "alice");
-    seed_repo_with_pr(&harness, 100, 1, "owner", "repo", 999, 42);
 
-    // Pre-seed the viewer relation so the dashboard query has a row to project
-    // (discovery is mocked empty to keep the cycle focused on enrichment).
-    // Stamped ahead of the clock: the cycle prunes rows stamped before the
-    // second it starts in, which may be a later second than this one.
-    harness
-        .db
-        .lock()
-        .unwrap()
-        .execute(
-            "INSERT INTO pull_request_viewer_relations
-                (account_id, pull_request_id, is_authored, is_review_requested,
-                 is_involved, relation_observed_at, needs_attention)
-                VALUES (1, 999, 1, 0, 0, strftime('%s','now','+1 hour'), 0)",
-            [],
-        )
-        .unwrap();
-
-    mount_empty_discovery(&server).await;
+    mount_discovery_of_one(&server, "author:@me").await;
     Mock::given(method("GET"))
         .and(path("/repos/owner/repo/issues/42/timeline"))
         .respond_with(rate_headers(4998, 5000).set_body_raw(
@@ -1767,9 +1262,8 @@ async fn sync_cycle_emits_dashboard_refresh_event_on_success() {
     let server = MockServer::start().await;
     let harness = setup_harness(&server);
     let account = seed_account(&harness, 1, "alice");
-    seed_repo_with_pr(&harness, 100, 1, "owner", "repo", 999, 42);
 
-    mount_empty_discovery(&server).await;
+    mount_discovery_of_one(&server, "author:@me").await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_string_contains("PrDetail"))
@@ -1807,9 +1301,8 @@ async fn timeline_events_wipe_and_rewrite_across_two_cycles() {
     let server = MockServer::start().await;
     let harness = setup_harness(&server);
     let account = seed_account(&harness, 1, "alice");
-    seed_repo_with_pr(&harness, 100, 1, "owner", "repo", 999, 42);
 
-    mount_empty_discovery(&server).await;
+    mount_discovery_of_one(&server, "author:@me").await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_string_contains("PrDetail"))
@@ -1892,6 +1385,7 @@ async fn timeline_events_wipe_and_rewrite_across_two_cycles() {
         .mount(&server)
         .await;
 
+    outdate(&harness);
     let report = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
     assert_eq!(report.outcome, CycleOutcome::Completed);
 
@@ -1964,9 +1458,8 @@ async fn happy_cycle_emits_full_activity_event_sequence() {
     let server = MockServer::start().await;
     let harness = setup_harness(&server);
     let account = seed_account(&harness, 1, "alice");
-    seed_repo_with_pr(&harness, 100, 1, "owner", "repo", 999, 42);
 
-    mount_empty_discovery(&server).await;
+    mount_discovery_of_one(&server, "author:@me").await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_string_contains("PrDetail"))
@@ -2039,7 +1532,6 @@ async fn cycle_failure_emits_cycle_failed_event_with_error_message() {
     let server = MockServer::start().await;
     let harness = setup_harness(&server);
     let account = seed_account(&harness, 1, "alice");
-    seed_repo_with_pr(&harness, 100, 1, "owner", "repo", 999, 42);
 
     Mock::given(method("POST"))
         .and(path("/graphql"))
@@ -2085,35 +1577,6 @@ async fn cycle_failure_emits_cycle_failed_event_with_error_message() {
     );
 }
 
-#[tokio::test]
-async fn rate_budget_guard_emits_rate_limit_pause_activity() {
-    // Seed the search bucket below 20% before running the cycle. Activity feed
-    // must surface the pause as a `rate_limit_pause` warn event so the panel
-    // can explain the skip without leaving the user wondering.
-    let server = MockServer::start().await;
-    let harness = setup_harness(&server);
-    let account = seed_account(&harness, 7, "bob");
-    seed_repo_with_pr(&harness, 200, 7, "owner", "repo", 7000, 42);
-
-    Mock::given(method("GET"))
-        .and(path("/seed"))
-        .respond_with(rate_headers_for("search", 3, 30))
-        .mount(&server)
-        .await;
-    let client = harness.factory.build(&account).unwrap();
-    let _ = client.get_conditional("/seed").await;
-
-    let ctx = harness.ctx();
-    let report = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
-    assert!(matches!(report.outcome, CycleOutcome::Skipped { .. }));
-
-    let kinds = activity_event_kinds(&harness.emit);
-    assert!(
-        kinds.contains(&"rate_limit_pause".to_string()),
-        "rate_limit_pause must be emitted: {kinds:?}"
-    );
-}
-
 // ===== ADR 0031 edge-with-re-arm dispatch (was ADR 0017 issue #192) =====
 
 /// A sync cycle where a conversation unit crosses the per-PR dispatch
@@ -2129,25 +1592,8 @@ async fn cycle_dispatches_one_unit_trigger_when_a_thread_crosses() {
     let server = MockServer::start().await;
     let harness = setup_harness(&server);
     let account = seed_account(&harness, 1, "alice");
-    seed_repo_with_pr(&harness, 100, 1, "owner", "repo", 999, 42);
 
-    // Baseline relation row for alice on PR 999: no prior dispatch. Stamped
-    // ahead of the clock so cycle 1 can't prune it, which would leave cycle 2
-    // with nothing to de-duplicate.
-    harness
-        .db
-        .lock()
-        .unwrap()
-        .execute(
-            "INSERT INTO pull_request_viewer_relations
-                (account_id, pull_request_id, is_authored, is_review_requested,
-                 is_involved, relation_observed_at, needs_attention)
-                VALUES (1, 999, 1, 0, 0, strftime('%s','now','+1 hour'), 0)",
-            [],
-        )
-        .unwrap();
-
-    mount_empty_discovery(&server).await;
+    mount_discovery_of_one(&server, "author:@me").await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_string_contains("PrDetail"))
@@ -2194,7 +1640,8 @@ async fn cycle_dispatches_one_unit_trigger_when_a_thread_crosses() {
         "tagged with the newest unit's file:line: {:?}",
         dispatched[0].body
     );
-    // A second steady-state cycle re-fires nothing (per-PR dedup).
+    // Fetching the same again re-fires nothing (per-PR dedup).
+    outdate(&harness);
     let report2 = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
     assert_eq!(report2.outcome, CycleOutcome::Completed);
     assert_eq!(
@@ -2216,22 +1663,8 @@ async fn cycle_dispatches_no_triggers_when_no_transitions_happen() {
     // obligation applies, so the recompute writes `needs_attention = 0` (no
     // change from baseline) and nothing dispatches.
     let account = seed_account(&harness, 1, "erin");
-    seed_repo_with_pr(&harness, 100, 1, "owner", "repo", 999, 42);
 
-    harness
-        .db
-        .lock()
-        .unwrap()
-        .execute(
-            "INSERT INTO pull_request_viewer_relations
-                (account_id, pull_request_id, is_authored, is_review_requested,
-                 is_involved, relation_observed_at, needs_attention)
-                VALUES (1, 999, 0, 0, 1, strftime('%s','now'), 0)",
-            [],
-        )
-        .unwrap();
-
-    mount_empty_discovery(&server).await;
+    mount_discovery_of_one(&server, "involves:@me").await;
     Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_string_contains("PrDetail"))
@@ -2261,409 +1694,18 @@ async fn cycle_dispatches_no_triggers_when_no_transitions_happen() {
     );
 }
 
-// ===== GraphQL body-hash cache (issue #234, ADR 0004) =====
-//
-// The next cycle in a quiet account must skip the per-node ingest writes when
-// the upstream GraphQL responses are byte-identical to the last cycle. The
-// rate-budget delta still ticks (HTTP round-trips happen) but the heavy DB
-// writes are elided. Two assertions cover this:
-//
-//   1. Discovery body cache: an authored PR appears in cycle 1. The same
-//      fixture replays on cycle 2; the PR row's `updated_at` does not move
-//      because discovery's per-node upserts are short-circuited. The relation
-//      row's `relation_observed_at` advances to the new cycle's start so the prune
-//      phase keeps it.
-//   2. Detail body cache: the PR detail call on cycle 2 hashes to the cached
-//      slot, so the detail-driven columns (`title`, `mergeable`, CI rollup)
-//      are not rewritten - they keep cycle 1's value even when the fixture
-//      would have produced them on a fresh write. The `phase_completed`
-//      activity event surfaces a non-zero `cache_skips` payload.
-
-#[tokio::test]
-async fn byte_identical_discovery_skips_per_node_writes_across_two_cycles() {
-    let server = MockServer::start().await;
-    let harness = setup_harness(&server);
-    let account = seed_account(&harness, 1, "alice");
-
-    // Authored discovery returns one PR; the other two relations return
-    // empty. Same shape across both cycles - the body hashes match.
-    Mock::given(method("POST"))
-        .and(path("/graphql"))
-        .and(body_string_contains("DiscoverPrs"))
-        .and(body_string_contains("author:@me"))
-        .respond_with(rate_headers(4999, 5000).set_body_raw(
-            DISCOVERY_ONE_AUTHORED_FIXTURE.as_bytes().to_vec(),
-            "application/json",
-        ))
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .and(path("/graphql"))
-        .and(body_string_contains("DiscoverPrs"))
-        .respond_with(rate_headers(4998, 5000).set_body_raw(
-            DISCOVERY_EMPTY_FIXTURE.as_bytes().to_vec(),
-            "application/json",
-        ))
-        .mount(&server)
-        .await;
-    Mock::given(method("POST"))
-        .and(path("/graphql"))
-        .and(body_string_contains("PrDetail"))
-        .respond_with(
-            rate_headers(4997, 5000)
-                .set_body_raw(PR_DETAIL_FIXTURE.as_bytes().to_vec(), "application/json"),
-        )
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path("/repos/owner/repo/issues/42/timeline"))
-        .respond_with(rate_headers(4996, 5000).set_body_raw(
-            REST_TIMELINE_FIXTURE.as_bytes().to_vec(),
-            "application/json",
-        ))
-        .mount(&server)
-        .await;
-
-    let ctx = harness.ctx();
-    let client = harness.factory.build(&account).unwrap();
-    let report = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
-    assert_eq!(report.outcome, CycleOutcome::Completed);
-
-    // Snapshot the PR row's audit columns after cycle 1.
-    let after_cycle1 = {
-        let conn = harness.db.lock().unwrap();
-        conn.query_row(
-            "SELECT updated_at, title, mergeable, relation_observed_at
-               FROM pull_requests p
-               JOIN pull_request_viewer_relations r ON r.pull_request_id = p.id
-              WHERE p.id = 999 AND r.account_id = 1",
-            [],
-            |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, Option<String>>(2)?,
-                    row.get::<_, i64>(3)?,
-                ))
-            },
-        )
-        .unwrap()
-    };
-
-    // Force the PR row's `updated_at` to a recognisable sentinel so cycle 2's
-    // potential overwrite is observable. If the discovery upsert runs again,
-    // it lifts `updated_at` back to the fixture value; if it skips, the
-    // sentinel survives. The sentinel also doubles as a guard against the
-    // issue #232 pre-flight skip: its hash won't match the marker stamped
-    // from cycle 1's fixture, so the PR-detail call still fires and the
-    // post-flight body-hash check is the path under test here.
-    let sentinel: i64 = -424_242;
-    harness
-        .db
-        .lock()
-        .unwrap()
-        .execute(
-            "UPDATE pull_requests SET updated_at = ?1 WHERE id = 999",
-            params![sentinel],
-        )
-        .unwrap();
-
-    let cycle2_start = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap()
-        .as_secs() as i64;
-
-    let report2 = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
-    assert_eq!(report2.outcome, CycleOutcome::Completed);
-
-    let after_cycle2 = {
-        let conn = harness.db.lock().unwrap();
-        conn.query_row(
-            "SELECT updated_at, title, mergeable, relation_observed_at
-               FROM pull_requests p
-               JOIN pull_request_viewer_relations r ON r.pull_request_id = p.id
-              WHERE p.id = 999 AND r.account_id = 1",
-            [],
-            |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, Option<String>>(2)?,
-                    row.get::<_, i64>(3)?,
-                ))
-            },
-        )
-        .unwrap()
-    };
-
-    // Cycle 2's byte-identical discovery + detail must NOT rewrite the
-    // sentinel - the per-node upserts are skipped. Same for the
-    // detail-driven `title` / `mergeable` columns.
-    assert_eq!(
-        after_cycle2.0, sentinel,
-        "discovery upsert must not run when the response body matches the cache"
-    );
-    assert_eq!(
-        after_cycle2.1, after_cycle1.1,
-        "detail-driven title must not be rewritten on a cached cycle"
-    );
-    assert_eq!(
-        after_cycle2.2, after_cycle1.2,
-        "detail-driven mergeable must not be rewritten on a cached cycle"
-    );
-    // `relation_observed_at` advances on the skip path so the prune phase doesn't
-    // drop the relation row.
-    assert!(
-        after_cycle2.3 >= cycle2_start,
-        "relation_observed_at must advance to the new cycle start (got {}, cycle started at {})",
-        after_cycle2.3,
-        cycle2_start,
-    );
-
-    // The relation row survives - the prune phase respected the bumped
-    // `relation_observed_at`.
-    let relation_count: i64 = harness
-        .db
-        .lock()
-        .unwrap()
-        .query_row(
-            "SELECT COUNT(*) FROM pull_request_viewer_relations
-              WHERE account_id = 1 AND pull_request_id = 999",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(
-        relation_count, 1,
-        "the relation row survives the prune because relation_observed_at was lifted"
-    );
-
-    // Activity feed surfaces a non-zero `cache_skips` payload on cycle 2's
-    // discovery + enrichment `phase_completed` events.
-    let phase_completed_events: Vec<serde_json::Value> = harness
-        .emit
-        .events
-        .lock()
-        .unwrap()
-        .iter()
-        .filter_map(|(name, payload)| {
-            if name != "sync://activity" {
-                return None;
-            }
-            let kind = payload.get("kind")?.as_str()?;
-            if kind == "phase_completed" {
-                Some(payload.clone())
-            } else {
-                None
-            }
-        })
-        .collect();
-    let any_with_skips = phase_completed_events
-        .iter()
-        .any(|e| e.get("cache_skips").and_then(|v| v.as_u64()).unwrap_or(0) > 0);
-    assert!(
-        any_with_skips,
-        "expected at least one phase_completed event with a non-zero cache_skips payload, got {:?}",
-        phase_completed_events,
-    );
-}
-
-/// Issue #232: a second cycle on a PR whose `pull_requests.updated_at`
-/// hasn't moved must skip the GraphQL PR-detail round trip. The timeline
-/// call still runs (REST conditional, ADR 0004) so we mount it twice; the
-/// PrDetail mock is bounded to exactly one hit via `.expect(1)` and the
-/// scoped guard fails the test on drop if cycle 2 calls it again.
-#[tokio::test]
-async fn second_cycle_skips_pr_detail_when_updated_at_unchanged() {
-    let server = MockServer::start().await;
-    let harness = setup_harness(&server);
-    let account = seed_account(&harness, 1, "alice");
-    seed_repo_with_pr(&harness, 100, 1, "owner", "repo", 999, 42);
-
-    mount_empty_discovery(&server).await;
-
-    // PrDetail must be hit exactly once across both cycles. `.expect(1)` is
-    // checked when the scoped mock drops at the end of the test, so a second
-    // call would fail the assertion.
-    let pr_detail_guard = Mock::given(method("POST"))
-        .and(path("/graphql"))
-        .and(body_string_contains("PrDetail"))
-        .respond_with(
-            rate_headers(4999, 5000)
-                .set_body_raw(PR_DETAIL_FIXTURE.as_bytes().to_vec(), "application/json"),
-        )
-        .expect(1)
-        .mount_as_scoped(&server)
-        .await;
-
-    // Timeline runs every cycle (it's REST-conditional, not skipped by the
-    // marker check). Two cycles → two hits.
-    Mock::given(method("GET"))
-        .and(path("/repos/owner/repo/issues/42/timeline"))
-        .respond_with(rate_headers(4998, 5000).set_body_raw(
-            REST_TIMELINE_FIXTURE.as_bytes().to_vec(),
-            "application/json",
-        ))
-        .mount(&server)
-        .await;
-
-    let ctx = harness.ctx();
-    let client = harness.factory.build(&account).unwrap();
-
-    let report1 = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
-    assert_eq!(report1.outcome, CycleOutcome::Completed);
-
-    let report2 = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
-    assert_eq!(report2.outcome, CycleOutcome::Completed);
-
-    // Activity feed: cycle 1 emits `pr_fetched`, cycle 2 emits
-    // `pr_skipped_no_change`. The win is user-visible.
-    let kinds = activity_event_kinds(&harness.emit);
-    let fetched_count = kinds.iter().filter(|k| k.as_str() == "pr_fetched").count();
-    let skipped_count = kinds
-        .iter()
-        .filter(|k| k.as_str() == "pr_skipped_no_change")
-        .count();
-    assert_eq!(fetched_count, 1, "cycle 1 fetched once: {kinds:?}");
-    assert_eq!(skipped_count, 1, "cycle 2 skipped once: {kinds:?}");
-
-    // Drop the scoped mock explicitly so the .expect(1) assertion fires
-    // before the test function returns.
-    drop(pr_detail_guard);
-}
-
-/// Issue #397: when both pr_detail cache layers (#232 pre-flight skip and
-/// #234 post-flight body-hash skip) would fire but the local
-/// `requested_reviewers` / `reviews` tables are empty for this PR, the cycle
-/// must self-heal by forcing the detail fetch + write. Reproduces the
-/// real-user bug shape: cycle 1 stamps both markers, a later operation (or
-/// a partial first cycle) leaves the detail tables empty, and every
-/// subsequent cycle short-circuits without ever repopulating them.
-#[tokio::test]
-async fn pr_detail_cache_hit_self_heals_when_requested_reviewers_empty() {
-    let server = MockServer::start().await;
-    let harness = setup_harness(&server);
-    let account = seed_account(&harness, 1, "alice");
-    seed_repo_with_pr(&harness, 100, 1, "owner", "repo", 999, 42);
-
-    mount_empty_discovery(&server).await;
-
-    // PrDetail must be hit twice: once for cycle 1 (populates markers +
-    // tables), once for cycle 2 (the self-heal refetch after we wipe the
-    // tables). Without the #397 fix the cache short-circuits and cycle 2
-    // makes zero PrDetail calls, so the test fails on the assertion below.
-    Mock::given(method("POST"))
-        .and(path("/graphql"))
-        .and(body_string_contains("PrDetail"))
-        .respond_with(
-            rate_headers(4999, 5000)
-                .set_body_raw(PR_DETAIL_FIXTURE.as_bytes().to_vec(), "application/json"),
-        )
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path("/repos/owner/repo/issues/42/timeline"))
-        .respond_with(rate_headers(4998, 5000).set_body_raw(
-            REST_TIMELINE_FIXTURE.as_bytes().to_vec(),
-            "application/json",
-        ))
-        .mount(&server)
-        .await;
-
-    let ctx = harness.ctx();
-    let client = harness.factory.build(&account).unwrap();
-
-    let report1 = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
-    assert_eq!(report1.outcome, CycleOutcome::Completed);
-
-    // Cycle 1 baseline: the detail write populated both tables.
-    let (reviewers1, reviews1): (i64, i64) = {
-        let conn = harness.db.lock().unwrap();
-        let r1 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM requested_reviewers WHERE pull_request_id = 999",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        let r2 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM reviews WHERE pull_request_id = 999",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        (r1, r2)
-    };
-    assert!(
-        reviewers1 > 0,
-        "fixture must seed requested_reviewers on cycle 1 (got {reviewers1})"
-    );
-    assert!(
-        reviews1 > 0,
-        "fixture must seed reviews on cycle 1 (got {reviews1})"
-    );
-
-    // Wipe the detail-derived tables to simulate the buggy state: the
-    // cache markers from cycle 1 remain in place (the etag store is shared
-    // across cycles via the harness factory), but the rows that the next
-    // cycle's cache hit would skip rewriting are gone.
-    {
-        let conn = harness.db.lock().unwrap();
-        conn.execute(
-            "DELETE FROM requested_reviewers WHERE pull_request_id = 999",
-            [],
-        )
-        .unwrap();
-        conn.execute("DELETE FROM reviews WHERE pull_request_id = 999", [])
-            .unwrap();
-    }
-
-    let report2 = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
-    assert_eq!(report2.outcome, CycleOutcome::Completed);
-
-    // Self-heal: cycle 2's probe spotted the empty tables, ignored both
-    // cache short-circuits, and ran the full write path against the
-    // freshly-fetched detail.
-    let (reviewers2, reviews2): (i64, i64) = {
-        let conn = harness.db.lock().unwrap();
-        let r1 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM requested_reviewers WHERE pull_request_id = 999",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        let r2 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM reviews WHERE pull_request_id = 999",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap();
-        (r1, r2)
-    };
-    assert_eq!(
-        reviewers2, reviewers1,
-        "cycle 2 must self-heal requested_reviewers"
-    );
-    assert_eq!(reviews2, reviews1, "cycle 2 must self-heal reviews");
-}
-
 /// Issue #402: when GraphQL responds with `repository.pullRequest = null`
 /// (the silent miss that leaves all detail-derived columns and conversation
 /// tables empty in the DB), the cycle surfaces a warn-level
 /// `pr_detail_empty` activity event carrying the PR coordinates and a
-/// truncated body excerpt. The cycle completes; the diagnostic is the only
-/// observable surface.
+/// truncated body excerpt. The cycle completes, and the next one tries again.
 #[tokio::test]
 async fn pr_detail_null_pull_request_emits_diagnostic_activity() {
     let server = MockServer::start().await;
     let harness = setup_harness(&server);
     let account = seed_account(&harness, 1, "alice");
-    seed_repo_with_pr(&harness, 100, 1, "owner", "repo", 999, 42);
 
-    mount_empty_discovery(&server).await;
+    mount_discovery_of_one(&server, "author:@me").await;
 
     // GraphQL responds with the canonical "the PR resolved to null" shape:
     // valid envelope, no errors, but `pullRequest` is null. This is what
@@ -2671,14 +1713,14 @@ async fn pr_detail_null_pull_request_emits_diagnostic_activity() {
     // the bug report) some private-repo PRs even when the token has the
     // documented scopes.
     let null_pr_body = r#"{"data":{"repository":{"pullRequest":null}}}"#;
-    Mock::given(method("POST"))
+    let empty_detail = Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_string_contains("PrDetail"))
         .respond_with(
             rate_headers(4999, 5000)
                 .set_body_raw(null_pr_body.as_bytes().to_vec(), "application/json"),
         )
-        .mount(&server)
+        .mount_as_scoped(&server)
         .await;
     Mock::given(method("GET"))
         .and(path("/repos/owner/repo/issues/42/timeline"))
@@ -2729,72 +1771,26 @@ async fn pr_detail_null_pull_request_emits_diagnostic_activity() {
         body_prefix.contains("pullRequest"),
         "body_prefix should carry the response excerpt: {body_prefix}"
     );
-}
 
-/// Regression for #403: a cycle whose detail response resolves
-/// `repository.pullRequest` to null must leave all three PR-detail cache
-/// markers absent so the next cycle retries on the normal path. Stamping
-/// the markers when `fetched` is `None` (the bug) locks the empty state in
-/// because `write_pr_updates` is a no-op for the detail block.
-#[tokio::test]
-async fn pr_detail_null_pull_request_leaves_cache_markers_unstamped() {
-    let server = MockServer::start().await;
-    let harness = setup_harness(&server);
-    let account = seed_account(&harness, 1, "alice");
-    seed_repo_with_pr(&harness, 100, 1, "owner", "repo", 999, 42);
-
-    mount_empty_discovery(&server).await;
-
-    let null_pr_body = r#"{"data":{"repository":{"pullRequest":null}}}"#;
+    // The next cycle asks again, although nothing changed in between (#403).
+    drop(empty_detail);
     Mock::given(method("POST"))
         .and(path("/graphql"))
         .and(body_string_contains("PrDetail"))
         .respond_with(
             rate_headers(4999, 5000)
-                .set_body_raw(null_pr_body.as_bytes().to_vec(), "application/json"),
+                .set_body_raw(PR_DETAIL_FIXTURE.as_bytes().to_vec(), "application/json"),
         )
         .mount(&server)
         .await;
-    Mock::given(method("GET"))
-        .and(path("/repos/owner/repo/issues/42/timeline"))
-        .respond_with(rate_headers(4998, 5000).set_body_raw(
-            REST_TIMELINE_FIXTURE.as_bytes().to_vec(),
-            "application/json",
-        ))
-        .mount(&server)
-        .await;
-
-    let ctx = harness.ctx();
-    let client = harness.factory.build(&account).unwrap();
-
-    let report = prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
-    assert_eq!(report.outcome, CycleOutcome::Completed);
-
-    // Pre-flight marker (issue #232).
-    assert!(
-        harness.factory.etags.get("1:gql:pr-detail:999").is_none(),
-        "pre-flight pr-detail marker must stay absent when pullRequest is null"
-    );
-    // Post-flight body-hash marker (issue #234).
-    assert!(
-        harness
-            .factory
-            .etags
-            .get("1:gql:pr_detail:owner/repo#42")
-            .is_none(),
-        "post-flight body-hash marker must stay absent when pullRequest is null"
-    );
-    // Repair marker (issue #397). Not exercised by this scenario (force_repair
-    // is false here because no prior cycle stamped the pre-flight marker), but
-    // it must remain absent either way.
-    assert!(
-        harness
-            .factory
-            .etags
-            .get("1:gql:pr-detail-repair:999")
-            .is_none(),
-        "repair marker must stay absent when pullRequest is null"
-    );
+    prism_lib::sync::worker::run_one_cycle(&ctx, &client, &account).await;
+    let mergeable: Option<String> = harness
+        .db
+        .lock()
+        .unwrap()
+        .query_row("SELECT mergeable FROM pull_requests", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(mergeable.as_deref(), Some("MERGEABLE"));
 }
 
 /// Wording and shape follow GitHub's own replies for an organisation that has
@@ -2864,7 +1860,7 @@ async fn cycle_drops_a_cached_pull_request_the_account_can_no_longer_read() {
     let server = MockServer::start().await;
     let harness = setup_harness(&server);
     let account = seed_account(&harness, 1, "alice");
-    // Repos sync in name order, so the unreadable one comes first.
+    // The search doesn't return it any more, so it syncs before the others.
     seed_repo_with_pr(&harness, 50, 1, "blocked", "private", 500, 7);
     seed_relation(&harness, 1, 500);
 
@@ -2980,12 +1976,14 @@ fn seed_relation(h: &Harness, account_id: u64, pr_id: i64) {
         .unwrap();
 }
 
+/// The PRs that still concern the account.
 fn relation_pr_ids(h: &Harness, account_id: u64) -> Vec<i64> {
     let conn = h.db.lock().unwrap();
     let mut stmt = conn
         .prepare(
             "SELECT pull_request_id FROM pull_request_viewer_relations
-              WHERE account_id = ?1 ORDER BY pull_request_id",
+              WHERE account_id = ?1 AND gone_at IS NULL
+              ORDER BY pull_request_id",
         )
         .unwrap();
     let ids = stmt
@@ -3083,13 +2081,7 @@ async fn cycle_renews_an_expired_sign_in_and_carries_on() {
 
     let outcome = expired.run_cycle().await;
 
-    // The account has no repos, so a cycle that reached the end says so.
-    assert_eq!(
-        outcome,
-        CycleOutcome::Skipped {
-            reason: SkipReason::NoReposConfigured
-        }
-    );
+    assert_eq!(outcome, CycleOutcome::Completed);
     assert!(expired.stored().contains("ghr_new"));
 }
 

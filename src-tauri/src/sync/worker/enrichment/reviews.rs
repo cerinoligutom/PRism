@@ -11,6 +11,7 @@
 use rusqlite::params;
 
 use super::super::{rfc3339_to_unix, unix_now};
+use crate::conversation::mentions::mentioned_logins;
 use crate::conversation::writer::{
     update_thread_diff_hunk, upsert_issue_comment, upsert_review_comment,
 };
@@ -58,7 +59,7 @@ pub(super) fn write_review_threads(
 
     for thread in threads {
         let head = thread.comments.nodes.first();
-        let head_created_at = head.and_then(|c| rfc3339_to_unix(&c.created_at));
+        let head_created_at = head.and_then(|c| rfc3339_to_unix(c.visible_since()));
         // `PullRequestReviewThread` has no `url` field on GitHub's GraphQL
         // schema (issue #115). The thread permalink is the head comment's
         // url; absent a head comment, leave the column NULL.
@@ -227,8 +228,8 @@ pub(super) fn write_reviews(
         tx.execute(
             "INSERT INTO reviews
                 (pull_request_id, node_id, reviewer_login, state, submitted_at,
-                 body, body_html, url)
-                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 body, body_html, url, mentions)
+                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
              ON CONFLICT(node_id) WHERE node_id IS NOT NULL DO UPDATE SET
                 pull_request_id = excluded.pull_request_id,
                 reviewer_login = excluded.reviewer_login,
@@ -236,7 +237,8 @@ pub(super) fn write_reviews(
                 submitted_at = excluded.submitted_at,
                 body = excluded.body,
                 body_html = COALESCE(excluded.body_html, reviews.body_html),
-                url = COALESCE(excluded.url, reviews.url)",
+                url = COALESCE(excluded.url, reviews.url),
+                mentions = excluded.mentions",
             params![
                 pr_id,
                 review.id,
@@ -246,6 +248,7 @@ pub(super) fn write_reviews(
                 review.body,
                 review.body_html,
                 review.url,
+                mentioned_logins(review.body_html.as_deref()),
             ],
         )?;
 
@@ -253,7 +256,7 @@ pub(super) fn write_reviews(
     }
 
     // Pruning: any review row whose node_id wasn't in the latest fetch is
-    // gone upstream; drop it locally.
+    // gone upstream, or no longer one of the newest 100; drop it locally.
     for stale in &existing {
         tx.execute(
             "DELETE FROM reviews

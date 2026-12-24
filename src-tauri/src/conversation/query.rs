@@ -620,8 +620,8 @@ pub fn list_reviews(
 ///
 /// `payload` is parsed inline via SQLite's `json_extract` so the DTO carries
 /// the only two fields the frontend reads (`state` on `reviewed` events, and
-/// `subject` on the ADR 0027 renderable events) without dragging the full
-/// JSON blob over the IPC boundary. Rows with malformed payload JSON surface
+/// `subject` on the events that have one) without dragging the full JSON blob
+/// over the IPC boundary. Rows with malformed payload JSON surface
 /// `None` for the extracted columns rather than failing the whole read.
 pub fn list_pr_timeline_events(
     conn: &Connection,
@@ -792,7 +792,7 @@ mod tests {
         );
 
         // Marking the thread seen past the reply clears it.
-        crate::triage::units::advance_thread_seen(&conn, 1, "RT_u", 25).unwrap();
+        crate::triage::units::advance_thread_seen(&conn, 1, "RT_u").unwrap();
         assert!(
             !list_pr_threads(&conn, 100, Some(1)).unwrap()[0].unread,
             "seen past the reply => read"

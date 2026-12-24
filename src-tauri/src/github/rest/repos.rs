@@ -55,8 +55,8 @@ impl ListRepos {
 /// fields PRism actually persists are deserialised; the rest are skipped.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct RepoNode {
-    /// GitHub's repo id. Kept on the wire shape for completeness; the local
-    /// `repos.id` is autoincremented per account (see `repos::store`).
+    /// GitHub's repo id, stored as `repos.github_id`. The local `repos.id` is
+    /// autoincremented per account (see `repos::store`).
     pub id: i64,
     pub name: String,
     pub owner: RepoOwner,

@@ -7,14 +7,15 @@
 pub mod client;
 pub mod queries;
 
-pub use client::{PrCoord, TimelinePage};
+pub use client::{PrCoord, RepoPage, TimelinePage};
 pub use queries::{
     Actor, DiscoveryData, DiscoveryNode, DiscoveryPullRequest, DiscoveryRepository,
-    DiscoverySearch, IssueCommentConnection, IssueCommentNode, PageInfo, PrCommit,
-    PrCommitConnection, PrCommitNode, PrDetailData, PrTimelineData, PullRequestDetail,
-    PullRequestReviewConnection, PullRequestReviewNode, PullRequestTimeline, RequestedReviewer,
-    ReviewCommentConnection, ReviewCommentNode, ReviewRequest, ReviewRequestConnection,
-    ReviewThread, ReviewThreadConnection, StatusCheckContext, StatusCheckContexts,
-    StatusCheckRollup, TimelineConnection, TimelineEvent, DISCOVERY_QUERY, PR_DETAIL_QUERY,
+    DiscoverySearch, IssueCommentConnection, IssueCommentNode, OpenPrsPage, PageInfo, PrCommit,
+    PrCommitConnection, PrCommitNode, PrDetailData, PrRefreshData, PrTimelineData,
+    PullRequestDetail, PullRequestRefresh, PullRequestReviewConnection, PullRequestReviewNode,
+    PullRequestTimeline, RequestedReviewer, ReviewCommentConnection, ReviewCommentNode,
+    ReviewRequest, ReviewRequestConnection, ReviewThread, ReviewThreadConnection,
+    StatusCheckContext, StatusCheckContexts, StatusCheckRollup, ThreadState, ThreadStateConnection,
+    TimelineConnection, TimelineEvent, DISCOVERY_QUERY, PR_DETAIL_QUERY, PR_REFRESH_QUERY,
     PR_TIMELINE_QUERY,
 };

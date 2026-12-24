@@ -12,10 +12,7 @@ use rusqlite::params;
 /// derivation that runs alongside this call.
 ///
 /// `payload` stores per-event JSON for fields not modelled as dedicated
-/// columns. Today the only consumer is `reviewed` events, which persist
-/// `{"state": "APPROVED" | "CHANGES_REQUESTED" | ...}` so the timeline tab can
-/// render the right badge without parsing the event type plus an out-of-band
-/// state column.
+/// columns, see [`timeline_event_payload`].
 pub(super) fn write_timeline_events(
     tx: &rusqlite::Transaction<'_>,
     pr_id: i64,
@@ -49,11 +46,10 @@ pub(super) fn write_timeline_events(
 ///
 /// - `state` on `reviewed` events (`APPROVED`, `CHANGES_REQUESTED`,
 ///   `COMMENTED`, `DISMISSED`), already present pre-ADR 0027.
-/// - `subject` on ADR 0027 renderable-only events that carry a secondary
-///   string: the label name on `labeled` / `unlabeled`, the assignee login on
-///   `assigned` / `unassigned`, the milestone title on `milestoned` /
-///   `demilestoned`. Events with no secondary subject (status-change events
-///   and the actor-only force-push / base-ref / lock events) omit the key.
+/// - `subject` on events that carry a secondary string (see
+///   [`TimelineEvent::subject`]). The others omit the key.
+///
+/// [`TimelineEvent::subject`]: crate::sync::status_timeline::TimelineEvent::subject
 ///
 /// Persisting `{}` rather than NULL when both are absent keeps the column's
 /// NOT NULL invariant in 0001_init.sql.

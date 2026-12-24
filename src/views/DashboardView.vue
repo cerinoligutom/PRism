@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, watch } from "vue";
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import PRismButton from "@/components/ui/PRismButton.vue";
+import PRismConfirmDialog from "@/components/ui/PRismConfirmDialog.vue";
 import PullRequestRow from "@/components/dashboard/PullRequestRow.vue";
 import GroupHeader, {
   type GroupSelectionState,
@@ -51,21 +52,11 @@ const sync = useSyncStore();
 const hasAccounts = computed(() => !accounts.isEmpty);
 
 /**
- * Single "is something fetching right now" flag for the dashboard's
- * interactive controls. Includes both the per-route dashboard list
- * hydration (`dashboard.loading`) and the global sync worker cycle
- * (`sync.aggregate === 'syncing'`) so manual Refresh, filter chips, and
- * the status-bar keyboard hint all reflect the same state.
- */
-const isFetching = computed(
-  () => dashboard.loading || sync.aggregate === "syncing",
-);
-
-/**
- * The sync worker is mid-cycle. The "no PRs yet" empty states swap to
- * "syncing now" copy while this is true so a fresh first-run (or any
- * later cycle that lands on an empty view) reads as "we're fetching"
- * instead of "the next cycle will populate this list".
+ * The sync worker is mid-cycle. Only the Refresh button waits for that, since a
+ * sync can take minutes while it fetches a busy tracked repository. The "no PRs
+ * yet" empty states swap to "syncing now" copy while this is true so a fresh
+ * first-run (or any later cycle that lands on an empty view) reads as "we're
+ * fetching" instead of "the next cycle will populate this list".
  */
 const isSyncing = computed<boolean>(() => sync.aggregate === "syncing");
 
@@ -107,6 +98,13 @@ const countLabel = computed(() => {
   return total === 1 ? "1 open" : `${total} open`;
 });
 
+// A row takes about 2 ms to render, so a longer list than this only renders
+// the rows near its visible part.
+const MAX_FULL_ROWS = 100;
+const isLongList = computed<boolean>(
+  () => dashboard.filteredPullRequests.length > MAX_FULL_ROWS,
+);
+
 const activeChipsList = computed<readonly ChipKey[]>(() =>
   Array.from(dashboard.activeChips as Set<ChipKey>),
 );
@@ -131,7 +129,7 @@ const isArchive = computed<boolean>(() => dashboard.view === "archive");
 const isTracked = computed<boolean>(() => dashboard.view === "tracked");
 
 /**
- * Distinguishes "user has opted into >=1 repo but no involved PRs landed yet"
+ * Distinguishes "user has opted into >=1 repo but no PRs landed yet"
  * from "user hasn't opted into anything". Drives the Tracked empty state
  * copy. Reads the in-memory repos store, which the dashboard hydrates from
  * `onMounted` so the count is meaningful by the time the empty state shows.
@@ -338,32 +336,48 @@ function onBucketToggleSelectAll(
   dashboard.deselectMany(bucket.items.map((item) => item.id));
 }
 
+/** How many browser tabs one click opens without asking first. */
+const MAX_UNASKED_TABS = 15;
+const urlsToOpen = shallowRef<readonly string[]>([]);
+const isConfirmingOpenAll = ref(false);
+
+function openAll(urls: readonly string[]): void {
+  urlsToOpen.value = urls;
+  if (urls.length > MAX_UNASKED_TABS) {
+    isConfirmingOpenAll.value = true;
+    return;
+  }
+  void openTabs();
+}
+
 /**
- * Open every PR in the bucket on Unravel. The URL mirrors GitHub's shape
- * on the unravel.sh host - same convention as the per-row Unravel button
- * in `PullRequestRow.vue`. We don't probe the index ahead of time; a 404
- * stays the caller's problem rather than a per-row round-trip.
- *
  * Sequential awaits so the OS receives URLs in the bucket's rendered
  * order; the items list is already sorted via `filteredPullRequests` and
  * its direction modifier, so the resulting tab order mirrors what the
  * user sees on screen.
  */
-async function onBucketOpenAllUnravel(
-  bucket: DashboardGroupBucket,
-): Promise<void> {
-  for (const item of bucket.items) {
-    const url = `https://www.unravel.sh/${item.repo.owner}/${item.repo.name}/pull/${item.number}`;
-    await openUrl(url);
-  }
+async function openTabs(): Promise<void> {
+  isConfirmingOpenAll.value = false;
+  for (const url of urlsToOpen.value) await openUrl(url);
 }
 
-async function onBucketOpenAllGitHub(
-  bucket: DashboardGroupBucket,
-): Promise<void> {
-  for (const item of bucket.items) {
-    await openUrl(item.url);
-  }
+/**
+ * Open every PR in the bucket on Unravel. The URL mirrors GitHub's shape
+ * on the unravel.sh host - same convention as the per-row Unravel button
+ * in `PullRequestRow.vue`. We don't probe the index ahead of time; a 404
+ * stays the caller's problem rather than a per-row round-trip.
+ */
+function onBucketOpenAllUnravel(bucket: DashboardGroupBucket): void {
+  openAll(
+    bucket.items.map(
+      ({ repo, number }) =>
+        `https://www.unravel.sh/${repo.owner}/${repo.name}/pull/${number}`,
+    ),
+  );
+}
+
+function onBucketOpenAllGitHub(bucket: DashboardGroupBucket): void {
+  openAll(bucket.items.map((item) => item.url));
 }
 
 const selectedCount = computed<number>(() => dashboard.selectedRowIds.size);
@@ -507,7 +521,7 @@ watch(
             type="button"
             class="btn btn-icon"
             aria-label="Refresh"
-            :disabled="isFetching"
+            :disabled="dashboard.loading || isSyncing"
             @click="refresh"
           >
             <svg
@@ -613,7 +627,7 @@ watch(
           v-if="!isArchive"
           :counts="dashboard.chipCounts"
           :active="(dashboard.activeChips as ReadonlySet<ChipKey>)"
-          :disabled="isFetching"
+          :disabled="dashboard.loading"
           @toggle="onToggleChip"
           @clear="onClearChips"
         />
@@ -697,16 +711,15 @@ watch(
       <div v-if="isArchive" class="dashboard-empty">
         <h2 class="dashboard-empty__title">No archived pull requests</h2>
         <p class="dashboard-empty__copy">
-          PRs land here when they close or merge, or when you archive them
-          from the row overflow menu.
+          PRs land here when you archive them from the row overflow menu, and
+          a while after they close or merge.
         </p>
       </div>
       <div v-else-if="isTracked && !hasTrackedRepos" class="dashboard-empty">
         <h2 class="dashboard-empty__title">No tracked repositories yet</h2>
         <p class="dashboard-empty__copy">
-          The Tracked view shows PRs from repositories you've opted in.
-          You pick the repos yourself so API budget stays under control.
-          A separate Teams-driven view lands in M8.
+          The Tracked view shows every open pull request in the repositories
+          you pick, including the ones that don't involve you.
         </p>
         <PRismButton to="/settings/repositories" variant="primary">
           Open Repositories settings
@@ -715,16 +728,16 @@ watch(
       <div v-else-if="isTracked && isSyncing" class="dashboard-empty">
         <h2 class="dashboard-empty__title">Syncing your tracked repositories...</h2>
         <p class="dashboard-empty__copy">
-          PRism is fetching pull requests from the repos you've opted in. Rows
-          will appear here as soon as the first cycle finishes.
+          PRism is fetching the open pull requests in the repositories you
+          track. They'll appear here as soon as they're listed.
         </p>
       </div>
       <div v-else-if="isTracked" class="dashboard-empty">
-        <h2 class="dashboard-empty__title">No pull requests in your tracked repositories yet</h2>
+        <h2 class="dashboard-empty__title">No open pull requests in your tracked repositories</h2>
         <p class="dashboard-empty__copy">
-          None of your tracked repos currently have PRs you're involved with.
-          If you expected to see PRs here, double-check you're an author,
-          reviewer, or mentioned on the PR.
+          Every open pull request in them shows up here, unless you've archived
+          it. If you expected to see one, the sync activity in the status bar
+          says which repositories couldn't be read.
         </p>
         <PRismButton to="/settings/repositories" variant="primary">
           Manage tracked repositories
@@ -761,7 +774,7 @@ watch(
           <PRismButton
             variant="primary"
             size="sm"
-            :disabled="isFetching"
+            :disabled="dashboard.loading"
             @click="onArchiveSelected"
           >
             Archive selected
@@ -788,8 +801,8 @@ watch(
           :selection-state="bucketSelectionState(bucket)"
           @update:collapsed="(value: boolean) => dashboard.setGroupCollapsed(bucket.key, value)"
           @toggle-select-all="(value: boolean) => onBucketToggleSelectAll(bucket, value)"
-          @open-all-unravel="() => { void onBucketOpenAllUnravel(bucket); }"
-          @open-all-github="() => { void onBucketOpenAllGitHub(bucket); }"
+          @open-all-unravel="onBucketOpenAllUnravel(bucket)"
+          @open-all-github="onBucketOpenAllGitHub(bucket)"
         />
         <TransitionGroup
           v-show="!isGroupCollapsed(bucket.key)"
@@ -809,6 +822,7 @@ watch(
             :focused="pr.id === dashboard.focusedPullRequestId"
             :selected="selectedRowIdsSet.has(pr.id)"
             :selection-active="hasSelection"
+            :lazy="isLongList"
             @open="openPullRequest"
             @archive="onArchive"
             @unarchive="onUnarchive"
@@ -836,6 +850,15 @@ watch(
         </button>
       </PRismCallout>
     </div>
+
+    <PRismConfirmDialog
+      v-model:open="isConfirmingOpenAll"
+      :title="`Open ${urlsToOpen.length} pull requests?`"
+      confirm-label="Open all"
+      @confirm="openTabs"
+    >
+      <template #description>Each one opens in a browser tab of its own.</template>
+    </PRismConfirmDialog>
 
     <PullRequestDrawer
       :pull-request-id="dashboard.expandedPullRequestId"

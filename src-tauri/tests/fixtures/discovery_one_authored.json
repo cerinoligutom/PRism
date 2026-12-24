@@ -9,7 +9,7 @@
         {
           "__typename": "PullRequest",
           "id": "PR_kwDOABCDEF",
-          "databaseId": 999,
+          "fullDatabaseId": "999",
           "number": 42,
           "title": "Add discovery",
           "url": "https://github.com/owner/repo/pull/42",

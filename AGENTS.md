@@ -26,7 +26,7 @@ PRism uses Claude Code as its primary coding assistant; the full ruleset is in [
 - Frontend: Vue 3 + TypeScript via Vite. `strict: true`, no `any`.
 - Backend: Rust via Tauri 2. `rustfmt` clean, `clippy` warnings as errors.
 - Storage: SQLite via the migration runner in `src-tauri/migrations/`. Parameterised SQL only.
-- GitHub: GraphQL-first, REST only where GraphQL lacks coverage. ETag / conditional requests on every read.
+- GitHub: GraphQL-first, REST only where GraphQL lacks coverage. The sync only fetches pull requests that changed, and records that after storing them ([ADR 0035](docs/adr/0035-sync-changed-pull-requests-individually.md)).
 
 ## Quality bar before opening a PR
 

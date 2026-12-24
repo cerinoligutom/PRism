@@ -4,7 +4,7 @@ import { onBeforeUnmount, onMounted } from "vue";
 import { useRouter } from "vue-router";
 
 import { useThreadDeepLink } from "@/composables/useThreadDeepLink";
-import { useDashboardStore } from "@/stores/dashboard";
+import { useDashboardStore, type DashboardView } from "@/stores/dashboard";
 
 /**
  * Frontend half of the notification click-to-open contract (ADR 0017
@@ -55,7 +55,7 @@ interface PrRouteMetadata {
   readonly number: number;
   readonly owner: string;
   readonly name: string;
-  readonly view: "authored" | "assigned" | "watching" | "archive";
+  readonly view: DashboardView;
 }
 
 export function useNotificationRouter(): void {

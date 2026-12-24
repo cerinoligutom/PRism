@@ -20,9 +20,10 @@ use crate::auth::store::Account;
 use crate::db::{DbHandle, SqliteEtagStore};
 use crate::github::auth::{AuthError, TokenSource};
 use crate::github::rest::{list_user_repos, ListRepos};
-use crate::github::{EtagStore, GitHubClient, GitHubError};
+use crate::github::{AccountId, EtagStore, GitHubClient, GitHubError};
 use crate::repos::store;
 use crate::repos::types::RepoSummary;
+use crate::sync::WorkerHandle;
 
 /// User-facing error shape for `repos::*` commands. Mirrors the
 /// `AuthCommandError` pattern: internal failures fold into a single opaque
@@ -74,17 +75,21 @@ pub fn list_repos_for_account(
     store::list_for_account(&conn, account_id).map_err(|e| internal(&format!("list repos: {e}")))
 }
 
+/// Track or untrack one repo. Tracking it starts a sync, because its PRs have to
+/// come from GitHub first.
 #[tauri::command]
 pub fn set_repo_tracked(
     repo_id: i64,
     tracked: bool,
     db: State<'_, DbHandle>,
+    worker: State<'_, Arc<WorkerHandle>>,
 ) -> Result<(), ReposCommandError> {
     let conn = db.lock().map_err(|_| ReposCommandError::Internal)?;
-    let affected = store::set_tracked(&conn, repo_id, tracked)
-        .map_err(|e| internal(&format!("update repo: {e}")))?;
-    if affected == 0 {
-        return Err(ReposCommandError::RepoNotFound);
+    let account_id = store::set_tracked(&conn, repo_id, tracked)
+        .map_err(|e| internal(&format!("update repo: {e}")))?
+        .ok_or(ReposCommandError::RepoNotFound)?;
+    if tracked {
+        worker.refresh_account(account_id as AccountId);
     }
     Ok(())
 }

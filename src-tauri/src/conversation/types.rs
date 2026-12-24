@@ -230,6 +230,13 @@ pub struct IssueComment {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HydratedConversation {
     pub pull_request_id: i64,
+    /// The accounts that the PR concerns, whatever its state, or the ones that
+    /// only track its repository if there are none. Marking part of the
+    /// conversation as seen has to reach all of them.
+    pub account_ids: Vec<i64>,
+    /// False until a sync has fetched the PR for the first time, so there may be
+    /// more to it than the empty lists say.
+    pub is_fetched: bool,
     pub threads: Vec<PullRequestThread>,
     pub thread_comments: Vec<ThreadComment>,
     pub issue_comments: Vec<IssueComment>,
@@ -249,7 +256,7 @@ pub struct HydratedConversation {
 /// `demilestoned`, `head_ref_force_pushed`, `base_ref_changed`, `locked`,
 /// `unlocked`). `review_state` is extracted from the row's `payload` JSON on
 /// `reviewed` events only. `subject` is extracted from the row's `payload`
-/// JSON on the renderable-only events that carry one.
+/// JSON on the events that carry one.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TimelineEventRecord {
     pub event_type: String,
@@ -264,7 +271,7 @@ pub struct TimelineEventRecord {
     /// Secondary string for ADR 0027 renderable-only events: the label name on
     /// `labeled` / `unlabeled`, the assignee login on `assigned` /
     /// `unassigned`, the milestone title on `milestoned` / `demilestoned`.
-    /// `None` for status-change events and for renderable events with no
-    /// secondary subject (e.g. `head_ref_force_pushed`, `locked`).
+    /// `review_requested` has the login of the user who was asked, which the
+    /// timeline tab doesn't show. `None` for the other events.
     pub subject: Option<String>,
 }

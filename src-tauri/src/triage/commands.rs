@@ -371,8 +371,7 @@ mod tests {
 
     #[test]
     fn mark_pr_archived_via_command_upserts_when_relation_missing() {
-        // Seed account + PR but no relation row, mirroring the "Team-view"
-        // flow where the user reaches a PR before discovery created the row.
+        // Seed account + PR but no relation row.
         let db = fresh_db();
         {
             let conn = db.lock().unwrap();

@@ -1,9 +1,11 @@
 # 0032 - Prune the pre-0031 notification remnants
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [ADR 0035](0035-sync-changed-pull-requests-individually.md) (2026-12-24)
 - **Date:** 2026-05-31
 - **Issue:** [#451](https://github.com/cerinoligutom/PRism/issues/451)
 - **Deciders:** @cerinoligutom
+
+> **Superseded in part by [ADR 0035](0035-sync-changed-pull-requests-individually.md) (2026-12-24).** `mention_scan_watermark_at`, which this ADR kept, is gone together with the scan that used it.
 
 ## Context
 

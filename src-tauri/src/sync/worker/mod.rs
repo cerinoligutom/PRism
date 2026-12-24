@@ -32,23 +32,21 @@ use crate::sync::events::{
     SyncErrorPayload, SyncStatusPayload, SYNC_ERROR_EVENT, SYNC_STATUS_EVENT,
 };
 use crate::sync::scheduler::SchedulerConfig;
-use crate::sync::state::{seconds_floor, AccountSyncState, SyncPhase, SyncStateMap};
+use crate::sync::state::{AccountSyncState, SyncPhase, SyncStateMap};
 
 mod cycle;
 mod dispatch;
 mod enrichment;
 mod triage_recompute;
 
-pub use cycle::{list_prs_for_repo, list_repos_for_account, run_one_cycle, PrRow, RepoRow};
+pub use cycle::run_one_cycle;
 pub use enrichment::write_pr_updates;
 
-/// Outcome of one sync cycle. Used by tests to assert request budgets.
+/// Outcome of one sync cycle.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyncCycleReport {
-    pub account_id: AccountId,
-    pub repos_visited: usize,
-    pub prs_visited: usize,
-    pub requests_made: u64,
+    /// How many pull requests are up to date now, fetched or not.
+    pub prs_visited: u32,
     pub outcome: CycleOutcome,
 }
 
@@ -57,14 +55,7 @@ pub enum CycleOutcome {
     Completed,
     Unauthorized,
     RateLimited { reset_in_seconds: Option<u64> },
-    Skipped { reason: SkipReason },
     Failed { message: String },
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SkipReason {
-    RateBudgetGuard { rate_remaining_pct: u8 },
-    NoReposConfigured,
 }
 
 /// Abstract sink for Tauri events. The worker writes through this so unit
@@ -386,7 +377,16 @@ async fn account_loop(
             }
         }
 
-        let report = run_one_cycle(&ctx, &client, &account).await;
+        // A sync that goes on after its account was removed fails, and the status
+        // bar would keep showing that (issue #498). It holds no lock and no
+        // transaction at the points where it can stop.
+        let report = tokio::select! {
+            _ = cancel.cancelled() => {
+                cycle::emit_activity_cycle_stopped(&ctx, &account);
+                return;
+            }
+            report = run_one_cycle(&ctx, &client, &account) => report,
+        };
         match &report.outcome {
             CycleOutcome::Unauthorized => {
                 suspended_for_reauth = true;
@@ -395,26 +395,16 @@ async fn account_loop(
                 continue;
             }
             CycleOutcome::RateLimited { reset_in_seconds } => {
-                // Honour the upstream reset hint if we have one. Without a
-                // hint, fall back to the configured interval — or park
-                // entirely in Manual mode (interval == 0) since there's no
-                // auto cadence to wait on.
-                match reset_in_seconds {
+                // In Manual mode (interval == 0) there's no auto cadence to
+                // wait on, so without an upstream reset hint, park entirely.
+                let go_on = match reset_in_seconds {
                     Some(secs) => {
-                        if !sleep_or_refresh(&cancel, &refresh, Duration::from_secs(*secs)).await {
-                            return;
-                        }
+                        sleep_or_refresh(&cancel, &refresh, Duration::from_secs(*secs)).await
                     }
-                    None if ctx.config.is_manual() => {
-                        if !park_until_refresh(&cancel, &refresh).await {
-                            return;
-                        }
-                    }
-                    None => {
-                        if !sleep_or_refresh(&cancel, &refresh, ctx.config.interval()).await {
-                            return;
-                        }
-                    }
+                    None => park_until_refresh(&cancel, &refresh).await,
+                };
+                if !go_on {
+                    return;
                 }
             }
             _ => {
@@ -424,34 +414,26 @@ async fn account_loop(
     }
 }
 
-/// Sleep until the next interval boundary, watching for cancellation +
-/// manual-refresh nudges. Updates the state map's `next_sync_in_seconds`
-/// once at the start so the UI countdown is anchored. In Manual mode
-/// (`interval_secs == 0`) the loop parks until an explicit refresh nudge or
-/// cancellation; `next_sync_in_seconds` is cleared so the UI hides the
-/// "next in" chip.
+/// Wait until the account's next cycle is due, and show when that is. In Manual
+/// mode it's never due, and the UI hides the "next in" chip. A manual refresh or
+/// the removal of the account ends the wait early.
 async fn wait_for_next(
     ctx: &WorkerContext,
     account_id: AccountId,
     cancel: &CancellationToken,
     refresh: &Arc<Notify>,
 ) {
-    if ctx.config.is_manual() {
+    let show = |seconds_left| {
         let next_state = ctx.state.update(account_id, |s| {
-            s.next_sync_in_seconds = None;
+            s.next_sync_in_seconds = seconds_left;
         });
         emit_status(&ctx.emit, &next_state);
-        let _ = park_until_refresh(cancel, refresh).await;
-        return;
+    };
+    tokio::select! {
+        _ = cancel.cancelled() => {}
+        _ = refresh.notified() => {}
+        _ = ctx.config.wait(show) => {}
     }
-
-    let interval = ctx.config.interval();
-    let next_state = ctx.state.update(account_id, |s| {
-        s.next_sync_in_seconds = Some(seconds_floor(interval));
-    });
-    emit_status(&ctx.emit, &next_state);
-
-    let _ = sleep_or_refresh(cancel, refresh, interval).await;
 }
 
 /// Sleep for `duration`, short-circuiting on either cancellation (returns
@@ -524,7 +506,7 @@ pub(super) fn short_error_message(raw: &str) -> String {
     if raw.len() <= MAX {
         raw.to_string()
     } else {
-        format!("{}…", &raw[..MAX])
+        format!("{}…", &raw[..raw.floor_char_boundary(MAX)])
     }
 }
 
@@ -554,6 +536,13 @@ mod tests {
         let got = short_error_message(&long);
         assert!(got.len() <= 165, "got len {}", got.len());
         assert!(got.ends_with('…'));
+    }
+
+    #[test]
+    fn short_error_message_never_cuts_a_character_in_half() {
+        let long = format!("{}é{}", "x".repeat(159), "y".repeat(100));
+        let expected = format!("{}…", "x".repeat(159));
+        assert_eq!(short_error_message(&long), expected);
     }
 
     #[test]

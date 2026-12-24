@@ -6,12 +6,11 @@
 //! endpoint that backs Settings -> Repositories (M2-D).
 //!
 //! Endpoint wrappers live in submodules and call through to
-//! [`crate::github::client::GitHubClient::get_conditional`] so they share the
-//! ETag store, rate-limit budget, and auth header injection with the GraphQL
-//! surface.
+//! [`crate::github::client::GitHubClient`] so they share the rate-limit budget
+//! and auth header injection with the GraphQL surface.
 
 pub mod repos;
 pub mod timeline;
 
 pub use repos::{list_user_repos, ListRepos, RepoNode, RepoOwner, MAX_REPOS_PER_REFRESH};
-pub use timeline::{list_pr_timeline, ListTimeline, RepoCoord};
+pub use timeline::{list_pr_timeline, RepoCoord};

@@ -32,6 +32,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - Clicking a notification about a review thread, on the desktop or in the inbox, opens the PR at that thread (#437).
 - "Mark seen" on each thread, and "Mark all seen" on the Comments and Reviews tabs. Expanding a thread, staying on either tab for about a second, or arriving from a notification does the same (#437, #456).
 - Notifications when your review is requested, when changes are requested on your PR (#450), and when a review @-mentions you (#456).
+- Tracked lists every open PR in the repositories you track, including the ones that don't involve you, up to 200 per repository. You can read and archive them like any other PR, they don't notify you, and they go when they're merged or closed. Lists with hundreds of PRs open as quickly as short ones (#489).
 
 ### Changed
 
@@ -46,6 +47,8 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - The app icon badge counts PRs that need you instead of unread PRs (#432).
 - A single "Notify when a PR needs me" toggle replaces the separate attention and mention toggles (#435).
 - Opening a PR no longer clears its conversations. They stay lit until you reply, the thread is resolved, or you mark them seen. Review requests and requested changes do clear when you open the PR, and light up again on a newer one (#428, #456).
+- Filter chips, "Archive selected", and the `E` shortcut keep working while PRism syncs (#489).
+- "Open all" asks first when it would open more than 15 tabs (#489).
 - Connect accounts with "Sign in with GitHub" instead of a Personal Access Token. PRism shows a short code to enter on GitHub, then keeps itself signed in. Accounts you added with a token keep working until GitHub rejects it, and signing in again keeps their read and archive state (#476).
 - Building from source now needs Node 26 and pnpm 12 or later, and Linux builds need glibc 2.39 or later (#478).
 
@@ -80,6 +83,28 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - The Windows taskbar badge shows "99+" from 100 PRs up instead of "9+" (#470).
 - Settings -> Notifications no longer says the app icon badge is macOS-only (#470).
 - Screen readers announce the dashboard's refresh button by name (#470).
+- PRs from repositories you loaded in Settings -> Repositories show up. Before, they could make every sync fail or stay hidden (#480).
+- Merged and closed PRs leave Tracked, stop asking for your attention, and move to Archive after the period set in Settings -> Sync. Before, PRism kept them as open (#481).
+- A PR that GitHub's search leaves out for a while keeps what you've read and archived, and doesn't notify you about the same things again (#481).
+- Notifications you've dealt with stay read when PRism deletes their PR (#481).
+- "Mark seen" also works on merged and closed PRs (#481).
+- CI results, merge conflicts, and resolved threads update on the next sync, without waiting for a push or a comment (#482, #490).
+- A PR that fails to load no longer stops the rest of the sync. The sync activity panel names it, and the next sync tries again (#483).
+- A long error message with accented characters in it no longer crashes PRism (#483).
+- Comments, reviews, and CI results no longer go missing when a request fails partway through a sync (#484).
+- A PR leaves "Review requested" once your review isn't needed any more, even if you're still involved in it (#485).
+- Mentions posted while a sync is running are noticed, and so are mentions in bold, italics, or tables, and in reviews that took a while to write (#486).
+- Two accounts that share a repository both sync it and list its PRs, and removing one of them keeps the other's (#487).
+- A thread stays unread until each of your accounts that it concerns has seen it, and a notification opens the PR as the account it was for (#487).
+- Open PRs that you archive stay in Archive. Before, PRism deleted them after 60 days (#488).
+- Reviewers still show as approved or changes requested after they reply in a thread, and reviews after the first 30 no longer go missing (#492).
+- When another review requests changes after you've opened your PR, you're notified again (#492).
+- Replies, mentions, and requested changes that PRism hasn't synced yet no longer count as seen when you look at the PR (#494).
+- You're notified when someone asks for your review again shortly after you've reviewed, even if PRism didn't sync in between (#495).
+- Your login inside code, or in a package name such as `@you/tools`, no longer counts as a mention (#496).
+- The Timeline tab of a PR with more than 500 events includes the newest ones, and they count when the list is sorted (#497).
+- Removing an account while it syncs no longer leaves "Sync failed" in the status bar (#498).
+- Picking another interval in Settings -> Sync applies right away. After Manual, PRism didn't sync by itself again until you refreshed (#500).
 
 ### Security
 

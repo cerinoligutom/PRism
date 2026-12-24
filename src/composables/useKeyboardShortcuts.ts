@@ -12,9 +12,7 @@ import { useDashboardStore } from "@/stores/dashboard";
  * - `ArrowUp` / `ArrowDown` move focus through the dashboard rows; the
  *   highlight is the cue the row-targeted shortcuts use to pick a target.
  * - `E` archives the focused PR row from a default view, or unarchives it
- *   from the Archive view. No-op when no row is focused or while a sync
- *   cycle is mid-flight (mirrors the `Cmd+R` suppression so concurrent
- *   writes don't pile on the worker).
+ *   from the Archive view. No-op when no row is focused.
  *
  * Match the modifier strictly per-platform: `metaKey` on macOS (Cmd) and
  * `ctrlKey` everywhere else. `metaKey` on Windows is the Windows key, which
@@ -49,7 +47,7 @@ export function useKeyboardShortcuts(): void {
     // Bare-key shortcuts must not hijack input typing - the modifier shortcut
     // above is exempt because `Cmd+R` is a chord users always mean as a
     // refresh, regardless of focus.
-    if (isEditableTarget(event.target)) return;
+    if (isEditableTarget(event.target) || isInDialog(event.target)) return;
     if (hasModifier(event)) return;
 
     if (event.key === "ArrowDown") {
@@ -65,7 +63,6 @@ export function useKeyboardShortcuts(): void {
 
     if (event.key !== "e" && event.key !== "E") return;
     event.preventDefault();
-    if (sync.aggregate === "syncing") return;
     const focusedId = dashboard.focusedPullRequestId;
     if (focusedId === null) return;
     const target = dashboard.filteredPullRequests.find((pr) => pr.id === focusedId);
@@ -101,6 +98,11 @@ function isEditableTarget(target: EventTarget | null): boolean {
   const tag = target.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
   return target.isContentEditable;
+}
+
+/** A dialog keeps the focus, so what's typed there isn't for the list behind it. */
+function isInDialog(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[role="dialog"]') !== null;
 }
 
 function hasModifier(event: KeyboardEvent): boolean {
