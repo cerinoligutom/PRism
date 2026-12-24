@@ -73,14 +73,14 @@ Everything else leaves the list when the pull request changes: you review it, pu
 
 The dot, the number on the app icon and the notifications always go together. In the settings you choose what they're for:
 
-| Setting | Default |
-| --- | --- |
-| Mentions, replies and comments | On |
-| Review requests | On |
-| Review requests for your teams | Off |
-| Requested changes | On |
-| Failed checks, conflicts and blocked merges | On |
-| Ready to merge | On |
+| Setting | What it's for | Default |
+| --- | --- | --- |
+| Conversations | Mentions, replies and comments that wait for you | On |
+| Reviews | Someone asks for your review, or for another look after changes | On |
+| Team reviews | One of your teams is asked to review | Off |
+| Changes requested | Someone requests changes on your pull request | On |
+| Problems | Failed checks, conflicts, or a branch rule that blocks your pull request | On |
+| Ready to merge | Nothing is left but to merge your pull request | On |
 
 What's off still shows in the inbox, without a dot. So does a review you haven't submitted, because you started it yourself.
 
