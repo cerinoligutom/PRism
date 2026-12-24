@@ -39,6 +39,13 @@ export function changelogHtml(entries: readonly ChangelogEntry[]): string {
   return renderMarkdown(changelogMarkdown(entries));
 }
 
+/** For "What's new in 2.1.0": a single version needs no heading of its own. */
+export function whatsNewHtml(entries: readonly ChangelogEntry[]): string {
+  const [first, ...older] = entries;
+  if (first !== undefined && older.length === 0) return renderMarkdown(first.body);
+  return changelogHtml(entries);
+}
+
 export function entriesSinceCurrent(
   lastSeen: string | null,
   current: string,

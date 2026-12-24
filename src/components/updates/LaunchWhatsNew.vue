@@ -3,7 +3,7 @@ import { onBeforeUnmount, ref, watch } from "vue";
 
 import { backend } from "@/api";
 import WhatsNewDialog from "@/components/updates/WhatsNewDialog.vue";
-import { changelogHtml, entriesSinceCurrent } from "@/lib/changelog";
+import { entriesSinceCurrent, whatsNewHtml } from "@/lib/changelog";
 import { whatsNewLaunch } from "@/lib/whatsNew";
 import { useAccountsStore } from "@/stores/accounts";
 import { useSettingsStore } from "@/stores/settings";
@@ -47,7 +47,7 @@ async function runLaunchChangelog(): Promise<void> {
     return;
   }
   title.value = `What's new in ${decision.version}`;
-  body.value = changelogHtml(decision.entries);
+  body.value = whatsNewHtml(decision.entries);
   version.value = decision.version;
   open.value = true;
 }

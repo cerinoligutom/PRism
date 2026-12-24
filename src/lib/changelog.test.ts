@@ -9,6 +9,7 @@ import {
   parseChangelog,
   sectionsSince,
   UNRELEASED_VERSION,
+  whatsNewHtml,
 } from "./changelog";
 import { renderMarkdown } from "./markdown";
 
@@ -73,6 +74,16 @@ describe("changelog parsing", () => {
     expect(renderMarkdown("**strong**")).toContain("<strong>strong</strong>");
     expect(renderMarkdown("")).toBe("");
     expect(entriesSinceCurrent(null, "2.0.0")).toEqual([]);
+  });
+
+  it("names the versions only when there is more than one", () => {
+    const newer = { version: "2.1.0", date: "2026-12-24", body: "- Newer." };
+    const older = { version: "2.0.0", date: "2026-12-01", body: "- Older." };
+    expect(whatsNewHtml([newer])).toContain("Newer.");
+    expect(whatsNewHtml([newer])).not.toContain("2.1.0");
+    const both = whatsNewHtml([newer, older]);
+    expect(both).toContain("v2.1.0");
+    expect(both).toContain("v2.0.0");
   });
 
   it("finds what is new in 2.0.0 in the bundled file, released or not", () => {
