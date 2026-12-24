@@ -1,9 +1,13 @@
 # 0031 - Conversation-unit attention model, derived inbox read-state, and edge-with-re-arm dispatch
 
-- **Status:** Accepted; superseded in part by [ADR 0033](0033-single-attention-dot-and-action-scoped-clearing.md) (2026-05-31)
+- **Status:** Accepted; superseded in part by [ADR 0033](0033-single-attention-dot-and-action-scoped-clearing.md) (2026-05-31) and [ADR 0035](0035-sync-changed-pull-requests-individually.md) (2026-12-24)
 - **Date:** 2026-05-31
 - **Issue:** [#428](https://github.com/cerinoligutom/PRism/issues/428)
 - **Deciders:** @cerinoligutom
+
+> **Superseded in part by [ADR 0035](0035-sync-changed-pull-requests-individually.md) (2026-12-24).** Only open pull requests need attention or notify. The `mentions_viewer` bit is now `mentions`, the logins a comment mentions, so each account matches its own. Deleting a pull request marks its notifications as read, so none of them turn unread as orphans. Opening a pull request ends its role obligation for notifications too, as ADR 0033 already had it for the dot, so a newer request or blocking review notifies again.
+
+> **Update (2026-12-24, issue [#507](https://github.com/cerinoligutom/PRism/issues/507)):** the inbox's "Mark all as read" no longer stops at the orphan rows. It marks the unit of every unread row as seen, and counts as opening the pull request for a role obligation, because nothing else makes a live row read. The attention dots and the badge go out with it, and anything newer lights them again. `mark_read`, for one row, still only writes `read_at` on orphans: clicking a live row opens its unit.
 
 ## Context
 

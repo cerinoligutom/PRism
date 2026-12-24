@@ -26,6 +26,7 @@ function loginForAccount(accountId: number | null): string | null {
 const chipRef = ref<HTMLButtonElement | null>(null);
 const anchorRectSnapshot = ref<DOMRect | null>(null);
 const panelOpen = ref(false);
+const openedByHover = ref(false);
 
 function refreshAnchor(): void {
   if (chipRef.value === null) return;
@@ -42,11 +43,13 @@ function closePanel(): void {
 }
 
 function togglePanel(): void {
-  if (panelOpen.value) {
+  // Whoever clicks right after hovering opened the panel wants to see it.
+  if (panelOpen.value && !openedByHover.value) {
     closePanel();
   } else {
     openPanel();
   }
+  openedByHover.value = false;
 }
 
 function onChipHover(): void {
@@ -58,6 +61,7 @@ function onChipHover(): void {
   if (summary.value.phase !== "error") return;
   if (!syncActivity.hasUnseenFailure) return;
   openPanel();
+  openedByHover.value = true;
 }
 
 useResizeObserver(chipRef, refreshAnchor);
@@ -183,7 +187,7 @@ const archiveHint = computed<{ show: boolean; label: string } | null>(() => {
   const view = typeof route.meta?.dashboardView === "string" ? route.meta.dashboardView : null;
   if (view === null) return null;
   const label = view === "archive" ? "Unarchive" : "Archive";
-  return { show: dashboard.focusedPullRequestId !== null, label };
+  return { show: dashboard.focusedPullRequest !== null, label };
 });
 
 const { metadata } = useAppMetadata();
@@ -217,6 +221,7 @@ const versionTooltip = computed<string>(() => {
       aria-label="Open sync activity"
       @click="togglePanel"
       @mouseenter="onChipHover"
+      @mouseleave="openedByHover = false"
     >
       <span :class="summary.dotClass" />
       <span :class="summary.labelClass">{{ chipLabel }}</span>
@@ -241,7 +246,6 @@ const versionTooltip = computed<string>(() => {
     <span
       v-if="archiveHint?.show"
       class="status-bar__item status-bar__item--hint"
-      :class="{ 'status-bar__item--hint-disabled': summary.phase === 'syncing' }"
     ><kbd>E</kbd> {{ archiveHint.label }}</span>
     <span
       class="status-bar__item status-bar__item--hint"
@@ -256,7 +260,12 @@ const versionTooltip = computed<string>(() => {
     </PRismTooltip>
 
     <Teleport to="body">
-      <SyncActivityPanel :open="panelOpen" :anchor-rect-snapshot="anchorRectSnapshot" @close="closePanel" />
+      <SyncActivityPanel
+        :open="panelOpen"
+        :anchor="chipRef"
+        :anchor-rect-snapshot="anchorRectSnapshot"
+        @close="closePanel"
+      />
     </Teleport>
   </footer>
 </template>

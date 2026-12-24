@@ -12,20 +12,16 @@
 //!   flow is testable without a live Tauri runtime;
 //! * [`runtime::TauriNotificationSink`] - production sink wired to the
 //!   plugin, persisting permission state to `app_settings`;
-//! * [`pending::PendingPayloadQueue`] - shared queue the sink uses to stage
-//!   deep-link payloads ahead of the OS toast firing. The `lib.rs`
-//!   window-event hook drains it on the next main-window focus event and
-//!   emits `notification://open-pr` per entry, since the plugin's desktop
-//!   v2.3.3 API exposes no per-notification or global click callback
-//!   (ADR 0017 decision 4, issue #201).
+//! * [`click::open_pr_on_click`] - emits `notification://open-pr` with the
+//!   deep-link payload of a toast that's clicked (ADR 0017 decision 4).
 //!
 //! The macOS dock badge lives alongside the toast plumbing in [`badge`]:
 //! same OS-signal surface area, same `AppHandle` dependency, so colocating
 //! keeps the M6 notification module cohesive.
 
 pub mod badge;
+pub mod click;
 pub mod formatter;
-pub mod pending;
 pub mod runtime;
 pub mod sink;
 pub mod types;
@@ -33,8 +29,8 @@ pub mod types;
 pub use badge::{
     count_needs_attention_global, refresh_from_db, update_badge, AppHandleBadge, BadgeSink,
 };
+pub use click::open_pr_on_click;
 pub use formatter::format_trigger;
-pub use pending::{PendingPayloadQueue, PendingPayloadQueueHandle};
 pub use runtime::{PluginPermissionAsker, TauriNotificationSink};
 pub use sink::{NotificationSink, NotificationSinkHandle, PermissionAsker};
 pub use types::{

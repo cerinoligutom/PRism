@@ -10,6 +10,8 @@
  * "Tauri command surface" section of `docs/contracts/conversation-depth.md`.
  */
 
+import type { DashboardPullRequest } from "./dashboard";
+
 export type ThreadState = "unresolved" | "resolved" | "outdated";
 
 export interface ThreadHeadComment {
@@ -178,8 +180,35 @@ export interface IssueComment {
   readonly url: string | null;
 }
 
+/** The PR that a conversation belongs to, whatever its state. */
+export type PullRequestSummary = Pick<
+  DashboardPullRequest,
+  | "id"
+  | "number"
+  | "title"
+  | "url"
+  | "repo"
+  | "state"
+  | "is_draft"
+  | "mergeable"
+  | "review_decision"
+  | "author_login"
+  | "author_avatar_url"
+  | "created_at"
+  | "updated_at"
+  | "latest_status_change_at"
+  | "ci"
+>;
+
 export interface HydratedConversation {
   readonly pull_request_id: number;
+  readonly pull_request: PullRequestSummary;
+  /** The accounts that the PR concerns, whatever its state, or the ones that
+   * only track its repository if there are none. */
+  readonly account_ids: readonly number[];
+  /** False until a sync has fetched the PR for the first time, so there may be
+   * more to it than the empty lists say. */
+  readonly is_fetched: boolean;
   readonly threads: readonly PullRequestThread[];
   readonly thread_comments: readonly ThreadComment[];
   readonly issue_comments: readonly IssueComment[];
@@ -199,7 +228,8 @@ export interface HydratedConversation {
  * `review_state` is populated only on `reviewed` events (`APPROVED` /
  * `CHANGES_REQUESTED` / `COMMENTED` / `DISMISSED`). `subject` is populated on
  * the ADR 0027 events that carry a secondary string (the label name, the
- * assignee login, the milestone title).
+ * assignee login, the milestone title), and on `review_requested` (the login of
+ * the user who was asked).
  */
 export interface TimelineEventRecord {
   readonly event_type: string;
@@ -209,7 +239,7 @@ export interface TimelineEventRecord {
   /** Unix seconds. */
   readonly created_at: number;
   readonly review_state: string | null;
-  /** Secondary string for ADR 0027 renderable events; see Rust DTO. */
+  /** Secondary string for the events that have one; see Rust DTO. */
   readonly subject: string | null;
 }
 

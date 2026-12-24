@@ -208,9 +208,10 @@ const reviewsBreakdown = computed(() => props.stats.reviews_summary);
   color: var(--text-faint);
 }
 
+/* One column in the sidebar, more where the stats sit below the threads. */
 .stat-card__stack {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: var(--s-3);
 }
 

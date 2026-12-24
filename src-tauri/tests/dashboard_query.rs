@@ -14,9 +14,9 @@
 //!     `latest_status_change_at = 1000`. Has two submitted reviews + pending.
 //!   - 200 (alice/web, #2): alice involved (commented). `updated_at = 900`,
 //!     no `latest_status_change_at`.
-//!   - 300 (alice/api, #1): tracked repo, no relations seeded.
-//!     `latest_status_change_at = 1500`. Carries a DISMISSED review that must
-//!     be dropped from the projection.
+//!   - 300 (alice/api, #1): in a repo alice tracks, but it doesn't involve her,
+//!     so her relation has no flags. `latest_status_change_at = 1500`. Carries a
+//!     DISMISSED review that must be dropped from the projection.
 //!   - 400 (bob/cli,  #1): bob authored; alice involved + review-requested.
 //!     Tracked. `latest_status_change_at = 2000`.
 //!   - 500 (alice/web, #3): bob involved. `updated_at = 800`,
@@ -86,6 +86,7 @@ fn seed_fixture(conn: &Connection) {
             (1, 100, 1, 0, 1, 0),
             (2, 100, 0, 1, 0, 0),
             (1, 200, 0, 0, 1, 0),
+            (1, 300, 0, 0, 0, 0),
             (2, 400, 1, 0, 1, 0),
             (1, 400, 0, 1, 1, 0),
             (2, 500, 0, 0, 1, 0);
@@ -214,7 +215,7 @@ fn watching_view_returns_only_involved_prs_per_account() {
 }
 
 #[test]
-fn tracked_view_uses_repo_flag_and_skips_relations_table() {
+fn tracked_view_returns_only_prs_in_repos_that_each_account_tracks() {
     let conn = fresh_db();
     seed_fixture(&conn);
 
@@ -239,8 +240,35 @@ fn tracked_view_uses_repo_flag_and_skips_relations_table() {
     assert_eq!(
         rows.iter().map(|r| r.id).collect::<Vec<_>>(),
         vec![300],
-        "Tracked view filtered to account 1's tracked repos"
+        "PR 400 involves alice too, but only bob tracks its repo"
     );
+}
+
+/// Accounts that share a repo have a `repos` row each, and its PRs are stored
+/// under one of them (ADR 0036).
+#[test]
+fn tracked_view_returns_prs_in_a_repo_that_two_accounts_track() {
+    let conn = fresh_db();
+    seed_fixture(&conn);
+    conn.execute_batch(
+        "INSERT INTO repos (id, account_id, owner, name, visibility, is_tracked)
+            VALUES (21, 2, 'alice', 'api', 'public', 1);
+         INSERT INTO pull_request_viewer_relations
+            (account_id, pull_request_id, relation_observed_at) VALUES (2, 300, 0);",
+    )
+    .unwrap();
+
+    for (account_id, expected) in [(Some(1), vec![1]), (Some(2), vec![2]), (None, vec![1, 2])] {
+        let rows = list_pull_requests(
+            &conn,
+            DashboardView::Tracked,
+            DashboardSort::Updated,
+            account_id,
+        )
+        .unwrap();
+        let pr_300 = rows.iter().find(|r| r.id == 300).unwrap();
+        assert_eq!(pr_300.account_ids, expected, "scope {account_id:?}");
+    }
 }
 
 #[test]
@@ -801,8 +829,8 @@ fn reviewer_hydration_deduplicates_multiple_reviews_per_login() {
 #[test]
 fn reviewer_hydration_state_priority_tiebreak_on_equal_submitted_at() {
     // Two reviews from the same login at the same `submitted_at`. The
-    // tie-break order is CHANGES_REQUESTED > APPROVED > COMMENTED > DISMISSED
-    // > PENDING, so CHANGES_REQUESTED must win regardless of insertion order.
+    // tie-break order is CHANGES_REQUESTED > APPROVED > DISMISSED > PENDING, so
+    // CHANGES_REQUESTED must win regardless of insertion order.
     let conn = fresh_db();
     conn.execute_batch(
         r#"
@@ -844,6 +872,48 @@ fn reviewer_hydration_state_priority_tiebreak_on_equal_submitted_at() {
     let pr = &rows[0];
     assert_eq!(pr.reviewers.len(), 1);
     assert_eq!(pr.reviewers[0].state, ReviewerState::ChangesRequested);
+}
+
+/// As on GitHub, where every reply in a review thread is a review too.
+#[test]
+fn a_reviewers_verdict_outlasts_their_later_comments() {
+    use ReviewerState::{Approved, ChangesRequested, Commented};
+    let conn = fresh_db();
+    seed_fixture(&conn);
+
+    for (submitted, expected) in [
+        (&["APPROVED", "COMMENTED"][..], Some(Approved)),
+        (&["CHANGES_REQUESTED", "COMMENTED"], Some(ChangesRequested)),
+        (
+            &["CHANGES_REQUESTED", "COMMENTED", "APPROVED", "COMMENTED"],
+            Some(Approved),
+        ),
+        // Dismissing the last verdict doesn't bring back the one before it.
+        (&["APPROVED", "DISMISSED"], None),
+        (&["APPROVED", "DISMISSED", "COMMENTED"], Some(Commented)),
+        (&["COMMENTED", "DISMISSED"], None),
+    ] {
+        conn.execute("DELETE FROM reviews", []).unwrap();
+        for (submitted_at, state) in (1..).zip(submitted) {
+            conn.execute(
+                "INSERT INTO reviews (pull_request_id, reviewer_login, state, submitted_at)
+                    VALUES (100, 'dave', ?1, ?2)",
+                rusqlite::params![state, submitted_at],
+            )
+            .unwrap();
+        }
+
+        let rows = list_pull_requests(
+            &conn,
+            DashboardView::Authored,
+            DashboardSort::Updated,
+            Some(1),
+        )
+        .unwrap();
+        let pr = rows.iter().find(|row| row.id == 100).unwrap();
+        let dave = pr.reviewers.iter().find(|entry| entry.login == "dave");
+        assert_eq!(dave.map(|entry| entry.state), expected, "{submitted:?}");
+    }
 }
 
 #[test]
@@ -1341,45 +1411,6 @@ fn needs_attention_defaults_to_false() {
     assert!(!pr.needs_attention);
 }
 
-/// Tracked view without an account filter short-circuits the relation join.
-/// Every row defaults to `unread = true`, `needs_attention = false`.
-#[test]
-fn tracked_view_union_defaults_triage_fields() {
-    let conn = fresh_db();
-    seed_fixture(&conn);
-    let rows =
-        list_pull_requests(&conn, DashboardView::Tracked, DashboardSort::Updated, None).unwrap();
-    assert!(!rows.is_empty());
-    for pr in rows.iter() {
-        assert!(pr.unread, "PR {} should default to unread", pr.id);
-        assert!(
-            !pr.needs_attention,
-            "PR {} should default to no attention",
-            pr.id
-        );
-    }
-}
-
-/// Tracked view scoped to an account defaults the triage projections to false /
-/// 0 for PRs whose owning-account has no relation row. In the seeded fixture
-/// PR 300 sits in `alice/api` (tracked, owned by account 1) and no
-/// relations row references it - the LEFT JOIN misses and COALESCE trips.
-#[test]
-fn tracked_view_account_scoped_defaults_when_no_relation_row() {
-    let conn = fresh_db();
-    seed_fixture(&conn);
-    let rows = list_pull_requests(
-        &conn,
-        DashboardView::Tracked,
-        DashboardSort::Updated,
-        Some(1),
-    )
-    .unwrap();
-    let pr_300 = rows.iter().find(|r| r.id == 300).unwrap();
-    assert!(pr_300.unread, "missing relation row reads as unread");
-    assert!(!pr_300.needs_attention);
-}
-
 /// Tracked view scoped to an account reads the triage state from the matching
 /// relation row when one exists. The fixture's PR 100 sits in `alice/web`
 /// (not tracked) so it doesn't surface in the Tracked view; instead seed a
@@ -1710,24 +1741,6 @@ fn union_reviewer_is_you_stays_false_when_no_in_scope_account_matches() {
 }
 
 #[test]
-fn union_tracked_view_surfaces_tracked_repo_pr_without_relations() {
-    // A PR in a tracked repo with no relation rows still surfaces in
-    // the Tracked union view; the view filter is `repos.is_tracked = 1`,
-    // not the relations table. `account_ids` is empty for such rows.
-    let conn = fresh_db();
-    seed_fixture(&conn);
-    // PR 300 sits in alice/api (tracked) with no relation rows seeded.
-    let rows =
-        list_pull_requests(&conn, DashboardView::Tracked, DashboardSort::Updated, None).unwrap();
-    let pr_300 = rows.iter().find(|r| r.id == 300).unwrap();
-    assert!(
-        pr_300.account_ids.is_empty(),
-        "Tracked-view PR with no relations carries an empty account_ids list"
-    );
-    assert!(pr_300.unread, "no relation -> defaults to unread");
-}
-
-#[test]
 fn union_tracked_view_merges_relations_when_present() {
     // PR 400 (bob/cli, tracked) has relations under both accounts. The
     // union Tracked view aggregates over both rows: account_ids = [1, 2] and
@@ -1853,27 +1866,19 @@ fn default_views_hide_archived_rows_under_single_account_scope() {
     );
 }
 
-/// Tracked view (single-account scope): archived (account, PR) row hides the
-/// per-account triage state but the PR still surfaces if the active account
-/// owns the tracked repo. The archive predicate sits on the LEFT JOIN's
-/// ON clause, so the relation row drops to NULL and the PR keeps surfacing
-/// with default triage values - same shape as a Tracked-view PR the viewer has
-/// no relation to. This is the closest read of ADR 0018 for Tracked's
-/// relation-as-overlay model.
+/// Tracked view (single-account scope): an archived PR drops from it like from
+/// the other default views, whether or not it involves the account.
 #[test]
-fn tracked_view_archived_relation_collapses_to_default_triage_under_single_account_scope() {
+fn tracked_view_excludes_archived_rows_under_single_account_scope() {
     let conn = fresh_db();
     seed_fixture(&conn);
-    // Promote alice/web (repo 10) to tracked so PR 100 (alice authored)
-    // surfaces in Tracked. Then archive alice's relation on PR 100 and set
-    // needs_attention - the tracked-view row should still appear but with the
-    // default false / 0 triage values.
+    // Track alice/web (repo 10) as well, so that PR 100 (alice authored) is in
+    // the view next to PR 300, and PR 200 stays as the one that isn't archived.
     conn.execute_batch(
         "UPDATE repos SET is_tracked = 1 WHERE id = 10;
          UPDATE pull_request_viewer_relations
-            SET archived_at = strftime('%s', 'now'),
-                needs_attention = 1
-          WHERE account_id = 1 AND pull_request_id = 100;",
+            SET archived_at = strftime('%s', 'now')
+          WHERE account_id = 1 AND pull_request_id IN (100, 300);",
     )
     .unwrap();
 
@@ -1884,14 +1889,7 @@ fn tracked_view_archived_relation_collapses_to_default_triage_under_single_accou
         Some(1),
     )
     .unwrap();
-    let pr_100 = rows
-        .iter()
-        .find(|r| r.id == 100)
-        .expect("PR 100 still appears via the tracked repo");
-    assert!(
-        !pr_100.needs_attention,
-        "archived relation must not leak its triage state"
-    );
+    assert_eq!(rows.iter().map(|r| r.id).collect::<Vec<_>>(), vec![200]);
 }
 
 /// Unified scope: partial-archive (one account archived, the other not)
@@ -1966,16 +1964,14 @@ fn default_views_hide_fully_archived_pr_under_unified_scope() {
     }
 }
 
-/// Unified scope Tracked view: a tracked PR with no relations stays
-/// visible (nothing to archive). A tracked PR with every relation
-/// archived drops.
+/// Unified scope Tracked view: a tracked PR with every relation archived
+/// drops.
 #[test]
 fn tracked_view_unified_scope_archive_semantics() {
     let conn = fresh_db();
     seed_fixture(&conn);
-    // PR 300 sits in alice/api (tracked) with no relation rows - stays
-    // visible. PR 400 sits in bob/cli (tracked) with relations on
-    // accounts 1 and 2 - archive both so it should drop.
+    // PR 400 sits in bob/cli (tracked) with relations on accounts 1 and 2 -
+    // archive both so it should drop, and leave PR 300 alone.
     conn.execute(
         "UPDATE pull_request_viewer_relations
             SET archived_at = strftime('%s', 'now')
@@ -1986,15 +1982,7 @@ fn tracked_view_unified_scope_archive_semantics() {
 
     let rows =
         list_pull_requests(&conn, DashboardView::Tracked, DashboardSort::Updated, None).unwrap();
-    assert!(
-        rows.iter().any(|r| r.id == 300),
-        "tracked PR with no relations stays visible"
-    );
-    assert!(
-        rows.iter().all(|r| r.id != 400),
-        "tracked PR with every relation archived drops; got {:?}",
-        rows.iter().map(|r| r.id).collect::<Vec<_>>()
-    );
+    assert_eq!(rows.iter().map(|r| r.id).collect::<Vec<_>>(), vec![300]);
 }
 
 /// Unified scope Tracked view: a partial archive keeps the tracked PR

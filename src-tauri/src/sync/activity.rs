@@ -49,7 +49,7 @@ pub enum ActivityLevel {
 pub enum ActivityKind {
     /// A new sync cycle began for an account.
     CycleStarted,
-    /// A phase boundary inside a cycle - discovery / enrichment / pruning.
+    /// A phase boundary inside a cycle, see [`SyncPhaseLabel`].
     PhaseStarted { phase: SyncPhaseLabel },
     /// Progress within a phase. `current` / `total` are 1-based.
     PhaseProgress {
@@ -64,16 +64,22 @@ pub enum ActivityKind {
         name: String,
         url: String,
     },
-    /// One PR's detail fetch was skipped because the discovery-phase
-    /// `pull_requests.updated_at` matched the previous-cycle marker, so
-    /// nothing upstream has moved (issue #232). The timeline call still runs
-    /// (REST conditional, ~1% cost on 304); only the GraphQL PR-detail round
-    /// trip is elided.
-    PrSkippedNoChange {
+    /// One PR couldn't be synced (issue #483). The cycle goes on, and the next
+    /// one tries this PR again.
+    PrFailed {
         number: i64,
         owner: String,
         name: String,
         url: String,
+        error_message: String,
+    },
+    /// The open PRs of a tracked repository couldn't be listed (issue #489). It
+    /// keeps the ones it had, and the next cycle tries again.
+    RepoFailed {
+        owner: String,
+        name: String,
+        url: String,
+        error_message: String,
     },
     /// GraphQL responded for a PR detail call but `repository.pullRequest`
     /// resolved to null (issue #402). The detail-derived columns and
@@ -88,43 +94,37 @@ pub enum ActivityKind {
         body_prefix: String,
     },
     /// A phase ended cleanly.
-    ///
-    /// `cache_skips` reports how many GraphQL responses the phase short-circuited
-    /// via the body-hash cache (ADR 0004, issue #234). Defaults to zero for
-    /// phases that don't run the cache check (pruning).
     PhaseCompleted {
         phase: SyncPhaseLabel,
         summary: String,
-        #[serde(default, skip_serializing_if = "is_zero_u32")]
-        cache_skips: u32,
     },
-    /// Cycle finished successfully.
+    /// Cycle finished. `prs_visited` counts the PRs that are up to date now,
+    /// whether or not they had to be fetched.
     CycleCompleted { prs_visited: u32, summary: String },
     /// Cycle failed. `error_message` is the underlying error (truncated) and
     /// `error_kind` is a short categorisation (`discovery` / `enrichment` /
-    /// `pruning` / `client_build`).
+    /// `client_build`).
     CycleFailed {
         error_message: String,
         error_kind: String,
     },
-    /// Rate limit guard paused the cycle.
+    /// The account is rate limited, or its budget is below the guard.
     RateLimitPause { reset_in_seconds: u64 },
-}
-
-fn is_zero_u32(n: &u32) -> bool {
-    *n == 0
 }
 
 /// Phase label used by the activity feed.
 ///
 /// Distinct from `SyncPhase` because the feed cares about cycle sub-phases
-/// (discovery / enrichment / pruning), whereas `SyncPhase` tracks the
+/// (discovery / enrichment / tracked / pruning), whereas `SyncPhase` tracks the
 /// account's overall state (idle / syncing / synced / error / ...).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SyncPhaseLabel {
     Discovery,
     Enrichment,
+    /// Listing the open PRs of tracked repositories. When there are any, a
+    /// second enrichment phase follows.
+    Tracked,
     Pruning,
 }
 
@@ -133,6 +133,7 @@ impl SyncPhaseLabel {
         match self {
             Self::Discovery => "discovery",
             Self::Enrichment => "enrichment",
+            Self::Tracked => "tracked",
             Self::Pruning => "pruning",
         }
     }

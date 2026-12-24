@@ -7,12 +7,13 @@
 //! `docs/contracts/conversation-depth.md`.
 
 pub mod commands;
+pub(crate) mod mentions;
 pub mod query;
 pub mod types;
 pub(crate) mod writer;
 
 pub use types::{
     CommentBreakdown, ConversationStats, HydratedConversation, IssueComment, PullRequestReview,
-    PullRequestThread, ReviewsSummary, ThreadComment, ThreadHeadComment, ThreadState,
-    TimelineEventRecord,
+    PullRequestSummary, PullRequestThread, ReviewsSummary, ThreadComment, ThreadHeadComment,
+    ThreadState, TimelineEventRecord,
 };

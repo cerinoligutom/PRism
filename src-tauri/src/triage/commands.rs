@@ -140,7 +140,7 @@ pub fn mark_pr_unarchived<R: Runtime>(
 /// Fire-and-forget refresh signal. A failed emit logs and continues - the
 /// command's write already succeeded, and the frontend can recover via the
 /// next sync-cycle reload.
-fn emit_dashboard_refresh<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) fn emit_dashboard_refresh<R: Runtime>(app: &AppHandle<R>) {
     if let Err(err) = app.emit(DASHBOARD_REFRESH_EVENT, ()) {
         tracing::warn!(event = DASHBOARD_REFRESH_EVENT, %err, "failed to emit refresh event");
     }
@@ -371,8 +371,7 @@ mod tests {
 
     #[test]
     fn mark_pr_archived_via_command_upserts_when_relation_missing() {
-        // Seed account + PR but no relation row, mirroring the "Team-view"
-        // flow where the user reaches a PR before discovery created the row.
+        // Seed account + PR but no relation row.
         let db = fresh_db();
         {
             let conn = db.lock().unwrap();

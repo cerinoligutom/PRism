@@ -9,7 +9,7 @@ import type {
 } from "@/types/conversation";
 
 import { secondsSince } from "@/lib/format";
-import { threadAnchorId } from "@/composables/useThreadDeepLink";
+import { threadAnchorId } from "@/composables/useConversationDeepLink";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
 import PRismAvatarStack from "@/components/ui/PRismAvatarStack.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
@@ -270,8 +270,8 @@ async function openCommentOnGitHub(
         tabindex="0"
         :aria-expanded="isExpanded(thread.id)"
         @click="toggleExpanded(thread)"
-        @keydown.enter.prevent="toggleExpanded(thread)"
-        @keydown.space.prevent="toggleExpanded(thread)"
+        @keydown.enter.self.prevent="toggleExpanded(thread)"
+        @keydown.space.self.prevent="toggleExpanded(thread)"
       >
         <PRismTooltip :as-child="true">
           <span
@@ -407,13 +407,13 @@ async function openCommentOnGitHub(
               <div class="thread-comment__body">
                 <div class="thread-comment__meta">
                   <span class="thread-comment__author">{{ comment.author_login }}</span>
-                  <PRismRelativeTime
-                    :value="comment.created_at"
-                    class="thread-comment__ts"
-                  />
+                  <span class="thread-comment__ts">
+                    <PRismRelativeTime :value="comment.created_at" />
+                  </span>
                   <PRismTooltip
                     v-if="comment.url !== null && comment.url.length > 0"
                     text="Open comment on GitHub"
+                    :as-child="true"
                   >
                     <button
                       type="button"
@@ -483,7 +483,7 @@ async function openCommentOnGitHub(
             >
               Mark seen
             </PRismButton>
-            <PRismTooltip :text="expandTooltip(thread)">
+            <PRismTooltip :text="expandTooltip(thread)" :as-child="true">
               <button
                 type="button"
                 class="thread-card__icon-btn"
@@ -512,6 +512,7 @@ async function openCommentOnGitHub(
             <PRismTooltip
               v-if="thread.url !== null && thread.url.length > 0"
               text="Open thread on GitHub"
+              :as-child="true"
             >
               <button
                 type="button"

@@ -27,13 +27,6 @@ function onDelete(event: Event, notification: Notification): void {
   emit("delete", notification);
 }
 
-function onKeydown(event: KeyboardEvent, notification: Notification): void {
-  if (event.key === "Enter" || event.key === " ") {
-    event.preventDefault();
-    emit("open", notification);
-  }
-}
-
 function kindLabel(kind: string): string {
   if (kind === "needs_attention") return "Needs attention";
   if (kind === "mention") return "Mention";
@@ -65,7 +58,8 @@ function unitLabel(notification: Notification): string {
     role="button"
     tabindex="0"
     @click="onOpen(notification)"
-    @keydown="onKeydown($event, notification)"
+    @keydown.enter.self.prevent="onOpen(notification)"
+    @keydown.space.self.prevent="onOpen(notification)"
   >
     <span class="notification-row__icon" aria-hidden="true">
       <!-- Bell icon. Same affordance for both trigger kinds at the row
@@ -96,10 +90,9 @@ function unitLabel(notification: Notification): string {
           <span class="repo">{{ notification.repo }}</span>
           <span class="text-fg-faint">#{{ notification.pr_number }}</span>
         </span>
-        <PRismRelativeTime
-          class="notification-row__time"
-          :value="notification.created_at"
-        />
+        <span class="notification-row__time">
+          <PRismRelativeTime :value="notification.created_at" />
+        </span>
       </div>
       <p class="notification-row__title">{{ notification.title }}</p>
       <p v-if="notification.body" class="notification-row__snippet">
@@ -116,7 +109,7 @@ function unitLabel(notification: Notification): string {
     </div>
 
     <div class="notification-row__actions">
-      <PRismTooltip text="Dismiss">
+      <PRismTooltip text="Dismiss" :as-child="true">
         <PRismButton
           variant="ghost"
           size="sm"

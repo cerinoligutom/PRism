@@ -23,7 +23,7 @@ async function onInstallOnQuit(): Promise<void> {
     // pending state.
     auto.dismissBanner();
   } catch {
-    // Error already populated lastCheckError; the Settings panel surfaces it.
+    // The banner shows `installError`.
   }
 }
 
@@ -31,7 +31,7 @@ async function onInstallNow(): Promise<void> {
   try {
     await auto.installNow();
   } catch {
-    // Error already populated lastCheckError; the Settings panel surfaces it.
+    // The banner shows `installError`.
   }
 }
 </script>
@@ -46,8 +46,11 @@ async function onInstallNow(): Promise<void> {
         role="status"
         aria-live="polite"
       >
-        <span class="app-shell__update-banner-text">
+        <span v-if="auto.installError === null" class="app-shell__update-banner-text">
           PRism {{ auto.availableVersion }} is ready to install.
+        </span>
+        <span v-else class="app-shell__update-banner-text text-danger">
+          Couldn't install PRism {{ auto.availableVersion }}: {{ auto.installError }}
         </span>
         <div class="app-shell__update-banner-actions">
           <PRismButton
@@ -136,6 +139,9 @@ async function onInstallNow(): Promise<void> {
 }
 
 .app-shell__update-banner-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-weight: 500;
 }
 

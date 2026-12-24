@@ -6,8 +6,8 @@ import { useRouter } from "vue-router";
 
 import NotificationRow from "@/components/notifications/NotificationRow.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
-import { useThreadDeepLink } from "@/composables/useThreadDeepLink";
-import { useDashboardStore } from "@/stores/dashboard";
+import { useConversationDeepLink } from "@/composables/useConversationDeepLink";
+import { useDashboardStore, type DashboardView } from "@/stores/dashboard";
 import { useNotificationsStore, type Notification } from "@/stores/notifications";
 import { useAppSettings } from "@/stores/settings";
 import { useToastStore } from "@/stores/toast";
@@ -29,7 +29,7 @@ interface PrCoordinatesMatch {
   readonly number: number;
   readonly owner: string;
   readonly name: string;
-  readonly view: "authored" | "assigned" | "watching" | "archive";
+  readonly view: DashboardView;
 }
 
 interface PrLookupErrorPayload {
@@ -41,7 +41,7 @@ const notifications = useNotificationsStore();
 const dashboard = useDashboardStore();
 const settings = useAppSettings();
 const toast = useToastStore();
-const threadDeepLink = useThreadDeepLink();
+const deepLink = useConversationDeepLink();
 
 onMounted(async () => {
   // Load the settings row alongside the inbox so the cap-reached footer
@@ -70,16 +70,6 @@ async function openNotification(notification: Notification): Promise<void> {
   // updates the row locally before the IPC round-trip lands.
   void notifications.markRead(notification.id);
 
-  // Record the conversation-unit target (ADR 0031) so the conversation
-  // surface scrolls to the exact thread once its threads load. Only a
-  // `'thread'` unit carries a scrollable anchor; `'general'` and legacy rows
-  // open the PR without a thread target. The conversation surface clears the
-  // target if the thread isn't present (pruned / closed), degrading to a
-  // plain PR open.
-  threadDeepLink.setPendingThread(
-    notification.unit_kind === "thread" ? notification.unit_ref : null,
-  );
-
   // State A: try the local lookup against `(host, owner, repo, pr_number)`.
   // The snapshot row doesn't carry the host directly (the v1 surface
   // assumes `github.com`); the lookup matches the host column on the
@@ -88,6 +78,11 @@ async function openNotification(notification: Notification): Promise<void> {
   // signature - either way the call site stays.
   const match = await lookupPr(notification);
   if (match !== null) {
+    deepLink.setPending({
+      pullRequestId: match.pull_request_id,
+      unitKind: notification.unit_kind,
+      unitRef: notification.unit_ref,
+    });
     await dashboard.openPrFromExternal(
       {
         pullRequestId: match.pull_request_id,
@@ -124,6 +119,7 @@ async function lookupPr(
       owner: notification.owner,
       repo: notification.repo,
       number: notification.pr_number,
+      accountId: notification.account_id,
     });
   } catch (err) {
     if (isNotFound(err)) return null;

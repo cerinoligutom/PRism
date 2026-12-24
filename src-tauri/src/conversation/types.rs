@@ -7,6 +7,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::dashboard::types::{CiSummary, RepoRef};
+
 /// Per-thread state surfaced on the threads list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -225,11 +227,41 @@ pub struct IssueComment {
     pub url: Option<String>,
 }
 
+/// The PR that a conversation belongs to, for the header above it and for its
+/// timeline. The dashboard's list can't be relied on for these: it doesn't have
+/// a PR that has been merged or closed.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PullRequestSummary {
+    pub id: i64,
+    pub number: i64,
+    pub title: String,
+    pub url: String,
+    pub repo: RepoRef,
+    pub state: String,
+    pub is_draft: bool,
+    pub mergeable: Option<String>,
+    pub review_decision: Option<String>,
+    pub author_login: String,
+    pub author_avatar_url: Option<String>,
+    pub created_at: i64,
+    pub updated_at: i64,
+    pub latest_status_change_at: Option<i64>,
+    pub ci: Option<CiSummary>,
+}
+
 /// Aggregate returned by `fetch_pr_conversation` — the complete conversation
 /// state for one PR, hydrated from GitHub and persisted.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HydratedConversation {
     pub pull_request_id: i64,
+    pub pull_request: PullRequestSummary,
+    /// The accounts that the PR concerns, whatever its state, or the ones that
+    /// only track its repository if there are none. Marking part of the
+    /// conversation as seen has to reach all of them.
+    pub account_ids: Vec<i64>,
+    /// False until a sync has fetched the PR for the first time, so there may be
+    /// more to it than the empty lists say.
+    pub is_fetched: bool,
     pub threads: Vec<PullRequestThread>,
     pub thread_comments: Vec<ThreadComment>,
     pub issue_comments: Vec<IssueComment>,
@@ -249,7 +281,7 @@ pub struct HydratedConversation {
 /// `demilestoned`, `head_ref_force_pushed`, `base_ref_changed`, `locked`,
 /// `unlocked`). `review_state` is extracted from the row's `payload` JSON on
 /// `reviewed` events only. `subject` is extracted from the row's `payload`
-/// JSON on the renderable-only events that carry one.
+/// JSON on the events that carry one.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TimelineEventRecord {
     pub event_type: String,
@@ -264,7 +296,7 @@ pub struct TimelineEventRecord {
     /// Secondary string for ADR 0027 renderable-only events: the label name on
     /// `labeled` / `unlabeled`, the assignee login on `assigned` /
     /// `unassigned`, the milestone title on `milestoned` / `demilestoned`.
-    /// `None` for status-change events and for renderable events with no
-    /// secondary subject (e.g. `head_ref_force_pushed`, `locked`).
+    /// `review_requested` has the login of the user who was asked, which the
+    /// timeline tab doesn't show. `None` for the other events.
     pub subject: Option<String>,
 }

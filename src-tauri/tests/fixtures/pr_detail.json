@@ -3,6 +3,7 @@
     "repository": {
       "pullRequest": {
         "id": "PR_kwDOABCDEF",
+        "fullDatabaseId": "999",
         "number": 42,
         "title": "Add a thing",
         "isDraft": false,

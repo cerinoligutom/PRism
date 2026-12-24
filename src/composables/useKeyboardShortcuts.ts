@@ -9,12 +9,10 @@ import { useDashboardStore } from "@/stores/dashboard";
  * - `Cmd/Ctrl+R` triggers a manual refresh. The Tauri webview reloads the
  *   whole window on the default `Cmd+R`, dropping in-memory state, so we
  *   have to `preventDefault` before invoking the sync.
- * - `ArrowUp` / `ArrowDown` move focus through the dashboard rows; the
- *   highlight is the cue the row-targeted shortcuts use to pick a target.
+ * - `ArrowUp` / `ArrowDown` move the keyboard focus through the dashboard rows,
+ *   so Enter opens the highlighted one and Tab goes to its buttons.
  * - `E` archives the focused PR row from a default view, or unarchives it
- *   from the Archive view. No-op when no row is focused or while a sync
- *   cycle is mid-flight (mirrors the `Cmd+R` suppression so concurrent
- *   writes don't pile on the worker).
+ *   from the Archive view. No-op when no row is focused.
  *
  * Match the modifier strictly per-platform: `metaKey` on macOS (Cmd) and
  * `ctrlKey` everywhere else. `metaKey` on Windows is the Windows key, which
@@ -49,47 +47,47 @@ export function useKeyboardShortcuts(): void {
     // Bare-key shortcuts must not hijack input typing - the modifier shortcut
     // above is exempt because `Cmd+R` is a chord users always mean as a
     // refresh, regardless of focus.
-    if (isEditableTarget(event.target)) return;
+    if (isEditableTarget(event.target) || isInPopup(event.target)) return;
     if (hasModifier(event)) return;
 
-    if (event.key === "ArrowDown") {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      // Without rows there's nothing to move to, so the page scrolls as usual.
+      if (dashboard.visibleRowIds.length === 0) return;
       event.preventDefault();
-      dashboard.moveFocus(1);
-      return;
-    }
-    if (event.key === "ArrowUp") {
-      event.preventDefault();
-      dashboard.moveFocus(-1);
+      dashboard.moveFocus(event.key === "ArrowDown" ? 1 : -1);
+      focusRow(dashboard.focusedPullRequestId);
       return;
     }
 
     if (event.key !== "e" && event.key !== "E") return;
     event.preventDefault();
-    if (sync.aggregate === "syncing") return;
-    const focusedId = dashboard.focusedPullRequestId;
-    if (focusedId === null) return;
-    const target = dashboard.filteredPullRequests.find((pr) => pr.id === focusedId);
-    if (target === undefined) return;
-    if (target.account_ids.length === 0) return;
+    const target = dashboard.focusedPullRequest;
+    if (target === null || target.account_ids.length === 0) return;
     // Advance focus to the next visible row before the optimistic flip drops
     // the current one, so repeated `E` presses walk down the list instead of
     // stalling on a phantom id. Falls back to the previous row at the list
     // tail, and clears focus entirely if this was the only row.
     const order = dashboard.visibleRowIds;
-    const idx = order.indexOf(focusedId);
-    const nextId =
-      idx === -1 || order.length <= 1
-        ? null
-        : idx + 1 < order.length
-          ? (order[idx + 1] ?? null)
-          : (order[idx - 1] ?? null);
+    const idx = order.indexOf(target.id);
+    const nextId = order[idx + 1] ?? order[idx - 1] ?? null;
     dashboard.setFocusedPullRequest(nextId);
+    focusRow(nextId);
     if (route.meta.dashboardView === "archive") {
       void dashboard.unarchive(target.id, target.account_ids);
     } else {
       void dashboard.archive(target.id, target.account_ids);
     }
   });
+}
+
+/**
+ * Moves the focus to a PR's row. `nearest` leaves the list where it is unless
+ * the row is off screen, and `instant` keeps up when an arrow key is held down.
+ */
+export function focusRow(id: number | null): void {
+  const row = document.querySelector<HTMLElement>(`[data-row-pr-id="${id}"]`);
+  row?.focus({ preventScroll: true });
+  row?.scrollIntoView({ block: "nearest", behavior: "instant" });
 }
 
 /**
@@ -101,6 +99,14 @@ function isEditableTarget(target: EventTarget | null): boolean {
   const tag = target.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
   return target.isContentEditable;
+}
+
+/** A dialog or menu keeps the focus, so keys pressed there aren't for the list. */
+function isInPopup(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    target.closest('[role="dialog"], [role="menu"]') !== null
+  );
 }
 
 function hasModifier(event: KeyboardEvent): boolean {

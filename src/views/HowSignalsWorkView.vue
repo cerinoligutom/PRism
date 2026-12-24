@@ -45,13 +45,14 @@ const THREAD_BUCKETS = [
 ] as const;
 
 // The conversation-unit involvement model, in the order it reads top to
-// bottom: what's yours, what lights it, what clears it, the two edge cases.
+// bottom: what's yours, what lights it, what clears it, the edge cases.
 const MODEL_STEPS = [
   SIGNAL_COPY.model.involvement,
   SIGNAL_COPY.model.lights,
   SIGNAL_COPY.model.clears,
   SIGNAL_COPY.model.resolved,
   SIGNAL_COPY.model.obligations,
+  SIGNAL_COPY.model.over,
 ] as const;
 
 // The three count surfaces shown agreeing. The illustrative value is shared
@@ -315,6 +316,8 @@ function noop(): void {}
   border: 1px solid var(--border-1);
   border-radius: var(--r-2);
   overflow: hidden;
+  /* The row fits itself to the width of this container. */
+  container: pr-list / inline-size;
 }
 
 .signals-guide__model {

@@ -5,9 +5,11 @@
 //! PR). Two concerns live here:
 //!
 //! * **Seen-watermark writers** ([`advance_thread_seen`],
-//!   [`advance_general_stream_seen`]) - MAX-only upserts that record an
-//!   explicit "mark seen" act. They never move a watermark backwards, so a
-//!   later cycle that re-reads an older `seen_at` can't un-clear a unit.
+//!   [`advance_general_stream_seen`], [`advance_reviews_seen`]) - record an
+//!   explicit "mark seen" act. The watermark is the time of the newest comment
+//!   or review that PRism has, not the time of the act: nobody has seen what
+//!   was posted since the last sync (issue #494). They never move a watermark
+//!   backwards.
 //! * **The per-row "needs me" predicate** ([`row_unit_needs_me_predicate`]) -
 //!   the same host-aware unit shape the roll-up's (A)/(B) branches use
 //!   ([`crate::triage::query::needs_attention_case_expr`]), but gated to one
@@ -21,88 +23,96 @@
 
 use rusqlite::{params, Connection};
 
-/// Advance the per-thread explicit seen watermark to at least `seen_at`.
+/// Mark a review thread as seen, up to the newest comment that PRism has.
 ///
 /// MAX-only: an INSERT that conflicts on the `(account_id,
-/// review_thread_node_id)` key keeps whichever `seen_at` is larger, so a
-/// re-mark with a stale clock (or a re-run over the same node) never moves the
-/// watermark backwards. Keyed on the GraphQL `node_id` so it survives a
-/// transient delete+re-add of the `review_threads` row during a paginated
-/// fetch (ADR 0031 schema note).
+/// review_thread_node_id)` key keeps whichever `seen_at` is larger. Keyed on
+/// the GraphQL `node_id` so it survives a transient delete+re-add of the
+/// `review_threads` row during a paginated fetch (ADR 0031 schema note).
 pub fn advance_thread_seen(
     conn: &Connection,
     account_id: i64,
     review_thread_node_id: &str,
-    seen_at: i64,
 ) -> Result<(), rusqlite::Error> {
     conn.execute(
         "INSERT INTO thread_read_state (account_id, review_thread_node_id, seen_at)
-            VALUES (?1, ?2, ?3)
+         SELECT ?1, t.node_id, MAX(c.created_at)
+           FROM review_threads t
+           JOIN review_comments c ON c.review_thread_id = t.id
+          WHERE t.node_id = ?2
+          GROUP BY t.node_id
          ON CONFLICT(account_id, review_thread_node_id) DO UPDATE SET
             seen_at = MAX(seen_at, excluded.seen_at)",
-        params![account_id, review_thread_node_id, seen_at],
+        params![account_id, review_thread_node_id],
     )?;
     Ok(())
 }
 
-/// Advance the per-PR general-stream seen watermark to at least `seen_at`.
+/// Mark a PR's general comment stream as seen, up to the newest comment that
+/// PRism has.
 ///
-/// MAX-only via `COALESCE(...)` so a NULL column (never marked) or a smaller
-/// stored value both yield `seen_at`, while a larger stored value is kept.
-/// No-op when the relation row is missing (the conversation surface marks
-/// units seen against rows the viewer already has a relation to; a Team-view
-/// PR with no relation row has no general-stream watermark to advance).
+/// MAX-only: `COALESCE(...)` makes a NULL column (never marked) and a stream
+/// without comments count as 0. No-op when the relation row is missing (the
+/// conversation surface marks units seen against rows the viewer already has a
+/// relation to).
 pub fn advance_general_stream_seen(
     conn: &Connection,
     account_id: i64,
     pull_request_id: i64,
-    seen_at: i64,
 ) -> Result<(), rusqlite::Error> {
     conn.execute(
         "UPDATE pull_request_viewer_relations
-            SET general_stream_seen_at = MAX(COALESCE(general_stream_seen_at, 0), ?3)
+            SET general_stream_seen_at = MAX(
+                COALESCE(general_stream_seen_at, 0),
+                COALESCE((SELECT MAX(created_at) FROM issue_comments
+                           WHERE pull_request_id = ?2), 0)
+            )
           WHERE account_id = ?1 AND pull_request_id = ?2",
-        params![account_id, pull_request_id, seen_at],
+        params![account_id, pull_request_id],
     )?;
     Ok(())
 }
 
-/// Advance the per-PR reviews-stream seen watermark to at least `seen_at`
-/// (ADR 0033). Peer to [`advance_general_stream_seen`] for the reviews unit:
-/// the reviews unit (branch E) clears when this advances past the newest
-/// mentioning review. A mention-only unit, so there is no "my own comment"
-/// component - the watermark is `reviews_seen_at` alone.
-///
-/// MAX-only via `COALESCE(...)` so a NULL column (never marked) or a smaller
-/// stored value both yield `seen_at`, while a larger stored value is kept.
-/// No-op when the relation row is missing, matching
-/// [`advance_general_stream_seen`].
+/// Mark a PR's reviews stream as seen, up to the newest review that PRism has
+/// (ADR 0033). Peer to [`advance_general_stream_seen`] for the reviews unit
+/// (branch E). A mention-only unit, so there is no "my own comment" component -
+/// the watermark is `reviews_seen_at` alone.
 pub fn advance_reviews_seen(
     conn: &Connection,
     account_id: i64,
     pull_request_id: i64,
-    seen_at: i64,
 ) -> Result<(), rusqlite::Error> {
     conn.execute(
         "UPDATE pull_request_viewer_relations
-            SET reviews_seen_at = MAX(COALESCE(reviews_seen_at, 0), ?3)
+            SET reviews_seen_at = MAX(
+                COALESCE(reviews_seen_at, 0),
+                COALESCE((SELECT MAX(submitted_at) FROM reviews
+                           WHERE pull_request_id = ?2), 0)
+            )
           WHERE account_id = ?1 AND pull_request_id = ?2",
-        params![account_id, pull_request_id, seen_at],
+        params![account_id, pull_request_id],
     )?;
     Ok(())
 }
 
-/// Advance the PR-level read watermark so the dashboard's `unread` derivation
-/// (`read_at IS NULL OR pull_requests.updated_at > read_pr_updated_at`) clears
-/// when the viewer opens the PR. This is the "I have opened the latest of this
-/// PR" axis (the bold-title signal), distinct from the per-unit "needs me"
-/// attention dot: opening a PR clears both - the units via the seen watermarks
-/// above, the unread via this. `read_pr_updated_at` snapshots the PR's current
-/// `updated_at` so a later update re-flags the row unread.
+/// Record that the viewer opened the PR at `read_at`.
+///
+/// - The dashboard's `unread` derivation (`read_at IS NULL OR
+///   pull_requests.updated_at > read_pr_updated_at`) clears.
+///   `read_pr_updated_at` snapshots the PR's current `updated_at` so a later
+///   update re-flags the row unread.
+/// - A review request is settled, because it's compared with `read_at`. Its time
+///   is when PRism first saw it, so one that a later sync brings is newer.
+/// - Requested changes are settled up to the newest that PRism has, for the
+///   reason above: their time is GitHub's.
+/// - The next request or requested changes notify, even if there was no sync in
+///   between that could notice the end of the last ones.
+///
+/// The conversation units stay lit; the functions above are for those.
 ///
 /// UPDATE-only (no UPSERT) so it is a no-op on a missing relation row, matching
-/// [`advance_general_stream_seen`]: opening a Team-view PR the viewer has no
-/// relation to must not manufacture one.
+/// [`advance_general_stream_seen`]: opening a PR the viewer has no relation to
+/// must not manufacture one.
 pub fn advance_read_watermark(
     conn: &Connection,
     account_id: i64,
@@ -114,7 +124,14 @@ pub fn advance_read_watermark(
             SET read_at = ?3,
                 read_pr_updated_at = (
                     SELECT updated_at FROM pull_requests WHERE id = ?2
-                )
+                ),
+                changes_requested_seen_at = MAX(
+                    COALESCE(changes_requested_seen_at, 0),
+                    COALESCE((SELECT MAX(submitted_at) FROM reviews
+                               WHERE pull_request_id = ?2
+                                 AND state = 'CHANGES_REQUESTED'), 0)
+                ),
+                last_emitted_role = NULL
           WHERE account_id = ?1 AND pull_request_id = ?2",
         params![account_id, pull_request_id, read_at],
     )?;
@@ -126,25 +143,28 @@ pub fn advance_read_watermark(
 /// `notifications n` row. Resolves `n.unit_kind` / `n.unit_ref` against the
 /// same per-unit watermark shape the roll-up uses, host-gated.
 ///
-/// Result `1` (unread) iff ANY of:
+/// Result `1` (unread) iff the PR still concerns the account (ADR 0035) and ANY
+/// of:
 ///
 /// - `n.unit_kind = 'thread'`: the review thread whose `node_id = n.unit_ref`
 ///   on `n.pull_request_id` is involved-and-lit for `n.account_id` - I authored
-///   the PR, OR I have a comment in the thread, OR a comment has
-///   `mentions_viewer = 1`; AND an other-authored comment in that thread is
-///   newer than `MAX(thread_read_state.seen_at, my latest comment.created_at)`.
+///   the PR, OR I have a comment in the thread, OR a comment mentions me; AND
+///   an other-authored comment in that thread is newer than
+///   `MAX(thread_read_state.seen_at, my latest comment.created_at)`.
 /// - `n.unit_kind = 'general'`: the same shape over `n.pull_request_id`'s
 ///   `issue_comments`, watermark `MAX(rel.general_stream_seen_at, my latest
 ///   issue_comment.created_at)`.
-/// - `n.unit_kind = 'review_request'`: the viewer is in `requested_reviewers`
-///   for `n.pull_request_id` AND the request is newer than the open watermark
-///   (`requested_at > read_at`, host-gated, roll-up branch C). ADR 0033: the
-///   obligation clears on PR open (read_at advances past it) or from GitHub
-///   state (submitting drops the viewer); a fresh request re-arms it.
-/// - `n.unit_kind = 'changes_requested'`: the PR has `review_decision =
-///   'CHANGES_REQUESTED'` and `author_login = viewer.login`, and the blocking
-///   review's `submitted_at` is newer than the open watermark (host-gated,
-///   roll-up branch D). ADR 0033: clears on open, or when the decision flips.
+/// - `n.unit_kind = 'review_request'`: the PR is open on GitHub, the viewer is
+///   in `requested_reviewers` for `n.pull_request_id` AND the request is newer
+///   than the open watermark (`requested_at > read_at`, host-gated, roll-up
+///   branch C). ADR 0033: the obligation clears on PR open (read_at advances
+///   past it) or from GitHub state (submitting drops the viewer); a fresh
+///   request re-arms it.
+/// - `n.unit_kind = 'changes_requested'`: the PR is open on GitHub, has
+///   `review_decision = 'CHANGES_REQUESTED'` and `author_login = viewer.login`,
+///   and the newest blocking review is newer than the newest one the viewer has
+///   seen (`submitted_at > changes_requested_seen_at`, host-gated, roll-up
+///   branch D). ADR 0033: clears on open, or when the decision flips.
 /// - `n.unit_kind = 'review'`: a formal review by someone else whose body
 ///   `@`-mentions the viewer, newer than `rel.reviews_seen_at` (host-gated,
 ///   roll-up branch E). Clears when the reviews stream is marked seen.
@@ -159,7 +179,12 @@ pub fn advance_read_watermark(
 /// References only `n.account_id`, `n.pull_request_id`, `n.unit_kind`, and
 /// `n.unit_ref`, so a caller can embed it under any `notifications n` scope.
 pub(crate) fn row_unit_needs_me_predicate() -> &'static str {
-    "CASE WHEN (
+    "CASE WHEN EXISTS (
+        SELECT 1 FROM pull_request_viewer_relations rel
+         WHERE rel.account_id = n.account_id
+           AND rel.pull_request_id = n.pull_request_id
+           AND rel.gone_at IS NULL
+    ) AND (
         (n.unit_kind = 'thread' AND EXISTS (
             SELECT 1
               FROM review_threads t
@@ -180,7 +205,7 @@ pub(crate) fn row_unit_needs_me_predicate() -> &'static str {
                    OR EXISTS (
                        SELECT 1 FROM review_comments c
                         WHERE c.review_thread_id = t.id
-                          AND c.mentions_viewer = 1
+                          AND instr(c.mentions, ' ' || lower(viewer.login) || ' ') > 0
                    )
                )
                AND EXISTS (
@@ -225,7 +250,7 @@ pub(crate) fn row_unit_needs_me_predicate() -> &'static str {
                    OR EXISTS (
                        SELECT 1 FROM issue_comments ic
                         WHERE ic.pull_request_id = pr.id
-                          AND ic.mentions_viewer = 1
+                          AND instr(ic.mentions, ' ' || lower(viewer.login) || ' ') > 0
                    )
                )
                AND EXISTS (
@@ -255,6 +280,7 @@ pub(crate) fn row_unit_needs_me_predicate() -> &'static str {
               JOIN pull_request_viewer_relations rel
                 ON rel.account_id = n.account_id AND rel.pull_request_id = pr.id
              WHERE rr.pull_request_id = n.pull_request_id
+               AND pr.state = 'open'
                AND rr.login = viewer.login
                AND pr_host_acc.host = viewer.host
                AND COALESCE(rr.requested_at, 0) > COALESCE(rel.read_at, 0)
@@ -268,6 +294,7 @@ pub(crate) fn row_unit_needs_me_predicate() -> &'static str {
               JOIN pull_request_viewer_relations rel
                 ON rel.account_id = n.account_id AND rel.pull_request_id = pr.id
              WHERE pr.id = n.pull_request_id
+               AND pr.state = 'open'
                AND pr.author_login = viewer.login
                AND pr_host_acc.host = viewer.host
                AND pr.review_decision = 'CHANGES_REQUESTED'
@@ -275,7 +302,7 @@ pub(crate) fn row_unit_needs_me_predicate() -> &'static str {
                    SELECT MAX(rv.submitted_at) FROM reviews rv
                     WHERE rv.pull_request_id = pr.id
                       AND rv.state = 'CHANGES_REQUESTED'
-               ), 0) > COALESCE(rel.read_at, 0)
+               ), 0) > COALESCE(rel.changes_requested_seen_at, 0)
         ))
         OR (n.unit_kind = 'review' AND EXISTS (
             SELECT 1
@@ -289,7 +316,7 @@ pub(crate) fn row_unit_needs_me_predicate() -> &'static str {
              WHERE rv.pull_request_id = n.pull_request_id
                AND pr_host_acc.host = viewer.host
                AND rv.reviewer_login <> viewer.login
-               AND rv.mentions_viewer = 1
+               AND instr(rv.mentions, ' ' || lower(viewer.login) || ' ') > 0
                AND COALESCE(rv.submitted_at, 0) > COALESCE(rel.reviews_seen_at, 0)
         ))
     ) THEN 1 ELSE 0 END"
@@ -298,44 +325,75 @@ pub(crate) fn row_unit_needs_me_predicate() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rusqlite::Connection;
+    use rusqlite::OptionalExtension;
 
-    fn fresh() -> Connection {
+    /// PR 100 by `me`, which is account 1, with an empty review thread `RT_1`.
+    /// The account has no relation to it yet.
+    fn seeded() -> Connection {
         let mut conn = Connection::open_in_memory().expect("in-memory db");
         crate::db::migrate::run(&mut conn).expect("migrations");
+        conn.execute_batch(
+            "INSERT INTO accounts (id, label, host, login, created_at)
+                VALUES (1, 'a', 'github.com', 'me', 0);
+             INSERT INTO repos (id, account_id, owner, name, visibility)
+                VALUES (10, 1, 'o', 'r', 'public');
+             INSERT INTO pull_requests
+                (id, repo_id, number, title, state, author_login,
+                 created_at, updated_at, base_ref, head_ref)
+                VALUES (100, 10, 1, 't', 'open', 'me', 0, 500, 'main', 'feat');
+             INSERT INTO review_threads (id, pull_request_id, is_resolved, node_id)
+                VALUES (500, 100, 0, 'RT_1');",
+        )
+        .unwrap();
         conn
     }
 
-    fn read_thread_seen(conn: &Connection, account_id: i64, node_id: &str) -> Option<i64> {
-        conn.query_row(
-            "SELECT seen_at FROM thread_read_state
-              WHERE account_id = ?1 AND review_thread_node_id = ?2",
-            params![account_id, node_id],
-            |r| r.get::<_, i64>(0),
-        )
-        .ok()
-    }
-
-    #[test]
-    fn advance_thread_seen_inserts_then_keeps_the_max() {
-        let conn = fresh();
+    fn relate(conn: &Connection) {
         conn.execute(
-            "INSERT INTO accounts (id, label, host, login, created_at)
-                VALUES (1, 'a', 'github.com', 'me', 0)",
+            "INSERT INTO pull_request_viewer_relations
+                (account_id, pull_request_id, relation_observed_at)
+                VALUES (1, 100, 0)",
             [],
         )
         .unwrap();
+    }
 
-        advance_thread_seen(&conn, 1, "RT_1", 100).unwrap();
-        assert_eq!(read_thread_seen(&conn, 1, "RT_1"), Some(100));
+    fn add_reply(conn: &Connection, created_at: i64) {
+        conn.execute(
+            "INSERT INTO review_comments (review_thread_id, author_login, body, created_at)
+                SELECT id, 'bob', '', ?1 FROM review_threads WHERE node_id = 'RT_1'",
+            params![created_at],
+        )
+        .unwrap();
+    }
 
-        // A later mark advances.
-        advance_thread_seen(&conn, 1, "RT_1", 200).unwrap();
-        assert_eq!(read_thread_seen(&conn, 1, "RT_1"), Some(200));
+    fn read_thread_seen(conn: &Connection) -> Option<i64> {
+        conn.query_row(
+            "SELECT seen_at FROM thread_read_state
+              WHERE account_id = 1 AND review_thread_node_id = 'RT_1'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .unwrap()
+    }
 
-        // A stale mark is ignored (MAX-only).
-        advance_thread_seen(&conn, 1, "RT_1", 50).unwrap();
-        assert_eq!(read_thread_seen(&conn, 1, "RT_1"), Some(200));
+    #[test]
+    fn a_thread_is_seen_up_to_its_newest_comment() {
+        let conn = seeded();
+        advance_thread_seen(&conn, 1, "RT_1").unwrap();
+        assert_eq!(read_thread_seen(&conn), None, "there's nothing to see yet");
+
+        for newest in [100, 200] {
+            add_reply(&conn, newest);
+            advance_thread_seen(&conn, 1, "RT_1").unwrap();
+            assert_eq!(read_thread_seen(&conn), Some(newest));
+        }
+
+        conn.execute("DELETE FROM review_comments WHERE created_at = 200", [])
+            .unwrap();
+        advance_thread_seen(&conn, 1, "RT_1").unwrap();
+        assert_eq!(read_thread_seen(&conn), Some(200), "never moves back");
     }
 
     #[test]
@@ -344,148 +402,72 @@ mod tests {
         // review_threads row id. Deleting and re-adding the row (a paginated
         // fetch can do this) leaves the seen watermark intact and still
         // applicable.
-        let conn = fresh();
-        conn.execute_batch(
-            "INSERT INTO accounts (id, label, host, login, created_at)
-                VALUES (1, 'a', 'github.com', 'me', 0);
-             INSERT INTO repos (id, account_id, owner, name, visibility)
-                VALUES (10, 1, 'o', 'r', 'public');
-             INSERT INTO pull_requests
-                (id, repo_id, number, title, state, author_login,
-                 created_at, updated_at, base_ref, head_ref)
-                VALUES (100, 10, 1, 't', 'open', 'me', 0, 0, 'main', 'feat');
-             INSERT INTO review_threads (id, pull_request_id, is_resolved, node_id)
-                VALUES (500, 100, 0, 'RT_keep');",
-        )
-        .unwrap();
-
-        advance_thread_seen(&conn, 1, "RT_keep", 150).unwrap();
+        let conn = seeded();
+        add_reply(&conn, 150);
+        advance_thread_seen(&conn, 1, "RT_1").unwrap();
 
         // Delete + re-add the node under a new row id.
-        conn.execute("DELETE FROM review_threads WHERE id = 500", [])
-            .unwrap();
-        conn.execute(
-            "INSERT INTO review_threads (id, pull_request_id, is_resolved, node_id)
-                VALUES (501, 100, 0, 'RT_keep')",
-            [],
+        conn.execute_batch(
+            "DELETE FROM review_threads WHERE id = 500;
+             INSERT INTO review_threads (id, pull_request_id, is_resolved, node_id)
+                VALUES (501, 100, 0, 'RT_1');",
         )
         .unwrap();
 
         assert_eq!(
-            read_thread_seen(&conn, 1, "RT_keep"),
+            read_thread_seen(&conn),
             Some(150),
             "seen watermark keyed on node_id survives a row delete+re-add"
         );
     }
 
     #[test]
-    fn advance_general_stream_seen_is_max_only_and_skips_missing_row() {
-        let conn = fresh();
-        conn.execute_batch(
-            "INSERT INTO accounts (id, label, host, login, created_at)
-                VALUES (1, 'a', 'github.com', 'me', 0);
-             INSERT INTO repos (id, account_id, owner, name, visibility)
-                VALUES (10, 1, 'o', 'r', 'public');
-             INSERT INTO pull_requests
-                (id, repo_id, number, title, state, author_login,
-                 created_at, updated_at, base_ref, head_ref)
-                VALUES (100, 10, 1, 't', 'open', 'me', 0, 0, 'main', 'feat');",
-        )
-        .unwrap();
+    fn a_stream_is_seen_up_to_its_newest_entry() {
+        type MarkSeen = fn(&Connection, i64, i64) -> Result<(), rusqlite::Error>;
+        let streams: [(MarkSeen, &str, &str); 2] = [
+            (
+                advance_general_stream_seen,
+                "general_stream_seen_at",
+                "INSERT INTO issue_comments (pull_request_id, author_login, body, created_at)
+                    VALUES (100, 'bob', '', ?1)",
+            ),
+            (
+                advance_reviews_seen,
+                "reviews_seen_at",
+                "INSERT INTO reviews (pull_request_id, reviewer_login, state, submitted_at)
+                    VALUES (100, 'bob', 'COMMENTED', ?1)",
+            ),
+        ];
+        for (mark_seen, column, add) in streams {
+            let conn = seeded();
+            let read_seen = || -> Option<i64> {
+                let sql = format!("SELECT MAX({column}) FROM pull_request_viewer_relations");
+                conn.query_row(&sql, [], |r| r.get(0)).unwrap()
+            };
+            conn.execute(add, params![100]).unwrap();
+            mark_seen(&conn, 1, 100).unwrap();
+            assert_eq!(read_seen(), None, "{column}: no relation is made up");
 
-        // No relation row yet: the UPDATE is a clean no-op.
-        advance_general_stream_seen(&conn, 1, 100, 100).unwrap();
+            relate(&conn);
+            for newest in [100, 200] {
+                conn.execute(add, params![newest]).unwrap();
+                mark_seen(&conn, 1, 100).unwrap();
+                assert_eq!(read_seen(), Some(newest), "{column}");
+            }
 
-        conn.execute(
-            "INSERT INTO pull_request_viewer_relations
-                (account_id, pull_request_id, relation_observed_at)
-                VALUES (1, 100, 0)",
-            [],
-        )
-        .unwrap();
-
-        advance_general_stream_seen(&conn, 1, 100, 100).unwrap();
-        let read = |conn: &Connection| -> Option<i64> {
-            conn.query_row(
-                "SELECT general_stream_seen_at FROM pull_request_viewer_relations
-                  WHERE account_id = 1 AND pull_request_id = 100",
-                [],
-                |r| r.get::<_, Option<i64>>(0),
-            )
-            .unwrap()
-        };
-        assert_eq!(read(&conn), Some(100));
-
-        advance_general_stream_seen(&conn, 1, 100, 250).unwrap();
-        assert_eq!(read(&conn), Some(250));
-
-        advance_general_stream_seen(&conn, 1, 100, 90).unwrap();
-        assert_eq!(read(&conn), Some(250), "MAX-only: stale mark ignored");
-    }
-
-    #[test]
-    fn advance_reviews_seen_is_max_only_and_skips_missing_row() {
-        let conn = fresh();
-        conn.execute_batch(
-            "INSERT INTO accounts (id, label, host, login, created_at)
-                VALUES (1, 'a', 'github.com', 'me', 0);
-             INSERT INTO repos (id, account_id, owner, name, visibility)
-                VALUES (10, 1, 'o', 'r', 'public');
-             INSERT INTO pull_requests
-                (id, repo_id, number, title, state, author_login,
-                 created_at, updated_at, base_ref, head_ref)
-                VALUES (100, 10, 1, 't', 'open', 'me', 0, 0, 'main', 'feat');",
-        )
-        .unwrap();
-
-        // No relation row yet: the UPDATE is a clean no-op.
-        advance_reviews_seen(&conn, 1, 100, 100).unwrap();
-
-        conn.execute(
-            "INSERT INTO pull_request_viewer_relations
-                (account_id, pull_request_id, relation_observed_at)
-                VALUES (1, 100, 0)",
-            [],
-        )
-        .unwrap();
-
-        let read = |conn: &Connection| -> Option<i64> {
-            conn.query_row(
-                "SELECT reviews_seen_at FROM pull_request_viewer_relations
-                  WHERE account_id = 1 AND pull_request_id = 100",
-                [],
-                |r| r.get::<_, Option<i64>>(0),
-            )
-            .unwrap()
-        };
-
-        advance_reviews_seen(&conn, 1, 100, 100).unwrap();
-        assert_eq!(read(&conn), Some(100));
-
-        advance_reviews_seen(&conn, 1, 100, 250).unwrap();
-        assert_eq!(read(&conn), Some(250));
-
-        advance_reviews_seen(&conn, 1, 100, 90).unwrap();
-        assert_eq!(read(&conn), Some(250), "MAX-only: stale mark ignored");
+            conn.execute_batch("DELETE FROM issue_comments; DELETE FROM reviews;")
+                .unwrap();
+            mark_seen(&conn, 1, 100).unwrap();
+            assert_eq!(read_seen(), Some(200), "{column}: never moves back");
+        }
     }
 
     #[test]
     fn advance_read_watermark_sets_read_at_snapshots_updated_at_and_skips_missing_row() {
-        let conn = fresh();
-        conn.execute_batch(
-            "INSERT INTO accounts (id, label, host, login, created_at)
-                VALUES (1, 'a', 'github.com', 'me', 0);
-             INSERT INTO repos (id, account_id, owner, name, visibility)
-                VALUES (10, 1, 'o', 'r', 'public');
-             INSERT INTO pull_requests
-                (id, repo_id, number, title, state, author_login,
-                 created_at, updated_at, base_ref, head_ref)
-                VALUES (100, 10, 1, 't', 'open', 'me', 0, 500, 'main', 'feat');",
-        )
-        .unwrap();
+        let conn = seeded();
 
         // No relation row yet: the UPDATE is a clean no-op and manufactures
-        // nothing (matches the general-stream / Team-view PR semantic).
+        // nothing (matches the general-stream semantic).
         advance_read_watermark(&conn, 1, 100, 999).unwrap();
         let count: i64 = conn
             .query_row(
@@ -497,14 +479,7 @@ mod tests {
             .unwrap();
         assert_eq!(count, 0, "no relation row is manufactured on a missing row");
 
-        conn.execute(
-            "INSERT INTO pull_request_viewer_relations
-                (account_id, pull_request_id, relation_observed_at)
-                VALUES (1, 100, 0)",
-            [],
-        )
-        .unwrap();
-
+        relate(&conn);
         advance_read_watermark(&conn, 1, 100, 999).unwrap();
         let (read_at, read_pr_updated_at): (Option<i64>, Option<i64>) = conn
             .query_row(
@@ -520,5 +495,33 @@ mod tests {
             Some(500),
             "read_pr_updated_at snapshots the PR's updated_at so a later update re-flags unread",
         );
+    }
+
+    #[test]
+    fn opening_a_pr_settles_the_requested_changes_that_prism_has() {
+        let conn = seeded();
+        relate(&conn);
+        conn.execute_batch(
+            "UPDATE pull_request_viewer_relations SET last_emitted_role = 'changes_requested';
+             INSERT INTO reviews (pull_request_id, reviewer_login, state, submitted_at) VALUES
+                (100, 'bob', 'CHANGES_REQUESTED', 100),
+                (100, 'carol', 'CHANGES_REQUESTED', 200),
+                (100, 'dave', 'APPROVED', 300);",
+        )
+        .unwrap();
+
+        for change in ["", "DELETE FROM reviews WHERE reviewer_login = 'carol'"] {
+            conn.execute_batch(change).unwrap();
+            advance_read_watermark(&conn, 1, 100, 999).unwrap();
+            let (seen_at, last_emitted_role): (Option<i64>, Option<String>) = conn
+                .query_row(
+                    "SELECT changes_requested_seen_at, last_emitted_role
+                       FROM pull_request_viewer_relations",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!((seen_at, last_emitted_role), (Some(200), None));
+        }
     }
 }

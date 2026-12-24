@@ -1,6 +1,6 @@
 //! GraphQL query strings and response types.
 //!
-//! Three queries ship in v1:
+//! Five queries ship in v1:
 //!
 //! 1. `PR_DETAIL_QUERY` - full PR shape with review-thread resolution state,
 //!    comment bodies (text + HTML + diff hunk), and issue-comment bodies. Sync
@@ -11,11 +11,17 @@
 //! 3. `DISCOVERY_QUERY` - the search-API call the discovery phase fans out three
 //!    times per account per cycle to enumerate Authored / Assigned / Watching
 //!    PRs (ADR 0009).
+//! 4. `PR_REFRESH_QUERY` - what changes on a PR without moving its `updatedAt`,
+//!    for many PRs at once (ADR 0035).
+//! 5. `open_prs_query` - the open PRs of several repositories at once, for the
+//!    Tracked view (ADR 0036).
 //!
 //! The query strings are deliberately verbose rather than fragment-heavy to keep
 //! the request body diffable in tests and easy to inspect in fixture files.
 
-use serde::Deserialize;
+use std::fmt::Write;
+
+use serde::{de, Deserialize, Deserializer};
 
 /// PR detail. Includes review thread resolution state, which is GraphQL-only.
 pub const PR_DETAIL_QUERY: &str = r#"
@@ -23,6 +29,7 @@ query PrDetail($owner: String!, $name: String!, $number: Int!, $threadsAfter: St
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
       id
+      fullDatabaseId
       number
       title
       isDraft
@@ -81,12 +88,13 @@ query PrDetail($owner: String!, $name: String!, $number: Int!, $threadsAfter: St
             nodes {
               id
               url
-              databaseId
+              fullDatabaseId
               author { login avatarUrl }
               body
               bodyHTML
               bodyText
               createdAt
+              publishedAt
               path
               line
               originalLine
@@ -95,7 +103,7 @@ query PrDetail($owner: String!, $name: String!, $number: Int!, $threadsAfter: St
           }
         }
       }
-      reviews(first: 30) {
+      reviews(last: 100) {
         nodes {
           id
           state
@@ -179,7 +187,7 @@ query DiscoverPrs($q: String!, $after: String) {
       __typename
       ... on PullRequest {
         id
-        databaseId
+        fullDatabaseId
         number
         title
         url
@@ -202,6 +210,98 @@ query DiscoverPrs($q: String!, $after: String) {
 }
 "#;
 
+/// Check results, merge status and resolved threads of up to 100 pull requests.
+pub const PR_REFRESH_QUERY: &str = r#"
+query RefreshPrs($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on PullRequest {
+      mergeable
+      commits(last: 1) {
+        nodes {
+          commit {
+            statusCheckRollup {
+              state
+              contexts(first: 100) {
+                totalCount
+                nodes {
+                  __typename
+                  ... on CheckRun { conclusion status }
+                  ... on StatusContext { state }
+                }
+              }
+            }
+          }
+        }
+      }
+      reviewThreads(first: 100) { nodes { id isResolved } }
+    }
+  }
+}
+"#;
+
+/// A page of the open pull requests of `count` repositories, most recently
+/// updated first. GraphQL can't look up several repositories by name, so each
+/// one is a field of its own: `repo0` with the variables `$owner0`, `$name0` and
+/// `$after0`, then `repo1`, and so on.
+pub fn open_prs_query(count: usize) -> String {
+    let mut variables = String::new();
+    let mut repositories = String::new();
+    for i in 0..count {
+        let _ = write!(
+            variables,
+            "$owner{i}: String!, $name{i}: String!, $after{i}: String, "
+        );
+        let _ = write!(
+            repositories,
+            "
+  repo{i}: repository(owner: $owner{i}, name: $name{i}) {{
+    pullRequests(states: OPEN, first: 50, after: $after{i}, orderBy: {{field: UPDATED_AT, direction: DESC}}) {{
+      ...OpenPrs
+    }}
+  }}"
+        );
+    }
+    format!("query ListOpenPrs({variables}) {{{repositories}\n}}\n{OPEN_PRS_FRAGMENT}")
+}
+
+const OPEN_PRS_FRAGMENT: &str = r#"
+fragment OpenPrs on PullRequestConnection {
+  pageInfo { hasNextPage endCursor }
+  nodes {
+    id
+    fullDatabaseId
+    number
+    title
+    url
+    state
+    isDraft
+    createdAt
+    updatedAt
+    author { login avatarUrl }
+    baseRefName
+    headRefName
+    repository {
+      databaseId
+      owner { login }
+      name
+      isPrivate
+    }
+  }
+}
+"#;
+
+/// GitHub sends a `BigInt` as a string.
+fn big_int<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i64, D::Error> {
+    let digits = String::deserialize(deserializer)?;
+    digits.parse().map_err(de::Error::custom)
+}
+
+fn optional_big_int<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<i64>, D::Error> {
+    let digits = Option::<String>::deserialize(deserializer)?;
+    let id = digits.map(|digits| digits.parse().map_err(de::Error::custom));
+    id.transpose()
+}
+
 // ===== PR detail =====
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -219,6 +319,8 @@ pub struct PrDetailRepository {
 #[serde(rename_all = "camelCase")]
 pub struct PullRequestDetail {
     pub id: String,
+    #[serde(rename = "fullDatabaseId", deserialize_with = "big_int")]
+    pub database_id: i64,
     pub number: i64,
     pub title: String,
     pub is_draft: bool,
@@ -428,6 +530,34 @@ pub struct PageInfo {
     pub end_cursor: Option<String>,
 }
 
+// ===== PR refresh =====
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct PrRefreshData {
+    pub nodes: Vec<Option<PullRequestRefresh>>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PullRequestRefresh {
+    pub mergeable: String,
+    #[serde(default)]
+    pub commits: Option<PrCommitConnection>,
+    pub review_threads: ThreadStateConnection,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+pub struct ThreadStateConnection {
+    pub nodes: Vec<ThreadState>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadState {
+    pub id: String,
+    pub is_resolved: bool,
+}
+
 // ===== Review and issue comment payloads =====
 //
 // ADR 0029: these types now serve `PR_DETAIL_QUERY` directly — the lazy
@@ -457,7 +587,11 @@ pub struct ReviewCommentNode {
     /// action. See issue #115.
     #[serde(default)]
     pub url: Option<String>,
-    #[serde(default)]
+    #[serde(
+        rename = "fullDatabaseId",
+        default,
+        deserialize_with = "optional_big_int"
+    )]
     pub database_id: Option<i64>,
     #[serde(default)]
     pub author: Option<Actor>,
@@ -469,6 +603,11 @@ pub struct ReviewCommentNode {
     pub body_html: Option<String>,
     pub body_text: String,
     pub created_at: String,
+    /// When everybody else could see it: a review's comments are published
+    /// together, however long before that they were written. `None` while the
+    /// review is pending.
+    #[serde(default)]
+    pub published_at: Option<String>,
     #[serde(default)]
     pub path: Option<String>,
     #[serde(default)]
@@ -485,6 +624,13 @@ pub struct ReviewCommentNode {
     /// #162.
     #[serde(default)]
     pub diff_hunk: Option<String>,
+}
+
+impl ReviewCommentNode {
+    /// When the comment became news to everybody but its author.
+    pub fn visible_since(&self) -> &str {
+        self.published_at.as_deref().unwrap_or(&self.created_at)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -652,6 +798,7 @@ pub struct DiscoveryPullRequest {
     /// GraphQL global node id - kept for parity with other types; not persisted.
     pub id: String,
     /// Integer id stable across hosts; written to `pull_requests.id`.
+    #[serde(rename = "fullDatabaseId", deserialize_with = "big_int")]
     pub database_id: i64,
     pub number: i64,
     pub title: String,
@@ -674,6 +821,20 @@ pub struct DiscoveryRepository {
     pub owner: Actor,
     pub name: String,
     pub is_private: bool,
+}
+
+/// A repository in the answer to [`open_prs_query`].
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenPrsRepository {
+    pub pull_requests: OpenPrsPage,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenPrsPage {
+    pub page_info: PageInfo,
+    pub nodes: Vec<Option<DiscoveryPullRequest>>,
 }
 
 impl DiscoveryRepository {
@@ -728,7 +889,7 @@ mod tests {
             "startLine",
             "originalLine",
             "comments(first: 100)",
-            "reviews(first: 30)",
+            "reviews(last: 100)",
             "submittedAt",
             "issueComments: comments(first: 100",
             // ADR 0029: full comment fields land in the detail cycle so sync
@@ -736,6 +897,7 @@ mod tests {
             "diffHunk",
             "bodyHTML",
             "bodyText",
+            "publishedAt",
             "databaseId",
         ] {
             assert!(
@@ -773,7 +935,7 @@ mod tests {
             .nth(1)
             .expect("query opens reviewThreads block");
         let thread_block = after_thread_open
-            .split("reviews(first: 30)")
+            .split("reviews(last: 100)")
             .next()
             .expect("query closes the thread block before reviews");
         // The block contains `comments(first: 100)` whose selection includes
@@ -1023,7 +1185,7 @@ mod tests {
     fn discovery_query_uses_search_with_pull_request_inline_fragment() {
         assert!(DISCOVERY_QUERY.contains("search(type: ISSUE"));
         assert!(DISCOVERY_QUERY.contains("... on PullRequest"));
-        assert!(DISCOVERY_QUERY.contains("databaseId"));
+        assert!(DISCOVERY_QUERY.contains("fullDatabaseId"));
         assert!(DISCOVERY_QUERY.contains("repository"));
     }
 
@@ -1032,7 +1194,7 @@ mod tests {
         let json = serde_json::json!({
             "__typename": "PullRequest",
             "id": "PR_kwDOABC",
-            "databaseId": 12345,
+            "fullDatabaseId": "12345",
             "number": 7,
             "title": "Add discovery",
             "url": "https://github.com/owner/repo/pull/7",
@@ -1074,7 +1236,7 @@ mod tests {
     fn review_comment_node_deserialises_with_diff_hunk() {
         let json = serde_json::json!({
             "id": "PRRC_1",
-            "databaseId": 4242,
+            "fullDatabaseId": "4242",
             "author": { "login": "alice" },
             "body": "nit: wrap this",
             "bodyText": "nit: wrap this",
@@ -1082,6 +1244,7 @@ mod tests {
             "diffHunk": "@@ -1,3 +1,4 @@\n fn main() {\n-    println!(\"hi\");\n+    println!(\"hello\");\n+    println!(\"world\");"
         });
         let comment: ReviewCommentNode = serde_json::from_value(json).unwrap();
+        assert_eq!(comment.database_id, Some(4242));
         assert!(comment.diff_hunk.as_deref().unwrap().contains("@@"));
         assert!(comment.diff_hunk.as_deref().unwrap().contains("println!"));
     }
@@ -1102,9 +1265,9 @@ mod tests {
     fn pr_detail_query_selects_body_html_on_reviews() {
         // ADR 0014 / issue #138: pre-rendered HTML for review summary bodies.
         let reviews_block = PR_DETAIL_QUERY
-            .split("reviews(first: 30)")
+            .split("reviews(last: 100)")
             .nth(1)
-            .expect("query carries reviews(first: 30)");
+            .expect("query carries reviews(last: 100)");
         assert!(
             reviews_block.contains("bodyHTML"),
             "reviews selection must request bodyHTML"
@@ -1114,7 +1277,7 @@ mod tests {
     #[test]
     fn pr_detail_query_selects_body_html_on_review_and_issue_comments() {
         // ADR 0029: PR_DETAIL_QUERY now selects `bodyHTML` in three places —
-        // review summary bodies (`reviews(first: 30)`), per-thread comments,
+        // review summary bodies (`reviews(last: 100)`), per-thread comments,
         // and PR-level issue comments. Sync persists each so the drawer
         // renders from cache without a follow-up GraphQL round-trip.
         assert!(
@@ -1155,7 +1318,7 @@ mod tests {
     fn review_comment_node_deserialises_with_body_html() {
         let json = serde_json::json!({
             "id": "PRRC_1",
-            "databaseId": 4242,
+            "fullDatabaseId": "4242",
             "author": { "login": "alice" },
             "body": "`hi`",
             "bodyHTML": "<p><code>hi</code></p>",

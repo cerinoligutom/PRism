@@ -208,6 +208,10 @@ function onHueInput(event: Event): void {
 </template>
 
 <style scoped>
+.appearance-panel {
+  container: appearance-panel / inline-size;
+}
+
 .appearance-panel__header {
   display: flex;
   align-items: baseline;
@@ -503,4 +507,15 @@ function onHueInput(event: Event): void {
   box-shadow: inset 0 0 0 2px var(--focus-ring);
 }
 
+/* The theme cards and the hue slider leave no room for the text next to them. */
+@container appearance-panel (max-width: 520px) {
+  .set-row {
+    grid-template-columns: 1fr;
+    justify-items: start;
+  }
+
+  .accent-control {
+    align-items: flex-start;
+  }
+}
 </style>

@@ -4,6 +4,8 @@
 //! handle pagination for timeline events. Anything more bespoke should call
 //! `GitHubClient::post_graphql` directly.
 
+use std::collections::HashMap;
+
 use bytes::Bytes;
 use serde::de::DeserializeOwned;
 use serde_json::json;
@@ -11,7 +13,8 @@ use serde_json::json;
 use crate::github::client::GitHubClient;
 use crate::github::error::GitHubError;
 use crate::github::graphql::queries::{
-    PrDetailData, PrTimelineData, PullRequestDetail, TimelineEvent, PR_DETAIL_QUERY,
+    open_prs_query, OpenPrsPage, OpenPrsRepository, PrDetailData, PrRefreshData, PrTimelineData,
+    PullRequestDetail, PullRequestRefresh, TimelineEvent, PR_DETAIL_QUERY, PR_REFRESH_QUERY,
     PR_TIMELINE_QUERY,
 };
 
@@ -21,6 +24,15 @@ pub struct PrCoord<'a> {
     pub owner: &'a str,
     pub name: &'a str,
     pub number: i64,
+}
+
+/// A page of a repository's pull requests: the first one, or the one after the
+/// cursor.
+#[derive(Debug, Clone, Copy)]
+pub struct RepoPage<'a> {
+    pub owner: &'a str,
+    pub name: &'a str,
+    pub after: Option<&'a str>,
 }
 
 impl GitHubClient {
@@ -35,9 +47,8 @@ impl GitHubClient {
     }
 
     /// Variant of [`pr_detail`] that returns the raw response bytes alongside
-    /// the parsed detail. The sync worker hashes the bytes against the cache
-    /// (issue #234) to skip the per-PR DB writes when the upstream response is
-    /// byte-identical to last cycle.
+    /// the parsed detail. The sync worker shows the start of them when GitHub
+    /// answers without a pull request (issue #402).
     pub async fn pr_detail_with_raw(
         &self,
         coord: PrCoord<'_>,
@@ -154,6 +165,41 @@ impl GitHubClient {
         Ok(())
     }
 
+    /// Fetch what changes on a PR without moving its `updatedAt` (ADR 0035).
+    /// The answers are in the order of `node_ids`, with `None` for a PR that the
+    /// account can't read.
+    pub async fn pr_refresh(
+        &self,
+        node_ids: &[&str],
+    ) -> Result<Vec<Option<PullRequestRefresh>>, GitHubError> {
+        let data: PrRefreshData = self
+            .post_graphql(PR_REFRESH_QUERY, json!({ "ids": node_ids }))
+            .await?;
+        Ok(data.nodes)
+    }
+
+    /// Fetch a page of the open PRs of each repository, most recently updated
+    /// first. The answers are in the order of `pages`, with `None` for a
+    /// repository that the account can't read.
+    pub async fn open_prs(
+        &self,
+        pages: &[RepoPage<'_>],
+    ) -> Result<Vec<Option<OpenPrsPage>>, GitHubError> {
+        let mut variables = serde_json::Map::new();
+        for (i, page) in pages.iter().enumerate() {
+            variables.insert(format!("owner{i}"), page.owner.into());
+            variables.insert(format!("name{i}"), page.name.into());
+            variables.insert(format!("after{i}"), page.after.into());
+        }
+        let mut data: HashMap<String, Option<OpenPrsRepository>> = self
+            .post_graphql(&open_prs_query(pages.len()), variables.into())
+            .await?;
+        Ok((0..pages.len())
+            .map(|i| data.remove(&format!("repo{i}")).flatten())
+            .map(|repo| repo.map(|repo| repo.pull_requests))
+            .collect())
+    }
+
     /// Fetch a single page of timeline events.
     ///
     /// Returns the event list and the next cursor (if any). Callers walk
@@ -225,20 +271,6 @@ impl GitHubClient {
         T: DeserializeOwned,
     {
         self.post_graphql(query, vars).await
-    }
-
-    /// Body-capturing variant of [`graphql`]. Discovery (issue #234) uses this
-    /// to hash the raw response against the GraphQL body cache before deciding
-    /// whether to run the per-node ingest path.
-    pub async fn graphql_with_raw<T>(
-        &self,
-        query: &str,
-        vars: serde_json::Value,
-    ) -> Result<(T, Bytes), GitHubError>
-    where
-        T: DeserializeOwned,
-    {
-        self.post_graphql_with_raw(query, vars).await
     }
 }
 

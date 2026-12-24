@@ -38,6 +38,12 @@ const MIGRATION_SOURCES: &[&str] = &[
     include_str!("../../migrations/0026_role_obligation_dispatch.sql"),
     include_str!("../../migrations/0027_drop_dead_notification_columns.sql"),
     include_str!("../../migrations/0028_reviews_unit_and_obligation_onset.sql"),
+    include_str!("../../migrations/0029_repo_github_id.sql"),
+    include_str!("../../migrations/0030_pull_request_sync_state.sql"),
+    include_str!("../../migrations/0031_deleted_pull_request_notifications.sql"),
+    include_str!("../../migrations/0032_comment_mentions.sql"),
+    include_str!("../../migrations/0033_changes_requested_seen.sql"),
+    include_str!("../../migrations/0034_index_rows_by_pull_request.sql"),
 ];
 
 /// Migration filenames in apply order, kept in lockstep with
@@ -75,6 +81,12 @@ const MIGRATION_FILENAMES: &[&str] = &[
     "0026_role_obligation_dispatch.sql",
     "0027_drop_dead_notification_columns.sql",
     "0028_reviews_unit_and_obligation_onset.sql",
+    "0029_repo_github_id.sql",
+    "0030_pull_request_sync_state.sql",
+    "0031_deleted_pull_request_notifications.sql",
+    "0032_comment_mentions.sql",
+    "0033_changes_requested_seen.sql",
+    "0034_index_rows_by_pull_request.sql",
 ];
 
 /// Build the migration set. The underlying `Migrations` is cheap to construct
@@ -658,12 +670,7 @@ mod tests {
     #[test]
     fn triage_columns_exist_on_pull_request_viewer_relations() {
         let conn = fresh();
-        let expected = [
-            "read_at",
-            "read_pr_updated_at",
-            "mention_scan_watermark_at",
-            "needs_attention",
-        ];
+        let expected = ["read_at", "read_pr_updated_at", "needs_attention"];
         let mut stmt = conn
             .prepare("SELECT name FROM pragma_table_info('pull_request_viewer_relations')")
             .unwrap();
@@ -1113,8 +1120,6 @@ mod tests {
             ("notifications", "unit_kind"),
             ("notifications", "unit_ref"),
             ("notifications", "deep_link_url"),
-            ("review_comments", "mentions_viewer"),
-            ("issue_comments", "mentions_viewer"),
         ];
         for (table, column) in added_columns {
             let sql = format!("SELECT name FROM pragma_table_info('{table}')");
@@ -1313,5 +1318,129 @@ mod tests {
             last_emitted_role, None,
             "last_emitted_role must default NULL (re-armed)"
         );
+    }
+
+    /// Discovery stored a repo under GitHub's id, together with a PR. Settings
+    /// stored the others under a local one.
+    #[test]
+    fn migration_0029_knows_the_repos_that_have_prs_by_githubs_id() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply_pragmas(&conn).unwrap();
+        let before_0029 = MIGRATION_SOURCES.iter().take(28).map(|sql| M::up(sql));
+        Migrations::new(before_0029.collect())
+            .to_latest(&mut conn)
+            .unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, label, host, login, created_at)
+                VALUES (1, 'a', 'github.com', 'me', 0);
+             INSERT INTO repos (id, account_id, owner, name, visibility)
+                VALUES (1, 1, 'owner', 'from-settings', 'public'),
+                       (500, 1, 'owner', 'from-discovery', 'public');
+             INSERT INTO pull_requests
+                (id, repo_id, number, title, state, is_draft, author_login,
+                 created_at, updated_at, base_ref, head_ref)
+                VALUES (100, 500, 1, 't', 'open', 0, 'me', 0, 0, 'main', 'f');",
+        )
+        .unwrap();
+
+        migrations().to_latest(&mut conn).unwrap();
+
+        let mut stmt = conn
+            .prepare("SELECT id, github_id FROM repos ORDER BY id")
+            .unwrap();
+        let ids: Vec<(i64, Option<i64>)> = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(ids, [(1, None), (500, Some(500))]);
+    }
+
+    /// 0032 replaces "mentions the viewer" with the logins themselves. The
+    /// viewer was the account that the pull request is stored under.
+    #[test]
+    fn migration_0032_keeps_the_mentions_it_replaces() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply_pragmas(&conn).unwrap();
+        let before = MIGRATION_SOURCES.iter().take(31).map(|sql| M::up(sql));
+        Migrations::new(before.collect())
+            .to_latest(&mut conn)
+            .unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, label, host, login, created_at)
+                VALUES (1, 'a', 'github.com', 'Alice', 0);
+             INSERT INTO repos (id, account_id, owner, name, visibility)
+                VALUES (10, 1, 'owner', 'repo', 'public');
+             INSERT INTO pull_requests
+                (id, repo_id, number, title, state, author_login,
+                 created_at, updated_at, base_ref, head_ref)
+                VALUES (100, 10, 42, 't', 'open', 'bob', 0, 0, 'main', 'feat');
+             INSERT INTO review_threads (id, pull_request_id, node_id)
+                VALUES (1, 100, 'RT_1');
+             INSERT INTO review_comments
+                (review_thread_id, author_login, body, created_at, mentions_viewer)
+                VALUES (1, 'bob', '', 1, 1), (1, 'bob', '', 2, 0);
+             INSERT INTO issue_comments
+                (pull_request_id, author_login, body, created_at, mentions_viewer)
+                VALUES (100, 'bob', '', 1, 1), (100, 'bob', '', 2, 0);
+             INSERT INTO reviews
+                (pull_request_id, reviewer_login, state, submitted_at, mentions_viewer)
+                VALUES (100, 'bob', 'COMMENTED', 1, 1), (100, 'bob', 'COMMENTED', 2, 0);",
+        )
+        .unwrap();
+
+        migrations().to_latest(&mut conn).unwrap();
+
+        for table in ["review_comments", "issue_comments", "reviews"] {
+            let mentions: Vec<String> = conn
+                .prepare(&format!("SELECT mentions FROM {table} ORDER BY id"))
+                .unwrap()
+                .query_map([], |row| row.get(0))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            assert_eq!(mentions, [" alice ", ""], "{table}");
+        }
+    }
+
+    /// Nobody knows what PRism had when a pull request was opened before 0033,
+    /// so the changes requested until then count as seen, like they did.
+    #[test]
+    fn migration_0033_starts_from_when_the_pull_request_was_opened() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        apply_pragmas(&conn).unwrap();
+        let before = MIGRATION_SOURCES.iter().take(32).map(|sql| M::up(sql));
+        Migrations::new(before.collect())
+            .to_latest(&mut conn)
+            .unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, label, host, login, created_at)
+                VALUES (1, 'a', 'github.com', 'me', 0);
+             INSERT INTO repos (id, account_id, owner, name, visibility)
+                VALUES (10, 1, 'owner', 'repo', 'public');
+             INSERT INTO pull_requests
+                (id, repo_id, number, title, state, author_login,
+                 created_at, updated_at, base_ref, head_ref)
+                VALUES (100, 10, 1, 't', 'open', 'me', 0, 0, 'main', 'feat'),
+                       (101, 10, 2, 't', 'open', 'me', 0, 0, 'main', 'feat');
+             INSERT INTO pull_request_viewer_relations
+                (account_id, pull_request_id, relation_observed_at, read_at)
+                VALUES (1, 100, 0, 50), (1, 101, 0, NULL);",
+        )
+        .unwrap();
+
+        migrations().to_latest(&mut conn).unwrap();
+
+        let seen_at: Vec<Option<i64>> = conn
+            .prepare(
+                "SELECT changes_requested_seen_at
+                   FROM pull_request_viewer_relations ORDER BY pull_request_id",
+            )
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(seen_at, [Some(50), None]);
     }
 }

@@ -9,18 +9,15 @@
 //! `created_at`-shaped [`TimelineEvent`].
 //!
 //! Pagination follows the RFC 5988 `Link` header: each response advertises the
-//! next page under `rel="next"`. We walk until either no `next` link is present
-//! or the `max_pages` cap is reached. A 304 on the first page short-circuits
-//! to [`ListTimeline::NotModified`]; a 304 on a later page just stops the walk
-//! (rare in practice given GitHub's per-page ETag behaviour). Each page is
-//! cached independently in the ETag store keyed by its path+query.
+//! next page under `rel="next"` and the last one under `rel="last"`.
 
 use bytes::Bytes;
+use http::HeaderMap;
 use serde::Deserialize;
 use time::OffsetDateTime;
 use url::Url;
 
-use crate::github::client::{parse_next_link, Conditional, GitHubClient};
+use crate::github::client::{parse_link, parse_next_link, GitHubClient};
 use crate::github::error::GitHubError;
 use crate::sync::status_timeline::TimelineEvent;
 
@@ -31,65 +28,52 @@ pub struct RepoCoord<'a> {
     pub repo: &'a str,
 }
 
-/// Result of a conditional timeline fetch.
-#[derive(Debug)]
-pub enum ListTimeline {
-    /// Upstream returned 304; the cached timeline is still authoritative.
-    NotModified,
-    /// Fresh events from upstream, qualifying ones only.
-    Events(Vec<TimelineEvent>),
-}
-
-impl ListTimeline {
-    pub fn is_modified(&self) -> bool {
-        matches!(self, ListTimeline::Events(_))
-    }
-}
-
-/// Fetch the qualifying timeline events for a PR, walking `Link rel="next"`
-/// until exhausted or `max_pages` is hit.
-///
-/// A 304 on page 1 short-circuits to [`ListTimeline::NotModified`] so the
-/// caller can skip recomputation entirely. On later pages a 304 just stops the
-/// walk — pages already fetched stay in the returned vector. `per_page=100`
-/// keeps the round-trip count low for the typical PR while still letting
-/// long-lived PRs (>100 timeline events) reconstruct fully.
+/// Fetch the qualifying timeline events for a PR, in at most `max_pages` pages
+/// of 100. GitHub returns the oldest first. If there are more pages than that,
+/// the ones between the first and the newest are left out, because the newest
+/// events decide the PR's status and who has been asked for a review (issue
+/// #497).
 pub async fn list_pr_timeline(
     client: &GitHubClient,
     repo: RepoCoord<'_>,
     pr_number: u32,
     max_pages: usize,
-) -> Result<ListTimeline, GitHubError> {
-    let mut path = format!(
+) -> Result<Vec<TimelineEvent>, GitHubError> {
+    let first = format!(
         "/repos/{}/{}/issues/{}/timeline?per_page=100",
         repo.owner, repo.repo, pr_number
     );
-    let mut all_events: Vec<TimelineEvent> = Vec::new();
+    let (body, headers) = client.get(&first).await?;
+    let mut events = parse_timeline_page(&body)?;
+    let mut next = match last_page(&headers) {
+        Some(last) if last > max_pages => Some(format!("{first}&page={}", last + 2 - max_pages)),
+        _ => next_page(&headers),
+    };
 
-    for page_index in 0..max_pages.max(1) {
-        match client.get_conditional(&path).await? {
-            Conditional::NotModified => {
-                if page_index == 0 {
-                    return Ok(ListTimeline::NotModified);
-                }
-                break;
-            }
-            Conditional::Modified { body, headers, .. } => {
-                all_events.extend(parse_timeline_page(&body)?);
-                match parse_next_link(&headers).and_then(|s| relative_path(&s)) {
-                    Some(next) => path = next,
-                    None => break,
-                }
-            }
-        }
+    for _ in 1..max_pages {
+        let Some(path) = next else { break };
+        let (body, headers) = client.get(&path).await?;
+        events.extend(parse_timeline_page(&body)?);
+        next = next_page(&headers);
     }
 
-    Ok(ListTimeline::Events(all_events))
+    Ok(events)
+}
+
+fn next_page(headers: &HeaderMap) -> Option<String> {
+    parse_next_link(headers).and_then(|link| relative_path(&link))
+}
+
+/// The number of the last page. The last page itself doesn't say.
+fn last_page(headers: &HeaderMap) -> Option<usize> {
+    let link = Url::parse(&parse_link(headers, "last")?).ok()?;
+    let (_, number) = link.query_pairs().find(|(name, _)| name == "page")?;
+    number.parse().ok()
 }
 
 /// Strip scheme + host from an absolute URL emitted by GitHub's `Link` header,
-/// leaving `/path?query` so it can be fed back to `client.get_conditional`
-/// (which is path-relative and keys the ETag store by path).
+/// leaving `/path?query` so it can be fed back to `client.get`, which takes a
+/// path.
 fn relative_path(absolute: &str) -> Option<String> {
     let url = Url::parse(absolute).ok()?;
     let mut out = url.path().to_string();
@@ -146,11 +130,11 @@ struct RawReviewedUser {
     avatar_url: Option<String>,
 }
 
-/// Assignee subject on `assigned` / `unassigned` events. GitHub nests the
-/// user under `assignee`; we only need the login to surface as the timeline
-/// row's subject (ADR 0027).
+/// The user that an event is about: the assignee on `assigned` / `unassigned`,
+/// or the reviewer on `review_requested`. We only need the login, as the event's
+/// subject (ADR 0027).
 #[derive(Debug, Deserialize)]
-struct RawAssignee {
+struct RawSubjectUser {
     login: String,
 }
 
@@ -198,11 +182,15 @@ enum RawTimelineEvent {
         #[serde(default)]
         actor: Option<RawActor>,
     },
+    /// Asks either a user or a team. Only the user is kept, because a team never
+    /// counts as the viewer.
     ReviewRequested {
         #[serde(with = "time::serde::rfc3339")]
         created_at: OffsetDateTime,
         #[serde(default)]
         actor: Option<RawActor>,
+        #[serde(default)]
+        requested_reviewer: Option<RawSubjectUser>,
     },
     /// `reviewed` puts its timestamp under `submitted_at`, not `created_at`,
     /// and the reviewer under `user` rather than `actor`. The `state` field
@@ -248,7 +236,7 @@ enum RawTimelineEvent {
         #[serde(default)]
         actor: Option<RawActor>,
         #[serde(default)]
-        assignee: Option<RawAssignee>,
+        assignee: Option<RawSubjectUser>,
     },
     Unassigned {
         #[serde(with = "time::serde::rfc3339")]
@@ -256,7 +244,7 @@ enum RawTimelineEvent {
         #[serde(default)]
         actor: Option<RawActor>,
         #[serde(default)]
-        assignee: Option<RawAssignee>,
+        assignee: Option<RawSubjectUser>,
     },
     Labeled {
         #[serde(with = "time::serde::rfc3339")]
@@ -338,11 +326,15 @@ impl RawTimelineEvent {
                 actor,
                 None,
             )),
-            Self::ReviewRequested { created_at, actor } => Some(event_from_actor(
+            Self::ReviewRequested {
+                created_at,
+                actor,
+                requested_reviewer,
+            } => Some(event_with_subject(
                 "review_requested",
                 created_at,
                 actor,
-                None,
+                requested_reviewer.map(|r| r.login),
             )),
             Self::Reviewed {
                 submitted_at,
@@ -577,12 +569,6 @@ mod tests {
     }
 
     #[test]
-    fn list_timeline_is_modified_predicate() {
-        assert!(ListTimeline::Events(vec![]).is_modified());
-        assert!(!ListTimeline::NotModified.is_modified());
-    }
-
-    #[test]
     fn actor_login_carries_through_to_event() {
         let json = br#"[
             {
@@ -725,6 +711,35 @@ mod tests {
         // Events with no payload-side subject leave the field None.
         assert!(events[6].subject.is_none());
         assert!(events[8].subject.is_none());
+    }
+
+    #[test]
+    fn review_requested_says_which_user_was_asked() {
+        // A request asks either a user or a team, and the user is missing if
+        // they deleted their account.
+        let json = br#"[
+            {
+                "event": "review_requested",
+                "created_at": "2026-05-25T09:00:00Z",
+                "actor": { "login": "alice" },
+                "requested_reviewer": { "login": "bob" }
+            },
+            {
+                "event": "review_requested",
+                "created_at": "2026-05-25T09:01:00Z",
+                "actor": { "login": "alice" },
+                "requested_team": { "slug": "core" }
+            },
+            {
+                "event": "review_requested",
+                "created_at": "2026-05-25T09:02:00Z",
+                "actor": { "login": "alice" },
+                "requested_reviewer": null
+            }
+        ]"#;
+        let events = parse_timeline_page(&Bytes::from_static(json)).unwrap();
+        let asked: Vec<Option<&str>> = events.iter().map(|e| e.subject.as_deref()).collect();
+        assert_eq!(asked, [Some("bob"), None, None]);
     }
 
     #[test]

@@ -9,15 +9,16 @@ use std::sync::Arc;
 use prism_lib::github::graphql::PrCoord;
 use prism_lib::github::{
     list_pr_timeline, AccountHandle, AuthError, Conditional, EtagStore, GitHubClient, GitHubError,
-    InMemoryEtagStore, ListTimeline, Renewal, RepoCoord, StaticTokenSource, TokenSource,
+    InMemoryEtagStore, Renewal, RepoCoord, StaticTokenSource, TokenSource,
 };
 use prism_lib::sync::{latest_status_change, QualifyingEvent};
 use secrecy::{ExposeSecret, SecretString};
 use serde_json::json;
 use time::macros::datetime;
+use time::OffsetDateTime;
 use url::Url;
 use wiremock::matchers::{header, header_exists, method, path, query_param};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
 const PR_DETAIL_FIXTURE: &str = include_str!("fixtures/pr_detail.json");
 const PR_TIMELINE_PAGE_1: &str = include_str!("fixtures/pr_timeline_page1.json");
@@ -284,7 +285,6 @@ async fn get_conditional_stores_new_etag_on_200() {
 
     let stored = etags.get("1:GET:/repos/owner/repo/pulls/42").unwrap();
     assert_eq!(stored.etag, "W/\"freshfresh\"");
-    assert!(stored.body_sha256.is_some());
 }
 
 #[tokio::test]
@@ -351,7 +351,7 @@ async fn rest_timeline_deserialises_full_lifecycle() {
         .await;
 
     let client = client_against(&server).await;
-    let result = list_pr_timeline(
+    let events = list_pr_timeline(
         &client,
         RepoCoord {
             owner: "owner",
@@ -362,11 +362,6 @@ async fn rest_timeline_deserialises_full_lifecycle() {
     )
     .await
     .unwrap();
-
-    let events = match result {
-        ListTimeline::Events(e) => e,
-        ListTimeline::NotModified => panic!("expected Events, got NotModified"),
-    };
 
     // 11 input events; `committed` is dropped as non-status noise. ADR-0027
     // adds `labeled` and `assigned` to the renderable set, so 10 survive.
@@ -407,7 +402,7 @@ async fn rest_timeline_drives_latest_status_change_to_reopened() {
         .await;
 
     let client = client_against(&server).await;
-    let events = match list_pr_timeline(
+    let events = list_pr_timeline(
         &client,
         RepoCoord {
             owner: "owner",
@@ -417,70 +412,11 @@ async fn rest_timeline_drives_latest_status_change_to_reopened() {
         1,
     )
     .await
-    .unwrap()
-    {
-        ListTimeline::Events(e) => e,
-        ListTimeline::NotModified => unreachable!(),
-    };
+    .unwrap();
 
     let derived = latest_status_change(&events).expect("derived");
     assert_eq!(derived.event_type, QualifyingEvent::Reopened);
     assert_eq!(derived.at, datetime!(2026-05-07 08:30:00 UTC));
-}
-
-#[tokio::test]
-async fn rest_timeline_stores_etag_then_returns_not_modified_on_304() {
-    let server = MockServer::start().await;
-    let etags = Arc::new(InMemoryEtagStore::new());
-    let base = Url::parse(&server.uri()).unwrap();
-
-    // First call returns 200 + ETag.
-    Mock::given(method("GET"))
-        .and(path("/repos/owner/repo/issues/42/timeline"))
-        .and(query_param("per_page", "100"))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .insert_header("etag", "W/\"timeline-rev-1\"")
-                .set_body_raw(
-                    REST_TIMELINE_FIXTURE.as_bytes().to_vec(),
-                    "application/json",
-                ),
-        )
-        .up_to_n_times(1)
-        .mount(&server)
-        .await;
-    // Second call (after If-None-Match) returns 304.
-    Mock::given(method("GET"))
-        .and(path("/repos/owner/repo/issues/42/timeline"))
-        .and(header("if-none-match", "W/\"timeline-rev-1\""))
-        .respond_with(ResponseTemplate::new(304))
-        .mount(&server)
-        .await;
-
-    let client = GitHubClient::builder()
-        .account(AccountHandle::new(1, "github.com", "tester"))
-        .token_source(Arc::new(StaticTokenSource::new("ghp_test_pat")))
-        .etag_store(etags.clone() as Arc<dyn EtagStore>)
-        .base_rest_url(base.join("/").unwrap())
-        .base_graphql_url(base.join("/graphql").unwrap())
-        .build()
-        .unwrap();
-
-    let repo = RepoCoord {
-        owner: "owner",
-        repo: "repo",
-    };
-
-    let first = list_pr_timeline(&client, repo, 42, 1).await.unwrap();
-    assert!(first.is_modified());
-
-    let second = list_pr_timeline(&client, repo, 42, 1).await.unwrap();
-    assert!(matches!(second, ListTimeline::NotModified));
-
-    let stored = etags
-        .get("1:GET:/repos/owner/repo/issues/42/timeline?per_page=100")
-        .expect("etag entry");
-    assert_eq!(stored.etag, "W/\"timeline-rev-1\"");
 }
 
 #[tokio::test]
@@ -546,7 +482,7 @@ async fn rest_timeline_walks_link_header_to_next_page() {
         .await;
 
     let client = client_against(&server).await;
-    let result = list_pr_timeline(
+    let events = list_pr_timeline(
         &client,
         RepoCoord {
             owner: "owner",
@@ -557,11 +493,6 @@ async fn rest_timeline_walks_link_header_to_next_page() {
     )
     .await
     .unwrap();
-
-    let events = match result {
-        ListTimeline::Events(e) => e,
-        ListTimeline::NotModified => panic!("expected Events, got NotModified"),
-    };
     let names: Vec<&str> = events.iter().map(|e| e.event.as_str()).collect();
     assert_eq!(names, vec!["ready_for_review", "merged"]);
 }
@@ -604,7 +535,7 @@ async fn rest_timeline_pagination_respects_max_pages_cap() {
     // (no matching mock) and the test would surface that as a failure.
 
     let client = client_against(&server).await;
-    let result = list_pr_timeline(
+    let events = list_pr_timeline(
         &client,
         RepoCoord {
             owner: "owner",
@@ -615,7 +546,61 @@ async fn rest_timeline_pagination_respects_max_pages_cap() {
     )
     .await
     .unwrap();
-    assert!(result.is_modified());
+    assert!(events.is_empty());
+}
+
+/// Serve a timeline of `pages` pages, whose events are labelled with the number
+/// of their page. Like GitHub, link to the next page and to the last one.
+async fn serve_timeline(server: &MockServer, pages: usize) {
+    let timeline = format!("{}/repos/owner/repo/issues/42/timeline", server.uri());
+    Mock::given(method("GET"))
+        .and(path("/repos/owner/repo/issues/42/timeline"))
+        .respond_with(move |request: &Request| {
+            let page = request.url.query_pairs().find(|(name, _)| name == "page");
+            let page: usize = page.map_or(1, |(_, number)| number.parse().unwrap());
+            assert!(page <= pages, "there's no page {page}");
+            let answer = ResponseTemplate::new(200).set_body_json(json!([{
+                "event": "labeled",
+                "created_at": "2026-05-01T01:00:00Z",
+                "label": { "name": page.to_string() },
+            }]));
+            if page == pages {
+                return answer;
+            }
+            let link = |page, rel| format!("<{timeline}?per_page=100&page={page}>; rel=\"{rel}\"");
+            answer.insert_header(
+                "link",
+                [link(page + 1, "next"), link(pages, "last")].join(", "),
+            )
+        })
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn rest_timeline_reads_the_newest_pages_of_a_long_one() {
+    for (pages, expected) in [
+        (1, &["1"][..]),
+        (5, &["1", "2", "3", "4", "5"]),
+        (6, &["1", "3", "4", "5", "6"]),
+        (17, &["1", "14", "15", "16", "17"]),
+    ] {
+        let server = MockServer::start().await;
+        serve_timeline(&server, pages).await;
+        let repo = RepoCoord {
+            owner: "owner",
+            repo: "repo",
+        };
+
+        let client = client_against(&server).await;
+        let events = list_pr_timeline(&client, repo, 42, 5).await.unwrap();
+
+        let read: Vec<&str> = events
+            .iter()
+            .filter_map(|event| event.subject.as_deref())
+            .collect();
+        assert_eq!(read, expected, "{pages} pages");
+    }
 }
 
 /// Hands out `gho_expired`, then whatever `renewal` says once it's rejected.
@@ -784,6 +769,58 @@ async fn a_403_is_only_a_rate_limit_when_github_says_so() {
 }
 
 #[tokio::test]
+async fn a_graphql_rate_limit_is_recognised_although_the_status_is_200() {
+    let in_two_minutes = OffsetDateTime::now_utc().unix_timestamp() + 120;
+    let reply = |message: &str| {
+        ResponseTemplate::new(200).set_body_json(json!({ "errors": [{ "message": message }] }))
+    };
+    let cases = [
+        (
+            "budget spent",
+            reply("Try again later")
+                .insert_header("x-ratelimit-remaining", "0")
+                .insert_header("x-ratelimit-reset", in_two_minutes.to_string()),
+            Some(100..=120),
+        ),
+        (
+            "retry-after header",
+            reply("Try again later").insert_header("retry-after", "60"),
+            Some(60..=60),
+        ),
+        (
+            "secondary limit named only in the message",
+            reply("You have exceeded a secondary rate limit."),
+            None,
+        ),
+    ];
+
+    for (name, reply, expected_wait) in cases {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(reply)
+            .mount(&server)
+            .await;
+
+        let coord = PrCoord {
+            owner: "owner",
+            name: "repo",
+            number: 1,
+        };
+        let result = client_against(&server).await.pr_detail(coord).await;
+
+        let Err(GitHubError::RateLimited { retry_after }) = result else {
+            panic!("{name} gave {result:?}");
+        };
+        let waits_as_expected = match (&expected_wait, retry_after) {
+            (Some(expected), Some(wait)) => expected.contains(&wait.as_secs()),
+            (None, None) => true,
+            _ => false,
+        };
+        assert!(waits_as_expected, "{name}: {retry_after:?}");
+    }
+}
+
+#[tokio::test]
 async fn graphql_data_survives_only_errors_about_unreadable_fields() {
     let error =
         |kind: &str, path: serde_json::Value| json!({ "type": kind, "path": path, "message": "x" });
@@ -842,4 +879,30 @@ async fn graphql_data_survives_only_errors_about_unreadable_fields() {
             other => panic!("{name} gave {other:?}"),
         }
     }
+}
+
+#[tokio::test]
+async fn a_refresh_leaves_out_only_the_pull_request_the_account_cannot_read() {
+    let readable = json!({
+        "mergeable": "CONFLICTING",
+        "commits": { "nodes": [{ "commit": { "statusCheckRollup": null } }] },
+        "reviewThreads": { "nodes": [{ "id": "PRRT_1", "isResolved": true }] },
+    });
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "data": { "nodes": [null, readable] },
+            "errors": [{ "type": "NOT_FOUND", "path": ["nodes", 0], "message": "Not Found" }],
+        })))
+        .mount(&server)
+        .await;
+
+    let client = client_against(&server).await;
+    let answers = client.pr_refresh(&["PR_1", "PR_2"]).await.unwrap();
+
+    assert_eq!(answers.len(), 2);
+    assert!(answers[0].is_none());
+    let second = answers[1].as_ref().unwrap();
+    assert_eq!(second.mergeable, "CONFLICTING");
+    assert!(second.review_threads.nodes[0].is_resolved);
 }

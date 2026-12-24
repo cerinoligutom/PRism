@@ -19,9 +19,8 @@ time = { version = "0.3", default-features = false, features = ["formatting", "m
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
-tauri-plugin-notification = "2.3.3"
+tauri-plugin-notification = "2.6.0"
 tauri-plugin-updater = "2.10.1"
-tauri-plugin-process = "2.3.1"
 tauri-plugin-deep-link = "2.4.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -33,7 +32,6 @@ secrecy = { version = "0.10", features = ["serde"] }
 bytes = "1"
 url = "2"
 http = "1"
-sha2 = "0.11"
 time = { version = "0.3", features = ["serde", "serde-well-known", "macros"] }
 rusqlite = { version = "0.43", features = ["bundled"] }
 rusqlite_migration = "2"

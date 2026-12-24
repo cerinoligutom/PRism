@@ -3,8 +3,7 @@ import { computed, onBeforeUnmount, onMounted, nextTick, ref, watch } from "vue"
 import { storeToRefs } from "pinia";
 
 import { useConversationStore } from "@/stores/conversation";
-import { useDashboardStore } from "@/stores/dashboard";
-import { threadAnchorId, useThreadDeepLink } from "@/composables/useThreadDeepLink";
+import { threadAnchorId, useConversationDeepLink } from "@/composables/useConversationDeepLink";
 
 import type { PullRequestThread } from "@/types/conversation";
 import type { ThreadsSummary } from "@/types/dashboard";
@@ -34,34 +33,24 @@ interface TabSpec {
 }
 
 const store = useConversationStore();
-const dashboard = useDashboardStore();
-const threadDeepLink = useThreadDeepLink();
+const deepLink = useConversationDeepLink();
 const { cache, loading: storeLoading, errors } = storeToRefs(store);
-const { pullRequests } = storeToRefs(dashboard);
 
 const activeTab = ref<TabKey>("threads");
 
 const conversation = computed(() => cache.value.get(props.pullRequestId) ?? null);
 
 /**
- * The status-timeline tab needs the dashboard DTO for its `pullRequest` prop.
- * Resolving from the dashboard store keeps `PullRequestConversation`'s public
- * surface to a single `pullRequestId` prop while still satisfying the
- * `StatusTimelineTab` contract.
- */
-const dashboardRow = computed(
-  () => pullRequests.value.find((p) => p.id === props.pullRequestId) ?? null,
-);
-
-/**
- * Relation owners the viewer holds for this PR. The mark-seen commands take a
- * single `account_id`, so the store fans out across these (mirroring the
- * server-side `auto_mark_units_seen` fan-out). Empty for a Tracked-view PR
- * with no relation row, in which case the mark-seen affordances stay hidden -
+ * The accounts this PR concerns, or the ones that only track its repository if
+ * there are none. The mark-seen commands take a single `account_id`, so the
+ * store fans out across these (mirroring the server-side `auto_mark_units_seen`
+ * fan-out). They come with the conversation, because the dashboard's list
+ * doesn't have a PR that's merged or closed. Empty for an archived PR that no
+ * longer concerns anybody, in which case the mark-seen affordances stay hidden -
  * there's no "you" whose watermark to advance.
  */
 const accountIds = computed<readonly number[]>(
-  () => dashboardRow.value?.account_ids ?? [],
+  () => conversation.value?.account_ids ?? [],
 );
 
 const canMarkSeen = computed<boolean>(() => accountIds.value.length > 0);
@@ -170,36 +159,54 @@ const threadLegendSections = [
 async function loadConversation(): Promise<void> {
   try {
     await store.load(props.pullRequestId);
-    await scrollToPendingThread();
+    await goToPendingUnit();
   } catch {
     // Error message lands in the store; UI surfaces it via the `error` computed.
   }
 }
 
 /**
- * Best-effort deep-link scroll (ADR 0031, issue #437). A notification open
- * path may have recorded a thread `node_id` to land on. After threads load,
- * switch to the Threads tab, wait a paint for the cards to mount, then
- * `scrollIntoView` the matching anchor and briefly highlight it. If the thread
- * isn't present (pruned / closed / legacy row without a node_id), the lookup
- * misses and the open degrades to just showing the PR - no error.
+ * Open on what the clicked notification is about. ADR 0033 deep-link-to-seen:
+ * following one is genuine attention, so whatever it's about is marked seen.
  */
-async function scrollToPendingThread(): Promise<void> {
-  const target = threadDeepLink.takePendingThread();
-  if (target === null) return;
-  const targetThread = (conversation.value?.threads ?? []).find(
-    (t) => t.node_id === target,
+async function goToPendingUnit(): Promise<void> {
+  const target = deepLink.takePending(props.pullRequestId);
+  if (target?.unitKind === "thread") {
+    await goToThread(target.unitRef);
+  } else if (target?.unitKind === "general") {
+    setTab("comments");
+    void onMarkGeneralStreamSeen();
+  } else if (target?.unitKind === "review") {
+    setTab("reviews");
+    void onMarkReviewsSeen();
+  }
+}
+
+// A click on a toast doesn't load the pull request again if it's open already.
+watch(deepLink.pending, () => {
+  if (conversation.value !== null) void goToPendingUnit();
+});
+
+/**
+ * Best-effort deep-link scroll (ADR 0031, issue #437). Switch to the Threads
+ * tab, wait a paint for the cards to mount, then `scrollIntoView` the matching
+ * anchor and briefly highlight it. If the thread isn't present (pruned /
+ * closed / legacy row without a node_id), the lookup misses and the open
+ * degrades to just showing the PR - no error.
+ */
+async function goToThread(nodeId: string | null): Promise<void> {
+  const targetThread = conversation.value?.threads.find(
+    (t) => t.node_id === nodeId,
   );
   if (targetThread === undefined) return;
   activeTab.value = "threads";
-  // ADR 0033 deep-link-to-seen: arriving at a thread via a notification deep
-  // link is genuine attention, so mark it seen (same handler as the manual
-  // button / expand-to-seen). No-op when already seen or with no relation owner.
+  // Same handler as the manual button / expand-to-seen. No-op when already
+  // seen or with no relation owner.
   if (canMarkSeen.value && targetThread.unread) {
     void onMarkThreadSeen(targetThread);
   }
   await nextTick();
-  const el = document.getElementById(threadAnchorId(target));
+  const el = document.getElementById(threadAnchorId(targetThread.node_id));
   if (el === null) return;
   el.scrollIntoView({ behavior: "smooth", block: "center" });
   el.classList.add("thread-card--deep-link");
@@ -293,7 +300,10 @@ watch(
 </script>
 
 <template>
-  <div class="pr-conversation">
+  <div v-if="conversation?.is_fetched === false" class="pr-conversation__placeholder">
+    PRism hasn't fetched this conversation yet. It will in one of the next syncs.
+  </div>
+  <div v-else class="pr-conversation">
     <nav class="pr-conversation__tabs" role="tablist" aria-label="Pull request conversation">
       <button
         v-for="tab in tabs"
@@ -463,10 +473,7 @@ watch(
           </template>
 
           <template v-else>
-            <StatusTimelineTab v-if="dashboardRow !== null" :pull-request="dashboardRow" />
-            <div v-else class="pr-conversation__placeholder">
-              Timeline unavailable until the dashboard list has loaded.
-            </div>
+            <StatusTimelineTab :pull-request="conversation.pull_request" />
           </template>
         </div>
 
@@ -484,6 +491,7 @@ watch(
 
 <style scoped>
 .pr-conversation {
+  container: pr-conversation / inline-size;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -577,10 +585,9 @@ watch(
 .pr-conversation__body {
   flex: 1;
   min-height: 0;
-  /* Wide-viewport layout: each column owns its own scroll so the stats
-   * sidebar stays visible while the active tab scrolls under it. Narrow
-   * viewport (<= 900px) flips this back to a single body scroll, see the
-   * media query below. */
+  /* Each column owns its own scroll so the stats sidebar stays visible while
+   * the active tab scrolls under it. The container query below flips this back
+   * to a single body scroll where the columns don't fit side by side. */
   overflow: hidden;
 }
 
@@ -652,9 +659,9 @@ watch(
   margin-bottom: var(--s-4);
 }
 
-@media (max-width: 900px) {
+@container pr-conversation (max-width: 760px) {
   /* Stacked layout reverts to a single body scroll: an inner per-column scroll
-   * would trap the sidebar behind a long active tab on narrow viewports. */
+   * would trap the sidebar behind a long active tab. */
   .pr-conversation__body {
     overflow-y: auto;
   }

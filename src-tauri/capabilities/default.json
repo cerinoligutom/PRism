@@ -7,8 +7,6 @@
     "core:default",
     "opener:default",
     "notification:default",
-    "updater:default",
-    "process:default",
     "deep-link:default"
   ]
 }

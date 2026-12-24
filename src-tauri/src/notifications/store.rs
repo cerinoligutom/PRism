@@ -7,9 +7,12 @@
 //! freshest entry down. The `before_id` cursor on [`list`] seeds a future
 //! paginated load; v1 uses it only via `limit`.
 
+use std::collections::BTreeSet;
+
 use rusqlite::{params, Connection};
 
 use super::types::{Notification, NotificationInsert};
+use crate::triage::{query::recompute_needs_attention, units};
 
 /// Compile-time fallback for the retention cap, mirroring the migration's
 /// default. Read by [`insert`] when [`load_retention_cap`] fails so a
@@ -113,7 +116,7 @@ fn unread_expr() -> String {
             WHEN n.unit_kind IS NULL THEN (CASE WHEN n.read_at IS NULL THEN 1 ELSE 0 END)
             ELSE ({predicate})
          END",
-        predicate = crate::triage::units::row_unit_needs_me_predicate(),
+        predicate = units::row_unit_needs_me_predicate(),
     )
 }
 
@@ -185,17 +188,56 @@ pub fn mark_read(conn: &Connection, id: i64) -> rusqlite::Result<usize> {
     )
 }
 
-/// Mark every unread ORPHAN row read in one transaction (ADR 0031). LIVE rows
-/// are untouched - their read-state is derived from the unit watermark.
-/// Returns the rows actually updated so the caller can avoid a redundant
-/// refetch when the list was already fully read.
+/// Mark every unread row read, whichever way [`unread_expr`] derives it: a row
+/// without a unit has its own `read_at`, and the others are unread for as long
+/// as their unit needs the viewer, so that unit is marked as seen. The unit's
+/// next activity makes its row unread again.
+///
+/// Run it in a transaction. Returns how many rows were unread.
 pub fn mark_all_read(conn: &Connection) -> rusqlite::Result<usize> {
+    let now: i64 = conn.query_row("SELECT unixepoch()", [], |row| row.get(0))?;
+    let mut unread = list(conn, None, None)?;
+    unread.retain(|row| row.unread);
     conn.execute(
         "UPDATE notifications
-            SET read_at = strftime('%s', 'now')
-          WHERE pull_request_id IS NULL AND read_at IS NULL",
-        [],
-    )
+            SET read_at = ?1
+          WHERE read_at IS NULL AND (pull_request_id IS NULL OR unit_kind IS NULL)",
+        params![now],
+    )?;
+
+    let mut settled = BTreeSet::new();
+    for row in &unread {
+        if let Some(pull_request_id) = row.pull_request_id {
+            mark_unit_seen(conn, row, pull_request_id, now)?;
+            settled.insert((row.account_id, pull_request_id));
+        }
+    }
+    for (account_id, pull_request_id) in settled {
+        recompute_needs_attention(conn, account_id, pull_request_id)?;
+    }
+    Ok(unread.len())
+}
+
+/// Mark what a live row is about as seen by the row's account. Opening the PR
+/// is what settles a role obligation (ADR 0033), so those rows count as that.
+fn mark_unit_seen(
+    conn: &Connection,
+    row: &Notification,
+    pull_request_id: i64,
+    now: i64,
+) -> rusqlite::Result<()> {
+    let account_id = row.account_id;
+    match (row.unit_kind.as_deref(), row.unit_ref.as_deref()) {
+        (Some("thread"), Some(node_id)) => units::advance_thread_seen(conn, account_id, node_id),
+        (Some("general"), _) => {
+            units::advance_general_stream_seen(conn, account_id, pull_request_id)
+        }
+        (Some("review"), _) => units::advance_reviews_seen(conn, account_id, pull_request_id),
+        (Some("review_request" | "changes_requested"), _) => {
+            units::advance_read_watermark(conn, account_id, pull_request_id, now)
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Count unread inbox rows (ADR 0031): live-rows-whose-unit-still-needs-me
@@ -659,7 +701,7 @@ mod tests {
         assert!(find(&conn, sib).unwrap().unwrap().unread);
 
         // Mark ONE unit seen past its reply. No write to read_at.
-        crate::triage::units::advance_thread_seen(&conn, 1, "RT_lit", 25).unwrap();
+        crate::triage::units::advance_thread_seen(&conn, 1, "RT_lit").unwrap();
         let lit_row = find(&conn, lit).unwrap().unwrap();
         assert!(!lit_row.unread, "the seen unit's row reads as read");
         assert_eq!(lit_row.read_at, None, "no read_at write on a live row");
@@ -686,6 +728,21 @@ mod tests {
             "new activity past the seen mark re-lights the row"
         );
         assert_eq!(count_unread(&conn).unwrap(), 2);
+    }
+
+    #[test]
+    fn live_row_reads_as_read_once_the_pr_stopped_concerning_the_account() {
+        let conn = fresh();
+        seed_live_fixture(&conn);
+        seed_lit_thread(&conn, 200, "RT_lit", 20);
+        let id = insert_thread_row(&conn, "RT_lit");
+        assert!(find(&conn, id).unwrap().unwrap().unread);
+
+        conn.execute("UPDATE pull_request_viewer_relations SET gone_at = 1", [])
+            .unwrap();
+
+        assert!(!find(&conn, id).unwrap().unwrap().unread);
+        assert_eq!(count_unread(&conn).unwrap(), 0);
     }
 
     #[test]
@@ -721,7 +778,7 @@ mod tests {
         .unwrap();
 
         assert!(find(&conn, id).unwrap().unwrap().unread);
-        crate::triage::units::advance_general_stream_seen(&conn, 1, 100, 25).unwrap();
+        crate::triage::units::advance_general_stream_seen(&conn, 1, 100).unwrap();
         assert!(
             !find(&conn, id).unwrap().unwrap().unread,
             "seen general stream reads as read"
@@ -799,28 +856,22 @@ mod tests {
     }
 
     #[test]
-    fn deleted_pr_orphan_counts_one_then_clears() {
-        // PR deleted (pull_request_id NULL via ON DELETE SET NULL), read_at
-        // NULL -> counts 1 unread; mark_read clears it.
+    fn deleting_a_pull_request_takes_its_notifications_off_the_count() {
         let conn = fresh();
         seed_live_fixture(&conn);
-        seed_lit_thread(&conn, 200, "RT_x", 20);
-        let id = insert_thread_row(&conn, "RT_x");
-        assert!(find(&conn, id).unwrap().unwrap().unread);
-
-        // Delete the PR; ON DELETE SET NULL orphans the inbox row.
-        conn.execute("DELETE FROM pull_requests WHERE id = 100", [])
-            .unwrap();
-        let row = find(&conn, id).unwrap().unwrap();
-        assert_eq!(row.pull_request_id, None, "PR delete orphans the row");
-        assert!(row.unread, "orphan with null read_at counts as unread");
+        seed_lit_thread(&conn, 200, "RT_seen", 20);
+        seed_lit_thread(&conn, 300, "RT_unseen", 20);
+        crate::triage::units::advance_thread_seen(&conn, 1, "RT_seen").unwrap();
+        insert_thread_row(&conn, "RT_seen");
+        insert_thread_row(&conn, "RT_unseen");
         assert_eq!(count_unread(&conn).unwrap(), 1);
 
-        assert_eq!(
-            mark_read(&conn, id).unwrap(),
-            1,
-            "orphan clears via mark_read"
-        );
+        conn.execute("DELETE FROM pull_requests WHERE id = 100", [])
+            .unwrap();
+
+        let rows = list(&conn, None, None).unwrap();
+        assert_eq!(rows.len(), 2, "the rows stay in the inbox");
+        assert!(rows.iter().all(|row| row.pull_request_id.is_none()));
         assert_eq!(count_unread(&conn).unwrap(), 0);
     }
 
@@ -835,7 +886,7 @@ mod tests {
         seed_lit_thread(&conn, 200, "RT_lit", 20);
         seed_lit_thread(&conn, 300, "RT_settled", 20);
         // Settle one unit by marking it seen past its reply.
-        crate::triage::units::advance_thread_seen(&conn, 1, "RT_settled", 25).unwrap();
+        crate::triage::units::advance_thread_seen(&conn, 1, "RT_settled").unwrap();
         let lit = insert_thread_row(&conn, "RT_lit");
         let settled = insert_thread_row(&conn, "RT_settled");
 
@@ -955,6 +1006,34 @@ mod tests {
     }
 
     #[test]
+    fn changes_requested_row_reads_on_open_until_another_review_requests_some() {
+        let conn = fresh();
+        seed_live_fixture(&conn);
+        let request_changes = |submitted_at: i64| {
+            conn.execute(
+                "INSERT INTO reviews (pull_request_id, reviewer_login, state, submitted_at)
+                    VALUES (100, 'bob', 'CHANGES_REQUESTED', ?1)",
+                params![submitted_at],
+            )
+            .unwrap();
+        };
+        conn.execute(
+            "UPDATE pull_requests SET review_decision = 'CHANGES_REQUESTED'",
+            [],
+        )
+        .unwrap();
+        request_changes(1000);
+        let id = insert_role_row(&conn, "changes_requested");
+
+        crate::triage::units::advance_read_watermark(&conn, 1, 100, 2000).unwrap();
+        assert!(!find(&conn, id).unwrap().unwrap().unread);
+
+        // Submitted before the viewer opened the PR, but stored after it.
+        request_changes(1500);
+        assert!(find(&conn, id).unwrap().unwrap().unread);
+    }
+
+    #[test]
     fn changes_requested_row_reads_for_non_author() {
         // Defensive: a 'changes_requested' row whose PR is authored by someone
         // else reads as read (branch D requires author = viewer).
@@ -974,13 +1053,92 @@ mod tests {
         );
     }
 
+    /// Lights every kind of unit on PR 100 and gives each one its row.
+    fn seed_a_row_of_every_kind(conn: &Connection) -> Vec<i64> {
+        seed_live_fixture(conn);
+        seed_lit_thread(conn, 200, "RT_lit", 20);
+        conn.execute_batch(
+            "UPDATE pull_requests SET review_decision = 'CHANGES_REQUESTED';
+             INSERT INTO issue_comments (pull_request_id, author_login, body, created_at)
+                VALUES (100, 'bob', 'discuss', 20);
+             INSERT INTO reviews
+                (pull_request_id, reviewer_login, state, mentions, submitted_at)
+                VALUES (100, 'bob', 'CHANGES_REQUESTED', ' alice ', 20);
+             INSERT INTO requested_reviewers
+                (pull_request_id, login, reviewer_type, requested_at)
+                VALUES (100, 'alice', 'user', 20);",
+        )
+        .unwrap();
+        crate::triage::query::recompute_needs_attention(conn, 1, 100).unwrap();
+        let kinds = ["general", "review", "review_request", "changes_requested"];
+        let mut rows = vec![insert_thread_row(conn, "RT_lit")];
+        rows.extend(kinds.map(|kind| insert_role_row(conn, kind)));
+        rows
+    }
+
+    #[test]
+    fn mark_all_read_settles_every_kind_of_row() {
+        let conn = fresh();
+        let mut rows = seed_a_row_of_every_kind(&conn);
+        let legacy = insert_role_row(&conn, "thread");
+        conn.execute(
+            "UPDATE notifications SET unit_kind = NULL WHERE id = ?1",
+            params![legacy],
+        )
+        .unwrap();
+        rows.push(legacy);
+        rows.push(insert(&conn, &sample("o", "a", 1, "orphan")).unwrap());
+        assert_eq!(count_unread(&conn).unwrap(), rows.len() as i64);
+
+        assert_eq!(mark_all_read(&conn).unwrap(), rows.len());
+
+        let still_unread: Vec<_> = list(&conn, None, None)
+            .unwrap()
+            .into_iter()
+            .filter(|row| row.unread)
+            .map(|row| row.unit_kind)
+            .collect();
+        assert!(still_unread.is_empty(), "{still_unread:?}");
+    }
+
+    #[test]
+    fn mark_all_read_takes_the_pull_requests_off_the_badge() {
+        let conn = fresh();
+        seed_a_row_of_every_kind(&conn);
+        let badge = || crate::notify::count_needs_attention_global(&conn).unwrap();
+        assert_eq!(badge(), 1);
+
+        mark_all_read(&conn).unwrap();
+
+        assert_eq!(badge(), 0);
+    }
+
+    #[test]
+    fn a_new_reply_is_unread_after_mark_all_read() {
+        let conn = fresh();
+        seed_live_fixture(&conn);
+        seed_lit_thread(&conn, 200, "RT_lit", 20);
+        let id = insert_thread_row(&conn, "RT_lit");
+        mark_all_read(&conn).unwrap();
+
+        // Written before the click, but it only arrives with the next sync.
+        conn.execute(
+            "INSERT INTO review_comments (review_thread_id, author_login, body, created_at)
+                VALUES (200, 'bob', 'later', 21)",
+            [],
+        )
+        .unwrap();
+
+        assert!(find(&conn, id).unwrap().unwrap().unread);
+    }
+
     #[test]
     fn list_projects_per_row_unread_flag() {
         let conn = fresh();
         seed_live_fixture(&conn);
         seed_lit_thread(&conn, 200, "RT_lit", 20);
         seed_lit_thread(&conn, 300, "RT_settled", 20);
-        crate::triage::units::advance_thread_seen(&conn, 1, "RT_settled", 25).unwrap();
+        crate::triage::units::advance_thread_seen(&conn, 1, "RT_settled").unwrap();
         let lit = insert_thread_row(&conn, "RT_lit");
         let settled = insert_thread_row(&conn, "RT_settled");
 

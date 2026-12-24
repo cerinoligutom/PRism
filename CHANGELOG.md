@@ -32,6 +32,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - Clicking a notification about a review thread, on the desktop or in the inbox, opens the PR at that thread (#437).
 - "Mark seen" on each thread, and "Mark all seen" on the Comments and Reviews tabs. Expanding a thread, staying on either tab for about a second, or arriving from a notification does the same (#437, #456).
 - Notifications when your review is requested, when changes are requested on your PR (#450), and when a review @-mentions you (#456).
+- Tracked lists every open PR in the repositories you track, including the ones that don't involve you, up to 200 per repository. You can read and archive them like any other PR, they don't notify you, and they go when they're merged or closed. Lists with hundreds of PRs open as quickly as short ones (#489).
 
 ### Changed
 
@@ -46,6 +47,8 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - The app icon badge counts PRs that need you instead of unread PRs (#432).
 - A single "Notify when a PR needs me" toggle replaces the separate attention and mention toggles (#435).
 - Opening a PR no longer clears its conversations. They stay lit until you reply, the thread is resolved, or you mark them seen. Review requests and requested changes do clear when you open the PR, and light up again on a newer one (#428, #456).
+- Filter chips, "Archive selected", and the `E` shortcut keep working while PRism syncs (#489).
+- "Open all" asks first when it would open more than 15 tabs (#489).
 - Connect accounts with "Sign in with GitHub" instead of a Personal Access Token. PRism shows a short code to enter on GitHub, then keeps itself signed in. Accounts you added with a token keep working until GitHub rejects it, and signing in again keeps their read and archive state (#476).
 - Building from source now needs Node 26 and pnpm 12 or later, and Linux builds need glibc 2.39 or later (#478).
 
@@ -81,6 +84,46 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - Settings -> Notifications no longer says the app icon badge is macOS-only (#470).
 - A middle-click on a link in a comment, and "Open Link" in its right-click menu, open your browser. They used to load the page in PRism's own window. Links such as `../blob/main/README.md` open as well; they did nothing before (#522).
 - Screen readers announce the dashboard's refresh button by name (#470).
+- PRs from repositories you loaded in Settings -> Repositories show up. Before, they could make every sync fail or stay hidden (#480).
+- Merged and closed PRs leave Tracked, stop asking for your attention, and move to Archive after the period set in Settings -> Sync. Before, PRism kept them as open (#481).
+- A PR that GitHub's search leaves out for a while keeps what you've read and archived, and doesn't notify you about the same things again (#481).
+- Notifications you've dealt with stay read when PRism deletes their PR (#481).
+- "Mark seen" also works on merged and closed PRs (#481).
+- CI results, merge conflicts, and resolved threads update on the next sync, without waiting for a push or a comment (#482, #490).
+- A PR that fails to load no longer stops the rest of the sync. The sync activity panel names it, and the next sync tries again (#483).
+- A long error message with accented characters in it no longer crashes PRism (#483).
+- Comments, reviews, and CI results no longer go missing when a request fails partway through a sync (#484).
+- A PR leaves "Review requested" once your review isn't needed any more, even if you're still involved in it (#485).
+- Mentions posted while a sync is running are noticed, and so are mentions in bold, italics, or tables, and in reviews that took a while to write (#486).
+- Two accounts that share a repository both sync it and list its PRs, and removing one of them keeps the other's (#487).
+- A thread stays unread until each of your accounts that it concerns has seen it, and a notification opens the PR as the account it was for (#487).
+- Open PRs that you archive stay in Archive. Before, PRism deleted them after 60 days (#488).
+- Reviewers still show as approved or changes requested after they reply in a thread, and reviews after the first 30 no longer go missing (#492).
+- When another review requests changes after you've opened your PR, you're notified again (#492).
+- Replies, mentions, and requested changes that PRism hasn't synced yet no longer count as seen when you look at the PR (#494).
+- You're notified when someone asks for your review again shortly after you've reviewed, even if PRism didn't sync in between (#495).
+- Your login inside code, or in a package name such as `@you/tools`, no longer counts as a mention (#496).
+- The Timeline tab of a PR with more than 500 events includes the newest ones, and they count when the list is sorted (#497).
+- Removing an account while it syncs no longer leaves "Sync failed" in the status bar (#498).
+- Picking another interval in Settings -> Sync applies right away. After Manual, PRism didn't sync by itself again until you refreshed (#500).
+- Code in diffs and comments is highlighted in packaged builds, not only in development (#503).
+- Pull request titles are readable at every window size. At the default size they had room for two or three words, and in a narrow window there was no title at all. The other columns now get narrower with the list. The density switch is no longer cut off, and the example row on "How signals work" shows its title (#504).
+- Enter opens the pull request that the arrow keys highlighted. It used to open the one you had clicked last, or nothing. The arrow keys skip the rows of collapsed groups, so `E` no longer archives a pull request that is not on screen. Pressing `E` in a row's menu does nothing to the list behind it (#505).
+- An open pull request keeps its title, its links and its timeline when it leaves the list behind it, for example because it was merged (#506).
+- "Mark all as read" in the inbox lasts. It used to clear the markers until the next refresh, because it only saved something for notifications whose pull request was already deleted. It now marks what the notifications are about as seen, so the attention dots and the badge go out as well (#507).
+- Switching to PRism no longer opens a pull request that a notification was about. Only clicking the notification does, and that works however old it is. On Windows it has to be on screen still (#508).
+- One press of Escape closes the pull request that you opened. The first press used to close a tooltip (#509).
+- Enter and Space on a button inside a notification or a review thread use that button. They used to open the notification, or to expand the thread. Tab stops at each of these buttons once instead of twice (#510).
+- The highlight in the sidebar goes away as soon as nothing in that view needs you any more, for example after you archive or open a pull request. It used to wait for the next sync (#511).
+- A second click on the sync status closes its panel (#512).
+- Filters and the search no longer stay on when you go to another view by way of Settings or the inbox. An empty Archive said "No PRs match these filters", and had no way to turn them off (#513).
+- An empty inbox shows a notification that arrives while you have it open (#515).
+- Nothing covers a group's header any more while you scroll. The reviewers' avatars went over it, and so did the bar that appears when you select something (#514).
+- When "Install now" in the update banner fails, the banner says why. In Settings, the last error goes away when you check or install again (#516).
+- A notification about a comment or a review opens the pull request on that tab, and stays read. It used to open the Threads tab, and turned unread again. A click on a desktop notification also works for the pull request you already have open (#517).
+- Times in cards are small, faint and at the right edge, as they were designed to be, and the time of a stale pull request is amber. Their styles never applied (#518).
+- Long names no longer run into the text next to them, or leave it no room. A branch name now gives way before the author's name does, and a repository's name before it covers the status of its group. In a small window, an open pull request shows its statistics below the conversation, and the choices in Settings -> Appearance sit below their labels (#519).
+- The code above a review thread scrolls sideways as a whole. Each long line used to scroll on its own, out of step with the lines around it, and the first line was cut off (#520).
 
 ### Security
 

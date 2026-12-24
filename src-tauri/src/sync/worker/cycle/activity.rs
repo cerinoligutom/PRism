@@ -10,6 +10,8 @@ use crate::sync::activity::{
     record as record_activity, ActivityEventBuilder, ActivityKind, ActivityLevel, SyncPhaseLabel,
 };
 
+use super::queue::QueuedPr;
+use super::tracked::TrackedRepo;
 use super::WorkerContext;
 
 /// User-facing phase label. Mirrors the chip ticker's wording in
@@ -20,6 +22,7 @@ fn phase_display_label(phase: SyncPhaseLabel) -> &'static str {
     match phase {
         SyncPhaseLabel::Discovery => "Discovering",
         SyncPhaseLabel::Enrichment => "Fetching detail",
+        SyncPhaseLabel::Tracked => "Listing tracked repositories",
         SyncPhaseLabel::Pruning => "Pruning",
     }
 }
@@ -29,6 +32,7 @@ fn phase_completed_label(phase: SyncPhaseLabel) -> &'static str {
     match phase {
         SyncPhaseLabel::Discovery => "Discovery",
         SyncPhaseLabel::Enrichment => "Detail fetch",
+        SyncPhaseLabel::Tracked => "Tracked repositories",
         SyncPhaseLabel::Pruning => "Pruning",
     }
 }
@@ -55,8 +59,7 @@ pub(super) fn emit_activity_phase_started(
 ) {
     let message = match phase {
         SyncPhaseLabel::Discovery => format!("Discovering for {}", account.login),
-        SyncPhaseLabel::Enrichment => "Fetching detail".to_string(),
-        SyncPhaseLabel::Pruning => "Pruning".to_string(),
+        _ => phase_display_label(phase).to_string(),
     };
     record_activity(
         &ctx.activity,
@@ -101,15 +104,8 @@ pub(super) fn emit_activity_phase_progress(
     );
 }
 
-pub(super) fn emit_activity_pr_fetched(
-    ctx: &WorkerContext,
-    account: &Account,
-    owner: &str,
-    name: &str,
-    number: i64,
-    url: &str,
-) {
-    let message = format!("Fetched detail for {owner}/{name}#{number}");
+pub(super) fn emit_activity_pr_fetched(ctx: &WorkerContext, account: &Account, pr: &QueuedPr) {
+    let (owner, name, number) = (&pr.owner, &pr.name, pr.number);
     record_activity(
         &ctx.activity,
         ctx.emit.as_ref(),
@@ -118,59 +114,105 @@ pub(super) fn emit_activity_pr_fetched(
             Some(account.id),
             ActivityKind::PrFetched {
                 number,
-                owner: owner.to_string(),
-                name: name.to_string(),
-                url: url.to_string(),
+                owner: owner.clone(),
+                name: name.clone(),
+                url: pr.url(),
             },
-            message,
+            format!("Fetched detail for {owner}/{name}#{number}"),
         )
         .build(),
     );
 }
 
-pub(super) fn emit_activity_pr_skipped_no_change(
+/// One pull request failed and the sync goes on with the next (issue #483).
+pub(super) fn emit_activity_pr_failed(
     ctx: &WorkerContext,
     account: &Account,
-    owner: &str,
-    name: &str,
-    number: i64,
-    url: &str,
+    pr: &QueuedPr,
+    error_message: &str,
 ) {
-    let message = format!("Skipped {owner}/{name}#{number} (no change)");
+    let (owner, name, number) = (&pr.owner, &pr.name, pr.number);
+    tracing::warn!(
+        account_id = account.id,
+        %owner,
+        %name,
+        number,
+        error_message,
+        "couldn't sync a pull request"
+    );
+    let error_message = super::super::short_error_message(error_message);
     record_activity(
         &ctx.activity,
         ctx.emit.as_ref(),
         ActivityEventBuilder::new(
-            ActivityLevel::Info,
+            ActivityLevel::Warn,
             Some(account.id),
-            ActivityKind::PrSkippedNoChange {
+            ActivityKind::PrFailed {
                 number,
-                owner: owner.to_string(),
-                name: name.to_string(),
-                url: url.to_string(),
+                owner: owner.clone(),
+                name: name.clone(),
+                url: pr.url(),
+                error_message: error_message.clone(),
             },
-            message,
+            format!("Couldn't sync {owner}/{name}#{number}: {error_message}"),
         )
         .build(),
     );
 }
 
-/// Emit a warn-level activity row when `pr_detail_with_raw` returned
-/// `repository.pullRequest = null` (issue #402). The detail-derived columns
-/// and conversation tables stay empty on the affected PR; surfacing the
-/// `body_prefix` (first ~256 bytes of the GraphQL response) lets the user
-/// see whatever GitHub put into the `errors` array without enabling
-/// `RUST_LOG`. Sites that call this also emit a `tracing::warn!` so the log
-/// stream carries the same diagnostic.
+/// A tracked repository couldn't be listed and the sync goes on without it.
+pub(super) fn emit_activity_repo_failed(
+    ctx: &WorkerContext,
+    account: &Account,
+    repo: &TrackedRepo,
+    error_message: &str,
+) {
+    let TrackedRepo { owner, name, .. } = repo;
+    tracing::warn!(
+        account_id = account.id,
+        %owner,
+        %name,
+        error_message,
+        "couldn't list a tracked repository"
+    );
+    let error_message = super::super::short_error_message(error_message);
+    record_activity(
+        &ctx.activity,
+        ctx.emit.as_ref(),
+        ActivityEventBuilder::new(
+            ActivityLevel::Warn,
+            Some(account.id),
+            ActivityKind::RepoFailed {
+                owner: owner.clone(),
+                name: name.clone(),
+                url: format!("https://github.com/{owner}/{name}/pulls"),
+                error_message: error_message.clone(),
+            },
+            format!("Couldn't list {owner}/{name}: {error_message}"),
+        )
+        .build(),
+    );
+}
+
+/// GitHub answered a detail request without a pull request (issue #402).
+/// Surfacing the start of the response lets the user see whatever GitHub put
+/// into the `errors` array without enabling `RUST_LOG`.
 pub(super) fn emit_activity_pr_detail_empty(
     ctx: &WorkerContext,
     account: &Account,
-    owner: &str,
-    name: &str,
-    number: i64,
-    body_prefix: &str,
+    pr: &QueuedPr,
+    body: &[u8],
 ) {
-    let message = format!("GraphQL returned null pullRequest for {owner}/{name}#{number}");
+    let (owner, name, number) = (&pr.owner, &pr.name, pr.number);
+    let body_prefix = body_prefix_for_log(body);
+    tracing::warn!(
+        account_id = account.id,
+        %owner,
+        %name,
+        number,
+        %body_prefix,
+        "pr_detail returned null pullRequest"
+    );
     record_activity(
         &ctx.activity,
         ctx.emit.as_ref(),
@@ -179,33 +221,34 @@ pub(super) fn emit_activity_pr_detail_empty(
             Some(account.id),
             ActivityKind::PrDetailEmpty {
                 number,
-                owner: owner.to_string(),
-                name: name.to_string(),
-                body_prefix: body_prefix.to_string(),
+                owner: owner.clone(),
+                name: name.clone(),
+                body_prefix,
             },
-            message,
+            format!("GraphQL returned null pullRequest for {owner}/{name}#{number}"),
         )
         .build(),
     );
+}
+
+/// The start of a response body, for the row above. Wide enough to carry
+/// GitHub's typical `errors` array (one `message + path + extensions`) without
+/// becoming a wall of text.
+fn body_prefix_for_log(body: &[u8]) -> String {
+    const LIMIT: usize = 256;
+    let mut prefix = String::from_utf8_lossy(&body[..body.len().min(LIMIT)]).into_owned();
+    if body.len() > LIMIT {
+        prefix.push('\u{2026}');
+    }
+    prefix
 }
 
 pub(super) fn emit_activity_phase_completed(
     ctx: &WorkerContext,
     account: &Account,
     phase: SyncPhaseLabel,
-    summary: impl Into<String>,
+    summary: String,
 ) {
-    emit_activity_phase_completed_with_skips(ctx, account, phase, summary, 0);
-}
-
-pub(super) fn emit_activity_phase_completed_with_skips(
-    ctx: &WorkerContext,
-    account: &Account,
-    phase: SyncPhaseLabel,
-    summary: impl Into<String>,
-    cache_skips: u32,
-) {
-    let summary = summary.into();
     let message = format!("{} complete - {}", phase_completed_label(phase), summary);
     record_activity(
         &ctx.activity,
@@ -213,11 +256,7 @@ pub(super) fn emit_activity_phase_completed_with_skips(
         ActivityEventBuilder::new(
             ActivityLevel::Info,
             Some(account.id),
-            ActivityKind::PhaseCompleted {
-                phase,
-                summary,
-                cache_skips,
-            },
+            ActivityKind::PhaseCompleted { phase, summary },
             message,
         )
         .build(),
@@ -228,9 +267,8 @@ pub(super) fn emit_activity_cycle_completed(
     ctx: &WorkerContext,
     account: &Account,
     prs_visited: u32,
-    summary: impl Into<String>,
+    summary: String,
 ) {
-    let summary = summary.into();
     let message = format!("Sync complete for {} - {}", account.login, summary);
     record_activity(
         &ctx.activity,
@@ -243,6 +281,25 @@ pub(super) fn emit_activity_cycle_completed(
                 summary,
             },
             message,
+        )
+        .build(),
+    );
+}
+
+/// The account was removed, or PRism is quitting. The status bar shows a sync as
+/// running until one of these events says that it has ended.
+pub(in crate::sync::worker) fn emit_activity_cycle_stopped(ctx: &WorkerContext, account: &Account) {
+    record_activity(
+        &ctx.activity,
+        ctx.emit.as_ref(),
+        ActivityEventBuilder::new(
+            ActivityLevel::Info,
+            Some(account.id),
+            ActivityKind::CycleCompleted {
+                prs_visited: 0,
+                summary: "stopped".to_string(),
+            },
+            format!("Sync stopped for {}", account.login),
         )
         .build(),
     );

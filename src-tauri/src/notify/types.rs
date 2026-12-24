@@ -117,9 +117,8 @@ pub struct NotificationTrigger {
 ///
 /// `payload` is forwarded to the frontend when the user clicks the toast
 /// (issue #201). Conventionally `{ account_id, pull_request_id }` so the
-/// router can push onto the PR detail surface; the sink enqueues it onto
-/// [`super::pending::PendingPayloadQueue`] before firing the toast and
-/// doesn't otherwise inspect it.
+/// router can push onto the PR detail surface; the sink attaches it to the
+/// toast and doesn't otherwise inspect it.
 ///
 /// The `snapshot` fields back the persistent inbox (issue #378). The
 /// production sink writes a row into `notifications` from this struct before

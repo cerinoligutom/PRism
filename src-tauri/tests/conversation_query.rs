@@ -217,12 +217,6 @@ fn list_pr_threads_projects_diff_hunk_through_to_dto() {
 // viewer + node, my own latest comment in the thread). These tests replace the
 // pre-0031 `rel.read_at`-driven suite.
 
-/// Mark a thread seen for an account at `seen_at`.
-fn mark_thread_seen(db: &DbHandle, account_id: i64, node_id: &str, seen_at: i64) {
-    let conn = db.lock().unwrap();
-    prism_lib::triage::units::advance_thread_seen(&conn, account_id, node_id, seen_at).unwrap();
-}
-
 #[test]
 fn list_pr_threads_unread_per_thread_against_engagement_watermark_for_alice() {
     // Alice authored the PR + replied last on thread 1000. Per-thread:
@@ -263,16 +257,15 @@ fn list_pr_threads_unread_per_thread_for_bob() {
 
 #[test]
 fn list_pr_threads_seen_watermark_clears_a_lit_thread() {
-    // Marking thread 1001 seen past its latest reply (1600) clears it for
-    // alice; the others stay as before.
+    // Marking thread 1001 seen clears it for alice; the others stay as before.
     let db = fresh_db();
     seed_fixture(&db);
-    mark_thread_seen(&db, ALICE_ID, "PRRT_2", 2_000);
     let conn = db.lock().unwrap();
+    prism_lib::triage::units::advance_thread_seen(&conn, ALICE_ID, "PRRT_2").unwrap();
     let threads = query::list_pr_threads(&conn, PR_ID, Some(ALICE_ID)).unwrap();
     let by_id: std::collections::HashMap<i64, bool> =
         threads.iter().map(|t| (t.id, t.unread)).collect();
-    assert!(!by_id[&1001], "seen past the reply clears 1001");
+    assert!(!by_id[&1001], "marking it as seen clears 1001");
     assert!(by_id[&1002], "untouched threads stay lit");
 }
 

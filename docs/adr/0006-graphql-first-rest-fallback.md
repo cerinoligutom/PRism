@@ -5,6 +5,8 @@
 - **Issue:** [#5](https://github.com/cerinoligutom/PRism/issues/5)
 - **Deciders:** @cerinoligutom
 
+> **Update (2026-12-24, [ADR 0035](0035-sync-changed-pull-requests-individually.md)):** GraphQL responses are no longer cached by query and variables. The follow-up about that at the end doesn't apply any more.
+
 ## Context
 
 PRism's PR detail rows show conversation depth, including resolved vs. unresolved review threads (PRD §5.3). The resolved state of a review thread is exposed by GitHub **only via GraphQL** (`pullRequestReviewThreads.isResolved`). REST does not expose it. Other PR data (lists, basic detail, check runs) is available in both, but GraphQL allows fetching the right shape in one round trip, which matters for rate-limit budget (ADR 0004).

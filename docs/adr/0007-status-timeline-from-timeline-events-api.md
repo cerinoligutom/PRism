@@ -5,6 +5,8 @@
 - **Issue:** [#6](https://github.com/cerinoligutom/PRism/issues/6)
 - **Deciders:** @cerinoligutom
 
+> **Update (2026-12-24, [ADR 0035](0035-sync-changed-pull-requests-individually.md)):** the timeline is only fetched for pull requests that changed. That keeps the number of calls down instead of ETags.
+
 ## Context
 
 PRism surfaces "time since latest status change" per PR (PRD §5.3), where a status change is one of:

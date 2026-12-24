@@ -13,8 +13,8 @@ interface IntervalOption {
 
 const INTERVAL_OPTIONS: readonly IntervalOption[] = [
   { value: 30, label: "Every 30 seconds", hint: "Fastest updates. Best when you're actively reviewing." },
-  { value: 60, label: "Every minute", hint: "Recommended. Quick to notice changes without being chatty." },
-  { value: 300, label: "Every 5 minutes", hint: "Easy on your network and battery." },
+  { value: 60, label: "Every minute", hint: "Quick to notice changes without being chatty." },
+  { value: 300, label: "Every 5 minutes", hint: "Recommended. Easy on your network and battery." },
   { value: 600, label: "Every 10 minutes", hint: "Light background polling." },
   { value: 1800, label: "Every 30 minutes", hint: "Low-touch. Catches changes a few times an hour." },
   { value: 3600, label: "Every hour", hint: "Quietest auto setting. Great for long sessions." },
@@ -158,7 +158,7 @@ onMounted(async () => {
       <div class="sync-panel__section-head">
         <h3 class="sync-panel__section-title">How often to check</h3>
         <span class="sync-panel__section-desc">
-          Applies to every connected account. New setting takes effect on the next check.
+          Applies to every connected account, right away.
         </span>
       </div>
 

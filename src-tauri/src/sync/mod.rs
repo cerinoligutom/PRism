@@ -30,10 +30,7 @@ pub use commands::{
     get_sync_status, list_recent_activity, refresh_now, set_sync_interval, ListRecentActivityInput,
     RefreshNowInput, RefreshNowResult, SetIntervalInput, SetIntervalResult, SyncStatusSnapshot,
 };
-pub use discovery::{
-    discover_account, prune_stale_relations_for_account, DiscoveredPr, DiscoveryError,
-    DiscoveryRelation, DiscoveryReport,
-};
+pub use discovery::{discover_account, DiscoveredPr, DiscoveryError, DiscoveryRelation};
 pub use events::{
     SyncErrorPayload, SyncRateLimitPayload, SyncStatusPayload, DASHBOARD_REFRESH_EVENT,
     SYNC_ACTIVITY_EVENT, SYNC_ERROR_EVENT, SYNC_RATE_LIMIT_EVENT, SYNC_STATUS_EVENT,
@@ -49,6 +46,5 @@ pub use status_timeline::{
 };
 pub use worker::{
     spawn_worker, AppHandleEmitter, AppHandleReauth, ClientFactory, CycleOutcome,
-    DefaultClientFactory, EmitSink, ReauthNotifier, SkipReason, SyncCycleReport, WorkerContext,
-    WorkerHandle,
+    DefaultClientFactory, EmitSink, ReauthNotifier, SyncCycleReport, WorkerContext, WorkerHandle,
 };

@@ -52,7 +52,7 @@ Tested on the latest two major macOS versions. Apple silicon and Intel both coun
 - [ ] With both toggles ON, a PR that newly needs you fires a toast, adds a row to the Notifications inbox, and increments the dock badge.
 - [ ] Turning either toggle OFF stops toasts and new inbox rows. The attention dots and the dock badge keep updating.
 - [ ] Dock badge updates within a sync cycle when the underlying count changes. Badge clears when the count drops to zero.
-- [ ] Clicking a notification focuses the window and deep-links to the relevant PR.
+- [ ] Clicking a notification focuses the window and deep-links to the relevant PR. Switching to PRism without clicking one opens nothing.
 
 ### Sync behaviour
 
@@ -102,7 +102,7 @@ Tested on Windows 11 (and Windows 10 if the build still targets it). Requires We
 - [ ] Toast appears in the Action Center and respects Focus Assist (silent if Focus Assist is on; queued for review).
 - [ ] Turning either toggle OFF stops toasts and new inbox rows. The attention dots and the taskbar badge keep updating.
 - [ ] The taskbar icon overlays the number of PRs that need you, and clears at zero. Counts of 100 or more show as "99+".
-- [ ] Clicking a toast focuses the window and deep-links to the relevant PR.
+- [ ] Clicking a toast while it's on screen focuses the window and deep-links to the relevant PR. Clicks in the Action Center don't reach PRism (ADR [0017](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0017-desktop-notifications.md)). Switching to PRism without clicking one opens nothing.
 
 ### Sync behaviour
 
@@ -152,7 +152,7 @@ Tested on the latest Ubuntu LTS and one rolling distro (Arch / Fedora) if availa
 - [ ] Toast appears in the notification tray and respects the desktop's do-not-disturb mode.
 - [ ] Turning either toggle OFF stops toasts and new inbox rows. The attention dots and the launcher badge keep updating.
 - [ ] On a desktop that listens for the Unity launcher signal (KDE Plasma's task manager, some GNOME Shell extensions), the app icon shows the number of PRs that need you, and clears at zero. Other desktops show no badge.
-- [ ] Clicking a toast focuses the window and deep-links to the relevant PR (verify on both X11 and Wayland - Wayland focus behaviour can differ).
+- [ ] Clicking a toast focuses the window and deep-links to the relevant PR (verify on both X11 and Wayland - Wayland focus behaviour can differ). Switching to PRism without clicking one opens nothing.
 
 ### Sync behaviour
 

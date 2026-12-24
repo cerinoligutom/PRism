@@ -121,9 +121,7 @@ export interface DashboardPullRequest {
   readonly repo: RepoRef;
   /**
    * Tracked accounts with a relation to this PR. Sorted ascending. Length 1
-   * in the single-account-filter path; 1..N in the unified path; empty for
-   * Tracked-view PRs in the unified path that have no relation rows (the
-   * view filter is `repos.is_tracked`, not the relations table). The first
+   * in the single-account-filter path; 1..N in the unified path. The first
    * id is the representative account when consumers need one. See
    * ADR 0016 ("Dashboard row shape - option 1").
    */
@@ -187,7 +185,7 @@ const VIEW_SUBTITLES: Record<DashboardView, string> = {
   assigned: "Pull requests awaiting your review.",
   watching: "Pull requests you've commented on, reviewed, or been mentioned in.",
   tracked: "All open pull requests in repositories you follow.",
-  archive: "Pull requests you've archived. Activity moves them back to the active list.",
+  archive: "Pull requests you've archived, and ones that closed or merged a while ago.",
 };
 
 function bucketKey(pr: DashboardPullRequest, group: DashboardGroup): string {
@@ -432,22 +430,26 @@ export const useDashboardStore = defineStore("dashboard", () => {
 
   const counts = computed(() => ({ ...viewCounts.value }));
 
+  /** Rows in the order they show up across `groups`, without collapsed groups. */
+  const visibleRows = computed<readonly DashboardPullRequest[]>(() =>
+    groups.value
+      .filter((bucket) => !collapsedGroups.value.has(bucket.key))
+      .flatMap((bucket) => bucket.items),
+  );
+
+  /** Ids of `visibleRows`, for the arrow keys and for Shift+click. */
+  const visibleRowIds = computed<readonly number[]>(() =>
+    visibleRows.value.map((pr) => pr.id),
+  );
+
   /**
-   * Flat list of PR ids in the order they render across `groups`. Drives
-   * arrow-key focus traversal so the highlight follows the same buckets the
-   * user reads, including collapsed groups (whose ids stay in order but
-   * aren't visually present - moving onto them feels right because the
-   * collapse is a session-level affordance, not a content filter).
+   * The PR that `E` acts on. `null` while its row isn't on screen, e.g. after a
+   * search or in a collapsed group.
    */
-  const visibleRowIds = computed<readonly number[]>(() => {
-    const ids: number[] = [];
-    for (const bucket of groups.value) {
-      for (const item of bucket.items) {
-        ids.push(item.id);
-      }
-    }
-    return ids;
-  });
+  const focusedPullRequest = computed<DashboardPullRequest | null>(
+    () =>
+      visibleRows.value.find((pr) => pr.id === focusedPullRequestId.value) ?? null,
+  );
 
   /**
    * Pull the list for the active view _without_ chip filtering. The sidebar
@@ -521,11 +523,9 @@ export const useDashboardStore = defineStore("dashboard", () => {
    * blocks on two invokes (counts + active view) instead of five or six. The
    * chip count fetch still fires as a fire-and-forget background invoke.
    *
-   * ADR 0018: chips don't apply to the Archive view - the backend
-   * panics if a chip predicate reaches it via the chip-count path, and
-   * the W2 UI hides the chip rail there. Skipping the chip-filtered
-   * re-fetch keeps the Archive view at one list call per load even if a
-   * stale chip set leaked through.
+   * ADR 0018: chips don't apply to the Archive view, and the UI hides the
+   * chip rail there. So it's always fetched without them, even if a stale chip
+   * set leaked through.
    */
   async function load(): Promise<void> {
     loading.value = true;
@@ -569,7 +569,8 @@ export const useDashboardStore = defineStore("dashboard", () => {
     }
   }
 
-  async function setView(next: DashboardView): Promise<void> {
+  /** Switch the view without loading it, for a caller that isn't ready to. */
+  function enterView(next: DashboardView): void {
     if (view.value === next) return;
     view.value = next;
     // View change resets chips + search but preserves sort per the contract.
@@ -585,6 +586,11 @@ export const useDashboardStore = defineStore("dashboard", () => {
     // Watching, then marking-read the lot from one toolbar). The selected
     // payloads ride along in `selectedRows` so the bulk action paths don't
     // need the previous view's rows to still be in `pullRequests`.
+  }
+
+  async function setView(next: DashboardView): Promise<void> {
+    if (view.value === next) return;
+    enterView(next);
     await load();
   }
 
@@ -804,10 +810,7 @@ export const useDashboardStore = defineStore("dashboard", () => {
     if (selectedRows.value.size === 0) return;
     const selectedIds = Array.from(selectedRows.value.keys());
     // Group the selected PR ids by relation owner so each account gets one
-    // batched invoke. Rows with no `account_ids` (Tracked-view PRs with no
-    // relation in unified scope) can't archive - they're skipped silently
-    // for the same reason the per-row `canArchive` guard hides the menu
-    // entry on them. Reads from `selectedRows` instead of `pullRequests` so
+    // batched invoke. Reads from `selectedRows` instead of `pullRequests` so
     // rows the user staged from a different view (now unloaded) still
     // contribute their `account_ids` to the fan-out.
     const byAccount = new Map<number, number[]>();
@@ -1040,6 +1043,7 @@ export const useDashboardStore = defineStore("dashboard", () => {
     lastError,
     expandedPullRequestId,
     focusedPullRequestId,
+    focusedPullRequest,
     collapsedGroups,
     setGroupCollapsed,
     setFocusedPullRequest,
@@ -1050,6 +1054,7 @@ export const useDashboardStore = defineStore("dashboard", () => {
     visibleRowIds,
     counts,
     load,
+    enterView,
     setView,
     setGroup,
     setSort,

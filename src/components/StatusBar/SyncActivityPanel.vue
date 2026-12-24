@@ -22,6 +22,9 @@ import { formatDuration } from "@/lib/format";
 
 interface Props {
   open: boolean;
+  /** The status the panel opens from. It toggles the panel itself, so a click
+   * on it doesn't count as outside. */
+  anchor: HTMLElement | null;
   /** Snapshot of the chip's bounding rect at the moment the panel opened.
    * Not live - the parent refreshes it explicitly. */
   anchorRectSnapshot: DOMRect | null;
@@ -196,10 +199,15 @@ function levelLabel(level: ActivityLevel): string {
   }
 }
 
-function prUrlFor(event: ActivityEvent): string | null {
-  if (event.kind === "pr_fetched") return event.url;
-  if (event.kind === "pr_skipped_no_change") return event.url;
-  return null;
+function urlFor(event: ActivityEvent): string | null {
+  switch (event.kind) {
+    case "pr_fetched":
+    case "pr_failed":
+    case "repo_failed":
+      return event.url;
+    default:
+      return null;
+  }
 }
 
 async function openExternal(url: string): Promise<void> {
@@ -232,9 +240,7 @@ function onKeydown(event: KeyboardEvent): void {
 function onOutsideClick(event: MouseEvent): void {
   if (!containerRef.value) return;
   const target = event.target as Node | null;
-  if (target && !containerRef.value.contains(target)) {
-    // Defer one tick so a click on the chip itself toggles cleanly instead of
-    // racing the chip's own click handler.
+  if (target && !containerRef.value.contains(target) && !props.anchor?.contains(target)) {
     emit("close");
   }
 }
@@ -373,11 +379,11 @@ function rowClass(event: ActivityEvent): string[] {
           </p>
         </div>
         <button
-          v-if="prUrlFor(event) !== null"
+          v-if="urlFor(event) !== null"
           type="button"
           class="activity-row__deeplink"
           aria-label="Open on GitHub"
-          @click="openExternal(prUrlFor(event) as string)"
+          @click="openExternal(urlFor(event) as string)"
         >
           ↗
         </button>

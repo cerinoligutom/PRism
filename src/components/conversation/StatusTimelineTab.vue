@@ -2,14 +2,13 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 
-import type { DashboardPullRequest } from "@/types/dashboard";
-import type { TimelineEventRecord } from "@/types/conversation";
+import type { PullRequestSummary, TimelineEventRecord } from "@/types/conversation";
 
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
 import PRismRelativeTime from "@/components/ui/PRismRelativeTime.vue";
 
 interface Props {
-  pullRequest: DashboardPullRequest;
+  pullRequest: PullRequestSummary;
 }
 
 const props = defineProps<Props>();
@@ -19,7 +18,7 @@ const props = defineProps<Props>();
  * `list_pr_timeline_events`. The sync worker writes the qualifying-event set
  * (ADR 0007) every cycle (wipe-and-rewrite); a freshly-discovered PR whose
  * timeline hasn't synced yet falls back to a synthesised view built from
- * `DashboardPullRequest` so the tab never renders blank.
+ * `PullRequestSummary` so the tab never renders blank.
  */
 
 type Icon = "circle" | "dot" | "check" | "bang" | "x";
@@ -90,7 +89,7 @@ watch(
  * Map a persisted GitHub timeline event to its visible row. The label mirrors
  * what `synthesisedRows` produces for the equivalent state, so a PR with a
  * fully-populated `timeline_events` table renders the same shape as a PR
- * whose row falls back to the dashboard-DTO heuristic.
+ * whose row falls back to the heuristic on its current state.
  *
  * Branches cover the ADR 0007 status-change set + the ADR 0027 renderable
  * set. Anything else (a future GitHub event type we haven't modelled yet)
@@ -202,9 +201,9 @@ function reviewLabel(state: string | null): string {
 }
 
 /**
- * Synthesise a timeline from the dashboard DTO. Used as a fallback when the
- * persisted `timeline_events` table is empty (e.g. a PR discovered this cycle
- * whose enrichment hasn't landed yet).
+ * Synthesise a timeline from the PR's current state. Used as a fallback when
+ * the persisted `timeline_events` table is empty (e.g. a PR discovered this
+ * cycle whose enrichment hasn't landed yet).
  */
 function synthesisedRows(): TimelineRow[] {
   const pr = props.pullRequest;
@@ -353,8 +352,8 @@ const rows = computed<readonly TimelineRow[]>(() => {
     return synthesisedRows();
   }
 
-  // Opened row is synthesised from the PR DTO because GitHub's timeline events
-  // start with the first non-creation event; the dashboard row already carries
+  // Opened row is synthesised from the PR itself because GitHub's timeline
+  // events start with the first non-creation event; the PR already carries
   // `created_at` and `author_login` and we want the user to see the same first
   // row regardless of persistence state.
   const pr = props.pullRequest;
@@ -470,7 +469,9 @@ const showFallbackNote = computed(() => events.value.length === 0 && loadError.v
               <span class="timeline-row__who">{{ row.who }}</span>
             </span>
           </div>
-          <PRismRelativeTime :value="row.when" class="timeline-row__when" />
+          <span class="timeline-row__when">
+            <PRismRelativeTime :value="row.when" />
+          </span>
         </div>
         <div v-if="idx < rows.length - 1" class="timeline-tab__rule" aria-hidden="true">
           <div class="timeline-tab__line"></div>

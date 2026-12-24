@@ -64,6 +64,7 @@ fn detail_with(
 ) -> PullRequestDetail {
     PullRequestDetail {
         id: "PR_test".into(),
+        database_id: 100,
         number: 42,
         title: "Add a thing".into(),
         is_draft: false,
@@ -416,7 +417,7 @@ fn compute_ci_rollup_tallies_mixed_contexts_and_in_progress() {
         )),
     );
 
-    let ci = compute_ci_rollup(&detail);
+    let ci = compute_ci_rollup(detail.commits.as_ref());
     assert_eq!(ci.state.as_deref(), Some("PENDING"));
     assert_eq!(ci.total, Some(4));
     assert_eq!(ci.passing, Some(2));
@@ -426,7 +427,7 @@ fn compute_ci_rollup_tallies_mixed_contexts_and_in_progress() {
 fn compute_ci_rollup_returns_none_when_rollup_absent() {
     // No commits at all.
     let no_commits = detail_with(None, None, None, "UNKNOWN", None, None, None);
-    let ci = compute_ci_rollup(&no_commits);
+    let ci = compute_ci_rollup(no_commits.commits.as_ref());
     assert_eq!(
         ci,
         CiRollup {
@@ -452,7 +453,7 @@ fn compute_ci_rollup_returns_none_when_rollup_absent() {
             }],
         }),
     );
-    let ci = compute_ci_rollup(&no_rollup);
+    let ci = compute_ci_rollup(no_rollup.commits.as_ref());
     assert_eq!(
         ci,
         CiRollup {

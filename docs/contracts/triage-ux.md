@@ -1,5 +1,7 @@
 # Triage UX interface contract
 
+> **Amended by [ADR 0031](../adr/0031-conversation-unit-attention-and-rearm-dispatch.md), [ADR 0033](../adr/0033-single-attention-dot-and-action-scoped-clearing.md) and [ADR 0035](../adr/0035-sync-changed-pull-requests-individually.md) (2026-12-24).** The four-condition composite, the mention scan, `mentioned_count_unread` and `mention_scan_watermark_at` below are gone. Attention rolls up from conversation units, and only for open pull requests. Each comment stores the logins it mentions in `mentions` when it's written, so there's no scan. GitHub's HTML of the comment says who they are, so a login in code doesn't count any more. What the user has seen goes up to the newest comment or review that was stored when they looked, and `changes_requested_seen_at` holds that for requested changes.
+
 This document is the shared interface contract for **M4: sorting, filter chips, search, unread/mention highlighting, and the "needs my attention" composite signal**. It pins the schema additions, sync-cycle changes, Tauri command surface, DTO extensions, frontend component interfaces, store changes, and the file-ownership map for the six Wave-2 / Wave-3 implementation issues that fan out from this PR.
 
 If you're implementing any M4 issue, **read this end-to-end before writing code**. Anything ambiguous is a spec bug - open a PR or comment on the issue to refine the contract rather than silently diverging.
@@ -359,7 +361,7 @@ LEFT JOIN pull_request_viewer_relations rel
 -- ...
 ```
 
-The `LEFT JOIN` means Team-view PRs that the active account has no relation row for still surface (with `unread = 1` and `needs_attention = 0`). The four relation-backed views (Authored / Assigned / Watching) already gate on `rel.<flag> = 1` so the row is guaranteed present and the COALESCE defaults never trip.
+Every view goes through the relations table, so the row is always there and the `COALESCE` defaults never trip. Tracked used to be the exception, until ADR [0036](../adr/0036-list-tracked-repositories-with-graphql.md) gave its PRs a relation too.
 
 ## Sort ORDER BY (Wave 2-D)
 

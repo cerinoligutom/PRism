@@ -11,7 +11,7 @@ use crate::github::AccountId;
 use crate::notify::NotificationTrigger;
 
 use super::rfc3339_to_unix;
-use super::triage_recompute::scan_mentions_and_recompute_attention;
+use super::triage_recompute::recompute_attention;
 
 mod reviews;
 #[cfg(test)]
@@ -61,7 +61,7 @@ pub fn write_pr_updates(
             d.state.to_lowercase()
         };
         let author = d.author.as_ref().map(|a| a.login.as_str()).unwrap_or("");
-        let ci = compute_ci_rollup(d);
+        let ci = compute_ci_rollup(d.commits.as_ref());
         tx.execute(
             "INSERT INTO pull_requests
                 (id, repo_id, number, title, state, is_draft, author_login,
@@ -110,6 +110,7 @@ pub fn write_pr_updates(
         )?;
 
         if let Some(rr) = d.review_requests.as_ref() {
+            forget_repeated_requests(&tx, pr_id, events.unwrap_or_default())?;
             merge_requested_reviewers(&tx, pr_id, &rr.nodes)?;
         }
 
@@ -124,8 +125,8 @@ pub fn write_pr_updates(
                 "UPDATE pull_requests SET issue_comments_count = ?1 WHERE id = ?2",
                 params![ic.total_count, pr_id],
             )?;
-            // ADR 0029: sync owns `issue_comments` persistence so the mention
-            // scan + the conversation drawer see fresh bodies on every cycle.
+            // ADR 0029: sync owns `issue_comments` persistence so the
+            // conversation drawer sees fresh bodies on every cycle.
             write_issue_comments(&tx, pr_id, &ic.nodes)?;
         }
     }
@@ -160,7 +161,7 @@ pub fn write_pr_updates(
     // a future `chore` migration removes them. Removing the UPDATE saves one
     // SQL statement per PR per cycle.
 
-    // Triage scan + needs_attention recompute (M4-B, ADR 0015 / issue #146).
+    // needs_attention recompute (M4-B, ADR 0015 / issue #146).
     // Runs after every other write in this transaction so the recompute sees
     // the freshest threads (read directly from `review_threads` /
     // `review_comments` per ADR 0016), requested-reviewers set, and
@@ -171,7 +172,7 @@ pub fn write_pr_updates(
     //
     // Returns the (possibly empty) notification triggers for the two ADR 0017
     // transitions observed in this cycle. The caller dispatches after commit.
-    let triggers = scan_mentions_and_recompute_attention(&tx, account_id, pr_id)?;
+    let triggers = recompute_attention(&tx, account_id, pr_id)?;
 
     tx.commit()?;
     Ok(triggers)
@@ -179,23 +180,20 @@ pub fn write_pr_updates(
 
 /// Pre-aggregated CI rollup persisted to the `ci_*` columns.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct CiRollup {
-    state: Option<String>,
-    total: Option<i64>,
-    passing: Option<i64>,
+pub(super) struct CiRollup {
+    pub state: Option<String>,
+    pub total: Option<i64>,
+    pub passing: Option<i64>,
 }
 
 /// Walk `commits.nodes[0].commit.statusCheckRollup` and return the dashboard
 /// CI summary. `passing` counts `CheckRun.conclusion == "SUCCESS"` and
 /// `StatusContext.state == "SUCCESS"`; a `null` `CheckRun.conclusion` means
 /// the run is still in progress (counted in `total` only, never in `passing`).
-fn compute_ci_rollup(detail: &crate::github::graphql::PullRequestDetail) -> CiRollup {
-    let Some(commit) = detail
-        .commits
-        .as_ref()
-        .and_then(|c| c.nodes.first())
-        .map(|n| &n.commit)
-    else {
+pub(super) fn compute_ci_rollup(
+    commits: Option<&crate::github::graphql::PrCommitConnection>,
+) -> CiRollup {
+    let Some(commit) = commits.and_then(|c| c.nodes.first()).map(|n| &n.commit) else {
         return CiRollup {
             state: None,
             total: None,
@@ -231,13 +229,42 @@ fn compute_ci_rollup(detail: &crate::github::graphql::PullRequestDetail) -> CiRo
     }
 }
 
+/// Drop the requests of users who were asked for another review since the last
+/// sync, so that they count as newly requested. If they reviewed the PR in
+/// between, their login never left the list (issue #495).
+///
+/// `events` has to be compared with the last sync's before it replaces them.
+/// The ones from before this was added don't say who was asked, so they can't
+/// tell whether a request is a new one.
+fn forget_repeated_requests(
+    tx: &rusqlite::Transaction<'_>,
+    pr_id: i64,
+    events: &[crate::sync::status_timeline::TimelineEvent],
+) -> Result<(), rusqlite::Error> {
+    for event in events.iter().filter(|e| e.event == "review_requested") {
+        tx.execute(
+            "DELETE FROM requested_reviewers
+              WHERE pull_request_id = ?1
+                AND reviewer_type = 'user'
+                AND login = ?2
+                AND ?3 > (SELECT MAX(created_at) FROM timeline_events
+                           WHERE pull_request_id = ?1
+                             AND event_type = 'review_requested'
+                             AND json_extract(payload, '$.subject') = ?2)",
+            params![pr_id, event.subject, event.created_at.unix_timestamp()],
+        )?;
+    }
+    Ok(())
+}
+
 /// Rewrite the PR's `requested_reviewers` set to match the upstream nodes,
 /// preserving `requested_at` across the per-cycle wipe-rewrite (ADR 0033 /
 /// migration 0028). A login still requested keeps its original onset; a
-/// newly-added reviewer gets the current cycle clock. The roll-up's branch C
-/// gates on `requested_at > read_at`, so preserving the onset is what stops the
-/// review-owed dot re-lighting every cycle after the viewer opens the PR, while
-/// a genuinely-fresh request still re-arms it.
+/// newly-added reviewer gets the current cycle clock, and is notified even if an
+/// earlier request was as well. The roll-up's branch C gates on `requested_at >
+/// read_at`, so preserving the onset is what stops the review-owed dot
+/// re-lighting every cycle after the viewer opens the PR, while a
+/// genuinely-fresh request still re-arms it.
 ///
 /// `requested_at` is read into a `(reviewer_type, login) -> requested_at` map
 /// before the delete because the wipe drops the prior rows; the UNIQUE key on
@@ -279,15 +306,23 @@ fn merge_requested_reviewers(
         let Some((reviewer_type, login)) = reviewer_type_and_login(entry) else {
             continue;
         };
+        let known = prior.get(&(reviewer_type.to_string(), login.to_string()));
+        if known.is_none() {
+            // Accounts can share a PR, and the sync that saw the last request
+            // end may have been another account's.
+            tx.execute(
+                "UPDATE pull_request_viewer_relations
+                    SET last_emitted_role = NULL
+                  WHERE pull_request_id = ?1
+                    AND account_id IN (SELECT id FROM accounts WHERE login = ?2)",
+                params![pr_id, login],
+            )?;
+        }
         // A login still requested keeps its onset; a new one starts at the
         // cycle clock. A prior row whose `requested_at` was somehow NULL
         // (pre-0028 row the backfill missed) also adopts the cycle clock so
         // branch C can light for it.
-        let requested_at = prior
-            .get(&(reviewer_type.to_string(), login.to_string()))
-            .copied()
-            .flatten()
-            .unwrap_or(cycle_now);
+        let requested_at = known.copied().flatten().unwrap_or(cycle_now);
         tx.execute(
             "INSERT OR IGNORE INTO requested_reviewers
                 (pull_request_id, login, reviewer_type, requested_at)

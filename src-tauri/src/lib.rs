@@ -40,9 +40,7 @@ pub mod update;
 
 use std::sync::Arc;
 
-use tauri::{App, Emitter, Manager, WindowEvent};
-
-const NOTIFICATION_OPEN_PR_EVENT: &str = "notification://open-pr";
+use tauri::{App, Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -68,7 +66,6 @@ pub fn run() {
     let result = builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(navigation::plugin())
@@ -144,81 +141,33 @@ pub fn run() {
     }
 }
 
-/// Window-event handler. Two responsibilities:
-///
-/// * On `Focused(true)` for the main window, replay queued notification
-///   deep-link payloads since `tauri-plugin-notification` v2.3.3 ships no
-///   per-toast click callback (issue #201). Toast clicks activate the
-///   originating app on every desktop OS, which surfaces as a focus
-///   event on the main window. The TTL inside
-///   `PendingPayloadQueue::drain_fresh` bounds the false positive when
-///   the user focuses the app for an unrelated reason (dock click,
-///   alt-tab) past the TTL.
-/// * On `CloseRequested` for the main window, if the updater state has
-///   `install_on_quit == true`, spawn a background download + install
-///   task that runs the standard plugin install path (ADR-0024, issue
-///   #308). The close proceeds normally; the install completes
-///   opportunistically and the next launch picks up the new binary.
+/// Window-event handler. On `CloseRequested` for the main window, if the
+/// updater state has `install_on_quit == true`, spawn a background download +
+/// install task that runs the standard plugin install path (ADR-0024, issue
+/// #308). The close proceeds normally; the install completes opportunistically
+/// and the next launch picks up the new binary.
 fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
-    if window.label() != "main" {
+    if window.label() != "main" || !matches!(event, WindowEvent::CloseRequested { .. }) {
         return;
     }
     let app = window.app_handle();
-    match event {
-        WindowEvent::Focused(true) => {
-            // Issue #410 instrumentation: the "click does not open the app"
-            // bug is intermittent. Logging the focus event entry, the queue
-            // length on drain, and each emitted payload makes the dispatch
-            // path observable without leaking PR titles or other content
-            // (only ids cross this boundary).
-            tracing::info!(
-                target: "prism::notify",
-                "notify: main-window focused, draining pending queue",
-            );
-            let queue = app.state::<notify::PendingPayloadQueueHandle>();
-            let drained = queue.drain_fresh();
-            tracing::info!(
-                target: "prism::notify",
-                count = drained.len(),
-                "notify: drained pending payloads",
-            );
-            for payload in drained {
-                let account_id = payload.get("account_id").and_then(|v| v.as_i64());
-                let pull_request_id = payload.get("pull_request_id").and_then(|v| v.as_i64());
-                tracing::info!(
-                    target: "prism::notify",
-                    ?account_id,
-                    ?pull_request_id,
-                    "notify: emitting notification://open-pr",
-                );
-                if let Err(err) = app.emit(NOTIFICATION_OPEN_PR_EVENT, &payload) {
-                    tracing::warn!(event = NOTIFICATION_OPEN_PR_EVENT, %err, "notify: emit failed");
-                }
-            }
-        }
-        WindowEvent::CloseRequested { .. } => {
-            let state = app.state::<update::UpdateStateHandle>();
-            if !state.install_on_quit() {
-                return;
-            }
-            // Drop the flag right away so a second close event (multiple
-            // windows, programmatic close) doesn't kick off a second
-            // install task. The close itself is not blocked - the
-            // install runs concurrently and lands on the filesystem
-            // before the process exits; the next launch picks up the
-            // new binary.
-            state.set_install_on_quit(false);
-            let app_handle = app.clone();
-            let state_handle: update::UpdateStateHandle = state.inner().clone();
-            tauri::async_runtime::spawn(async move {
-                if let Err(err) = update::worker::install_quietly(&app_handle, &state_handle).await
-                {
-                    tracing::error!(%err, "update: install-on-quit failed");
-                }
-            });
-        }
-        _ => {}
+    let state = app.state::<update::UpdateStateHandle>();
+    if !state.install_on_quit() {
+        return;
     }
+    // Drop the flag right away so a second close event (multiple windows,
+    // programmatic close) doesn't kick off a second install task. The close
+    // itself is not blocked - the install runs concurrently and lands on the
+    // filesystem before the process exits; the next launch picks up the new
+    // binary.
+    state.set_install_on_quit(false);
+    let app_handle = app.clone();
+    let state_handle: update::UpdateStateHandle = state.inner().clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(err) = update::worker::install_quietly(&app_handle, &state_handle).await {
+            tracing::error!(%err, "update: install-on-quit failed");
+        }
+    });
 }
 
 /// Setup-hook body, lifted to a free function so the `?` failure paths can be
@@ -251,17 +200,11 @@ fn run_setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     // `tauri-plugin-notification` via the `PluginPermissionAsker`; the
     // worker + triage commands share the same `Arc`.
     let permission_asker = Arc::new(notify::PluginPermissionAsker::new(app.handle().clone()));
-    // Shared pending-payload queue (issue #201): sink enqueues on
-    // each dispatched toast, the `on_window_event` hook above drains
-    // it on the next main-window focus event and emits
-    // `notification://open-pr` for each entry.
-    let pending_queue: notify::PendingPayloadQueueHandle = notify::PendingPayloadQueue::new();
-    app.manage(pending_queue.clone());
+    notify::open_pr_on_click(app.handle())?;
     let notify_sink: notify::NotificationSinkHandle = Arc::new(notify::TauriNotificationSink::new(
         app.handle().clone(),
         db_handle.clone(),
         permission_asker,
-        pending_queue.clone(),
     ));
     app.manage(notify_sink.clone());
 

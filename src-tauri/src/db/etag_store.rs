@@ -5,9 +5,7 @@
 //! provides the production `SqliteEtagStore` impl backed by the `etags`
 //! table from migration `0001_init.sql`.
 //!
-//! Key naming convention (from docs/contracts/github-client.md):
-//!   * REST    -> `{account_id}:{method}:{path}`
-//!   * GraphQL -> `{account_id}:gql:{query_hash}`
+//! Keys are `{account_id}:{method}:{path}` (from docs/contracts/github-client.md).
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -32,36 +30,33 @@ impl SqliteEtagStore {
 impl EtagStore for SqliteEtagStore {
     fn get(&self, key: &str) -> Option<EtagEntry> {
         let conn = self.conn.lock().ok()?;
-        let row: Option<(String, i64, Option<Vec<u8>>)> = conn
+        let row: Option<(String, i64)> = conn
             .query_row(
-                "SELECT etag, last_seen_at, body_sha256 FROM etags WHERE key = ?1",
+                "SELECT etag, last_seen_at FROM etags WHERE key = ?1",
                 params![key],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()
             .ok()
             .flatten();
 
-        row.map(|(etag, last_seen_at, body)| EtagEntry {
+        row.map(|(etag, last_seen_at)| EtagEntry {
             etag,
             last_seen_at: from_unix_seconds(last_seen_at),
-            body_sha256: body.and_then(|bytes| <[u8; 32]>::try_from(bytes.as_slice()).ok()),
         })
     }
 
     fn put(&self, key: &str, entry: EtagEntry) {
         let Ok(conn) = self.conn.lock() else { return };
         let last_seen_at = to_unix_seconds(entry.last_seen_at);
-        let body_sha256: Option<&[u8]> = entry.body_sha256.as_ref().map(|b| b.as_slice());
 
         let _ = conn.execute(
-            "INSERT INTO etags (key, etag, last_seen_at, body_sha256)
-                 VALUES (?1, ?2, ?3, ?4)
+            "INSERT INTO etags (key, etag, last_seen_at)
+                 VALUES (?1, ?2, ?3)
              ON CONFLICT(key) DO UPDATE SET
                  etag = excluded.etag,
-                 last_seen_at = excluded.last_seen_at,
-                 body_sha256 = excluded.body_sha256",
-            params![key, entry.etag, last_seen_at, body_sha256],
+                 last_seen_at = excluded.last_seen_at",
+            params![key, entry.etag, last_seen_at],
         );
     }
 }
@@ -101,27 +96,11 @@ mod tests {
     }
 
     #[test]
-    fn put_then_get_round_trips_entry_with_hash() {
+    fn put_then_get_round_trips_entry() {
         let store = fresh_store();
         let entry = EtagEntry {
             etag: "W/\"abc\"".to_string(),
             last_seen_at: UNIX_EPOCH + Duration::from_secs(1_700_000_000),
-            body_sha256: Some([7u8; 32]),
-        };
-
-        store.put("1:gql:hash", entry.clone());
-        let got = store.get("1:gql:hash").expect("entry present");
-
-        assert_eq!(got, entry);
-    }
-
-    #[test]
-    fn put_then_get_round_trips_entry_without_hash() {
-        let store = fresh_store();
-        let entry = EtagEntry {
-            etag: "abc".to_string(),
-            last_seen_at: UNIX_EPOCH + Duration::from_secs(42),
-            body_sha256: None,
         };
         store.put("1:GET:/repos/foo/bar", entry.clone());
         assert_eq!(store.get("1:GET:/repos/foo/bar"), Some(entry));
@@ -136,21 +115,15 @@ mod tests {
             EtagEntry {
                 etag: "old".into(),
                 last_seen_at: UNIX_EPOCH + Duration::from_secs(1),
-                body_sha256: None,
             },
         );
-        store.put(
-            key,
-            EtagEntry {
-                etag: "new".into(),
-                last_seen_at: UNIX_EPOCH + Duration::from_secs(2),
-                body_sha256: Some([1u8; 32]),
-            },
-        );
+        let newer = EtagEntry {
+            etag: "new".into(),
+            last_seen_at: UNIX_EPOCH + Duration::from_secs(2),
+        };
+        store.put(key, newer.clone());
 
-        let got = store.get(key).unwrap();
-        assert_eq!(got.etag, "new");
-        assert_eq!(got.body_sha256, Some([1u8; 32]));
+        assert_eq!(store.get(key), Some(newer));
 
         // No duplicate rows.
         let count: i64 = store

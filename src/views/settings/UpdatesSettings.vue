@@ -48,6 +48,7 @@ async function persistToggle(next: boolean): Promise<void> {
 
 async function onCheckNow(): Promise<void> {
   upToDateNotice.value = false;
+  localError.value = null;
   try {
     const result = await auto.checkNow();
     if (!result.updateAvailable) {
@@ -59,6 +60,7 @@ async function onCheckNow(): Promise<void> {
 }
 
 async function onInstallOnQuit(): Promise<void> {
+  localError.value = null;
   try {
     await auto.installOnQuit();
   } catch (err) {
@@ -67,6 +69,7 @@ async function onInstallOnQuit(): Promise<void> {
 }
 
 async function onInstallNow(): Promise<void> {
+  localError.value = null;
   try {
     await auto.installNow();
   } catch (err) {

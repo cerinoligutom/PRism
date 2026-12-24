@@ -2,12 +2,9 @@
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import DOMPurify, { type Config as DOMPurifyConfig } from "dompurify";
-import {
-  bundledLanguages,
-  getSingletonHighlighter,
-  type BundledLanguage,
-  type Highlighter,
-} from "shiki";
+import { bundledLanguages, type BundledLanguage } from "shiki";
+
+import { loadHighlighter } from "@/lib/highlighter";
 
 /**
  * Renders GitHub's pre-rendered comment HTML safely and consistently.
@@ -141,20 +138,6 @@ const sanitised = computed<string>(() => {
 // theme-change event so the rendered Shiki CSS variable palette updates.
 const rootEl = ref<HTMLDivElement | null>(null);
 
-// Track which languages have been requested so we don't redundantly load
-// the grammar from the bundled-language registry.
-const loadedLangs = new Set<BundledLanguage>();
-let highlighter: Highlighter | null = null;
-
-async function ensureHighlighter(): Promise<Highlighter> {
-  if (highlighter !== null) return highlighter;
-  highlighter = await getSingletonHighlighter({
-    themes: ["github-light", "github-dark"],
-    langs: [],
-  });
-  return highlighter;
-}
-
 function normaliseLang(raw: string): BundledLanguage | null {
   // GitHub emits `language-foo` on the inner `<code>` element. Map to a
   // bundled language key; return null when unknown so we skip highlight.
@@ -174,10 +157,7 @@ async function highlightBlocks(root: HTMLElement): Promise<void> {
   //   3. `<pre lang="X">...</pre>` - rarer but seen in some renderers.
   // Walk every `<pre>` in the tree and resolve the language from whichever
   // attribute carries it.
-  const pres = root.querySelectorAll<HTMLPreElement>("pre");
-  if (pres.length === 0) return;
-  const hl = await ensureHighlighter();
-  for (const pre of Array.from(pres)) {
+  for (const pre of Array.from(root.querySelectorAll("pre"))) {
     // Skip Shiki output (re-runs of this function on the same DOM).
     if (pre.classList.contains("shiki")) continue;
 
@@ -204,29 +184,14 @@ async function highlightBlocks(root: HTMLElement): Promise<void> {
     const lang = normaliseLang(langRaw);
     if (lang === null) continue;
 
-    if (!loadedLangs.has(lang)) {
-      try {
-        await hl.loadLanguage(lang);
-        loadedLangs.add(lang);
-      } catch {
-        // Loading a bundled grammar can still fail (network-isolated
-        // sandbox, etc.); leave the block as plain code rather than
-        // surface the failure to the user.
-        continue;
-      }
-    }
-
     // `textContent` collapses GitHub's inline `<span class="pl-...">`
     // children to the raw code Shiki re-highlights.
     const source = pre.textContent ?? "";
     if (source.trim() === "") continue;
 
     try {
-      const html = hl.codeToHtml(source, {
-        lang,
-        themes: { light: "github-light", dark: "github-dark" },
-        defaultColor: false,
-      });
+      const highlight = await loadHighlighter(lang);
+      const html = highlight(source);
       // Replace the outermost wrapper so Shiki's `<pre class="shiki">`
       // takes over the surrounding markup. If we're inside a
       // `div.highlight-source-X` wrapper, drop the whole div; otherwise
@@ -240,8 +205,8 @@ async function highlightBlocks(root: HTMLElement): Promise<void> {
       } else {
         pre.outerHTML = html;
       }
-    } catch {
-      continue;
+    } catch (err) {
+      console.warn(`couldn't highlight a ${lang} code block`, err);
     }
   }
 }

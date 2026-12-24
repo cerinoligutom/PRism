@@ -12,7 +12,7 @@ import {
 
 import PullRequestConversation from "./PullRequestConversation.vue";
 import PullRequestExternalLinks from "@/components/PullRequestExternalLinks.vue";
-import { useDashboardStore } from "@/stores/dashboard";
+import { usePullRequestSummary } from "@/composables/usePullRequestSummary";
 
 interface Props {
   pullRequestId: number | null;
@@ -35,31 +35,29 @@ const open = computed<boolean>({
   },
 });
 
-const dashboard = useDashboardStore();
-
-// Resolve the dashboard row for the header so the drawer carries the same
-// breadcrumb the route host renders. The drawer is only mounted off the
-// dashboard view, so this is always populated when `pullRequestId !== null`.
-const row = computed(() =>
-  props.pullRequestId === null
-    ? null
-    : dashboard.pullRequests.find((pr) => pr.id === props.pullRequestId) ?? null,
-);
+const summary = usePullRequestSummary(() => props.pullRequestId);
 
 const headerLine = computed<string>(() => {
-  const r = row.value;
-  if (r === null) return "Pull request";
-  return `${r.repo.owner}/${r.repo.name} #${r.number}`;
+  const pr = summary.value;
+  if (pr === null) return "Pull request";
+  return `${pr.repo.owner}/${pr.repo.name} #${pr.number}`;
 });
 
-const titleLine = computed<string>(() => row.value?.title ?? "Pull request");
+const titleLine = computed<string>(() => summary.value?.title ?? "Pull request");
+
+// The first button would get the focus otherwise, and with it a tooltip that
+// takes the first Escape for itself.
+function focusDrawer(event: Event): void {
+  event.preventDefault();
+  if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus();
+}
 </script>
 
 <template>
   <DialogRoot v-model:open="open">
     <DialogPortal>
       <DialogOverlay class="pr-drawer__overlay" />
-      <DialogContent class="pr-drawer">
+      <DialogContent class="pr-drawer" @open-auto-focus="focusDrawer">
         <VisuallyHidden>
           <DialogDescription>
             Conversation, reviews, and timeline for the selected pull request.
@@ -71,11 +69,11 @@ const titleLine = computed<string>(() => row.value?.title ?? "Pull request");
             <DialogTitle class="pr-drawer__title">{{ titleLine }}</DialogTitle>
           </div>
           <PullRequestExternalLinks
-            v-if="row !== null"
-            :owner="row.repo.owner"
-            :repo="row.repo.name"
-            :number="row.number"
-            :url="row.url"
+            v-if="summary !== null"
+            :owner="summary.repo.owner"
+            :repo="summary.repo.name"
+            :number="summary.number"
+            :url="summary.url"
           />
           <button
             type="button"
@@ -139,6 +137,7 @@ const titleLine = computed<string>(() => row.value?.title ?? "Pull request");
   display: flex;
   flex-direction: column;
   min-height: 0;
+  outline: none;
   animation: pr-drawer-slide-in 0.2s ease-out;
 }
 
