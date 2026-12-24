@@ -16,7 +16,7 @@ const open = defineModel<boolean>("open", { required: true });
 
 <template>
   <PRismDialog v-model:open="open" :title="title">
-    <div class="updates-dialog__body">
+    <div class="updates-dialog__body" role="region" :aria-label="title" tabindex="0">
       <PRismMarkdown :html="html" :fallback="fallback" />
     </div>
     <template #footer>
@@ -30,5 +30,17 @@ const open = defineModel<boolean>("open", { required: true });
   max-height: 60vh;
   overflow: auto;
   padding-right: 4px;
+}
+
+/* Shows that the text goes on, as macOS hides the scroll bar. At the end it
+   lies below the last line. */
+.updates-dialog__body::after {
+  content: "";
+  position: sticky;
+  bottom: 0;
+  display: block;
+  height: 28px;
+  background: linear-gradient(to bottom, transparent, var(--bg-2));
+  pointer-events: none;
 }
 </style>

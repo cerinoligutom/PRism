@@ -105,6 +105,13 @@ describe("LaunchWhatsNew", () => {
     );
   });
 
+  it("lets the keyboard reach and scroll the notes", async () => {
+    mountLaunch();
+    await flushPromises();
+    const notes = document.querySelector('[role="region"][tabindex="0"]');
+    expect(notes?.getAttribute("aria-label")).toBe("What's new in 2.0.0");
+  });
+
   it("waits for an account before deciding", async () => {
     const { accounts } = mountLaunch({ accounts: [] });
     await flushPromises();
