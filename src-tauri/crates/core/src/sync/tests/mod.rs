@@ -16,6 +16,7 @@ use crate::sync::GitHub;
 mod fake;
 mod pace;
 mod plan;
+mod problems;
 mod round;
 mod round_failures;
 mod tasks;

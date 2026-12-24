@@ -40,5 +40,6 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 ### Fixed
 
 - After the computer wakes up or changes networks, PRism syncs again within seconds.
+- One failed request doesn't show an error any more. PRism tries again after five seconds, and says what's wrong if that fails too.
 
 ### Security

@@ -57,7 +57,7 @@ What can go wrong, and what happens then:
 
 | Problem | What PRism does |
 | --- | --- |
-| No connection, or GitHub is down | Keeps showing the last copy, says how old it is, and tries again with growing pauses. |
+| No connection, or GitHub is down | Keeps showing the last copy and tries again after five seconds. If that fails too, PRism says so, with the time of the copy, and goes on trying with growing pauses. |
 | The computer slept or changed networks | Syncs within ten seconds of waking up. Each round starts on a new connection, so one that died in between does no harm. |
 | Rate limit | Waits as long as GitHub asks. Below 10% of the allowance it slows down by itself. |
 | The sign-in no longer works | Asks you to sign in again. Other accounts carry on. |
@@ -89,7 +89,7 @@ Version 2 has its own database file. On the first start it copies the accounts, 
 | --- | --- |
 | From start to the inbox | under 2 seconds |
 | Showing 500 pull requests | under 500 ms |
-| Memory with 500 pull requests | under 200 MB |
+| Memory with 500 pull requests and the inbox open | under 200 MB |
 | GitHub allowance used per account | under 20% |
 | Age of what's shown, 95th percentile | under 2 minutes |
 

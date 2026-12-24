@@ -8,7 +8,7 @@ const RATE_LIMIT_MINIMUM: i64 = 60;
 const RATE_LIMIT_FALLBACK: i64 = 300;
 const LOW_BUDGET_FLOOR: i64 = 300;
 const FOCUS_STALE: Timestamp = 30;
-const OFFLINE_FIRST: i64 = 5;
+const TRANSIENT_FIRST: i64 = 5;
 const PROBLEM_FIRST: i64 = 30;
 const OFFLINE_MAXIMUM: i64 = 120;
 const OTHER_MAXIMUM: i64 = 900;
@@ -135,12 +135,14 @@ fn rate_limit_wait(
 }
 
 fn problem_wait(problem: SyncProblem, streak: u32) -> i64 {
-    let (first, cap) = if problem == SyncProblem::Offline {
-        (OFFLINE_FIRST, OFFLINE_MAXIMUM)
-    } else {
-        (PROBLEM_FIRST, OTHER_MAXIMUM)
+    let (first, cap) = match problem {
+        SyncProblem::Offline => (TRANSIENT_FIRST, OFFLINE_MAXIMUM),
+        SyncProblem::Outage | SyncProblem::Unexpected => (TRANSIENT_FIRST, OTHER_MAXIMUM),
+        SyncProblem::SignedOut | SyncProblem::Keychain | SyncProblem::RateLimited => {
+            (PROBLEM_FIRST, OTHER_MAXIMUM)
+        }
     };
-    let exponent = streak.saturating_sub(1).min(6);
+    let exponent = streak.saturating_sub(1).min(8);
     let factor = 1i64 << exponent;
     first.saturating_mul(factor).min(cap)
 }

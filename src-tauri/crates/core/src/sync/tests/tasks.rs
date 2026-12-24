@@ -2,17 +2,17 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::model::{Budget, Fetched, Found, Settings, SyncPhase, SyncProblem, SyncStatus};
+use crate::model::{Fetched, Found, Settings, SyncPhase, SyncProblem, SyncStatus};
 use crate::sync::Sync;
 
 use super::{Call, Event, Fake, FakeMap, Fault, Harness, Step, bodies, viewer, wait_for};
 use crate::testing::pull_request;
 
-fn fakes_map() -> FakeMap {
+pub(super) fn fakes_map() -> FakeMap {
     Arc::new(Mutex::new(HashMap::new()))
 }
 
-fn add_fake(map: &FakeMap, login: &str, fake: Arc<Fake>) {
+pub(super) fn add_fake(map: &FakeMap, login: &str, fake: Arc<Fake>) {
     map.lock().unwrap().insert(login.into(), Ok(fake));
 }
 
@@ -20,7 +20,7 @@ fn add_connect_fault(map: &FakeMap, login: &str, fault: Fault) {
     map.lock().unwrap().insert(login.into(), Err(fault));
 }
 
-fn build_sync(h: &Harness, fakes: FakeMap) -> Arc<Sync> {
+pub(super) fn build_sync(h: &Harness, fakes: FakeMap) -> Arc<Sync> {
     Sync::new(
         tokio::runtime::Handle::current(),
         Arc::clone(&h.store),
@@ -31,7 +31,10 @@ fn build_sync(h: &Harness, fakes: FakeMap) -> Arc<Sync> {
     )
 }
 
-fn discovery_for(login: &str, prs: &[crate::model::PullRequest]) -> crate::github::Discovery {
+pub(super) fn discovery_for(
+    login: &str,
+    prs: &[crate::model::PullRequest],
+) -> crate::github::Discovery {
     crate::github::Discovery {
         viewer: viewer(login),
         pull_requests: prs
@@ -53,14 +56,14 @@ fn discovery_for(login: &str, prs: &[crate::model::PullRequest]) -> crate::githu
     }
 }
 
-fn fetched(pr: crate::model::PullRequest) -> Fetched {
+pub(super) fn fetched(pr: crate::model::PullRequest) -> Fetched {
     Fetched {
         bodies: bodies(),
         pull_request: pr,
     }
 }
 
-fn account_status(statuses: &[SyncStatus], id: i64) -> SyncStatus {
+pub(super) fn account_status(statuses: &[SyncStatus], id: i64) -> SyncStatus {
     statuses
         .iter()
         .find(|status| status.account_id == id)
@@ -517,28 +520,6 @@ async fn refresh_saves_changed_bodies_and_returns_problem_codes() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_panic_in_refresh_returns_the_unexpected_problem() {
-    let h = Harness::new();
-    let ada = h.synced_account("ada");
-    let fakes = fakes_map();
-    let fake = Fake::new("ada");
-    let pr = pull_request("PR_1", "you");
-    h.save(ada.id, pr.clone());
-    fake.put(fetched(pr));
-    fake.panic_once(Step::Fetch);
-    add_fake(&fakes, "ada", Arc::clone(&fake));
-    let sync = build_sync(&h, fakes);
-    let key = h.key(ada.id, "PR_1");
-    h.advance(15).await;
-
-    assert_eq!(
-        sync.refresh(&key).await.unwrap_err(),
-        SyncProblem::Unexpected
-    );
-    sync.stop(ada.id).await;
-}
-
-#[tokio::test(start_paused = true)]
 async fn refresh_reopens_an_archived_pull_request_and_runs_next_to_a_round() {
     let h = Harness::new();
     let ada = h.synced_account("ada");
@@ -642,38 +623,6 @@ async fn progress_is_shown_and_the_board_publishes_during_a_long_fetch() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn settings_changed_with_sync_seconds_zero_does_not_start_after_a_failure() {
-    let h = Harness::new();
-    h.settings(Settings {
-        sync_seconds: 0,
-        ..Settings::default()
-    });
-    let ada = h.account("ada");
-    let fakes = fakes_map();
-    let fake = Fake::new("ada");
-    *fake.fail_discover.lock().unwrap() = Some(Fault::Server(500));
-    add_fake(&fakes, "ada", Arc::clone(&fake));
-    let sync = build_sync(&h, fakes);
-    sync.accounts_changed().await.unwrap();
-    wait_for(|| {
-        sync.statuses().first().is_some_and(|status| {
-            status.phase == SyncPhase::Waiting && status.problem == Some(SyncProblem::Outage)
-        })
-    })
-    .await;
-    assert_eq!(fake.count(|call| matches!(call, Call::Discover(_))), 1);
-
-    h.advance(31).await;
-    *fake.fail_discover.lock().unwrap() = None;
-    sync.settings_changed();
-    for _ in 0..100 {
-        tokio::task::yield_now().await;
-    }
-    assert_eq!(fake.count(|call| matches!(call, Call::Discover(_))), 1);
-    sync.stop(ada.id).await;
-}
-
-#[tokio::test(start_paused = true)]
 async fn a_clock_jump_forward_ends_a_pause_within_ten_seconds() {
     let h = Harness::new();
     h.settings(Settings {
@@ -739,105 +688,4 @@ async fn a_clock_jump_back_a_day_ends_a_pause_within_ten_seconds() {
     h.advance(10).await;
     wait_for(|| fake.count(|call| matches!(call, Call::Discover(_))) >= 2).await;
     sync.stop(ada.id).await;
-}
-
-#[tokio::test(start_paused = true)]
-async fn an_early_round_keeps_the_previous_unreadable_and_budget() {
-    let h = Harness::new();
-    h.settings(Settings {
-        sync_seconds: 3600,
-        ..Settings::default()
-    });
-    let ada = h.account("ada");
-    let fakes = fakes_map();
-    let fake = Fake::new("ada");
-    let mut discovery = discovery_for("ada", &[]);
-    discovery.unreadable = vec!["acme/blocked".into()];
-    fake.set_discovery(discovery);
-    let budget = Budget {
-        limit: 5000,
-        remaining: 4000,
-        resets_at: h.base + 1000,
-    };
-    *fake.budget.lock().unwrap() = Some(budget);
-    add_fake(&fakes, "ada", Arc::clone(&fake));
-    let sync = build_sync(&h, fakes);
-    sync.accounts_changed().await.unwrap();
-    wait_for(|| {
-        sync.statuses().first().is_some_and(|status| {
-            status.phase == SyncPhase::Waiting && status.last_synced_at.is_some()
-        })
-    })
-    .await;
-    let before = sync.statuses()[0].clone();
-    assert_eq!(before.unreadable, vec!["acme/blocked"]);
-    assert_eq!(before.budget, Some(budget));
-
-    *fake.budget.lock().unwrap() = None;
-    *fake.fail_discover.lock().unwrap() = Some(Fault::Server(500));
-    sync.sync_now();
-    wait_for(|| {
-        sync.statuses().first().is_some_and(|status| {
-            status.phase == SyncPhase::Waiting && status.problem == Some(SyncProblem::Outage)
-        })
-    })
-    .await;
-    let after = sync.statuses()[0].clone();
-    assert_eq!(after.unreadable, vec!["acme/blocked"]);
-    assert_eq!(after.budget, Some(budget));
-    sync.stop(ada.id).await;
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_panic_in_a_round_is_an_unexpected_problem_and_the_next_round_recovers() {
-    let h = Harness::new();
-    h.settings(Settings {
-        sync_seconds: 60,
-        ..Settings::default()
-    });
-    let ada = h.account("ada");
-    let grace = h.account("grace");
-    let fakes = fakes_map();
-    let fake_ada = Fake::new("ada");
-    let pr = pull_request("PR_1", "you");
-    fake_ada.put(fetched(pr.clone()));
-    fake_ada.set_discovery(discovery_for("ada", &[pr]));
-    fake_ada.panic_once(Step::Fetch);
-    add_fake(&fakes, "ada", Arc::clone(&fake_ada));
-    let fake_grace = Fake::new("grace");
-    add_fake(&fakes, "grace", Arc::clone(&fake_grace));
-    let sync = build_sync(&h, fakes);
-    sync.accounts_changed().await.unwrap();
-
-    wait_for(|| {
-        let statuses = sync.statuses();
-        statuses.len() == 2
-            && account_status(&statuses, ada.id).problem == Some(SyncProblem::Unexpected)
-            && account_status(&statuses, grace.id).last_synced_at.is_some()
-    })
-    .await;
-
-    let statuses = sync.statuses();
-    let ada_status = account_status(&statuses, ada.id);
-    assert_eq!(ada_status.phase, SyncPhase::Waiting);
-    assert_eq!(ada_status.problem, Some(SyncProblem::Unexpected));
-    assert!(ada_status.next_sync_at.is_some_and(|next| next > h.now()));
-    assert_eq!(ada_status.last_synced_at, None);
-    let grace_status = account_status(&statuses, grace.id);
-    assert_eq!(grace_status.phase, SyncPhase::Waiting);
-    assert_eq!(grace_status.problem, None);
-    assert!(grace_status.last_synced_at.is_some());
-    assert_eq!(fake_ada.count(|call| matches!(call, Call::Fetch(_))), 1);
-
-    h.advance(3600).await;
-    wait_for(|| {
-        let statuses = sync.statuses();
-        let status = account_status(&statuses, ada.id);
-        status.problem.is_none() && status.last_synced_at.is_some()
-    })
-    .await;
-    assert_eq!(fake_ada.count(|call| matches!(call, Call::Fetch(_))), 2);
-    assert_eq!(h.board.inbox().rows.len(), 1);
-    sync.stop(ada.id).await;
-    sync.stop(grace.id).await;
 }

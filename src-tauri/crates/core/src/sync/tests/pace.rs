@@ -170,27 +170,25 @@ fn sync_seconds() -> i64 {
 }
 
 #[test]
-fn other_problems_back_off_exponentially_with_their_caps() {
-    let wait = |problem, streak| {
-        pace::pace(Cause::Problem { problem, streak }, 60, ANCHOR, None, 0)
-            .next_sync_at
-            .unwrap()
-            - ANCHOR
-    };
-    assert_eq!(wait(SyncProblem::Offline, 1), 5);
-    assert_eq!(wait(SyncProblem::Offline, 2), 10);
-    assert_eq!(wait(SyncProblem::Offline, 3), 20);
-    assert_eq!(wait(SyncProblem::Offline, 4), 40);
-    assert_eq!(wait(SyncProblem::Offline, 5), 80);
-    assert_eq!(wait(SyncProblem::Offline, 6), 120);
-    assert_eq!(wait(SyncProblem::Offline, 7), 120);
-    assert_eq!(wait(SyncProblem::SignedOut, 1), 30);
-    assert_eq!(wait(SyncProblem::SignedOut, 2), 60);
-    assert_eq!(wait(SyncProblem::SignedOut, 3), 120);
-    assert_eq!(wait(SyncProblem::Keychain, 4), 240);
-    assert_eq!(wait(SyncProblem::Outage, 5), 480);
-    assert_eq!(wait(SyncProblem::Unexpected, 6), 900);
-    assert_eq!(wait(SyncProblem::Unexpected, 20), 900);
+fn problems_back_off_exponentially_with_their_first_pause_and_cap() {
+    let transient = [5, 10, 20, 40, 80, 160, 320, 640, 900, 900];
+    let cases: [(SyncProblem, &[i64]); 5] = [
+        (SyncProblem::Offline, &[5, 10, 20, 40, 80, 120, 120, 120]),
+        (SyncProblem::Outage, &transient),
+        (SyncProblem::Unexpected, &transient),
+        (SyncProblem::SignedOut, &[30, 60, 120, 240, 480, 900, 900]),
+        (SyncProblem::Keychain, &[30, 60, 120, 240, 480, 900, 900]),
+    ];
+    for (problem, waits) in cases {
+        for (index, expected) in waits.iter().enumerate() {
+            let streak = index as u32 + 1;
+            let wait = pace::pace(Cause::Problem { problem, streak }, 60, ANCHOR, None, 0)
+                .next_sync_at
+                .unwrap()
+                - ANCHOR;
+            assert_eq!(wait, *expected, "{problem:?} streak {streak}");
+        }
+    }
 }
 
 #[test]

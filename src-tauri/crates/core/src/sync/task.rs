@@ -39,6 +39,7 @@ pub(crate) async fn run(
         round_index: 0,
         problem_streak: 0,
         current_problem: None,
+        asked: false,
     };
     task.run().await;
 }
@@ -59,6 +60,7 @@ struct AccountTask {
     round_index: u64,
     problem_streak: u32,
     current_problem: Option<SyncProblem>,
+    asked: bool,
 }
 
 enum Woke {
@@ -141,7 +143,11 @@ impl AccountTask {
                 }
                 command = self.commands.recv(), if self.commands_open => {
                     match command {
-                        Some(Command::SyncAccount) => rerun = true,
+                        Some(Command::SyncNow) => self.asked = true,
+                        Some(Command::SyncAccount) => {
+                            self.asked = true;
+                            rerun = true;
+                        }
                         Some(_) => {}
                         None => self.commands_open = false,
                     }
@@ -221,8 +227,15 @@ impl AccountTask {
 
     async fn handle_command(&mut self, command: Command) -> bool {
         match command {
-            Command::SyncNow => !self.pause.github_asked_active(self.now()),
-            Command::SyncAccount => true,
+            Command::SyncNow => {
+                let starts = !self.pause.github_asked_active(self.now());
+                self.asked = starts;
+                starts
+            }
+            Command::SyncAccount => {
+                self.asked = true;
+                true
+            }
             Command::Focused => self.focus_starts_round(),
             Command::SettingsChanged => self.settings_changed().await,
         }
@@ -289,6 +302,7 @@ impl AccountTask {
         } else {
             self.problem_streak = self.problem_streak.saturating_add(1);
         }
+        let problem = new_problem.filter(|problem| self.shows_problem(*problem));
         let cause = self.cause_for(&outcome);
         self.jitter = pace::jitter_percent(self.account_id, self.round_index);
         self.round_index = self.round_index.saturating_add(1);
@@ -305,8 +319,8 @@ impl AccountTask {
         self.last_budget = outcome.budget;
         self.pause = pacing;
         let next_sync_at = if rerun { None } else { pacing.next_sync_at };
+        self.asked = rerun;
         let complete = outcome.complete;
-        let problem = new_problem;
         let unreadable = outcome.unreadable;
         let budget = outcome.budget;
         let synced_at = outcome.synced_at;
@@ -324,6 +338,16 @@ impl AccountTask {
             }
         });
         rerun
+    }
+
+    /// One failed request is over by the time anybody reads about it, so the
+    /// first failure of a round that PRism started by itself isn't shown.
+    fn shows_problem(&self, problem: SyncProblem) -> bool {
+        let transient = matches!(
+            problem,
+            SyncProblem::Offline | SyncProblem::Outage | SyncProblem::Unexpected
+        );
+        !transient || self.asked || self.sync_seconds == 0 || self.problem_streak > 1
     }
 
     fn cause_for(&self, outcome: &RoundOutcome) -> Cause {

@@ -38,7 +38,8 @@ The first part is the same on every platform and needs one platform only. The se
 - [ ] Choose **Sync now** or press Cmd+R (Ctrl+R on Windows and Linux). A sync runs at once and the time since the last sync resets.
 - [ ] In **Settings -> Sync**, change **Look for changes on GitHub** to another interval, then to Manual. The interval applies without a restart, and Manual only syncs when you refresh.
 - [ ] While a first sync loads pull requests, the inbox says **Getting your pull requests from GitHub** and shows progress such as **12 of 30**.
-- [ ] Turn the network off and sync. PRism keeps showing the last copy and says it's offline with the time that copy is from; it tries again with growing pauses. Turn the network back on; the next sync clears the message.
+- [ ] Turn the network off and choose **Sync now**. PRism keeps showing the last copy and says it's offline with the time that copy is from; it tries again with growing pauses. Turn the network back on; the next sync clears the message.
+- [ ] Turn the network off for a few seconds and leave PRism alone. It says nothing: a sync that fails once is tried again after five seconds before PRism reports it.
 - [ ] Let GitHub be unreachable because of a GitHub problem (**outage**). PRism says GitHub is having a problem and keeps the last copy.
 - [ ] Use up GitHub's rate limit, or use the `limited` demo state. PRism says GitHub is limiting requests and waits until the reset time; **Settings -> Sync** shows each account's points left and reset time.
 - [ ] Revoke the sign-in on GitHub. The line at the bottom of the sidebar says **Signed out** and leads to the accounts, the banner names the account, and other accounts carry on syncing.
