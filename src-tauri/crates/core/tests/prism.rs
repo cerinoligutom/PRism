@@ -57,6 +57,17 @@ impl Recorder {
         self.sync.lock().unwrap().len()
     }
 
+    /// Whether a round has started and ended after the first `seen` changes.
+    fn round_ended_since(&self, seen: usize) -> bool {
+        let changes = self.sync.lock().unwrap();
+        changes[seen..]
+            .iter()
+            .filter_map(|statuses| statuses.first())
+            .map(|status| status.phase)
+            .skip_while(|phase| *phase != SyncPhase::Syncing)
+            .any(|phase| phase == SyncPhase::Waiting)
+    }
+
     fn last_new_count(&self) -> Option<i64> {
         self.inbox.lock().unwrap().last().map(|(_, count)| *count)
     }
@@ -465,13 +476,16 @@ async fn wait_sync(prism: &Prism, mut condition: impl FnMut(&[SyncStatus]) -> bo
     }
 }
 
-async fn wait_idle(prism: &Prism) {
-    wait_sync(prism, |statuses| {
-        statuses
-            .first()
-            .is_some_and(|status| status.phase == SyncPhase::Waiting)
-    })
-    .await;
+/// Tracks one of acme's repositories and waits for the round that follows.
+/// A sync that's asked for during a round doesn't start another one, so the
+/// next step has to wait for the end of this one.
+async fn track(prism: &Prism, outlet: &Recorder, account_id: i64, name: &str) {
+    let seen = outlet.sync_changes();
+    prism
+        .track_repository(account_id, "acme".into(), name.into(), true)
+        .await
+        .unwrap();
+    wait_for(|| outlet.round_ended_since(seen)).await;
 }
 
 #[tokio::test]
@@ -599,10 +613,8 @@ async fn prism_end_to_end() {
         fake.github(),
     ))
     .unwrap();
-    let sync_before = outlet.sync_changes();
     prism.start().await;
-    wait_for(|| outlet.sync_changes() >= sync_before + 2).await;
-    wait_idle(&prism).await;
+    wait_for(|| outlet.round_ended_since(0)).await;
 
     let repositories = prism.refresh_repositories(account.id).await.unwrap();
     assert_eq!(repositories.len(), 2);
@@ -613,10 +625,7 @@ async fn prism_end_to_end() {
             .await
             .is_err()
     );
-    prism
-        .track_repository(account.id, "acme".into(), "web.js".into(), true)
-        .await
-        .unwrap();
+    track(&prism, &outlet, account.id, "web.js").await;
     let listed = prism.list_repositories(account.id).await.unwrap();
     assert!(
         listed
@@ -628,31 +637,23 @@ async fn prism_end_to_end() {
         .await
         .unwrap();
 
-    prism
-        .track_repository(account.id, "acme".into(), "web".into(), true)
-        .await
-        .unwrap();
-    wait_inbox(&prism, |inbox| {
+    track(&prism, &outlet, account.id, "web").await;
+    let inbox = prism.get_inbox().await;
+    assert!(
         inbox
             .rows
             .iter()
             .any(|row| row.key.id == "PR_1" && row.lists.tracked)
-    })
-    .await;
-    wait_idle(&prism).await;
+    );
 
-    prism
-        .track_repository(account.id, "acme".into(), "api".into(), true)
-        .await
-        .unwrap();
-    wait_inbox(&prism, |inbox| {
+    track(&prism, &outlet, account.id, "api").await;
+    let inbox = prism.get_inbox().await;
+    assert!(
         inbox
             .rows
             .iter()
             .any(|row| row.key.id == "PR_2" && row.lists.tracked)
-    })
-    .await;
-    wait_idle(&prism).await;
+    );
 
     let listed = prism.list_repositories(account.id).await.unwrap();
     assert!(
@@ -689,11 +690,7 @@ async fn prism_end_to_end() {
             .any(|row| row.key.id == "PR_1" && !row.lists.tracked)
     );
 
-    prism
-        .track_repository(account.id, "acme".into(), "secret".into(), true)
-        .await
-        .unwrap();
-    wait_idle(&prism).await;
+    track(&prism, &outlet, account.id, "secret").await;
     let listed = prism.refresh_repositories(account.id).await.unwrap();
     let secret = listed.iter().find(|repo| repo.name == "secret").unwrap();
     assert!(secret.is_tracked);
