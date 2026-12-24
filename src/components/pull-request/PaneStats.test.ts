@@ -6,7 +6,7 @@ import PRismAvatar from "@/components/ui/PRismAvatar.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import ReviewersSignal from "@/components/signals/ReviewersSignal.vue";
 import { makeTestPerson, makeTestReviewerState, makeTestRow, makeTestWaiting } from "@/lib/testFixtures";
-import { DAY, HOUR, WEEK } from "@/lib/format";
+import { DAY, HOUR, WEEK, formatDay } from "@/lib/format";
 import PaneStats from "./PaneStats.vue";
 
 const NOW = 1_000_000;
@@ -281,16 +281,38 @@ describe("PaneStats stats", () => {
     expect(tiles).toHaveLength(1);
     expect(tiles[0]?.get(".stat__name").text()).toBe("Open for");
     expect(tiles[0]?.attributes("tabindex")).toBe("0");
+    const groups = wrapper.findAll(".tiles__group");
+    expect(groups).toHaveLength(2);
+    expect(groups[0]?.findAll(".stat")).toHaveLength(1);
+    expect(groups[0]?.findAll(".stat-placeholder")).toHaveLength(3);
+    expect(groups[1]?.findAll(".stat-placeholder")).toHaveLength(4);
+    const placeholders = wrapper.findAll(".stat-placeholder");
+    expect(placeholders).toHaveLength(7);
+    expect(placeholders.every((item) => item.attributes("aria-hidden") === "true")).toBe(true);
   });
 
   it("shows all eight stats with their colours, values, notes and tooltips", () => {
     const wrapper = mountStats({ stats: stats() });
+    const groups = wrapper.findAll(".tiles__group");
+    expect(groups).toHaveLength(2);
+    expect(groups[0]?.findAll(".stat__name").map((name) => name.text())).toEqual([
+      "Open for",
+      "First review",
+      "Answers take",
+      "Oldest thread",
+    ]);
+    expect(groups[1]?.findAll(".stat__name").map((name) => name.text())).toEqual([
+      "Resolved",
+      "Comments",
+      "Reviews",
+      "People",
+    ]);
     const tiles = wrapper.findAll(".stat");
     expect(tiles.map((tile) => tile.get(".stat__name").text())).toEqual([
       "Open for",
-      "First review after",
+      "First review",
       "Answers take",
-      "Oldest open thread",
+      "Oldest thread",
       "Resolved",
       "Comments",
       "Reviews",
@@ -316,11 +338,12 @@ describe("PaneStats stats", () => {
       "tone--review",
       "tone--quiet",
     ]);
-    expect(statByLabel(wrapper, "First review after").get(".stat__note").text()).toBe(
-      "by ben-okafor",
-    );
+    expect(statByLabel(wrapper, "First review").get(".stat__note").text()).toBe("by ben-okafor");
     expect(statByLabel(wrapper, "Answers take").get(".stat__note").text()).toBe(
       "median, in threads",
+    );
+    expect(statByLabel(wrapper, "Oldest thread").get(".stat__note").text()).toBe(
+      `open since ${formatDay(NOW - 2 * DAY, NOW)}`,
     );
     expect(statByLabel(wrapper, "Resolved").get(".stat__note").text()).toBe("3 of 7 threads");
     expect(statByLabel(wrapper, "Comments").get(".stat__note").text()).toBe(
@@ -334,6 +357,8 @@ describe("PaneStats stats", () => {
     expect(tooltipTexts).toContain("Half of the answers in threads came faster");
     expect(tooltipTexts).toContain("1 approved, 1 commented");
     expect(tooltipTexts).toContain("3 of 7 threads are resolved");
+    expect(statByLabel(wrapper, "Reviews").classes()).toContain("stat--verdicts");
+    expect(statByLabel(wrapper, "Comments").classes()).not.toContain("stat--verdicts");
   });
 
   it("shows signs for the review verdicts and never a zero", () => {
@@ -368,11 +393,11 @@ describe("PaneStats stats", () => {
 
   it("turns the oldest open thread old only from a week on", () => {
     const before = mountStats({ stats: stats({ oldest_open_thread_at: NOW - WEEK + 1 }) });
-    expect(statByLabel(before, "Oldest open thread").get(".stat__value").classes()).not.toContain(
+    expect(statByLabel(before, "Oldest thread").get(".stat__value").classes()).not.toContain(
       "stat__value--old",
     );
     const at = mountStats({ stats: stats({ oldest_open_thread_at: NOW - WEEK }) });
-    expect(statByLabel(at, "Oldest open thread").get(".stat__value").classes()).toContain(
+    expect(statByLabel(at, "Oldest thread").get(".stat__value").classes()).toContain(
       "stat__value--old",
     );
   });
@@ -390,12 +415,12 @@ describe("PaneStats stats", () => {
     });
     expect(wrapper.findAll(".stat__name").map((name) => name.text())).toEqual([
       "Open for",
-      "First review after",
+      "First review",
       "Comments",
       "Reviews",
       "People",
     ]);
-    const first = statByLabel(wrapper, "First review after");
+    const first = statByLabel(wrapper, "First review");
     expect(first.get(".stat__value").element.textContent).toBe("-");
     expect(first.get(".stat__note").text()).toBe("nobody has reviewed it");
   });

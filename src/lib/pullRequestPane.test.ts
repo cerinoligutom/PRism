@@ -12,7 +12,7 @@ import type {
   ThreadDetail,
 } from "@/api/types";
 import { makeTestAsk, makeTestPerson, makeTestRow } from "./testFixtures";
-import { DAY, HOUR, WEEK, formatDayTime, formatExactTime } from "./format";
+import { DAY, HOUR, WEEK, formatDay, formatDayTime, formatExactTime } from "./format";
 import { languageForPath } from "./highlighter";
 import { excerptFromHtml, htmlToText, truncateText } from "./htmlText";
 import { parsePullRequestUrl, unravelUrl } from "./links";
@@ -31,7 +31,11 @@ import {
   threadLineInfo,
   threadStateText,
 } from "./pullRequestAsks";
-import { pullRequestStats, reviewVerdicts } from "./pullRequestStats";
+import {
+  pullRequestStats,
+  reviewVerdicts,
+  type PaneStatGroups,
+} from "./pullRequestStats";
 import {
   buildTimeline,
   clipTimeline,
@@ -145,18 +149,25 @@ describe("pullRequestStats", () => {
     });
   }
 
+  function all(groups: PaneStatGroups) {
+    return [...groups.times, ...groups.counts];
+  }
+
   it("lists every stat with its tone, value, note and tooltip for an open pull request", () => {
-    const list = pullRequestStats(openRow(), stats(), NOW);
-    expect(list.map((stat) => stat.id)).toEqual([
+    const groups = pullRequestStats(openRow(), stats(), NOW);
+    expect(groups.times.map((stat) => stat.id)).toEqual([
       "age",
       "first_review",
       "answers",
       "oldest_thread",
+    ]);
+    expect(groups.counts.map((stat) => stat.id)).toEqual([
       "resolved",
       "comments",
       "reviews",
       "people",
     ]);
+    const list = all(groups);
     expect(list[0]).toMatchObject({
       tone: "go",
       label: "Open for",
@@ -169,7 +180,7 @@ describe("pullRequestStats", () => {
     expect(list[0]?.tooltip).toContain(formatExactTime(NOW));
     expect(list[1]).toMatchObject({
       tone: "review",
-      label: "First review after",
+      label: "First review",
       value: "19h",
       rest: null,
       note: "by chi",
@@ -187,10 +198,10 @@ describe("pullRequestStats", () => {
     const oldest = NOW - 2 * DAY - 4 * HOUR;
     expect(list[3]).toMatchObject({
       tone: "review",
-      label: "Oldest open thread",
+      label: "Oldest thread",
       value: "2d",
       rest: "4h",
-      note: `started ${formatDayTime(oldest, NOW)}`,
+      note: `open since ${formatDay(oldest, NOW)}`,
       tooltip: `Started ${formatExactTime(oldest)}`,
       old: false,
     });
@@ -239,14 +250,14 @@ describe("pullRequestStats", () => {
       stats(),
       NOW,
     );
-    expect(merged[0]).toMatchObject({
+    expect(merged.times[0]).toMatchObject({
       tone: "merged",
       label: "Merged after",
       value: "5d",
       rest: null,
     });
-    expect(merged[0]?.tooltip).toContain(formatExactTime(NOW - 10 * DAY));
-    expect(merged[0]?.tooltip).toContain(formatExactTime(NOW - 5 * DAY));
+    expect(merged.times[0]?.tooltip).toContain(formatExactTime(NOW - 10 * DAY));
+    expect(merged.times[0]?.tooltip).toContain(formatExactTime(NOW - 5 * DAY));
 
     const closed = pullRequestStats(
       makeTestRow({
@@ -258,7 +269,7 @@ describe("pullRequestStats", () => {
       stats(),
       NOW,
     );
-    expect(closed[0]).toMatchObject({
+    expect(closed.times[0]).toMatchObject({
       tone: "stop",
       label: "Closed after",
       value: "2d",
@@ -274,15 +285,17 @@ describe("pullRequestStats", () => {
       general_comments: 2,
       review_summaries: 1,
     });
-    const list = pullRequestStats(openRow(), noThreads, NOW);
-    expect(list.map((stat) => stat.id)).not.toContain("resolved");
-    const comments = list.find((stat) => stat.id === "comments");
+    const groups = pullRequestStats(openRow(), noThreads, NOW);
+    expect(groups.counts.map((stat) => stat.id)).not.toContain("resolved");
+    const comments = all(groups).find((stat) => stat.id === "comments");
     expect(comments).toMatchObject({ value: "3", note: "none in threads" });
 
-    const allInThreads = pullRequestStats(
-      openRow(),
-      stats({ thread_comments: 4, general_comments: 0, review_summaries: 0 }),
-      NOW,
+    const allInThreads = all(
+      pullRequestStats(
+        openRow(),
+        stats({ thread_comments: 4, general_comments: 0, review_summaries: 0 }),
+        NOW,
+      ),
     );
     expect(allInThreads.find((stat) => stat.id === "comments")?.note).toBe("all in threads");
   });
@@ -295,7 +308,7 @@ describe("pullRequestStats", () => {
       first_review_seconds: null,
       first_review_by: null,
     });
-    const list = pullRequestStats(openRow(), noReviews, NOW);
+    const list = all(pullRequestStats(openRow(), noReviews, NOW));
     expect(list.find((stat) => stat.id === "first_review")).toMatchObject({
       value: "-",
       rest: null,
@@ -309,65 +322,77 @@ describe("pullRequestStats", () => {
   });
 
   it("marks the oldest open thread old only from a week on", () => {
-    const before = pullRequestStats(
-      openRow(),
-      stats({ oldest_open_thread_at: NOW - WEEK + 1 }),
-      NOW,
+    const before = all(
+      pullRequestStats(
+        openRow(),
+        stats({ oldest_open_thread_at: NOW - WEEK + 1 }),
+        NOW,
+      ),
     );
     expect(before.find((stat) => stat.id === "oldest_thread")?.old).toBe(false);
-    const at = pullRequestStats(
-      openRow(),
-      stats({ oldest_open_thread_at: NOW - WEEK }),
-      NOW,
+    const at = all(
+      pullRequestStats(
+        openRow(),
+        stats({ oldest_open_thread_at: NOW - WEEK }),
+        NOW,
+      ),
     );
     expect(at.find((stat) => stat.id === "oldest_thread")?.old).toBe(true);
   });
 
   it("leaves answers and oldest thread out without a value and keeps age alone before stats load", () => {
-    expect(pullRequestStats(openRow(), null, NOW).map((stat) => stat.id)).toEqual(["age"]);
-    const sparse = pullRequestStats(
-      openRow(),
-      stats({ response_seconds: null, oldest_open_thread_at: null }),
-      NOW,
+    const loading = pullRequestStats(openRow(), null, NOW);
+    expect(loading.times.map((stat) => stat.id)).toEqual(["age"]);
+    expect(loading.counts).toEqual([]);
+    const sparse = all(
+      pullRequestStats(
+        openRow(),
+        stats({ response_seconds: null, oldest_open_thread_at: null }),
+        NOW,
+      ),
     );
     expect(sparse.map((stat) => stat.id)).not.toContain("answers");
     expect(sparse.map((stat) => stat.id)).not.toContain("oldest_thread");
   });
 
   it.each([
-    ["you as the reviewer", "you", []],
     ["a reviewer marked as you", "ada", [{ name: "ada", isYou: true }]],
+    ["a reviewer with the login you marked as you", "you", [{ name: "you", isYou: true }]],
   ])("names %s as you", (_name, login, reviewers) => {
-    const list = pullRequestStats(
-      openRow({
-        reviewers: reviewers.map((item) => ({
-          reviewer: { kind: "person" as const, name: item.name, avatar_url: null },
-          is_you: item.isYou,
-          progress: "approved" as const,
-          at: NOW - HOUR,
-        })),
-      }),
-      stats({ first_review_by: makeTestPerson(login) }),
-      NOW,
+    const list = all(
+      pullRequestStats(
+        openRow({
+          reviewers: reviewers.map((item) => ({
+            reviewer: { kind: "person" as const, name: item.name, avatar_url: null },
+            is_you: item.isYou,
+            progress: "approved" as const,
+            at: NOW - HOUR,
+          })),
+        }),
+        stats({ first_review_by: makeTestPerson(login) }),
+        NOW,
+      ),
     );
     expect(list.find((stat) => stat.id === "first_review")?.note).toBe("by you");
   });
 
   it("leaves the first review unnamed without a name", () => {
-    const list = pullRequestStats(openRow(), stats({ first_review_by: null }), NOW);
+    const list = all(pullRequestStats(openRow(), stats({ first_review_by: null }), NOW));
     expect(list.find((stat) => stat.id === "first_review")?.note).toBeNull();
   });
 
   it("mentions bots only in the comments tooltip", () => {
-    const list = pullRequestStats(
-      openRow(),
-      stats({
-        thread_comments: 15,
-        general_comments: 6,
-        review_summaries: 3,
-        bot_comments: 4,
-      }),
-      NOW,
+    const list = all(
+      pullRequestStats(
+        openRow(),
+        stats({
+          thread_comments: 15,
+          general_comments: 6,
+          review_summaries: 3,
+          bot_comments: 4,
+        }),
+        NOW,
+      ),
     );
     const comments = list.find((stat) => stat.id === "comments");
     expect(comments?.value).toBe("24");
@@ -381,7 +406,7 @@ describe("pullRequestStats", () => {
     const participants = Array.from({ length: 15 }, (_, index) =>
       makeTestPerson(`person-${index + 1}`),
     );
-    const list = pullRequestStats(openRow(), stats({ participants }), NOW);
+    const list = all(pullRequestStats(openRow(), stats({ participants }), NOW));
     const people = list.find((stat) => stat.id === "people");
     expect(people?.value).toBe("15");
     expect(people?.tooltip).toBe(
@@ -455,10 +480,11 @@ describe("ask helpers", () => {
     expect(reviewLabel("changes_requested")).toBe("requested changes");
     expect(reviewLabel("commented")).toBe("commented");
     expect(reviewLabel("dismissed")).toBe("dismissed");
-    expect(reviewTone("approved")).toBe("approved");
-    expect(reviewTone("changes_requested")).toBe("changes");
-    expect(reviewTone("commented")).toBe("open");
-    expect(reviewTone("dismissed")).toBe("draft");
+    expect(reviewTone("approved")).toBe("go");
+    expect(reviewTone("changes_requested")).toBe("stop");
+    expect(reviewTone("commented")).toBe("review");
+    expect(reviewTone("dismissed")).toBe("quiet");
+    expect(reviewTone("unsubmitted")).toBe("quiet");
   });
 });
 

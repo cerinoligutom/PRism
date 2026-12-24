@@ -7,7 +7,7 @@ import type {
   Row,
   StreamEntry,
 } from "@/api/types";
-import { reviewLabel } from "./pullRequestAsks";
+import { reviewLabel, reviewTone } from "./pullRequestAsks";
 import type { Tone } from "./tones";
 
 export type TimelineIconName =
@@ -181,20 +181,6 @@ function eventTone(kind: EventKind): Tone {
     case "force_pushed":
     case "marked_draft":
     case "review_dismissed":
-      return "quiet";
-  }
-}
-
-function reviewTone(review: ReviewState): Tone {
-  switch (review) {
-    case "approved":
-      return "go";
-    case "changes_requested":
-      return "stop";
-    case "commented":
-      return "review";
-    case "dismissed":
-    case "unsubmitted":
       return "quiet";
   }
 }

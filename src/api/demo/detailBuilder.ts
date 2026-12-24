@@ -360,6 +360,23 @@ function buildChecks(row: Row, now: number): CheckRun[] {
   return checks;
 }
 
+function statusEvent(row: Row): Event | null {
+  const statusKind: Event["kind"] | null =
+    row.state === "merged" || row.state === "closed"
+      ? row.state
+      : row.queue !== null
+        ? "queued"
+        : null;
+  if (statusKind === null) return null;
+  return {
+    kind: statusKind,
+    at: row.status_since,
+    actor: row.author ?? PEOPLE.you,
+    reviewer: null,
+    text: null,
+  };
+}
+
 function buildEvents(row: Row): Event[] {
   const actor = row.author ?? PEOPLE.you;
   const events: Event[] = [];
@@ -372,21 +389,26 @@ function buildEvents(row: Row): Event[] {
       text: null,
     });
   });
-  const span = Math.max(0, row.updated_at - row.opened_at);
+  const status = statusEvent(row);
+  // Commits stop at the phase event so none lands after it.
+  const end = status === null ? row.updated_at : Math.min(row.updated_at, status.at);
+  const span = Math.max(0, end - row.opened_at);
   const texts = [
     "Start on the change",
     "Add tests for the change",
     "Address review notes",
   ];
   [0.35, 0.6, 0.85].forEach((fraction, index) => {
+    const at = row.opened_at + Math.floor(span * fraction);
     events.push({
       kind: "committed",
-      at: row.opened_at + Math.floor(span * fraction),
+      at: status === null ? at : Math.min(at, status.at),
       actor,
       reviewer: null,
       text: texts[index] ?? "Update the change",
     });
   });
+  if (status !== null) events.push(status);
   events.sort((a, b) => a.at - b.at);
   return events;
 }

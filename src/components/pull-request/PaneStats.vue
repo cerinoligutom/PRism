@@ -44,6 +44,7 @@ import {
   threadsCount,
   threadsLabel,
 } from "@/lib/signals";
+import StatPlaceholder from "./StatPlaceholder.vue";
 
 const props = defineProps<{
   row: Row;
@@ -57,6 +58,12 @@ interface ThreadKey {
   readonly words: string;
   readonly tall: boolean;
   readonly color: string;
+}
+
+interface StatGroup {
+  readonly id: "times" | "counts";
+  readonly stats: readonly PaneStat[];
+  readonly placeholders: number;
 }
 
 const ICONS: Record<PaneStatId, Component> = {
@@ -117,7 +124,14 @@ const checkCount = computed(() => checksCount(props.row.checks));
 const starting = computed(() => checksStarting(props.row));
 const checkWords = computed(() => checksWords(props.row.checks, starting.value));
 
-const paneStats = computed(() => pullRequestStats(props.row, props.stats, props.now));
+const groups = computed<readonly StatGroup[]>(() => {
+  const stats = pullRequestStats(props.row, props.stats, props.now);
+  const loading = props.stats === null;
+  return [
+    { id: "times", stats: stats.times, placeholders: loading ? 3 : 0 },
+    { id: "counts", stats: stats.counts, placeholders: loading ? 4 : 0 },
+  ];
+});
 const verdicts = computed<ReviewVerdicts | null>(() =>
   props.stats === null ? null : reviewVerdicts(props.stats),
 );
@@ -224,44 +238,51 @@ function hasVerdicts(value: ReviewVerdicts): boolean {
 
     <h3 class="stats__heading">Stats</h3>
     <div class="tiles">
-      <PRismTooltip
-        v-for="stat in paneStats"
-        :key="stat.id"
-        :text="stat.tooltip"
-        :disabled="stat.tooltip === ''"
-        :as-child="true"
-      >
-        <PRismStat
-          :icon="statIcon(stat)"
-          :tone="stat.tone"
-          :label="stat.label"
-          :value="stat.value"
-          :rest="stat.rest"
-          size="md"
-          :old="stat.old"
-          tabindex="0"
+      <div v-for="group in groups" :key="group.id" class="tiles__group">
+        <PRismTooltip
+          v-for="stat in group.stats"
+          :key="stat.id"
+          :text="stat.tooltip"
+          :disabled="stat.tooltip === ''"
+          :as-child="true"
         >
-          <template #default>
-            <template v-if="stat.id === 'reviews'">
-              <template v-if="verdicts !== null && hasVerdicts(verdicts)">
-                <span class="verdicts" aria-hidden="true">
-                  <span v-if="verdicts.approved > 0" class="verdict verdict--approved">
-                    <Check aria-hidden="true" />{{ formatNumber(verdicts.approved) }}
+          <PRismStat
+            :icon="statIcon(stat)"
+            :tone="stat.tone"
+            :label="stat.label"
+            :value="stat.value"
+            :rest="stat.rest"
+            :class="{ 'stat--verdicts': stat.id === 'reviews' }"
+            size="md"
+            :old="stat.old"
+            tabindex="0"
+          >
+            <template #default>
+              <template v-if="stat.id === 'reviews'">
+                <template v-if="verdicts !== null && hasVerdicts(verdicts)">
+                  <span class="verdicts" aria-hidden="true">
+                    <span v-if="verdicts.approved > 0" class="verdict verdict--approved">
+                      <Check aria-hidden="true" />{{ formatNumber(verdicts.approved) }}
+                    </span>
+                    <span v-if="verdicts.changesRequested > 0" class="verdict verdict--changes">
+                      <X aria-hidden="true" />{{ formatNumber(verdicts.changesRequested) }}
+                    </span>
+                    <span v-if="verdicts.commented > 0" class="verdict verdict--commented">
+                      <MessageSquare aria-hidden="true" />{{ formatNumber(verdicts.commented) }}
+                    </span>
                   </span>
-                  <span v-if="verdicts.changesRequested > 0" class="verdict verdict--changes">
-                    <X aria-hidden="true" />{{ formatNumber(verdicts.changesRequested) }}
-                  </span>
-                  <span v-if="verdicts.commented > 0" class="verdict verdict--commented">
-                    <MessageSquare aria-hidden="true" />{{ formatNumber(verdicts.commented) }}
-                  </span>
-                </span>
-                <span class="sr-only">{{ stat.tooltip }}</span>
+                  <span class="sr-only">{{ stat.tooltip }}</span>
+                </template>
               </template>
+              <template v-else-if="stat.note !== null">{{ stat.note }}</template>
             </template>
-            <template v-else-if="stat.note !== null">{{ stat.note }}</template>
-          </template>
-        </PRismStat>
-      </PRismTooltip>
+          </PRismStat>
+        </PRismTooltip>
+        <StatPlaceholder
+          v-for="index in group.placeholders"
+          :key="`${group.id}-placeholder-${index}`"
+        />
+      </div>
     </div>
   </div>
 </template>
@@ -372,17 +393,21 @@ function hasVerdicts(value: ReviewVerdicts): boolean {
 }
 
 .tiles {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 8px;
+}
+
+.tiles__group {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
 }
 
 .tiles :deep(.stat) {
   min-height: 78px;
-}
-
-.tiles :deep(.stat__note) {
-  white-space: normal;
 }
 
 .verdicts {
@@ -427,7 +452,91 @@ function hasVerdicts(value: ReviewVerdicts): boolean {
   }
 
   .tiles {
+    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .tiles__group {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-width: 0;
+    /* Four lines, so loading and shorter groups keep the same height. */
+    min-height: 116px;
+    padding: 5px 11px;
+    border: 1px solid var(--border-1);
+    border-radius: var(--r-3);
+    background: var(--bg-2);
+    --surface: var(--bg-2);
+  }
+
+  .tiles__group :deep(.stat) {
+    position: relative;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    height: 26px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+
+  .tiles__group :deep(.stat__label) {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .tiles__group :deep(.stat__value) {
+    order: 2;
+    flex: none;
+    height: auto;
+    margin-top: 0;
+    font-size: var(--fs-12);
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 26px;
+    color: var(--text-strong);
+  }
+
+  .tiles__group :deep(.stat__value--old) {
+    color: var(--warning);
+  }
+
+  .tiles__group :deep(.stat__rest) {
+    font-size: var(--fs-10);
+  }
+
+  .tiles__group :deep(.stat__note) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .tiles__group :deep(.stat--verdicts .stat__note) {
+    position: static;
+    order: 1;
+    flex: none;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    clip-path: none;
+    white-space: normal;
+    min-height: 0;
+    line-height: 26px;
   }
 }
 </style>

@@ -6,6 +6,7 @@ import { groupStreamEntries } from "@/lib/pullRequestStream";
 import { buildTimeline } from "@/lib/pullRequestTimeline";
 import type {
   CommentDetail,
+  Event,
   Person,
   PullRequestDetail,
   ReviewState,
@@ -390,5 +391,26 @@ describe("demo detail builder", () => {
     expect(longDetail.description).toContain("<details");
     expect(longDetail.row.asks.every((item) => !isConversationKind(item.kind))).toBe(true);
     expect(longDetail.row.asks.map((item) => item.kind)).toEqual(["conflicts"]);
+  });
+
+  it("ends merged, closed and queued demo timelines with their phase after the commits", async () => {
+    const backend = createDemoBackend("default");
+    const inbox = await backend.getInbox();
+    const archive = await backend.getArchive();
+    const cases: Array<[Row | undefined, Event["kind"]]> = [
+      [inbox.rows.find((row) => row.number === 1190), "queued"],
+      [archive.find((row) => row.number === 450), "merged"],
+      [archive.find((row) => row.number === 1150), "closed"],
+    ];
+    for (const [row, kind] of cases) {
+      expect(row).toBeDefined();
+      if (row === undefined) continue;
+      const detail = await backend.getPullRequest(row.key);
+      const event = detail.events.find((item) => item.kind === kind);
+      expect(event).toMatchObject({ at: row.status_since, actor: row.author });
+      const lastCommit = detail.events.filter((item) => item.kind === "committed").at(-1);
+      expect(lastCommit).toBeDefined();
+      expect(lastCommit?.at ?? 0).toBeLessThanOrEqual(event?.at ?? 0);
+    }
   });
 });

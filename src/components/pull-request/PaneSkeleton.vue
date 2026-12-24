@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import StatPlaceholder from "./StatPlaceholder.vue";
+
 defineProps<{
   withIdentity?: boolean;
 }>();
@@ -14,7 +16,12 @@ defineProps<{
       </div>
       <span class="skeleton__stats-head"></span>
       <div class="skeleton__stats">
-        <span v-for="index in 4" :key="index" class="skeleton__stat"></span>
+        <div class="skeleton__group">
+          <StatPlaceholder v-for="index in 4" :key="`times-${index}`" />
+        </div>
+        <div class="skeleton__group">
+          <StatPlaceholder v-for="index in 4" :key="`counts-${index}`" />
+        </div>
       </div>
     </template>
     <div class="skeleton__jump">
@@ -62,16 +69,17 @@ defineProps<{
 }
 
 .skeleton__stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 8px;
 }
 
-.skeleton__stat {
-  display: block;
-  height: 78px;
-  border-radius: var(--r-3);
-  background: var(--bg-3);
+.skeleton__group {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
 }
 
 .skeleton__jump {
@@ -141,7 +149,23 @@ defineProps<{
   }
 
   .skeleton__stats {
+    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .skeleton__group {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-width: 0;
+    /* Four lines, so the boxes match the loaded groups. */
+    min-height: 116px;
+    padding: 5px 11px;
+    border: 1px solid var(--border-1);
+    border-radius: var(--r-3);
+    background: var(--bg-2);
   }
 }
 </style>

@@ -2,6 +2,7 @@ import type { Person, Row, Stats } from "@/api/types";
 import { joinNames } from "./asks";
 import {
   durationParts,
+  formatDay,
   formatDayTime,
   formatExactTime,
   formatNumber,
@@ -29,6 +30,11 @@ export interface PaneStat {
   readonly note: string | null;
   readonly tooltip: string;
   readonly old: boolean;
+}
+
+export interface PaneStatGroups {
+  readonly times: readonly PaneStat[];
+  readonly counts: readonly PaneStat[];
 }
 
 export interface ReviewVerdicts {
@@ -84,14 +90,12 @@ function ageStat(row: Row, now: number): PaneStat {
 
 function reviewerNote(row: Row, person: Person | null): string | null {
   if (person === null || person.login.trim() === "") return null;
-  const me =
-    person.login === "you" ||
-    row.reviewers.some(
-      (state) =>
-        state.is_you &&
-        state.reviewer.kind === "person" &&
-        state.reviewer.name === person.login,
-    );
+  const me = row.reviewers.some(
+    (state) =>
+      state.is_you &&
+      state.reviewer.kind === "person" &&
+      state.reviewer.name === person.login,
+  );
   return `by ${me ? "you" : person.login}`;
 }
 
@@ -99,7 +103,7 @@ function firstReviewStat(row: Row, stats: Stats): PaneStat {
   const base = {
     id: "first_review" as const,
     tone: "review" as const,
-    label: "First review after",
+    label: "First review",
     tooltip: FIRST_REVIEW_TOOLTIP,
     old: false,
   };
@@ -143,10 +147,10 @@ function oldestThreadStat(stats: Stats, now: number): PaneStat | null {
   return {
     id: "oldest_thread",
     tone: "review",
-    label: "Oldest open thread",
+    label: "Oldest thread",
     value: parts.main,
     rest: parts.rest,
-    note: `started ${formatDayTime(oldest, now)}`,
+    note: `open since ${formatDay(oldest, now)}`,
     tooltip: `Started ${formatExactTime(oldest)}`,
     old: now - oldest >= WEEK,
   };
@@ -260,16 +264,17 @@ export function pullRequestStats(
   row: Row,
   stats: Stats | null,
   now: number,
-): readonly PaneStat[] {
-  const list: PaneStat[] = [ageStat(row, now)];
-  if (stats === null) return list;
-  list.push(firstReviewStat(row, stats));
+): PaneStatGroups {
+  const times: PaneStat[] = [ageStat(row, now)];
+  if (stats === null) return { times, counts: [] };
+  times.push(firstReviewStat(row, stats));
   const answers = answersStat(stats);
-  if (answers !== null) list.push(answers);
+  if (answers !== null) times.push(answers);
   const oldest = oldestThreadStat(stats, now);
-  if (oldest !== null) list.push(oldest);
+  if (oldest !== null) times.push(oldest);
+  const counts: PaneStat[] = [];
   const resolved = resolvedStat(stats);
-  if (resolved !== null) list.push(resolved);
-  list.push(commentsStat(stats), reviewsStat(stats), peopleStat(stats, now));
-  return list;
+  if (resolved !== null) counts.push(resolved);
+  counts.push(commentsStat(stats), reviewsStat(stats), peopleStat(stats, now));
+  return { times, counts };
 }

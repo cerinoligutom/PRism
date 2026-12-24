@@ -201,8 +201,8 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     expect(botComment()?.find(".comment__body").exists()).toBe(false);
     expect(wrapper.text()).toContain("requested changes");
     expect(wrapper.text()).toContain("approved");
-    expect(wrapper.find(".c-changes").exists()).toBe(true);
-    expect(wrapper.find(".c-approved").exists()).toBe(true);
+    expect(wrapper.find(".comment__review.tone--stop").exists()).toBe(true);
+    expect(wrapper.find(".comment__review.tone--go").exists()).toBe(true);
   });
 
   it("folds a run of bot comments into one line and unfolds it", async () => {

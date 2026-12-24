@@ -32,16 +32,7 @@ const reviewText = computed<string | null>(() =>
 );
 const reviewClass = computed<string | null>(() => {
   if (props.review === null) return null;
-  switch (reviewTone(props.review)) {
-    case "approved":
-      return "c-approved";
-    case "changes":
-      return "c-changes";
-    case "open":
-      return "c-open";
-    default:
-      return "c-draft";
-  }
+  return `tone--${reviewTone(props.review)}`;
 });
 const hasBody = computed<boolean>(() => (props.comment.html ?? "").trim() !== "");
 const showBody = computed<boolean>(() => hasBody.value && (!isBot.value || botOpen.value));
@@ -82,21 +73,6 @@ const botSnippet = computed<string>(() => {
 .comment__review {
   flex: none;
   font-weight: 600;
-}
-
-.c-approved {
-  color: var(--success);
-}
-
-.c-changes {
-  color: var(--danger);
-}
-
-.c-open {
-  color: var(--text-mute);
-}
-
-.c-draft {
-  color: var(--text-faint);
+  color: var(--tone-text);
 }
 </style>

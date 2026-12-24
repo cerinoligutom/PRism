@@ -91,6 +91,7 @@ describe("durationParts", () => {
   it.each([
     [2 * 86_400 + 4 * 3600, { main: "2d", rest: "4h" }],
     [2 * 86_400, { main: "2d", rest: null }],
+    [4 * 60 + 30, { main: "4m", rest: null }],
     [38, { main: "38s", rest: null }],
   ])("splits %i seconds into its units", (seconds, expected) => {
     expect(durationParts(seconds)).toEqual(expected);

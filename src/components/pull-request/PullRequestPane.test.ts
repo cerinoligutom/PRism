@@ -96,12 +96,14 @@ describe("PullRequestPane", () => {
     expect(wrapper.find(".gates").exists()).toBe(true);
     expect(wrapper.findAll(".stat")).toHaveLength(1);
     expect(wrapper.get(".stat__name").text()).toBe("Open for");
+    expect(wrapper.findAll(".stat-placeholder")).toHaveLength(7);
     pending.resolve(makeDetail(makeRow()));
     await vi.advanceTimersByTimeAsync(0);
     await settle();
     expect(wrapper.find(".skeleton").exists()).toBe(false);
     expect(wrapper.find(".gates").exists()).toBe(true);
     expect(wrapper.findAll(".stat")).toHaveLength(8);
+    expect(wrapper.find(".stat-placeholder").exists()).toBe(false);
   });
 
   it("adds commas to large change counts", async () => {
@@ -221,10 +223,10 @@ describe("PullRequestPane", () => {
       return found;
     };
     expect(tile("Open for").get(".stat__value").text()).toBe("3d");
-    expect(tile("First review after").get(".stat__value").text()).toBe("19h");
-    expect(tile("First review after").get(".stat__note").text()).toBe("by chi");
+    expect(tile("First review").get(".stat__value").text()).toBe("19h");
+    expect(tile("First review").get(".stat__note").text()).toBe("by chi");
     expect(tile("Answers take").get(".stat__value").text()).toBe("3h");
-    expect(tile("Oldest open thread").get(".stat__value").text()).toBe("2d 4h");
+    expect(tile("Oldest thread").get(".stat__value").text()).toBe("2d 4h");
     expect(tile("Resolved").get(".stat__value").text()).toBe("58%");
     expect(tile("Comments").get(".stat__value").text()).toBe("34");
     expect(tile("Comments").get(".stat__note").text()).toBe("21 in threads, 13 beside");
@@ -276,11 +278,11 @@ describe("PullRequestPane", () => {
     expect(wrapper.find(".gates").exists()).toBe(true);
     const labels = wrapper.findAll(".stat__name").map((item) => item.text());
     expect(labels).not.toContain("Answers take");
-    expect(labels).not.toContain("Oldest open thread");
-    expect(labels).toContain("First review after");
+    expect(labels).not.toContain("Oldest thread");
+    expect(labels).toContain("First review");
     const first = wrapper
       .findAll(".stat")
-      .find((item) => item.get(".stat__name").text() === "First review after");
+      .find((item) => item.get(".stat__name").text() === "First review");
     expect(first?.get(".stat__value").element.textContent).toBe("-");
     expect(first?.get(".stat__note").text()).toBe("nobody has reviewed it");
   });
@@ -329,11 +331,11 @@ describe("PullRequestPane", () => {
     const { wrapper } = await mountPane();
     await settle();
     const labels = wrapper.findAll(".stat__name").map((item) => item.text());
-    expect(labels).not.toContain("Oldest open thread");
+    expect(labels).not.toContain("Oldest thread");
     expect(labels).not.toContain("Answers take");
     const first = wrapper
       .findAll(".stat")
-      .find((item) => item.get(".stat__name").text() === "First review after");
+      .find((item) => item.get(".stat__name").text() === "First review");
     expect(first?.get(".stat__value").text()).toBe("19h");
   });
 
@@ -498,6 +500,8 @@ describe("PullRequestPane", () => {
     expect(wrapper.find(".detail__title").exists()).toBe(false);
     await vi.advanceTimersByTimeAsync(200);
     expect(wrapper.findAll(".skeleton__gate")).toHaveLength(3);
+    expect(wrapper.findAll(".skeleton__group")).toHaveLength(2);
+    expect(wrapper.findAll(".skeleton .stat-placeholder")).toHaveLength(8);
     await wrapper.get('button[aria-label="Close"]').trigger("click");
     await settle();
     expect(router.currentRoute.value.query.pr).toBeUndefined();

@@ -74,10 +74,10 @@ export interface DurationParts {
   readonly rest: string | null;
 }
 
-/** The same in its two units, to show the second one smaller. */
+/** The same in its two units, to show the second one smaller. Seconds behind minutes are left out. */
 export function durationParts(seconds: number): DurationParts {
-  const [main = "", rest = null] = formatDuration(seconds).split(" ");
-  return { main, rest };
+  const [main = "", second = null] = formatDuration(seconds).split(" ");
+  return { main, rest: second !== null && second.endsWith("s") ? null : second };
 }
 
 const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
