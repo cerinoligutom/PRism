@@ -152,12 +152,63 @@ describe("search tokens", () => {
     expect(matches("-is:stale", row())).toBe(true);
   });
 
-  it.each(["is:", "is:f", "IS:FAIL", "-is:", "author:", "repo:", 'label:"', "web is:dra"])(
-    "filters nothing with %s, which is still being typed",
-    (text) => {
-      expect(matches(text, row())).toBe(true);
-    },
-  );
+  it.each([
+    "is:",
+    "is:f",
+    "IS:FAIL",
+    "-is:",
+    "author:",
+    "repo:",
+    'label:"',
+    'label:" ',
+    "web is:dra",
+  ])("filters nothing with %s, which is still being typed", (text) => {
+    expect(matches(text, row())).toBe(true);
+  });
+
+  describe("names", () => {
+    const item = row({
+      labels: [{ name: "needs design", color: "a371f7" }],
+      reviewers: [
+        {
+          reviewer: { kind: "team", name: "acme/platform", avatar_url: null },
+          is_you: false,
+          progress: "pending",
+          at: NOW,
+        },
+      ],
+    });
+
+    it.each([
+      "author:ada",
+      "repo:web",
+      "repo:acme/web",
+      'repo:"acme/web"',
+      'label:"needs design"',
+      "reviewer:acme/platform",
+    ])("keeps what %s finds while it's being typed", (text) => {
+      const start = text.indexOf(":") + 1;
+      const typed = Array.from({ length: text.length - start + 1 }, (_, count) =>
+        text.slice(0, start + count),
+      );
+      expect(typed.filter((part) => !matches(part, item))).toEqual([]);
+    });
+
+    it.each([
+      ['author:"ada"', true],
+      ['author:"ad"', false],
+      ['repo:"web"', true],
+      ['repo:"acme/web"', true],
+      ['repo:"acme"', false],
+      ['label:"NEEDS DESIGN"', true],
+      ['label:"design"', false],
+      ['-label:"design"', true],
+      ['reviewer:"acme/platform"', true],
+      ['reviewer:"platform"', false],
+    ])("wants the whole name in quotes: %s", (text, expected) => {
+      expect(matches(text, item)).toBe(expected);
+    });
+  });
 
   it("treats unknown tokens as ordinary words", () => {
     const item = row({ title: "Fix foo:bar and is:banana" });

@@ -31,6 +31,7 @@ type Token =
   | {
       readonly kind: SearchKey;
       readonly value: string;
+      readonly quoted: boolean;
       readonly negated: boolean;
     };
 
@@ -57,12 +58,13 @@ function scanTokens(input: string): RawToken[] {
   return tokens;
 }
 
+function isQuoted(value: string): boolean {
+  return value.length >= 2 && value.startsWith('"') && value.endsWith('"');
+}
+
 function unquote(value: string): string {
   const trimmed = value.trim();
-  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
-    return trimmed.slice(1, -1);
-  }
-  return trimmed.replace(/"/g, "");
+  return isQuoted(trimmed) ? trimmed.slice(1, -1) : trimmed.replace(/"/g, "");
 }
 
 function normalise(value: string): string {
@@ -99,7 +101,7 @@ function parseToken(rawToken: string): Token | null {
       if (searchKey === "is" && !IS_VALUES.has(value.toLowerCase())) {
         return { kind: "plain", value: unquote(body), negated };
       }
-      return { kind: searchKey, value, negated };
+      return { kind: searchKey, value, quoted: isQuoted(rawValue), negated };
     }
   }
   return { kind: "plain", value: unquote(body), negated };
@@ -135,12 +137,10 @@ function matchesPlain(fields: readonly string[], value: string): boolean {
   return fields.some((field) => field.includes(needle));
 }
 
-function matchesRepo(row: Row, value: string): boolean {
+/** A part of the name is enough. In quotes it has to be the whole name. */
+function matchesName(name: string, value: string, quoted: boolean): boolean {
   const needle = normalise(value);
-  if (needle.includes("/")) {
-    return normalise(`${row.owner}/${row.repo}`) === needle;
-  }
-  return normalise(row.repo) === needle;
+  return quoted ? normalise(name) === needle : normalise(name).includes(needle);
 }
 
 function matchesIs(row: Row, value: string, now: number): boolean {
@@ -172,29 +172,24 @@ function matchesIs(row: Row, value: string, now: number): boolean {
   }
 }
 
-function matchesToken(row: Row, token: Token, fields: readonly string[], now: number): boolean {
-  switch (token.kind) {
-    case "plain":
-      return matchesPlain(fields, token.value);
+/** The names a filter can mean. A repository goes by `web` and by `acme/web`. */
+function namesFor(row: Row, key: Exclude<SearchKey, "is">): string[] {
+  switch (key) {
     case "author":
-      return normalise(row.author?.login ?? "").includes(normalise(token.value));
+      return row.author === null ? [] : [row.author.login];
     case "repo":
-      return matchesRepo(row, token.value);
-    case "label": {
-      const needle = normalise(token.value);
-      return row.labels.some((label) => normalise(label.name) === needle);
-    }
-    case "reviewer": {
-      const needle = normalise(token.value);
-      return row.reviewers.some((state) =>
-        normalise(state.reviewer.name).includes(needle),
-      );
-    }
-    case "is":
-      return matchesIs(row, token.value, now);
-    default:
-      return false;
+      return [row.repo, `${row.owner}/${row.repo}`];
+    case "label":
+      return row.labels.map((label) => label.name);
+    case "reviewer":
+      return row.reviewers.map((state) => state.reviewer.name);
   }
+}
+
+function matchesToken(row: Row, token: Token, fields: readonly string[], now: number): boolean {
+  if (token.kind === "plain") return matchesPlain(fields, token.value);
+  if (token.kind === "is") return matchesIs(row, token.value, now);
+  return namesFor(row, token.kind).some((name) => matchesName(name, token.value, token.quoted));
 }
 
 /** Parse the search field into a predicate over rows. */

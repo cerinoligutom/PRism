@@ -99,6 +99,28 @@ A block in your accent colour is yours. A disc, a triangle, a ring or a tick is 
 | Square in front of a line | What it asks of you. Filled is new, outlined is seen. |
 | Amber | Checks are running, it's in the merge queue, or something has waited for a week |
 
+## Search
+
+The inbox, every list and the archive have a search field. Each word has to be in the title, the repository, the author, the branch or the number. Filters narrow it down:
+
+| Filter | What it finds |
+| --- | --- |
+| `author:ada` | Written by this person |
+| `reviewer:ben` | This person or team was asked to review, or has reviewed |
+| `repo:web`, `repo:acme/web` | In this repository |
+| `label:bug` | With this label |
+| `is:new` | With a dot |
+| `is:draft`, `is:changes`, `is:approved`, `is:queued` | Drafts, with changes requested, approved, in the merge queue |
+| `is:failing`, `is:running` | At least one check failed, or is still running |
+| `is:conflicts` | With conflicts |
+| `is:unresolved` | With open threads |
+| `is:unassigned` | Nobody was asked to review it, and nobody did |
+| `is:stale` | Without an update for a week |
+
+A part of a name is enough, so `repo:web` finds `acme/web-tools` too. In quotes it has to be the whole name: `repo:"web"`, `label:"good first issue"`. A minus in front turns a word or a filter around: `-label:dependencies`.
+
+In a list, "Save as view" keeps the search, the groups and the order as a view in the sidebar.
+
 ## Archive
 
 A pull request that was merged or closed leaves the lists. After 30 days without an update it moves to the archive, and 60 days later PRism deletes it. The number of days is a setting. With "Never" it isn't archived, and PRism deletes it a year after its last update.
