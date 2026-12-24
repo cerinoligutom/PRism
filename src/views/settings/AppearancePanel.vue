@@ -170,7 +170,7 @@ watch(
   border-radius: 50%;
   border: 0;
   padding: 0;
-  background: oklch(0.72 var(--c) var(--h));
+  background: oklch(var(--accent-l) var(--c) var(--h));
   cursor: pointer;
 }
 
@@ -188,8 +188,8 @@ watch(
   border-radius: 5px;
   background: linear-gradient(
     90deg in oklch longer hue,
-    oklch(0.72 0.14 0),
-    oklch(0.72 0.14 360)
+    oklch(var(--accent-l) 0.14 0),
+    oklch(var(--accent-l) 0.14 360)
   );
   touch-action: none;
   user-select: none;
@@ -200,7 +200,7 @@ watch(
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: oklch(0.72 var(--accent-c) var(--accent-h));
+  background: var(--accent);
   border: 3px solid var(--text-strong);
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
   top: -4px;

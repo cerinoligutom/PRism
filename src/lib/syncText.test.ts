@@ -5,7 +5,6 @@ import {
   accountStatusText,
   allowancePercent,
   allowanceText,
-  formatCountdown,
   isLowAllowance,
   syncedAgoLabel,
   syncProblemSentence,
@@ -81,12 +80,9 @@ describe("sync problem sentences", () => {
 });
 
 describe("sync status text", () => {
-  it("formats synced age and countdown", () => {
+  it("formats the synced age", () => {
     expect(syncedAgoLabel(980, 1_000)).toBe("Synced 20s ago");
-    expect(syncedAgoLabel(1_000, 1_000)).toBe("Synced now");
-    expect(formatCountdown(40)).toBe("40s");
-    expect(formatCountdown(80)).toBe("1m 20s");
-    expect(formatCountdown(3_600)).toBe("1h 0m");
+    expect(syncedAgoLabel(1_000, 1_000)).toBe("Synced just now");
   });
 
   it("gives the words for each account state", () => {

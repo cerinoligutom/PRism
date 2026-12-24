@@ -54,7 +54,8 @@
   /* ------ Accent (user-pickable; default magenta) ------ */
   --accent-h: 320;
   --accent-c: 0.14;
-  --accent:        oklch(0.72 var(--accent-c) var(--accent-h));
+  --accent-l: 0.72;
+  --accent:        oklch(var(--accent-l) var(--accent-c) var(--accent-h));
   --accent-strong: oklch(0.78 var(--accent-c) var(--accent-h));
   --accent-fg:     oklch(0.18 0.04 var(--accent-h));
   --focus-ring:    oklch(0.72 var(--accent-c) var(--accent-h) / 0.5);
@@ -151,7 +152,8 @@
   --text-faint:  #5a5a66;   /*  6.80 vs bg-1 /  6.03 vs bg-3 */
   --text-disabled: #a3a3ad;
 
-  --accent:        oklch(0.55 var(--accent-c) var(--accent-h));
+  --accent-l: 0.55;
+  --accent:        oklch(var(--accent-l) var(--accent-c) var(--accent-h));
   --accent-strong: oklch(0.48 var(--accent-c) var(--accent-h));
   --accent-fg:     #ffffff;
   --focus-ring:    oklch(0.55 var(--accent-c) var(--accent-h) / 0.4);

@@ -5,20 +5,13 @@ import { RefreshCw } from "@lucide/vue";
 
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { useNowEverySecond } from "@/composables/useNowSeconds";
-import { formatShortTime } from "@/lib/format";
 import { SYNC_PROBLEMS } from "@/lib/syncProblems";
+import { syncedAgoLabel } from "@/lib/syncText";
 import { useSyncStore } from "@/stores/sync";
 
 const sync = useSyncStore();
 const now = useNowEverySecond();
 const router = useRouter();
-
-function syncedLabel(lastSyncedAt: number, nowS: number): string {
-  const elapsed = Math.max(0, nowS - lastSyncedAt);
-  if (elapsed < 5) return "Synced now";
-  if (elapsed < 60) return `Synced ${elapsed}s ago`;
-  return `Synced ${formatShortTime(lastSyncedAt, nowS)} ago`;
-}
 
 const label = computed<string>(() => {
   if (sync.statuses.length === 0) return "Not signed in";
@@ -34,7 +27,7 @@ const label = computed<string>(() => {
     return best === null ? status.last_synced_at : Math.max(best, status.last_synced_at);
   }, null);
   if (latest === null) return "Not synced yet";
-  return syncedLabel(latest, now.value);
+  return syncedAgoLabel(latest, now.value);
 });
 
 const busy = computed<boolean>(() =>

@@ -62,7 +62,7 @@ const statusText = computed<string>(() =>
 <style scoped>
 .account-line {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
   padding: 12px 14px;
 }

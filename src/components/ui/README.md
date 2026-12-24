@@ -40,7 +40,7 @@ Concrete trigger: you're about to copy-paste `class="btn btn-primary btn-lg"` fo
 - `PRismDialog` - starts on its first field when it has one, otherwise on the first button of its footer; its Close button is a labelled icon button.
 - `PRismConfirmDialog` `error` - shows a danger callout with `role="alert"` above the buttons when the action fails.
 - `PRismConfirmDialog` `busy` - passes `busy` to the confirm button while the action runs.
-- `PRismNameDialog` (`title`, `confirmLabel`, `initialName`, `help`, `emptyError`) - a confirm dialog with one field for a name. Without `emptyError` an empty name is allowed.
+- `PRismNameDialog` (`title`, `confirmLabel`, `initialName`, `help`, `check`) - a confirm dialog with one field for a name. `check` says what is wrong with a name; without it every name is allowed, also an empty one.
 - `PRismInput` - has no `size` or `mono`: its field is always 28px, and monospace belongs to code and not to an input.
 - `.text-button` (in `primitives.css`) - a quiet inline button that shows more text or more lines, 12/500 and underlined on hover; links in the accent colour jump to another place instead.
 - `.icon--spin` (in `primitives.css`) - turns an icon once every 1.1s for a waiting state; reduced motion stops it.

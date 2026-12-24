@@ -1,6 +1,7 @@
 import type { Budget, SyncProblem, SyncStatus } from "@/api/types";
 import { joinNames } from "@/lib/asks";
 import { formatClock, formatShortTime } from "@/lib/format";
+import { formatDuration } from "@/lib/pullRequestStats";
 import { detectOs, keychainName, type OsName } from "@/lib/platform";
 
 export interface SyncProblemContext {
@@ -49,24 +50,12 @@ export function syncProblemSentence(
   }
 }
 
-export function formatCountdown(seconds: number): string {
-  const total = Math.max(0, Math.floor(seconds));
-  if (total < 60) return `${total}s`;
-  if (total < 3600) return `${Math.floor(total / 60)}m ${total % 60}s`;
-  return `${Math.floor(total / 3600)}h ${Math.floor((total % 3600) / 60)}m`;
-}
-
-export function syncAgeLabel(lastSyncedAt: number, now: number): string {
-  const elapsed = Math.max(0, Math.floor(now - lastSyncedAt));
-  if (elapsed < 5) return "now";
-  if (elapsed < 60) return `${elapsed}s ago`;
-  return `${formatShortTime(lastSyncedAt, now)} ago`;
-}
-
-/** "Synced 20s ago" for an account row. */
+/** "Synced 20s ago", in the sidebar and under an account. */
 export function syncedAgoLabel(lastSyncedAt: number, now: number): string {
-  const age = syncAgeLabel(lastSyncedAt, now);
-  return age === "now" ? "Synced now" : `Synced ${age}`;
+  const elapsed = Math.max(0, Math.floor(now - lastSyncedAt));
+  if (elapsed < 5) return "Synced just now";
+  if (elapsed < 60) return `Synced ${elapsed}s ago`;
+  return `Synced ${formatShortTime(lastSyncedAt, now)} ago`;
 }
 
 /** The line under an account in Settings, the same under Accounts and Sync. */
@@ -91,7 +80,7 @@ export function accountStatusText(
   if (status.last_synced_at === null) return "Not synced yet";
   const synced = syncedAgoLabel(status.last_synced_at, now);
   if (status.next_sync_at === null) return synced;
-  return `${synced}, again in ${formatCountdown(status.next_sync_at - now)}`;
+  return `${synced}, again in ${formatDuration(status.next_sync_at - now)}`;
 }
 
 export function allowancePercent(budget: Budget): number {

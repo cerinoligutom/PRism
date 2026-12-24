@@ -48,13 +48,23 @@ export function searchRepositories(
   return repositories.filter((repo) => repoText(repo).toLowerCase().includes(needle));
 }
 
+/** The names of the tracked ones, for the groups of `repositoryView`. */
+export function trackedNames(repositories: readonly Repository[]): ReadonlySet<string> {
+  return new Set(
+    repositories.filter((repo) => repo.is_tracked).map((repo) => repoText(repo).toLowerCase()),
+  );
+}
+
 export function repositoryView(
   repositories: readonly Repository[],
   query: string,
+  underTracked: ReadonlySet<string> = trackedNames(repositories),
 ): RepositoryView {
+  const isUnderTracked = (repo: Repository): boolean =>
+    underTracked.has(repoText(repo).toLowerCase());
   const matched = searchRepositories(repositories, query);
-  const tracked = matched.filter((repo) => repo.is_tracked).sort(compareRepositories);
-  const others = matched.filter((repo) => !repo.is_tracked).sort(compareRepositories);
+  const tracked = matched.filter(isUnderTracked).sort(compareRepositories);
+  const others = matched.filter((repo) => !isUnderTracked(repo)).sort(compareRepositories);
   const shownOthers = others.slice(0, MAX_OTHER_REPOSITORIES);
   const slug = parseRepoSlug(query);
   const known =

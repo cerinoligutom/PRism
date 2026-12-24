@@ -306,6 +306,27 @@ describe("ListView", () => {
     wrapper.unmount();
   });
 
+  it("doesn't save a view under a name that the sidebar already has", async () => {
+    const { wrapper, settingsStore } = await setup("/list/authored?q=draft");
+    const views = settingsStore.settings.views.length;
+    const save = wrapper.findAll("button").find((button) => button.text() === "Save as view");
+    await save?.trigger("click");
+    await nextTick();
+    await settle();
+    const input = dialogInput();
+    expect(input.value).toBe("");
+    input.value = "authored by me";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await nextTick();
+    dialogButton("Save").click();
+    await settle();
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain(
+      "The sidebar already has this name.",
+    );
+    expect(settingsStore.settings.views).toHaveLength(views);
+    wrapper.unmount();
+  });
+
   it("shows and hides Update view as each view difference comes and goes", async () => {
     const { wrapper } = await setup("/view/v1");
     const hasUpdate = () =>

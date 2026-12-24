@@ -13,10 +13,10 @@ const props = withDefaults(
     description?: string;
     placeholder?: string;
     help?: string;
-    /** What it says when somebody confirms without a name. Leave it out when that's allowed. */
-    emptyError?: string;
+    /** Says what's wrong with a name, or an empty string when it can be used. */
+    check?: (name: string) => string;
   }>(),
-  { description: "", placeholder: "", help: "", emptyError: undefined },
+  { description: "", placeholder: "", help: "", check: () => "" },
 );
 
 const open = defineModel<boolean>("open", { required: true });
@@ -45,10 +45,8 @@ watch(name, () => {
 function submit(): void {
   if (!open.value) return;
   const trimmed = name.value.trim();
-  if (trimmed.length === 0 && props.emptyError !== undefined) {
-    error.value = props.emptyError;
-    return;
-  }
+  error.value = props.check(trimmed);
+  if (error.value !== "") return;
   emit("submit", trimmed);
   open.value = false;
 }

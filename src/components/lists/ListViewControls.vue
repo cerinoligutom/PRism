@@ -72,6 +72,15 @@ function makeViewId(): string {
   return `view-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function checkName(name: string): string {
+  if (name === "") return "Give the view a name.";
+  const others = settings.settings.views.filter((item) => item.id !== props.view?.id);
+  const taken = [...SIDEBAR_LISTS.map(listName), ...others.map((item) => item.name)];
+  return taken.some((item) => item.toLowerCase() === name.toLowerCase())
+    ? "The sidebar already has this name."
+    : "";
+}
+
 async function saveAsView(name: string): Promise<void> {
   const entry: View = {
     id: makeViewId(),
@@ -190,10 +199,10 @@ async function deleteView(): Promise<void> {
     v-model:open="saveDialogOpen"
     title="Save as view"
     confirm-label="Save"
-    :initial-name="listName(props.list)"
+    initial-name=""
     description="Give this view a name so you can find it again."
     placeholder="View name"
-    empty-error="Give the view a name."
+    :check="checkName"
     @submit="saveAsView"
   />
   <PRismNameDialog
@@ -202,7 +211,7 @@ async function deleteView(): Promise<void> {
     confirm-label="Rename"
     :initial-name="props.view?.name ?? ''"
     placeholder="View name"
-    empty-error="Give the view a name."
+    :check="checkName"
     @submit="renameView"
   />
   <PRismConfirmDialog

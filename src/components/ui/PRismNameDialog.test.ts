@@ -31,7 +31,7 @@ async function openDialog(
       title: "Save as view",
       confirmLabel: "Save",
       initialName: "Authored by me",
-      emptyError: "Give the view a name.",
+      check: (name: string) => (name === "" ? "Give the view a name." : ""),
       ...props,
     },
     attachTo: document.body,
@@ -86,7 +86,7 @@ describe("PRismNameDialog", () => {
   it("submits an empty name when that's allowed", async () => {
     wrapper = await openDialog({
       initialName: "Work",
-      emptyError: undefined,
+      check: undefined,
       help: "Without a name PRism shows the login",
     });
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain(

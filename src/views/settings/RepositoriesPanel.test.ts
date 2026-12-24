@@ -102,6 +102,26 @@ describe("RepositoriesPanel", () => {
     wrapper.unmount();
   });
 
+  it("leaves a switched repository in its place until the search changes", async () => {
+    backendMock.listRepositories.mockResolvedValueOnce([
+      { owner: "acme", name: "web", is_private: false, is_tracked: true },
+      { owner: "acme", name: "api", is_private: false, is_tracked: false },
+      { owner: "acme", name: "docs", is_private: false, is_tracked: false },
+    ]);
+    const { wrapper } = await setup();
+    await flushPromises();
+    const names = () => wrapper.findAll(".option").map((option) => option.text());
+    const before = names();
+    expect(before).toEqual(["acme/web", "acme/api", "acme/docs"]);
+    await wrapper.get('button[aria-label="Track acme/docs"]').trigger("click");
+    await flushPromises();
+    expect(names()).toEqual(before);
+    expect(wrapper.get('button[aria-label="Track acme/docs"]').classes()).toContain("on");
+    await wrapper.get("input").setValue("acme");
+    expect(names()).toEqual(["acme/docs", "acme/web", "acme/api"]);
+    wrapper.unmount();
+  });
+
   it("puts a switch back and shows a toast when tracking fails", async () => {
     backendMock.listRepositories.mockResolvedValueOnce([
       { owner: "acme", name: "web", is_private: false, is_tracked: false },

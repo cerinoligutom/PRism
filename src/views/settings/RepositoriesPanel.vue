@@ -10,7 +10,7 @@ import PRismSearch from "@/components/ui/PRismSearch.vue";
 import PRismSelect from "@/components/ui/PRismSelect.vue";
 import PRismSwitch from "@/components/ui/PRismSwitch.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
-import { emptyRepositoriesText, repositoryView } from "@/lib/repositories";
+import { emptyRepositoriesText, repositoryView, trackedNames } from "@/lib/repositories";
 import { useAccountsStore } from "@/stores/accounts";
 import { useToastStore } from "@/stores/toast";
 import SettingsGroup from "@/views/settings/SettingsGroup.vue";
@@ -33,7 +33,19 @@ let loadSeq = 0;
 
 const search = ref<InstanceType<typeof PRismSearch> | null>(null);
 
-const view = computed(() => repositoryView(repositories.value, query.value));
+/**
+ * What stands under "Tracked". It only changes with a new list or another search:
+ * a row that moved on its own switch would put its neighbour under the pointer.
+ */
+const underTracked = ref<ReadonlySet<string>>(new Set());
+
+function sortIntoGroups(): void {
+  underTracked.value = trackedNames(repositories.value);
+}
+
+const view = computed(() =>
+  repositoryView(repositories.value, query.value, underTracked.value),
+);
 const groups = computed(() =>
   [
     { title: "Tracked", total: view.value.trackedTotal, repositories: view.value.tracked },
@@ -67,6 +79,7 @@ async function askGitHub(seq: number = loadSeq): Promise<void> {
     const list = await backend.refreshRepositories(id);
     if (seq !== loadSeq) return;
     repositories.value = list;
+    sortIntoGroups();
   } catch {
     if (seq === loadSeq) {
       toast.show("Couldn't ask GitHub for your repositories.", { variant: "danger" });
@@ -86,6 +99,7 @@ async function loadRepositories(): Promise<void> {
     const list = await backend.listRepositories(id);
     if (seq !== loadSeq) return;
     repositories.value = list;
+    sortIntoGroups();
     if (list.length === 0) await askGitHub(seq);
   } catch {
     if (seq === loadSeq) {
@@ -128,6 +142,7 @@ async function trackCandidate(): Promise<void> {
     is_tracked: true,
   };
   repositories.value = [...repositories.value, added];
+  sortIntoGroups();
   search.value?.focus();
   try {
     await backend.trackRepository(id, candidate.owner, candidate.name, true);
@@ -140,6 +155,8 @@ async function trackCandidate(): Promise<void> {
 onMounted(() => {
   void loadRepositories();
 });
+
+watch(query, sortIntoGroups);
 
 watch(
   () => accounts.accounts,
