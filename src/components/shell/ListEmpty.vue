@@ -8,7 +8,8 @@ export type ListEmptyState =
   | { readonly kind: "none"; readonly list: EmptyList }
   | { readonly kind: "other-lists" }
   | { readonly kind: "archive"; readonly afterDays: number }
-  | { readonly kind: "search" };
+  /** `inLists` is how many match in the lists on the left when the inbox has none. */
+  | { readonly kind: "search"; readonly inLists?: number };
 </script>
 
 <script setup lang="ts">
@@ -43,6 +44,16 @@ const archiveText = computed<string>(() => {
 const noneText = computed<string>(() =>
   props.state.kind === "none" ? NONE_TEXT[props.state.list] : "",
 );
+
+const inLists = computed(() =>
+  props.state.kind === "search" ? (props.state.inLists ?? 0) : 0,
+);
+
+const inListsText = computed<string>(() => {
+  if (inLists.value === 0) return "";
+  if (inLists.value === 1) return "1 pull request in the lists on the left does.";
+  return `${inLists.value} pull requests in the lists on the left do.`;
+});
 
 const chooseRepositories = computed(
   () => props.state.kind === "none" && props.state.list === "tracked",
@@ -86,7 +97,11 @@ const chooseRepositories = computed(
     title="The archive is empty"
     :text="archiveText"
   />
-  <PRismEmpty v-else title="Nothing matches">
+  <PRismEmpty
+    v-else
+    :title="inLists > 0 ? 'Nothing in the inbox matches' : 'Nothing matches'"
+    :text="inListsText"
+  >
     <PRismButton @click="emit('clear-search')">Clear the search</PRismButton>
   </PRismEmpty>
 </template>

@@ -25,9 +25,10 @@ const displayedRows = computed<readonly Row[]>(() =>
   showOlder.value ? props.group.rows : split.value.recent,
 );
 const fresh = computed(() => props.group.rows.filter((row) => row.is_new).length);
-const olderLabel = computed(
-  () => `${split.value.older.length} more without an update in ${props.recentDays} ${props.recentDays === 1 ? "day" : "days"}`,
-);
+const olderLabel = computed(() => {
+  const count = `${split.value.older.length}${split.value.recent.length > 0 ? " more" : ""}`;
+  return `${count} without an update in ${props.recentDays} ${props.recentDays === 1 ? "day" : "days"}`;
+});
 </script>
 
 <template>

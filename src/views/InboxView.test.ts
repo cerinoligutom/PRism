@@ -301,6 +301,26 @@ describe("InboxView", () => {
     wrapper.unmount();
   });
 
+  it("shows what a search finds, however old it is", async () => {
+    const forgotten = makeTestRow({
+      key: { account_id: 1, id: "old" },
+      title: "Forgotten PR",
+      section: "waiting",
+      updated_at: NOW - 40 * DAY,
+      is_new: false,
+    });
+    const { wrapper } = await setup({ rows: [...makeRows(), forgotten] });
+    expect(wrapper.find(".inbox-section__older").exists()).toBe(true);
+
+    await wrapper.get("[data-search-input]").setValue("forgotten");
+    await nextTick();
+    expect(wrapper.findAll("[data-row-title]").map((item) => item.text())).toEqual([
+      "Forgotten PR",
+    ]);
+    expect(wrapper.find(".inbox-section__older").exists()).toBe(false);
+    wrapper.unmount();
+  });
+
   it("filters rows with the search field and shows the clear search state", async () => {
     const { wrapper } = await setup();
     const input = wrapper.get("[data-search-input]");
@@ -512,6 +532,57 @@ describe("InboxView", () => {
     expect(wrapper.find(".empties").exists()).toBe(false);
     expect(wrapper.text()).toContain("Nothing matches");
     wrapper.unmount();
+  });
+
+  describe("with pull requests that the inbox doesn't show", () => {
+    const involved = makeTestRow({
+      key: { account_id: 1, id: "involved" },
+      title: "Involved PR",
+      section: null,
+      is_new: false,
+    });
+
+    it("counts only the matches it shows", async () => {
+      const { wrapper } = await setup({ rows: [...makeRows(), involved] });
+      await wrapper.get("[data-search-input]").setValue("pr");
+      await nextTick();
+      expect(wrapper.findAll("[data-row-title]")).toHaveLength(2);
+      expect(wrapper.get(".page-head__summary").text()).toBe("2 of 2 match");
+      wrapper.unmount();
+    });
+
+    it("leaves out sections that are switched off", async () => {
+      const { wrapper } = await setup();
+      const summary = () => wrapper.get(".page-head__summary").text();
+      expect(summary()).toBe("1 needs you, 1 waits for others");
+
+      useSettingsStore().settings = {
+        ...SETTINGS,
+        sections: SETTINGS.sections.map(({ section }) => ({
+          section,
+          visible: section !== "waiting",
+        })),
+      };
+      await nextTick();
+      expect(summary()).toBe("1 needs you");
+
+      await wrapper.get("[data-search-input]").setValue("pr");
+      await nextTick();
+      expect(summary()).toBe("1 of 1 match");
+      wrapper.unmount();
+    });
+
+    it("points at the lists when only they have a match", async () => {
+      const { wrapper } = await setup({ rows: [...makeRows(), involved] });
+      await wrapper.get("[data-search-input]").setValue("involved");
+      await nextTick();
+      expect(wrapper.get(".page-head__summary").text()).toBe("0 of 2 match");
+      expect(wrapper.get(".empty__title").text()).toBe("Nothing in the inbox matches");
+      expect(wrapper.get(".empty__text").text()).toBe(
+        "1 pull request in the lists on the left does.",
+      );
+      wrapper.unmount();
+    });
   });
 
   it("shows no summary when there are no rows", async () => {

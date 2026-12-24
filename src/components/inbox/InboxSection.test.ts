@@ -127,6 +127,13 @@ describe("InboxSection", () => {
     expect(wrapper.get(".inbox-section__older button").text()).toBe("Show");
   });
 
+  it("doesn't say more when all of them are old", async () => {
+    const { wrapper } = await mountSection({ group: group([row("old", 40), row("older", 50)]) });
+    expect(wrapper.get(".inbox-section__older span").text()).toBe(
+      "2 without an update in 30 days",
+    );
+  });
+
   it("keeps the button of the older rows, so the focus stays on it", async () => {
     const { wrapper } = await mountSection({ group: group([row("fresh", 1), row("old", 40)]) });
     const button = wrapper.get(".inbox-section__older button");

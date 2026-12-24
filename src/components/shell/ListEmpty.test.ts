@@ -101,7 +101,18 @@ describe("ListEmpty", () => {
 
   it("shows nothing matches and clears the search", async () => {
     const wrapper = mount(ListEmpty, { props: { state: { kind: "search" } } });
-    expect(wrapper.text()).toContain("Nothing matches");
+    expect(wrapper.get(".empty__title").text()).toBe("Nothing matches");
+    expect(wrapper.find(".empty__text").exists()).toBe(false);
+    await wrapper.get("button").trigger("click");
+    expect(wrapper.emitted("clear-search")).toHaveLength(1);
+  });
+
+  it("says how many match in the lists when the inbox has none", async () => {
+    const wrapper = mount(ListEmpty, { props: { state: { kind: "search", inLists: 3 } } });
+    expect(wrapper.get(".empty__title").text()).toBe("Nothing in the inbox matches");
+    expect(wrapper.get(".empty__text").text()).toBe(
+      "3 pull requests in the lists on the left do.",
+    );
     await wrapper.get("button").trigger("click");
     expect(wrapper.emitted("clear-search")).toHaveLength(1);
   });

@@ -53,9 +53,14 @@ const filteredRows = computed<readonly Row[]>(() => {
 const liveGroups = computed<SectionGroup[]>(() =>
   groupSections(filteredRows.value, settings.settings.sections),
 );
-const inboxSummary = computed(() => summariseInbox(rows.value));
+/** What the inbox shows without a search. The other rows are only in the lists on the left. */
+const inboxRows = computed<readonly Row[]>(() =>
+  rowsOf(groupSections(rows.value, settings.settings.sections)),
+);
+const inboxSummary = computed(() => summariseInbox(inboxRows.value));
 const compact = computed(() => appearance.density === "compact");
-const recentDays = computed(() => settings.settings.recent_days);
+/** A search shows what it finds, however old it is. */
+const recentDays = computed(() => (searching.value ? 0 : settings.settings.recent_days));
 
 const contextKey = computed(() => {
   const sections = settings.settings.sections
@@ -63,6 +68,10 @@ const contextKey = computed(() => {
     .join(",");
   return `${query.value}\u0000${accounts.selectedId ?? "all"}\u0000${sections}\u0000${recentDays.value}`;
 });
+
+function rowsOf(groups: readonly SectionGroup[]): Row[] {
+  return groups.flatMap((group) => group.rows);
+}
 
 function locate(
   groups: readonly SectionGroup[],
@@ -128,7 +137,7 @@ const friendly = computed(
 const summaryText = computed<string>(() => {
   if (rows.value.length === 0) return "";
   if (searching.value) {
-    return `${filteredRows.value.length} of ${rows.value.length} match`;
+    return `${rowsOf(liveGroups.value).length} of ${inboxRows.value.length} match`;
   }
   return inboxSummary.value.text;
 });
@@ -140,13 +149,11 @@ const emptyState = computed<ListEmptyState | null>(() => {
     if (loading !== null) return loading;
     return { kind: "none", list: "inbox" };
   }
-  if (searching.value && filteredRows.value.length === 0) return { kind: "search" };
+  if (searching.value) return { kind: "search", inLists: filteredRows.value.length };
   return { kind: "other-lists" };
 });
 
-const pageRows = computed<Row[]>(() =>
-  displayedGroups.value.flatMap((group) => group.rows.slice()),
-);
+const pageRows = computed<Row[]>(() => rowsOf(displayedGroups.value));
 
 const openKey = computed(() => (current.value === null ? null : keyText(current.value.key)));
 
