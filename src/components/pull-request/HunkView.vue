@@ -7,6 +7,12 @@ import {
   type CodeToken,
 } from "@/lib/highlighter";
 
+interface HunkLine {
+  readonly kind: "add" | "del" | "context" | "note";
+  readonly marker: string;
+  readonly body: string;
+}
+
 const props = defineProps<{
   hunk: string;
   path: string;
@@ -18,6 +24,14 @@ let loader: ((lines: readonly string[]) => readonly (readonly CodeToken[])[]) | 
 let loadGeneration = 0;
 let disposed = false;
 
+function parseLine(line: string): HunkLine {
+  const first = line.charAt(0);
+  if (first === "\\") return { kind: "note", marker: "", body: line };
+  if (first === "+") return { kind: "add", marker: "+", body: line.slice(1) };
+  if (first === "-") return { kind: "del", marker: "-", body: line.slice(1) };
+  return { kind: "context", marker: first, body: line.slice(1) };
+}
+
 const allLines = computed<readonly string[]>(() => {
   const trimmed = props.hunk.replace(/\n$/, "");
   return trimmed === "" ? [] : trimmed.split("\n");
@@ -27,6 +41,12 @@ const visibleLines = computed<readonly string[]>(() =>
   allLines.value.length > 8 && !showAll.value ? allLines.value.slice(-8) : allLines.value,
 );
 
+const parsedLines = computed<readonly HunkLine[]>(() => visibleLines.value.map(parseLine));
+
+const highlightInputs = computed<readonly string[]>(() =>
+  parsedLines.value.map((line) => (line.kind === "note" ? "" : line.body)),
+);
+
 const hiddenCount = computed<number>(() => Math.max(0, allLines.value.length - 8));
 
 function refreshTokens(): void {
@@ -34,7 +54,7 @@ function refreshTokens(): void {
     tokens.value = null;
     return;
   }
-  tokens.value = loader(visibleLines.value);
+  tokens.value = loader(highlightInputs.value);
 }
 
 async function loadForPath(path: string): Promise<void> {
@@ -66,7 +86,7 @@ watch(
   { immediate: true },
 );
 
-watch(visibleLines, () => {
+watch(highlightInputs, () => {
   refreshTokens();
 });
 
@@ -74,9 +94,15 @@ onBeforeUnmount(() => {
   disposed = true;
 });
 
-function lineClass(line: string): string {
-  if (line.startsWith("+")) return "a";
-  if (line.startsWith("-")) return "d";
+function lineClass(line: HunkLine): string {
+  if (line.kind === "add") return "a";
+  if (line.kind === "del") return "d";
+  return "";
+}
+
+function markerClass(line: HunkLine): string {
+  if (line.kind === "add") return "hunk__marker--add";
+  if (line.kind === "del") return "hunk__marker--del";
   return "";
 }
 
@@ -103,15 +129,20 @@ function tokenStyle(token: CodeToken): Record<string, string> {
       {{ showAll ? "Show fewer lines" : "Show more lines" }}
     </button>
     <pre class="hunk"><div
-      v-for="(line, lineIndex) in visibleLines"
+      v-for="(line, lineIndex) in parsedLines"
       :key="lineIndex"
+      class="hunk__line"
       :class="lineClass(line)"
-    ><template v-if="tokens !== null && tokens[lineIndex] !== undefined"><span
+    ><template v-if="line.kind === 'note'"><span class="hunk__note">{{ line.body }}</span></template><template v-else><span
+      class="hunk__marker"
+      :class="markerClass(line)"
+      aria-hidden="true"
+    >{{ line.marker }}</span><template v-if="tokens !== null && tokens[lineIndex] !== undefined"><span
       v-for="(token, tokenIndex) in tokens[lineIndex]"
       :key="tokenIndex"
       class="hunk__token"
       :style="tokenStyle(token)"
-    >{{ token.text }}</span></template><template v-else>{{ line }}</template></div></pre>
+    >{{ token.text }}</span></template><template v-else>{{ line.body }}</template></template></div></pre>
   </div>
 </template>
 
@@ -130,7 +161,7 @@ function tokenStyle(token: CodeToken): Record<string, string> {
   color: var(--text);
 }
 
-:global(:root[data-theme="light"]) .hunk {
+:root[data-theme="light"] .hunk {
   background: var(--bg-1);
 }
 
@@ -145,6 +176,24 @@ function tokenStyle(token: CodeToken): Record<string, string> {
 
 .hunk .d {
   background: var(--danger-bg);
+}
+
+.hunk__marker {
+  display: inline-block;
+  width: 1ch;
+  user-select: none;
+}
+
+.hunk__marker--add {
+  color: var(--success);
+}
+
+.hunk__marker--del {
+  color: var(--danger);
+}
+
+.hunk__note {
+  color: var(--text-faint);
 }
 
 .hunk__toggle {

@@ -3,20 +3,21 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import PRismMarkdown from "@/components/ui/PRismMarkdown.vue";
 
+const CONTENT_LIMIT = 320;
+const contentLimit = `${CONTENT_LIMIT}px`;
+
 const props = withDefaults(
   defineProps<{
     html: string | null;
     url?: string | null;
     fallback?: string | null;
-    /** Cut tall content at `limit` pixels until "Show all" is clicked. */
+    /** Cut tall content at the limit until "Show all" is clicked. */
     clamp?: boolean;
-    limit?: number;
   }>(),
   {
     url: null,
     fallback: null,
     clamp: true,
-    limit: 320,
   },
 );
 
@@ -29,7 +30,7 @@ function measure(): void {
   if (!props.clamp || expanded.value) return;
   const el = contentEl.value;
   if (el === null) return;
-  isTall.value = el.scrollHeight > props.limit;
+  isTall.value = el.scrollHeight > CONTENT_LIMIT;
 }
 
 function measureSoon(): void {
@@ -46,10 +47,8 @@ watch(
 
 onMounted(() => {
   measureSoon();
-  if (typeof ResizeObserver !== "undefined" && contentEl.value !== null) {
-    observer = new ResizeObserver(() => measure());
-    observer.observe(contentEl.value);
-  }
+  observer = new ResizeObserver(() => measure());
+  if (contentEl.value !== null) observer.observe(contentEl.value);
 });
 
 watch(contentEl, (el, previous) => {
@@ -98,7 +97,7 @@ onBeforeUnmount(() => {
 }
 
 .expandable__content--clamped {
-  max-height: 320px;
+  max-height: v-bind(contentLimit);
   overflow: hidden;
 }
 

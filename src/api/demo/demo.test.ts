@@ -106,26 +106,26 @@ describe("demo scenarios", () => {
     expect(inbox.new_count).toBeGreaterThan(0);
   });
 
-  it("gives details to a handful of rows and a plain one to the rest", async () => {
+  it("gives every row a detail that fits it", async () => {
     const backend = createDemoBackend("default");
     const inbox = await backend.getInbox();
     const richRow = inbox.rows.find((row) => row.number === 482);
-    const plainRow = inbox.rows.find((row) => row.number === 66);
+    const quietRow = inbox.rows.find((row) => row.number === 66);
     expect(richRow).toBeDefined();
-    expect(plainRow).toBeDefined();
-    if (richRow === undefined || plainRow === undefined) return;
+    expect(quietRow).toBeDefined();
+    if (richRow === undefined || quietRow === undefined) return;
     const rich = await backend.getPullRequest(richRow.key);
     expect(rich.row.title).toBe(richRow.title);
     expect(rich.threads.length).toBeGreaterThan(0);
     expect(rich.threads[0]?.comments.length).toBeGreaterThan(0);
-    expect(rich.checks.length).toBeGreaterThan(0);
+    expect(rich.checks).toHaveLength(12);
     expect(rich.events.length).toBeGreaterThan(0);
-    expect(rich.stats.threads).toBeGreaterThan(0);
-    const plain = await backend.getPullRequest(plainRow.key);
-    expect(plain.threads).toEqual([]);
-    expect(plain.stream).toEqual([]);
-    expect(plain.checks).toEqual([]);
-    expect(plain.events).toEqual([]);
+    expect(rich.stats.threads).toBe(12);
+    const quiet = await backend.getPullRequest(quietRow.key);
+    expect(quiet.threads).toEqual([]);
+    expect(quiet.stream).toEqual([]);
+    expect(quiet.checks).toHaveLength(30);
+    expect(quiet.events.length).toBeGreaterThan(0);
     await expect(
       backend.getPullRequest({ account_id: 1, id: "missing" }),
     ).rejects.toEqual({ kind: "not_found" });

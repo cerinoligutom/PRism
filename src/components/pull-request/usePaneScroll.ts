@@ -20,6 +20,7 @@ export interface PaneScrollController {
   readonly jumpLinks: ComputedRef<readonly JumpLink[]>;
   readonly activeSection: Ref<string | null>;
   updateActiveSection(): void;
+  onPaneScroll(): void;
   scrollToSection(id: string): void;
   scrollToOffset(top: number): void;
   jumpHeight(): number;
@@ -28,7 +29,6 @@ export interface PaneScrollController {
 }
 
 function prefersReducedMotion(): boolean {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
@@ -36,6 +36,7 @@ function prefersReducedMotion(): boolean {
 export function usePaneScroll(options: PaneScrollOptions): PaneScrollController {
   const activeSection = ref<string | null>(null);
   let programmaticScroll = false;
+  let pinnedSection: string | null = null;
   let scrollSettleTimer: number | null = null;
 
   const jumpLinks = computed<readonly JumpLink[]>(() => {
@@ -85,36 +86,65 @@ export function usePaneScroll(options: PaneScrollOptions): PaneScrollController 
     }, delay);
   }
 
-  function updateActiveSection(): void {
-    if (programmaticScroll) {
-      scheduleScrollSettle(150);
-      return;
-    }
+  function isAtBottom(container: HTMLElement): boolean {
+    if (container.scrollTop <= 0) return false;
+    return container.scrollTop + container.clientHeight >= container.scrollHeight - 1;
+  }
+
+  function barBottom(container: HTMLElement): number {
+    const jump = container.querySelector<HTMLElement>(".jump");
+    if (jump !== null) return jump.getBoundingClientRect().bottom;
+    return container.getBoundingClientRect().top;
+  }
+
+  function computeActiveSection(): void {
     const container = options.getContainer();
     if (container === null) {
       activeSection.value = null;
       return;
     }
-    const sections = Array.from(
-      container.querySelectorAll<HTMLElement>("[data-jump-section]"),
-    );
-    if (sections.length === 0) {
+    const links = jumpLinks.value;
+    if (links.length === 0) {
       activeSection.value = null;
       return;
     }
-    const containerRect = container.getBoundingClientRect();
-    let bestId = sections[0]?.dataset.jumpSection ?? null;
-    let bestVisible = -1;
-    for (const section of sections) {
-      const rect = section.getBoundingClientRect();
-      const visible =
-        Math.min(rect.bottom, containerRect.bottom) - Math.max(rect.top, containerRect.top);
-      if (visible > bestVisible + 0.5) {
-        bestVisible = visible;
-        bestId = section.dataset.jumpSection ?? bestId;
-      }
+    if (isAtBottom(container)) {
+      activeSection.value = links[links.length - 1]?.id ?? null;
+      return;
     }
-    activeSection.value = bestId;
+    const bottom = barBottom(container);
+    const sections = Array.from(
+      container.querySelectorAll<HTMLElement>("[data-jump-section]"),
+    );
+    let chosen: string | null = null;
+    for (const link of links) {
+      const section = sections.find((el) => el.dataset.jumpSection === link.id);
+      if (section === undefined) continue;
+      const rect = section.getBoundingClientRect();
+      if (rect.top < bottom || (rect.top === bottom && rect.height > 0)) chosen = link.id;
+    }
+    activeSection.value = chosen ?? links[0]?.id ?? null;
+  }
+
+  function updateActiveSection(): void {
+    if (programmaticScroll) {
+      scheduleScrollSettle(150);
+      return;
+    }
+    if (pinnedSection !== null) {
+      activeSection.value = pinnedSection;
+      return;
+    }
+    computeActiveSection();
+  }
+
+  function onPaneScroll(): void {
+    if (programmaticScroll) {
+      scheduleScrollSettle(150);
+      return;
+    }
+    pinnedSection = null;
+    computeActiveSection();
   }
 
   function jumpHeight(): number {
@@ -128,14 +158,10 @@ export function usePaneScroll(options: PaneScrollOptions): PaneScrollController 
     const container = options.getContainer();
     if (container === null) return;
     const clamped = Math.max(0, top);
-    if (typeof container.scrollTo === "function") {
-      container.scrollTo({
-        top: clamped,
-        behavior: prefersReducedMotion() ? "auto" : "smooth",
-      });
-    } else {
-      container.scrollTop = clamped;
-    }
+    container.scrollTo({
+      top: clamped,
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
   }
 
   function scrollToSection(id: string): void {
@@ -153,13 +179,15 @@ export function usePaneScroll(options: PaneScrollOptions): PaneScrollController 
       8;
     scrollContainerTo(top);
     activeSection.value = id;
+    pinnedSection = id;
     programmaticScroll = true;
     scheduleScrollSettle(500);
   }
 
   function cancelProgrammaticScroll(): void {
-    if (!programmaticScroll) return;
+    if (!programmaticScroll && pinnedSection === null) return;
     programmaticScroll = false;
+    pinnedSection = null;
     if (scrollSettleTimer !== null) {
       window.clearTimeout(scrollSettleTimer);
       scrollSettleTimer = null;
@@ -179,6 +207,7 @@ export function usePaneScroll(options: PaneScrollOptions): PaneScrollController 
     jumpLinks,
     activeSection,
     updateActiveSection,
+    onPaneScroll,
     scrollToSection,
     scrollToOffset: scrollContainerTo,
     jumpHeight,

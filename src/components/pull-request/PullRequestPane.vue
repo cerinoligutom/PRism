@@ -93,6 +93,7 @@ const {
   jumpLinks,
   activeSection,
   updateActiveSection,
+  onPaneScroll,
   scrollToSection,
   scrollToOffset,
   jumpHeight,
@@ -227,7 +228,7 @@ onBeforeUnmount(() => {
       :aria-label="scrollLabel"
       tabindex="0"
       data-pane-scroll
-      @scroll.passive="updateActiveSection"
+      @scroll.passive="onPaneScroll"
       @wheel.passive="cancelProgrammaticScroll"
       @touchmove.passive="cancelProgrammaticScroll"
     >

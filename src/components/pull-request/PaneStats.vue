@@ -12,11 +12,12 @@ const props = defineProps<{
 }>();
 
 const tiles = computed(() => factTiles(props.stats, props.now));
+const hasValues = computed(() => tiles.value.some((tile) => tile.value !== null));
 const activity = computed(() => activitySummary(props.stats, props.now));
 </script>
 
 <template>
-  <div class="facts">
+  <div v-if="hasValues" class="facts">
     <div v-for="tile in tiles" :key="tile.id" class="fact">
       <div v-if="tile.value !== null" class="fact__value">
         {{ tile.value }} <small v-if="tile.note !== null">{{ tile.note }}</small>

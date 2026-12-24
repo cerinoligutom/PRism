@@ -7,7 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Row } from "@/api/types";
 import { makeTestRow } from "@/lib/testFixtures";
 
-vi.mock("@/api", () => ({ backend: {} }));
+vi.mock("@/api", async () => {
+  const { backendMock } = await import("@/testing/backendMock");
+  return { backend: backendMock };
+});
 
 import { useInboxStore } from "@/stores/inbox";
 import PageWithPane from "./PageWithPane.vue";

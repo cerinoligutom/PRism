@@ -386,6 +386,7 @@ describe("parsePullRequestUrl", () => {
     "https://github.com/acme/web/issues/482",
     "https://github.com/acme/web/pull/abc",
     "https://github.com/acme/web/pull/0",
+    "https://github.com/%E0%A4%A/x/pull/1",
     "not a url",
   ])("ignores %s", (href) => {
     expect(parsePullRequestUrl(href)).toBeNull();

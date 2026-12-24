@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Ask, PullRequestDetail, PullRequestKey } from "@/api/types";
+import type { Ask, PullRequestDetail } from "@/api/types";
 import {
   KEY,
   NOW,
@@ -20,34 +20,12 @@ import {
   settle,
 } from "./paneTestFixtures";
 
-const backendMock = vi.hoisted(() => {
-  let inboxHandler: ((payload: { revision: number }) => void) | null = null;
-  return {
-    getPullRequest: vi.fn<(key: PullRequestKey) => Promise<PullRequestDetail>>(),
-    refreshPullRequest: vi.fn<(key: PullRequestKey) => Promise<void>>(),
-    findPullRequest: vi.fn<(owner: string, repo: string, number: number) => Promise<PullRequestKey | null>>(),
-    openUrl: vi.fn<(url: string) => Promise<void>>(),
-    archive: vi.fn<(keys: readonly PullRequestKey[]) => Promise<void>>(),
-    unarchive: vi.fn<(keys: readonly PullRequestKey[]) => Promise<void>>(),
-    markSeen: vi.fn<(key: PullRequestKey, asks: readonly string[]) => Promise<void>>(),
-    markDone: vi.fn<(key: PullRequestKey, asks: readonly string[]) => Promise<void>>(),
-    undoDone: vi.fn<(key: PullRequestKey, asks: readonly string[]) => Promise<void>>(),
-    on: vi.fn((name: string, handler: (payload: { revision: number }) => void) => {
-      if (name === "inbox-changed") inboxHandler = handler;
-      return () => {
-        if (inboxHandler === handler) inboxHandler = null;
-      };
-    }),
-    emitInbox: () => {
-      inboxHandler?.({ revision: 2 });
-    },
-    resetHandler: () => {
-      inboxHandler = null;
-    },
-  };
-});
+import { backendMock } from "@/testing/backendMock";
 
-vi.mock("@/api", () => ({ backend: backendMock }));
+vi.mock("@/api", async () => {
+  const { backendMock } = await import("@/testing/backendMock");
+  return { backend: backendMock };
+});
 
 vi.mock("@/lib/highlighter", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/highlighter")>();
@@ -101,8 +79,7 @@ describe("PullRequestPane", () => {
     expect(meta).toContain("Changes requested");
     expect(meta).toContain("perf/cache-pairs");
     expect(meta).toContain("main");
-    expect(meta).toContain("+847");
-    expect(meta).toContain("-203");
+    expect(meta).toContain("+847 -203");
     expect(meta).toContain("12 files");
     expect(meta).toContain("performance");
     expect(wrapper.find(".skeleton").exists()).toBe(false);
@@ -183,7 +160,7 @@ describe("PullRequestPane", () => {
     expect(wrapper.findAll(".activity__people .avatar")).toHaveLength(6);
   });
 
-  it("shows a dash and why when the stats have no value", async () => {
+  it("leaves out the whole row of tiles when none has a value", async () => {
     const empty = makeStats({
       threads: 0,
       threads_resolved: 0,
@@ -194,12 +171,32 @@ describe("PullRequestPane", () => {
     backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(makeRow(), { stats: empty }));
     const { wrapper } = await mountPane();
     await settle();
-    expect(wrapper.findAll(".fact__value").map((item) => item.text())).toEqual(["-", "-", "-", "-"]);
+    expect(wrapper.find(".facts").exists()).toBe(false);
+    expect(wrapper.find(".activity__line").exists()).toBe(true);
+  });
+
+  it("shows a dash and why on the tiles when another tile has a value", async () => {
+    const mixed = makeStats({
+      threads: 0,
+      threads_resolved: 0,
+      oldest_open_thread_at: null,
+      response_seconds: null,
+      first_review_seconds: 19 * 3600,
+    });
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(makeRow(), { stats: mixed }));
+    const { wrapper } = await mountPane();
+    await settle();
+    expect(wrapper.findAll(".fact__value").map((item) => item.text())).toEqual([
+      "-",
+      "-",
+      "-",
+      "19h",
+    ]);
     expect(wrapper.findAll(".fact__label").map((item) => item.text())).toEqual([
       "No threads yet",
       "Nothing is open",
       "No answers yet",
-      "Not reviewed yet",
+      "To the first review",
     ]);
   });
 

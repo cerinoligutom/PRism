@@ -88,7 +88,6 @@ export function usePaneDetail(options: PaneDetailOptions): PaneDetailController 
   }
 
   async function refreshInBackground(): Promise<void> {
-    if (typeof backend.refreshPullRequest !== "function") return;
     try {
       await backend.refreshPullRequest(options.getKey());
     } catch {
@@ -150,9 +149,7 @@ export function usePaneDetail(options: PaneDetailOptions): PaneDetailController 
   }
 
   onMounted(() => {
-    if (typeof backend.on === "function") {
-      unsubscribe = backend.on("inbox-changed", onInboxChanged);
-    }
+    unsubscribe = backend.on("inbox-changed", onInboxChanged);
     void load(true);
   });
 

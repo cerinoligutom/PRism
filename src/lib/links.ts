@@ -4,6 +4,14 @@ export interface PullRequestLink {
   readonly number: number;
 }
 
+function decodePart(part: string): string | null {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Reads a github.com pull request address. Query strings, hashes and
  * sub-pages such as /files all point at the same pull request.
@@ -20,9 +28,10 @@ export function parsePullRequestUrl(href: string): PullRequestLink | null {
   }
   const match = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)(?:\/.*)?$/.exec(url.pathname);
   if (match === null) return null;
-  const owner = decodeURIComponent(match[1] ?? "");
-  const repo = decodeURIComponent(match[2] ?? "");
+  const owner = decodePart(match[1] ?? "");
+  const repo = decodePart(match[2] ?? "");
   const number = Number(match[3]);
+  if (owner === null || repo === null) return null;
   if (owner.length === 0 || repo.length === 0) return null;
   if (!Number.isSafeInteger(number) || number <= 0) return null;
   return { owner, repo, number };

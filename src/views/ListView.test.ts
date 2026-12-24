@@ -4,18 +4,16 @@ import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Account, Inbox, PullRequestKey, Row, Settings, View } from "@/api/types";
+import type { Account, Inbox, Row, Settings, View } from "@/api/types";
 import { makeTestPerson, makeTestRow } from "@/lib/testFixtures";
 import { SECTION_ORDER } from "@/lib/sections";
 
-const backendMock = vi.hoisted(() => ({
-  openUrl: vi.fn<(url: string) => Promise<void>>(),
-  archive: vi.fn<(keys: readonly PullRequestKey[]) => Promise<void>>(),
-  githubAccessUrl: vi.fn<() => Promise<string>>(),
-  saveSettings: vi.fn<(settings: Settings) => Promise<Settings>>(),
-}));
+import { backendMock } from "@/testing/backendMock";
 
-vi.mock("@/api", () => ({ backend: backendMock }));
+vi.mock("@/api", async () => {
+  const { backendMock } = await import("@/testing/backendMock");
+  return { backend: backendMock };
+});
 
 import { useAccountsStore } from "@/stores/accounts";
 import { useAppearanceStore } from "@/stores/appearance";

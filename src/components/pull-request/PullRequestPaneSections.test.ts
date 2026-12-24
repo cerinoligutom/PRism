@@ -1,7 +1,6 @@
 import { nextTick } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { PullRequestDetail, PullRequestKey } from "@/api/types";
 import {
   KEY,
   NOW,
@@ -20,34 +19,12 @@ import {
   settle,
 } from "./paneTestFixtures";
 
-const backendMock = vi.hoisted(() => {
-  let inboxHandler: ((payload: { revision: number }) => void) | null = null;
-  return {
-    getPullRequest: vi.fn<(key: PullRequestKey) => Promise<PullRequestDetail>>(),
-    refreshPullRequest: vi.fn<(key: PullRequestKey) => Promise<void>>(),
-    findPullRequest: vi.fn<(owner: string, repo: string, number: number) => Promise<PullRequestKey | null>>(),
-    openUrl: vi.fn<(url: string) => Promise<void>>(),
-    archive: vi.fn<(keys: readonly PullRequestKey[]) => Promise<void>>(),
-    unarchive: vi.fn<(keys: readonly PullRequestKey[]) => Promise<void>>(),
-    markSeen: vi.fn<(key: PullRequestKey, asks: readonly string[]) => Promise<void>>(),
-    markDone: vi.fn<(key: PullRequestKey, asks: readonly string[]) => Promise<void>>(),
-    undoDone: vi.fn<(key: PullRequestKey, asks: readonly string[]) => Promise<void>>(),
-    on: vi.fn((name: string, handler: (payload: { revision: number }) => void) => {
-      if (name === "inbox-changed") inboxHandler = handler;
-      return () => {
-        if (inboxHandler === handler) inboxHandler = null;
-      };
-    }),
-    emitInbox: () => {
-      inboxHandler?.({ revision: 2 });
-    },
-    resetHandler: () => {
-      inboxHandler = null;
-    },
-  };
-});
+import { backendMock } from "@/testing/backendMock";
 
-vi.mock("@/api", () => ({ backend: backendMock }));
+vi.mock("@/api", async () => {
+  const { backendMock } = await import("@/testing/backendMock");
+  return { backend: backendMock };
+});
 
 vi.mock("@/lib/highlighter", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/highlighter")>();
@@ -331,7 +308,7 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
   it("opens a pull request link in PRism and other links in the browser", async () => {
     const row = makeRow();
     const description =
-      '<p><a href="https://github.com/acme/web/pull/482">PR link</a> <a href="https://github.com/acme/web/issues/12">Issue link</a></p>' +
+      '<p><a href="https://github.com/acme/web/pull/482">PR link</a> <a href="https://github.com/acme/web/issues/12">Issue link</a> <a href="https://github.com/%E0%A4%A/x/pull/1">Broken link</a></p>' +
       "<table><tr><td>wide</td></tr></table>";
     backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row, { description }));
     backendMock.findPullRequest.mockResolvedValue({ account_id: 2, id: "PR_482" });
@@ -339,7 +316,7 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     await settle();
     expect(wrapper.find(".prism-markdown__table table").exists()).toBe(true);
     const anchors = wrapper.findAll(".prism-markdown a");
-    expect(anchors).toHaveLength(2);
+    expect(anchors).toHaveLength(3);
     await anchors[0]?.trigger("click");
     await settle();
     expect(backendMock.findPullRequest).toHaveBeenCalledWith("acme", "web", 482);
@@ -351,6 +328,14 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
 
     backendMock.openUrl.mockClear();
     backendMock.findPullRequest.mockClear();
+    await anchors[2]?.trigger("click");
+    expect(backendMock.findPullRequest).not.toHaveBeenCalled();
+    expect(backendMock.openUrl).toHaveBeenCalledWith(
+      "https://github.com/%E0%A4%A/x/pull/1",
+    );
+
+    backendMock.openUrl.mockClear();
+    backendMock.findPullRequest.mockClear();
     await anchors[0]?.trigger("click", { metaKey: true });
     expect(backendMock.findPullRequest).not.toHaveBeenCalled();
     expect(backendMock.openUrl).toHaveBeenCalledWith("https://github.com/acme/web/pull/482");
@@ -358,6 +343,94 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     backendMock.openUrl.mockClear();
     await anchors[0]?.trigger("auxclick", { button: 1 });
     expect(backendMock.openUrl).toHaveBeenCalledWith("https://github.com/acme/web/pull/482");
+  });
+
+  it("marks the last part whose top reached the bar, the first at the start and the last at the end", async () => {
+    vi.useFakeTimers();
+    const ask = makeTestAsk({ key: "reply:0", kind: "reply", thread: "t1", comment: "c1" });
+    const row = makeRow({ asks: [ask] });
+    const detail = makeDetail(row, {
+      description: "<p>Description</p>",
+      threads: [
+        makeThread({ id: "t1", ask: "reply:0", state: "needs_you" }),
+        makeThread({ id: "t2", state: "open" }),
+      ],
+      stream: [
+        {
+          kind: "comment",
+          review: null,
+          comment: makeComment({ id: "c1", html: "<p>Comment</p>" }),
+        },
+      ],
+      checks: [makeCheck()],
+      events: [makeEvent()],
+    });
+    backendMock.getPullRequest.mockResolvedValueOnce(detail);
+    const scrollSpy = expectScrollToSpy();
+    const { wrapper } = await mountPane({ row });
+    await vi.advanceTimersByTimeAsync(0);
+    await settle();
+    const scroll = wrapper.get(".detail__scroll").element as HTMLElement;
+    const jump = wrapper.get(".jump").element as HTMLElement;
+    const sectionBases: Record<string, number> = {
+      "needs-you": 100,
+      threads: 300,
+      discussion: 500,
+      reviewers: 700,
+      checks: 900,
+      timeline: 1100,
+    };
+    let scrollTop = 0;
+    Object.defineProperty(scroll, "scrollHeight", { configurable: true, value: 1000 });
+    Object.defineProperty(scroll, "clientHeight", { configurable: true, value: 200 });
+    Object.defineProperty(scroll, "scrollTop", {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value: number) => {
+        scrollTop = value;
+      },
+    });
+    vi.spyOn(jump, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, 300, 40));
+    const sections = Array.from(
+      scroll.querySelectorAll<HTMLElement>("[data-jump-section]"),
+    );
+    for (const section of sections) {
+      const base = sectionBases[section.dataset.jumpSection ?? ""] ?? 0;
+      vi.spyOn(section, "getBoundingClientRect").mockImplementation(
+        () => new DOMRect(0, base - scrollTop, 300, 60),
+      );
+    }
+    const activeLabel = (): string => wrapper.get(".jump a.on").text();
+
+    expect(activeLabel()).toContain("Needs you");
+    scrollTop = 250;
+    scroll.dispatchEvent(new Event("scroll"));
+    await nextTick();
+    expect(activeLabel()).toContain("Needs you");
+    scrollTop = 300;
+    scroll.dispatchEvent(new Event("scroll"));
+    await nextTick();
+    expect(activeLabel()).toContain("Threads");
+    scrollTop = 460;
+    scroll.dispatchEvent(new Event("scroll"));
+    await nextTick();
+    expect(activeLabel()).toContain("Discussion");
+    scrollTop = 800;
+    scroll.dispatchEvent(new Event("scroll"));
+    await nextTick();
+    expect(activeLabel()).toContain("Timeline");
+
+    const checksLink = wrapper
+      .findAll(".jump a")
+      .find((link) => link.text().includes("Checks"));
+    await checksLink?.trigger("click");
+    expect(scrollSpy).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(activeLabel()).toContain("Checks");
+    scrollTop = 800;
+    scroll.dispatchEvent(new Event("scroll"));
+    await nextTick();
+    expect(activeLabel()).toContain("Timeline");
   });
 
   it("scrolls to the opened ask and marks it for a moment", async () => {

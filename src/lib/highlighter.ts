@@ -56,6 +56,14 @@ const EXTENSION_LANGUAGES: Record<string, BundledLanguage> = {
   svelte: "svelte",
 };
 
+function loadShiki(lang: BundledLanguage) {
+  return getSingletonHighlighter({
+    themes: Object.values(THEMES),
+    langs: [lang],
+    engine: createJavaScriptRegexEngine(),
+  });
+}
+
 /**
  * Loads a language and returns a function that highlights code in it. The
  * markup carries the colours of both themes, and `markdown.css` picks one.
@@ -66,11 +74,7 @@ const EXTENSION_LANGUAGES: Record<string, BundledLanguage> = {
 export async function loadHighlighter(
   lang: BundledLanguage,
 ): Promise<(code: string) => string> {
-  const highlighter = await getSingletonHighlighter({
-    themes: Object.values(THEMES),
-    langs: [lang],
-    engine: createJavaScriptRegexEngine(),
-  });
+  const highlighter = await loadShiki(lang);
   return (code) =>
     highlighter.codeToHtml(code, { lang, themes: THEMES, defaultColor: false });
 }
@@ -119,11 +123,7 @@ function toCodeToken(token: {
 export async function loadLineHighlighter(
   lang: BundledLanguage,
 ): Promise<(lines: readonly string[]) => readonly (readonly CodeToken[])[]> {
-  const highlighter = await getSingletonHighlighter({
-    themes: Object.values(THEMES),
-    langs: [lang],
-    engine: createJavaScriptRegexEngine(),
-  });
+  const highlighter = await loadShiki(lang);
   return (lines) => {
     const tokens = highlighter.codeToTokensWithThemes(lines.join("\n"), {
       lang,

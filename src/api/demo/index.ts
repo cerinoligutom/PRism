@@ -149,7 +149,8 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
     typeof window === "undefined" ? null : new URLSearchParams(window.location.search);
   const scenario: ScenarioName =
     parseScenario(scenarioOverride ?? queryScenario);
-  const state = createDemoState(scenario, liveNow());
+  // A little earlier than the page's own clock, or "4h" would show as "3h".
+  const state = createDemoState(scenario, liveNow() - 2);
   const events = new DemoEvents();
   const removedAsks = new Map<string, RemovedAsk>();
   const sectionBeforeDone = new Map<string, Section | null>();
@@ -403,14 +404,11 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
       const row = findRow(state, key);
       if (row === null) return rejectCommand({ kind: "not_found" });
       syncMarks(state);
-      return buildDetail(structuredClone(row), liveNow());
+      return buildDetail(structuredClone(row), state.now);
     },
 
     async refreshPullRequest(key): Promise<void> {
-      const row = findRow(state, key);
-      if (row === null) return rejectCommand({ kind: "not_found" });
-      row.updated_at = liveNow();
-      syncMarks(state);
+      if (findRow(state, key) === null) return rejectCommand({ kind: "not_found" });
       commitInbox();
     },
 

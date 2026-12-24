@@ -56,8 +56,7 @@ function labelStyle(label: Label): string {
         <span>{{ row.base_branch }}</span>
       </span>
       <span class="mono">
-        <span class="add">+{{ row.additions }}</span>
-        <span class="del">-{{ row.deletions }}</span>
+        <span class="add">+{{ row.additions }}</span>{{ " " }}<span class="del">-{{ row.deletions }}</span>
       </span>
       <span>{{ row.changed_files }} {{ row.changed_files === 1 ? "file" : "files" }}</span>
       <span
