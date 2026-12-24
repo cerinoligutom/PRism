@@ -174,6 +174,7 @@ describe("PullRequestPane", () => {
       "34 comments and 5 reviews by 6 people, the last one 4h ago",
     );
     expect(wrapper.findAll(".activity__people .avatar")).toHaveLength(6);
+    expect(wrapper.get(".activity__line").attributes("tabindex")).toBe("0");
   });
 
   it("leaves out the whole row of tiles when none has a value", async () => {
@@ -189,6 +190,31 @@ describe("PullRequestPane", () => {
     await settle();
     expect(wrapper.find(".facts").exists()).toBe(false);
     expect(wrapper.find(".activity__line").exists()).toBe(true);
+  });
+
+  it("starts the line at the edge and keeps all of it quiet when only bots wrote something", async () => {
+    const onlyBots = makeStats({
+      thread_comments: 0,
+      general_comments: 0,
+      review_summaries: 0,
+      reviews: 0,
+      participants: [],
+      bot_comments: 1,
+      last_comment_at: NOW - 4 * 86_400,
+    });
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(makeRow(), { stats: onlyBots }));
+    const { wrapper } = await mountPane();
+    await settle();
+    expect(wrapper.find(".activity__people").exists()).toBe(false);
+    expect(wrapper.get(".activity__bots").text()).toBe("1 comment by bots, the last one 4d ago");
+  });
+
+  it("doesn't stop the Tab key at the line when it has no tooltip", async () => {
+    const oneKind = makeStats({ general_comments: 0, review_summaries: 0 });
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(makeRow(), { stats: oneKind }));
+    const { wrapper } = await mountPane();
+    await settle();
+    expect(wrapper.get(".activity__line").attributes("tabindex")).toBeUndefined();
   });
 
   it("shows a dash and why on the tiles when another tile has a value", async () => {

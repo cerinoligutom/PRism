@@ -331,8 +331,8 @@ describe("activitySummary", () => {
       }),
       NOW,
     );
-    expect(onlyBots.botText).toBe("3 comments by bots");
-    expect(onlyBots.line).toBe("3 comments by bots, the last one 1mo ago");
+    expect(onlyBots.botText).toBe("3 comments by bots, the last one 1mo ago");
+    expect(onlyBots.line).toBe(onlyBots.botText);
   });
 
   it("leaves zeros out of the tooltip and drops it when it repeats the line", () => {

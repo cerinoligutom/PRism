@@ -22,7 +22,7 @@ export interface FactTile {
 
 export interface ActivitySummary {
   readonly line: string;
-  /** The exact part of the line about bots, or an empty string. */
+  /** The end of the line that is about bots, or an empty string. */
   readonly botText: string;
   readonly tooltip: string;
   readonly participants: Stats["participants"];
@@ -120,8 +120,8 @@ export function activitySummary(stats: Stats, now: number): ActivitySummary {
     botText = bots === "" ? "" : `, and ${bots}`;
     line = `${main}${botText}`;
   } else if (bots !== "") {
-    botText = bots;
-    line = `${botText}${ending}`;
+    botText = `${bots}${ending}`;
+    line = botText;
   }
   const tooltipParts: string[] = [];
   if (stats.thread_comments > 0) {

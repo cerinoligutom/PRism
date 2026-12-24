@@ -14,15 +14,9 @@ const props = defineProps<{
 const tiles = computed(() => factTiles(props.stats, props.now));
 const hasValues = computed(() => tiles.value.some((tile) => tile.value !== null));
 const activity = computed(() => activitySummary(props.stats, props.now));
-const activityLine = computed(() => {
+const peopleText = computed(() => {
   const { line, botText } = activity.value;
-  const botStart = botText === "" ? -1 : line.indexOf(botText);
-  if (botStart < 0) return { before: line, bots: "", after: "" };
-  return {
-    before: line.slice(0, botStart),
-    bots: botText,
-    after: line.slice(botStart + botText.length),
-  };
+  return line.slice(0, line.length - botText.length);
 });
 </script>
 
@@ -37,7 +31,7 @@ const activityLine = computed(() => {
     </div>
   </div>
   <div v-if="activity.line !== ''" class="activity">
-    <span class="activity__people">
+    <span v-if="activity.participants.length > 0" class="activity__people">
       <PRismAvatar
         v-for="person in activity.participants"
         :key="person.login"
@@ -52,10 +46,10 @@ const activityLine = computed(() => {
       :disabled="activity.tooltip === ''"
       :as-child="true"
     >
-      <span class="activity__line" tabindex="0">{{ activityLine.before }}<span
-          v-if="activityLine.bots !== ''"
+      <span class="activity__line" :tabindex="activity.tooltip === '' ? undefined : 0">{{ peopleText }}<span
+          v-if="activity.botText !== ''"
           class="activity__bots"
-        >{{ activityLine.bots }}</span>{{ activityLine.after }}</span>
+        >{{ activity.botText }}</span></span>
     </PRismTooltip>
   </div>
 </template>
