@@ -20,8 +20,8 @@ use crate::github::wire::{
 };
 use crate::model::{DraftChange, PastPullRequest, PastReview, ReviewState, Timestamp};
 
+/// GitHub gives no more than these for one search.
 const MAX_SEARCH_PAGES: usize = 10;
-const SEARCH_RESULT_LIMIT: usize = 1_000;
 
 /// Whose pull requests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -57,7 +57,7 @@ impl GitHubClient {
                     listed.push(result);
                 }
             }
-            if outcome.raw_count < SEARCH_RESULT_LIMIT {
+            if !outcome.is_cut_off {
                 break;
             }
             let Some(last_updated) = outcome.last_updated else {
@@ -108,7 +108,7 @@ impl GitHubClient {
     async fn search_past(&self, query: &str) -> Result<SearchOutcome, GitHubError> {
         let mut outcome = SearchOutcome::default();
         let mut after: Option<String> = None;
-        for _ in 0..MAX_SEARCH_PAGES {
+        for page in 1..=MAX_SEARCH_PAGES {
             let data: SearchPageData = self
                 .post_graphql(
                     queries::SEARCH_PAGE,
@@ -117,7 +117,7 @@ impl GitHubClient {
                 .await?;
             let search = data.search.unwrap_or_default();
             let nodes = search.nodes.as_deref().unwrap_or(&[]);
-            outcome.raw_count += nodes.len();
+            outcome.is_cut_off = page == MAX_SEARCH_PAGES;
             for node in nodes.iter().flatten() {
                 if let Some(listed) = listed_from_node(node) {
                     outcome.last_updated = Some(listed.updated_at);
@@ -140,7 +140,8 @@ impl GitHubClient {
 #[derive(Default)]
 struct SearchOutcome {
     results: Vec<Listed>,
-    raw_count: usize,
+    /// Every page was used, so there may be more.
+    is_cut_off: bool,
     last_updated: Option<Timestamp>,
 }
 

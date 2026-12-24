@@ -268,6 +268,67 @@ async fn list_past_goes_on_after_a_thousand_results_without_doubles() {
 }
 
 #[tokio::test]
+async fn list_past_goes_on_when_github_holds_some_of_a_thousand_back() {
+    let server = MockServer::start().await;
+    let base = ts("2026-06-01T00:00:00Z");
+    let requests = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&requests);
+    let node = move |index: usize| {
+        json!({
+            "__typename": "PullRequest",
+            "id": format!("PR_{index}"),
+            "number": index + 1,
+            "updatedAt": rfc(base - index as i64),
+            "repository": {"name": "web", "owner": {"login": "acme"}}
+        })
+    };
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("query SearchPage"))
+        .respond_with(move |request: &Request| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            let body: Value = serde_json::from_slice(&request.body).unwrap();
+            let is_first_search = body["variables"]["query"]
+                .as_str()
+                .unwrap()
+                .contains("updated:>=");
+            let page: usize = body["variables"]["after"].as_str().map_or(0, |cursor| {
+                cursor.strip_prefix("c").unwrap().parse().unwrap()
+            });
+            let nodes: Vec<Value> = if is_first_search {
+                (page * 100..page * 100 + 99).map(node).collect()
+            } else {
+                vec![node(998), node(1_000)]
+            };
+            let has_next = is_first_search && page < 9;
+            json_response(
+                &json!({
+                    "data": {
+                        "search": {
+                            "pageInfo": {
+                                "hasNextPage": has_next,
+                                "endCursor": has_next.then(|| format!("c{}", page + 1))
+                            },
+                            "nodes": nodes
+                        }
+                    }
+                })
+                .to_string(),
+            )
+        })
+        .mount(&server)
+        .await;
+
+    let listed = client_against(&server)
+        .list_past(Whose::Yours, ts("2026-01-01T00:00:00Z"), None)
+        .await
+        .unwrap();
+    assert_eq!(requests.load(Ordering::SeqCst), 11);
+    assert_eq!(listed.len(), 991);
+    assert_eq!(listed.last().unwrap().id, "PR_1000");
+}
+
+#[tokio::test]
 async fn list_past_stops_when_the_until_does_not_move() {
     let server = MockServer::start().await;
     let base = ts("2026-06-01T00:00:00Z");
