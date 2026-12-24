@@ -174,6 +174,28 @@ fn imports_accounts_tracked_repositories_settings_and_the_next_id() {
     }
 }
 
+/// What version 1 leaves behind when it's killed: its last changes are in the
+/// write-ahead log and not in the database file.
+#[test]
+fn imports_what_only_the_write_ahead_log_of_version_1_has() {
+    let running = tempdir().unwrap();
+    let conn = make_v1(&running.path().join("prism.sqlite"), 28);
+    conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+    seed_v1(&conn, 900, Some("1.8.2"));
+    let dir = tempdir().unwrap();
+    for name in ["prism.sqlite", "prism.sqlite-wal"] {
+        fs::copy(running.path().join(name), dir.path().join(name)).unwrap();
+    }
+
+    let store = Store::open(dir.path()).unwrap();
+
+    assert_eq!(store.accounts().unwrap().len(), 2);
+    assert_eq!(
+        store.settings().unwrap(),
+        expected_settings(900, Some("1.8.2"))
+    );
+}
+
 #[test]
 fn the_300_second_version_1_default_becomes_version_2s_default() {
     let dir = tempdir().unwrap();
