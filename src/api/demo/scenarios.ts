@@ -13,16 +13,8 @@ import type {
 } from "../types";
 import { SECTION_ORDER } from "@/lib/sections";
 import { person, PEOPLE, reviewerOf, reviewerState, TEAM_ACME } from "./people";
-import {
-  DAY,
-  defaultArchiveRows,
-  defaultRows,
-  HOUR,
-  makeRow,
-  plainRowBase,
-  type AskSeed,
-  type RowSeed,
-} from "./rows";
+import { DAY, HOUR, makeRow, type AskSeed, type RowSeed } from "./rowBuilder";
+import { defaultArchiveRows, defaultRows, plainRowBase } from "./rows";
 
 export type ScenarioName =
   | "default"

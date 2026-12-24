@@ -15,7 +15,7 @@ import {
   type DetailParts,
 } from "./detailBuilder";
 import { PEOPLE } from "./people";
-import { DAY, HOUR, MINUTE } from "./rows";
+import { DAY, HOUR, MINUTE } from "./rowBuilder";
 
 function addStreamComment(
   parts: DetailParts,

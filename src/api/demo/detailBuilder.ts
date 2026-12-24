@@ -16,7 +16,7 @@ import type {
 } from "../types";
 import { isConversationKind } from "@/lib/asks";
 import { PEOPLE } from "./people";
-import { HOUR, MINUTE } from "./rows";
+import { HOUR, MINUTE } from "./rowBuilder";
 
 export type DetailParts = Pick<
   PullRequestDetail,
