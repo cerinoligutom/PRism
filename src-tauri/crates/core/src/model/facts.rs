@@ -303,11 +303,13 @@ pub enum EventKind {
     Reopened,
 }
 
-/// When PRism first saw something that GitHub gives no time for.
+/// What GitHub gives no time for, as far as PRism noticed it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Observed {
-    /// By thread id.
+    /// For each resolved thread, by id: when its last comment was written at the
+    /// time PRism first saw it resolved. Anything later was written afterwards.
     pub resolved: BTreeMap<String, Timestamp>,
+    /// When PRism first saw the conflicts.
     pub conflicting_since: Option<Timestamp>,
 }
 

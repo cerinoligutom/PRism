@@ -9,7 +9,7 @@ A pull request is in the first section that fits. For one of yours:
 | Order | Section | When |
 | --- | --- | --- |
 | 1 | Merging | It's in the merge queue. |
-| 2 | Needs action | It isn't a draft, and changes were requested, a check failed, it has conflicts, or a branch rule is all that's left in the way. |
+| 2 | Needs action | It isn't a draft, and changes were requested, a check failed, it has conflicts, you started a review on it and haven't submitted it, or a branch rule is all that's left in the way. |
 | 3 | Needs your reply | Someone is waiting for your answer in a conversation. |
 | 4 | Your drafts | It's a draft. |
 | 5 | Ready to merge | It's approved, or needs no approval and nobody was asked. Checks passed and there are no conflicts. |
@@ -25,7 +25,7 @@ For someone else's:
 
 Anything else someone else wrote isn't in the inbox. You find it under "Involves me" or "Tracked".
 
-A pull request is yours when you wrote it, or when a bot wrote it and assigned it to you.
+A pull request is yours when you wrote it, or when a bot wrote it and it's assigned to you. If you were also asked to review the bot's work, it counts as someone else's until you have.
 
 These are GitHub's inbox sections with "Needs your reply" added. PRism differs from GitHub in three places:
 
@@ -45,13 +45,13 @@ A conversation needs you when someone wrote something after you last took part, 
 - It's a review thread you're in.
 - It's on your pull request.
 
-You take part by writing a comment, submitting a review, or reacting with an emoji. A reaction is enough of an answer to "done, thanks".
+You take part by writing a comment, submitting a review, or reacting with an emoji. A reaction is enough of an answer to "done, thanks". On someone else's pull request, a review you submit answers everything that was written before it, in the threads too.
 
 Three things don't count:
 
 - Resolved threads, unless someone writes in one after it was resolved.
 - Bots outside review threads, unless they mention you.
-- The summary of a review that approves or requests changes, unless it mentions you. PRism shows those as what they are.
+- The summary of a review that approves or requests changes, unless it mentions you. PRism shows it with the approval or the request.
 
 If you've joined someone else's pull request, new general comments there show up too, but only until you've seen them.
 
@@ -59,7 +59,7 @@ If you've joined someone else's pull request, new general comments there show up
 
 Something new has a dot. The dot goes away when you've seen it: opening a pull request is enough for what's about the pull request itself, and a conversation has to be on screen for a moment. What it asks of you stays in the list, because looking at a question doesn't answer it.
 
-A conversation leaves the list when you reply, react, or resolve the thread on GitHub. If no answer is needed, mark it as done. It comes back when someone writes again.
+A conversation leaves the list when you reply, react, or someone resolves the thread on GitHub. If no answer is needed, mark it as done. It comes back when someone writes again.
 
 Everything else leaves the list when the pull request changes: you review it, push a fix, or merge it.
 

@@ -41,7 +41,7 @@ pub struct Row {
     pub url: String,
     pub title: String,
     pub author: Option<Person>,
-    /// You wrote it, or a bot wrote it and assigned it to you.
+    /// You wrote it, or a bot wrote it and it's assigned to you.
     pub is_yours: bool,
     /// Where it is in the inbox. `None` when nothing about it involves you now.
     pub section: Option<Section>,
@@ -168,6 +168,8 @@ pub enum AskKind {
     UnsubmittedReview,
     /// Your teams were asked to review. `names`: the teams.
     TeamReview,
+    /// `person` requested changes. `count`: commits since then, so 0 when nothing
+    /// happened yet.
     ChangesRequested,
     /// `count`: failed checks. `names`: what they're called.
     ChecksFailed,
@@ -176,7 +178,8 @@ pub enum AskKind {
     Behind,
     /// A branch rule blocks it. `count`: open threads, a common reason.
     Blocked,
-    /// `names`: who approved it.
+    /// `names`: who approved it. `person` is the one who did so last, and
+    /// `excerpt` is what they wrote.
     Ready,
 }
 
@@ -212,7 +215,7 @@ pub struct Waiting {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum WaitingKind {
-    /// A review from `reviewers`.
+    /// A review from `reviewers`. Another approval from anyone if that's empty.
     Review,
     /// A review is required and nobody was asked.
     NobodyAsked,

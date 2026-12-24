@@ -93,7 +93,7 @@ id: string, };
  */
 export type Row = { key: PullRequestKey, owner: string, repo: string, number: number, url: string, title: string, author: Person | null, 
 /**
- * You wrote it, or a bot wrote it and assigned it to you.
+ * You wrote it, or a bot wrote it and it's assigned to you.
  */
 is_yours: boolean, 
 /**

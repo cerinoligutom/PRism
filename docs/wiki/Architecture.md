@@ -79,7 +79,7 @@ GitHub's HTML is cleaned before it's shown, links open in the browser, and the w
 
 ## From version 1
 
-Version 2 has its own database file. On the first start it copies the accounts, settings, tracked repositories and archived pull requests from version 1, and leaves that file as it was. Everything else is fetched again.
+Version 2 has its own database file. On the first start it copies the accounts, settings and tracked repositories from version 1, and leaves that file as it was. Everything else is fetched again.
 
 ## Targets
 
