@@ -45,5 +45,6 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - After the computer wakes up or changes networks, PRism syncs again within seconds.
 - One failed request doesn't show an error any more. PRism tries again after five seconds, and says what's wrong if that fails too.
 - On Linux, docks that support it show the number on the app icon.
+- With a contrast theme on Windows, the marks, the bars, the switches and the current page stay visible.
 
 ### Security
