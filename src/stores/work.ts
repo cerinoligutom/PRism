@@ -12,6 +12,7 @@ import {
 } from "@/lib/workStats";
 import { isWorkRange, startOfDay, workSpan, type WorkRange } from "@/lib/workSpan";
 import { useAccountsStore } from "@/stores/accounts";
+import { useSyncStore } from "@/stores/sync";
 import { useToastStore } from "@/stores/toast";
 
 const RANGE_KEY = "prism:stats:range";
@@ -46,6 +47,7 @@ export interface ShownWork {
 
 export const useWorkStore = defineStore("work", () => {
   const accounts = useAccountsStore();
+  const sync = useSyncStore();
   const toast = useToastStore();
   const now = useNowSeconds();
 
@@ -75,6 +77,7 @@ export const useWorkStore = defineStore("work", () => {
   let stopInbox: (() => void) | null = null;
   let stopSpanWatch: WatchStopHandle | null = null;
   let stopAccountWatch: WatchStopHandle | null = null;
+  let stopSyncWatch: WatchStopHandle | null = null;
   let askStats: (() => void) | null = null;
 
   function questionKey(): string {
@@ -166,6 +169,14 @@ export const useWorkStore = defineStore("work", () => {
         void refreshStats();
       },
     );
+    // The inbox may be the same after an outage, and then it says nothing.
+    stopSyncWatch = watch(
+      () => sync.statuses.filter((status) => status.problem !== null).length,
+      (count, before) => {
+        if (!active || count >= before) return;
+        void requestHistory(span.value.previous_from);
+      },
+    );
     void refreshAll();
   }
 
@@ -184,6 +195,8 @@ export const useWorkStore = defineStore("work", () => {
     stopSpanWatch = null;
     stopAccountWatch?.();
     stopAccountWatch = null;
+    stopSyncWatch?.();
+    stopSyncWatch = null;
     askStats = null;
   }
 

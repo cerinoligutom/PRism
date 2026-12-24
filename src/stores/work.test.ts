@@ -3,9 +3,17 @@ import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 
-import type { Account, HistoryStatus, WorkSpan, WorkStats } from "@/api/types";
+import type {
+  Account,
+  HistoryStatus,
+  SyncProblem,
+  SyncStatus,
+  WorkSpan,
+  WorkStats,
+} from "@/api/types";
 import { emptyWorkStats } from "@/lib/workStats";
 import { useAccountsStore } from "./accounts";
+import { useSyncStore } from "./sync";
 import { useToastStore } from "./toast";
 import { useWorkStore } from "./work";
 
@@ -66,6 +74,19 @@ function status(overrides: Partial<HistoryStatus> = {}): HistoryStatus {
     progress: null,
     problem: null,
     ...overrides,
+  };
+}
+
+function syncStatus(accountId: number, problem: SyncProblem | null): SyncStatus {
+  return {
+    account_id: accountId,
+    phase: "waiting",
+    progress: null,
+    last_synced_at: null,
+    next_sync_at: null,
+    problem,
+    unreadable: [],
+    budget: null,
   };
 }
 
@@ -240,6 +261,23 @@ describe("work store", () => {
     store.retryHistory();
     await settle();
     expect(backendMock.loadHistory).toHaveBeenCalledWith(store.span.previous_from);
+  });
+
+  it("reloads history once an account can sync again, even when its inbox didn't change", async () => {
+    const sync = useSyncStore();
+    const store = newStore();
+    sync.statuses = [syncStatus(1, "signed_out"), syncStatus(2, null)];
+    store.start();
+    await settle();
+    backendMock.loadHistory.mockClear();
+
+    sync.statuses = [syncStatus(1, "signed_out"), syncStatus(2, "offline")];
+    await settle();
+    expect(backendMock.loadHistory).not.toHaveBeenCalled();
+
+    sync.statuses = [syncStatus(1, "signed_out"), syncStatus(2, null)];
+    await settle();
+    expect(backendMock.loadHistory).toHaveBeenCalledExactlyOnceWith(store.span.previous_from);
   });
 
   it("shows the failure toast once until stats work again", async () => {
