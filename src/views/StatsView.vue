@@ -15,7 +15,6 @@ import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { useNowSeconds } from "@/composables/useNowSeconds";
 import {
   emptyWorkStats,
-  historyCompared,
   historyProblem,
   historyProgress,
   isWorkEmpty,
@@ -38,12 +37,10 @@ const now = useNowSeconds();
 const shownRange = computed(() => work.shown?.range ?? work.range);
 const shownSpan = computed(() => work.shown?.span ?? work.span);
 const stats = computed(() => work.shown?.stats ?? emptyWorkStats(shownSpan.value));
-const covered = computed(() => work.covered);
-const compared = computed(() => historyCompared(work.knownSince, shownSpan.value));
 const summary = computed(() =>
-  spanSummary(shownRange.value, shownSpan.value, now.value, compared.value),
+  spanSummary(shownRange.value, shownSpan.value, now.value, work.compared),
 );
-const tiles = computed(() => workTiles(stats.value, compared.value));
+const tiles = computed(() => workTiles(stats.value, work.compared));
 const nothing = computed(() => isWorkEmpty(stats.value));
 const failed = computed(
   () =>
@@ -90,11 +87,11 @@ onBeforeUnmount(() => {
       <div
         v-if="work.shown !== null"
         class="stats__body"
-        :class="{ 'stats__body--waiting': !covered }"
-        :aria-busy="covered ? undefined : 'true'"
+        :class="{ 'stats__body--waiting': !work.covered }"
+        :aria-busy="work.covered ? undefined : 'true'"
       >
         <PRismEmpty
-          v-if="nothing && covered"
+          v-if="nothing && work.covered"
           class="stats__empty"
           title="Nothing in this time"
           text="Pull requests you open or review are counted here."

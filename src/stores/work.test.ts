@@ -148,9 +148,9 @@ describe("work store", () => {
     );
     const store = newStore();
     store.start();
-    await nextTick();
+    await settle();
     store.setRange("week");
-    await nextTick();
+    await settle();
     expect(backendMock.getWorkStats).toHaveBeenCalledTimes(2);
     month.resolve(sampleStats(store.span, 9));
     await settle();
@@ -182,7 +182,7 @@ describe("work store", () => {
     vi.advanceTimersByTime(1);
     await settle();
     expect(backendMock.getWorkStats).toHaveBeenCalledTimes(initial + 2);
-    expect(store.knownSince).toBe(400);
+    expect(store.shown?.knownSince).toBe(400);
   });
 
   it("asks again when the day changes", async () => {
@@ -305,13 +305,32 @@ describe("work store", () => {
     useAccountsStore().selectedId = 1;
     store.start();
     await settle();
-    expect(store.knownSince).toBe(0);
+    expect(store.shown?.knownSince).toBe(0);
     expect(store.covered).toBe(true);
     expect(store.compared).toBe(true);
     useAccountsStore().select(2);
     await settle();
-    expect(store.knownSince).toBeNull();
+    expect(store.shown?.knownSince).toBeNull();
     expect(store.covered).toBe(false);
     expect(store.compared).toBe(false);
+  });
+
+  it("marks a time as covered only once its numbers are there", async () => {
+    backendMock.getHistoryStatus.mockResolvedValue([status({ known_since: null })]);
+    const store = newStore();
+    store.start();
+    await settle();
+    const answer = deferred<WorkStats>();
+    backendMock.getWorkStats.mockReturnValue(answer.promise);
+
+    emitHistory([status({ known_since: 0 })]);
+    await settle();
+    expect(store.covered).toBe(false);
+    expect(store.compared).toBe(false);
+
+    answer.resolve(sampleStats(store.span, 5));
+    await settle();
+    expect(store.covered).toBe(true);
+    expect(store.compared).toBe(true);
   });
 });

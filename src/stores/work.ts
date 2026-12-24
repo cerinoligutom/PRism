@@ -40,6 +40,8 @@ export interface ShownWork {
   readonly stats: WorkStats;
   readonly range: WorkRange;
   readonly span: WorkSpan;
+  /** PRism knew everything since then when it counted. */
+  readonly knownSince: number | null;
 }
 
 export const useWorkStore = defineStore("work", () => {
@@ -56,8 +58,12 @@ export const useWorkStore = defineStore("work", () => {
   const knownSince = computed<number | null>(() =>
     latestKnownSince(statuses.value, accounts.selectedId),
   );
-  const covered = computed<boolean>(() => historyCovered(knownSince.value, span.value));
-  const compared = computed<boolean>(() => historyCompared(knownSince.value, span.value));
+  const covered = computed<boolean>(
+    () => shown.value !== null && historyCovered(shown.value.knownSince, shown.value.span),
+  );
+  const compared = computed<boolean>(
+    () => shown.value !== null && historyCompared(shown.value.knownSince, shown.value.span),
+  );
 
   let started = false;
   let active = false;
@@ -99,12 +105,18 @@ export const useWorkStore = defineStore("work", () => {
     const askedRange = range.value;
     const askedSpan = span.value;
     const askedAccount = accounts.selectedId;
+    const askedKnown = knownSince.value;
     const askedKey = questionKey();
     try {
       const stats = await backend.getWorkStats(askedAccount, askedSpan);
       if (!active || token !== statsToken || askedKey !== questionKey()) return;
       statsFailed = false;
-      shown.value = { stats, range: askedRange, span: askedSpan };
+      shown.value = {
+        stats,
+        range: askedRange,
+        span: askedSpan,
+        knownSince: askedKnown,
+      };
     } catch {
       if (!active || token !== statsToken || askedKey !== questionKey()) return;
       if (statsFailed) return;
@@ -113,10 +125,10 @@ export const useWorkStore = defineStore("work", () => {
     }
   }
 
-  function refreshAll(): void {
-    void refreshStatuses();
+  async function refreshAll(): Promise<void> {
     void requestHistory(span.value.previous_from);
-    void refreshStats();
+    await refreshStatuses();
+    if (active) await refreshStats();
   }
 
   function start(): void {
@@ -145,7 +157,7 @@ export const useWorkStore = defineStore("work", () => {
     });
     stopSpanWatch = watch(span, () => {
       if (!active) return;
-      refreshAll();
+      void refreshAll();
     });
     stopAccountWatch = watch(
       () => accounts.selectedId,
@@ -154,7 +166,7 @@ export const useWorkStore = defineStore("work", () => {
         void refreshStats();
       },
     );
-    refreshAll();
+    void refreshAll();
   }
 
   function stop(): void {
@@ -189,7 +201,6 @@ export const useWorkStore = defineStore("work", () => {
     span,
     shown,
     statuses,
-    knownSince,
     covered,
     compared,
     start,
