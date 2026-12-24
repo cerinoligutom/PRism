@@ -252,9 +252,24 @@ describe("demo behaviour", () => {
     await backend.markDone(row.key, [ask.key]);
     const after = (await backend.getInbox()).rows.find((item) => item.number === 482);
     expect(after?.asks.some((item) => item.key === ask.key)).toBe(false);
+    expect(after?.threads).toEqual({ needs_you: 2, open: 3, resolved: 7 });
     await backend.undoDone(row.key, [ask.key]);
     const restored = (await backend.getInbox()).rows.find((item) => item.number === 482);
     expect(restored?.asks.some((item) => item.key === ask.key)).toBe(true);
+    expect(restored?.threads).toEqual({ needs_you: 3, open: 2, resolved: 7 });
+  });
+
+  it("keeps a comment in the discussion once it's done", async () => {
+    const backend = createDemoBackend("default");
+    const row = (await backend.getInbox()).rows.find((item) => item.number === 1195);
+    const ask = row?.asks.find((item) => item.kind === "comment");
+    if (row === undefined || ask === undefined) throw new Error("missing fixture");
+    const before = await backend.getPullRequest(row.key);
+    await backend.markDone(row.key, [ask.key]);
+    const after = await backend.getPullRequest(row.key);
+    expect(after.stream.map((entry) => entry.comment.id)).toEqual(
+      before.stream.map((entry) => entry.comment.id),
+    );
   });
 
   it("archives and unarchives rows", async () => {

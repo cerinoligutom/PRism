@@ -230,9 +230,9 @@ function buildThreads(row: Row): ThreadDetail[] {
   return [...needsYou, ...open, ...resolved];
 }
 
-function buildAskStream(row: Row): StreamEntry[] {
+function buildAskStream(row: Row, asks: readonly Ask[]): StreamEntry[] {
   const stream: StreamEntry[] = [];
-  row.asks.forEach((ask) => {
+  asks.forEach((ask) => {
     if (!isConversationKind(ask.kind) || ask.thread !== null) return;
     const id = ask.comment ?? askCommentId(ask);
     const author = ask.person ?? row.author ?? PEOPLE.you;
@@ -397,8 +397,8 @@ function defaultDescription(row: Row): string {
   return `<p>${escapeHtml(sentence)}</p><p>Updates the implementation and its tests.</p>`;
 }
 
-export function buildBaseDetail(row: Row, now: number): DetailParts {
-  const stream = [...buildAskStream(row), ...buildReviews(row)];
+export function buildBaseDetail(row: Row, now: number, done: readonly Ask[]): DetailParts {
+  const stream = [...buildAskStream(row, [...row.asks, ...done]), ...buildReviews(row)];
   stream.sort((a, b) => a.comment.at - b.comment.at);
   return {
     description: defaultDescription(row),

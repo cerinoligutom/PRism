@@ -4,6 +4,7 @@ import type {
   AccountError,
   ActivityItem,
   AppInfo,
+  Ask,
   AskKind,
   CommandError,
   Inbox,
@@ -105,9 +106,16 @@ function sortedArchiveRows(state: DemoState): Row[] {
 }
 
 interface RemovedAsk {
-  readonly ask: Row["asks"][number];
+  readonly ask: Ask;
   readonly index: number;
   readonly wasNew: boolean;
+}
+
+/** A thread doesn't need you any more once it's done, but it's still open. */
+function moveThread(row: Row, ask: Ask, from: "needs_you" | "open", to: "needs_you" | "open"): void {
+  if (ask.thread === null || row.threads[from] === 0) return;
+  row.threads[from] -= 1;
+  row.threads[to] += 1;
 }
 
 function activityItems(state: DemoState): ActivityItem[] {
@@ -305,6 +313,7 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
       const id = askId(row.key, removed.key);
       state.seen.add(id);
       removedAsks.set(id, { ask: removed, index, wasNew: removed.is_new });
+      moveThread(row, removed, "needs_you", "open");
       changed = true;
     }
     if (changed && row.section === "needs_reply" && row.asks.length === 0) {
@@ -315,6 +324,12 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
       syncMarks(state);
       commitInbox();
     }
+  }
+
+  function doneConversations(row: Row): readonly Ask[] {
+    return Array.from(removedAsks)
+      .filter(([id]) => id.startsWith(askId(row.key, "")))
+      .map(([, entry]) => ({ ...entry.ask, is_new: false }));
   }
 
   async function undoDone(key: PullRequestKey, asks: readonly string[]): Promise<void> {
@@ -328,6 +343,7 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
       removedAsks.delete(id);
       const position = Math.min(entry.index, row.asks.length);
       row.asks.splice(position, 0, entry.ask);
+      moveThread(row, entry.ask, "open", "needs_you");
       if (entry.wasNew) state.seen.delete(id);
       changed = true;
     }
@@ -404,7 +420,7 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
       const row = findRow(state, key);
       if (row === null) return rejectCommand({ kind: "not_found" });
       syncMarks(state);
-      return buildDetail(structuredClone(row), state.now);
+      return buildDetail(structuredClone(row), state.now, doneConversations(row));
     },
 
     async refreshPullRequest(key): Promise<void> {

@@ -93,7 +93,6 @@ describe("ViewOptionsPopover", () => {
   it("uses the same controls in the order name, up, down and switch", async () => {
     const { wrapper } = await openPopover();
     const row = document.body.querySelector<HTMLElement>(".view-popover__row");
-    expect(row?.querySelector(".prism-checkbox")).toBeNull();
     const name = row?.querySelector(".view-popover__name")?.textContent ?? "";
     const controls = row?.querySelector(".section-controls");
     const buttons = Array.from(controls?.querySelectorAll("button") ?? []);

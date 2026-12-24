@@ -1,4 +1,5 @@
 import type {
+  Ask,
   CommentDetail,
   Event,
   PullRequestDetail,
@@ -395,9 +396,14 @@ function specialDetail(row: Row, parts: DetailParts, now: number): DetailParts {
   }
 }
 
-export function buildDetail(row: Row, now: number): PullRequestDetail {
+/** `done` are the conversations somebody marked as done. Their comments are still there. */
+export function buildDetail(
+  row: Row,
+  now: number,
+  done: readonly Ask[] = [],
+): PullRequestDetail {
   const prepared = prepareRow(row);
-  const base = buildBaseDetail(prepared, now);
+  const base = buildBaseDetail(prepared, now, done);
   const parts = specialDetail(prepared, base, now);
   const stats = computeStats(prepared, parts);
   return {
