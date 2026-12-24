@@ -10,7 +10,8 @@ const ROW = makeTestRow({ key: FIRST, owner: "acme", repo: "web", number: 482 })
 describe("the author's name", () => {
   it.each([
     ["you for your own", { author: makeTestPerson("ada"), is_yours: true }, "you"],
-    ["the login of somebody else", { author: makeTestPerson("ada"), is_yours: false }, "ada"],
+    ["the login of someone else", { author: makeTestPerson("ada"), is_yours: false }, "ada"],
+    ["the bot whose work is assigned to you", { author: makeTestPerson("renovate", true), is_yours: true }, "renovate"],
     ["that the account is gone", { author: null, is_yours: false }, "A deleted account"],
   ])("says %s", (_, row, expected) => {
     expect(authorName(row)).toBe(expected);

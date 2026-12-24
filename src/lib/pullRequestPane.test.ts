@@ -321,7 +321,7 @@ describe("pullRequestStats", () => {
       value: "-",
       rest: null,
       note: "nobody yet",
-      tooltip: "Counts from ready for review until somebody else reviews it",
+      tooltip: "Counts from ready for review until someone else reviews it",
     });
     expect(list.find((stat) => stat.id === "reviews")).toMatchObject({
       value: "0",
@@ -392,7 +392,7 @@ describe("pullRequestStats", () => {
     const list = all(pullRequestStats(openRow(), stats({ first_review_by: null }), NOW));
     expect(list.find((stat) => stat.id === "first_review")).toMatchObject({
       note: null,
-      tooltip: "From ready for review until somebody else reviewed it",
+      tooltip: "From ready for review until someone else reviewed it",
     });
   });
 

@@ -110,7 +110,7 @@ function firstReviewStat(row: Row, stats: Stats): PaneStat {
       value: "-",
       rest: null,
       note: "nobody yet",
-      tooltip: "Counts from ready for review until somebody else reviews it",
+      tooltip: "Counts from ready for review until someone else reviews it",
     };
   }
   const parts = durationParts(stats.first_review_seconds);
@@ -120,7 +120,7 @@ function firstReviewStat(row: Row, stats: Stats): PaneStat {
     value: parts.main,
     rest: parts.rest,
     note: name === null ? null : `by ${name}`,
-    tooltip: `From ready for review until ${name ?? "somebody else"} reviewed it`,
+    tooltip: `From ready for review until ${name ?? "someone else"} reviewed it`,
   };
 }
 
