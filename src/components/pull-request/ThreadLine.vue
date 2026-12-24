@@ -49,7 +49,10 @@ const lastAt = computed<number | null>(
       <LineChevron :open="expanded" />
     </span>
     <span class="thread-line__side">
-      <span v-if="expanded && thread.is_outdated" class="thread-line__outdated">Outdated</span>
+      <template v-if="thread.is_outdated">
+        <span>Outdated</span>
+        <span aria-hidden="true">&middot;</span>
+      </template>
       <span class="thread-line__count">{{ formatNumber(info.commentCount) }}</span>
       <span aria-hidden="true">&middot;</span>
       <PRismAge

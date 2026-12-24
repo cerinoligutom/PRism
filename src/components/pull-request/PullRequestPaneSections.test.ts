@@ -115,7 +115,7 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     expect(wrapper.findAll(".thread-line")).toHaveLength(2);
     const firstLine = wrapper.findAll(".thread-line")[0];
     expect(firstLine?.attributes("aria-expanded")).toBe("false");
-    expect(firstLine?.text()).not.toContain("Outdated");
+    expect(firstLine?.get(".thread-line__side").text().startsWith("Outdated")).toBe(true);
     await firstLine?.trigger("click");
     expect(firstLine?.attributes("aria-expanded")).toBe("true");
     expect(firstLine?.get(".thread-line__state").text()).toBe("Open");

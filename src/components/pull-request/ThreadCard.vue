@@ -86,6 +86,7 @@ function markDone(): void {
     :aria-label="pathLine"
   >
     <template v-if="ask !== null" #side>
+      <span v-if="thread.is_outdated" class="thread__outdated">Outdated</span>
       <template v-if="askOld">{{ askVerb }} <PRismAge :at="ask.at" :now="now" ago :active="true" /></template>
       <template v-else>{{ stateText }}</template>
     </template>
@@ -128,6 +129,12 @@ function markDone(): void {
 </template>
 
 <style scoped>
+.thread__outdated {
+  margin-right: 4px;
+  font-weight: 500;
+  color: var(--text-faint);
+}
+
 .thread__comments {
   min-width: 0;
 }

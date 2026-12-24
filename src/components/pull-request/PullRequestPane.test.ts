@@ -496,6 +496,7 @@ describe("PullRequestPane conversations", () => {
           id: "t1",
           ask: "reply:0",
           state: "needs_you",
+          is_outdated: true,
           hunk,
           comments,
         }),
@@ -508,7 +509,7 @@ describe("PullRequestPane conversations", () => {
     expect(wrapper.find(".ask-mark--lg").exists()).toBe(true);
     expect(wrapper.get(".ask-card__title").text()).toBe("src/worker.ts:12");
     expect(wrapper.get(".ask-card__title").classes()).toContain("ask-card__title--path");
-    expect(wrapper.get(".ask-card__side").text()).toBe("Replied 4h ago");
+    expect(wrapper.get(".ask-card__side").text()).toMatch(/^Outdated\s*Replied 4h ago$/);
     expect(wrapper.findAll(".hunk div")).toHaveLength(8);
     expect(wrapper.findAll(".hunk div")[0]?.text()).toBe("+line 3");
     expect(buttonWithText(wrapper, "Show 2 more lines").exists()).toBe(true);
