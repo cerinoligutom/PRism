@@ -1,0 +1,17 @@
+query SearchPage($query: String!, $after: String) {
+  search(type: ISSUE, first: 100, after: $after, query: $query) { ...Found }
+}
+
+fragment Found on SearchResultItemConnection {
+  issueCount
+  pageInfo { hasNextPage endCursor }
+  nodes {
+    __typename
+    ... on PullRequest {
+      id
+      number
+      updatedAt
+      repository { name owner { login } }
+    }
+  }
+}

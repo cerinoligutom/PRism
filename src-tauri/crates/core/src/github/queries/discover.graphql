@@ -1,0 +1,22 @@
+query Discover {
+  viewer { login avatarUrl }
+  authored: search(type: ISSUE, first: 100, query: "is:pr state:open archived:false author:@me sort:updated-desc") { ...Found }
+  asked: search(type: ISSUE, first: 100, query: "is:pr state:open archived:false user-review-requested:@me sort:updated-desc") { ...Found }
+  team: search(type: ISSUE, first: 100, query: "is:pr state:open archived:false team-review-requested-user:@me sort:updated-desc") { ...Found }
+  involved: search(type: ISSUE, first: 100, query: "is:pr state:open archived:false involves:@me sort:updated-desc") { ...Found }
+  reviewed: search(type: ISSUE, first: 100, query: "is:pr state:open archived:false reviewed-by:@me sort:updated-desc") { ...Found }
+}
+
+fragment Found on SearchResultItemConnection {
+  issueCount
+  pageInfo { hasNextPage endCursor }
+  nodes {
+    __typename
+    ... on PullRequest {
+      id
+      number
+      updatedAt
+      repository { name owner { login } }
+    }
+  }
+}

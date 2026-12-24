@@ -1,0 +1,125 @@
+query Details($ids: [ID!]!) {
+  nodes(ids: $ids) { ...Detail }
+}
+
+fragment Who on Actor { __typename login avatarUrl(size: 64) }
+
+fragment Detail on PullRequest {
+  id number url title state isDraft
+  createdAt updatedAt closedAt mergedAt
+  baseRefName headRefName headRefOid
+  additions deletions changedFiles
+  bodyHTML
+  author { ...Who }
+  repository { name owner { login } viewerPermission }
+  labels(first: 20) { nodes { name color } }
+  assignees(first: 20) { nodes { ...Who } }
+  mergeable mergeStateStatus reviewDecision
+  autoMergeRequest { enabledAt }
+  mergeQueueEntry { position enqueuedAt estimatedTimeToMerge }
+  stackEntry { position } stack { size }
+  reactionGroups { viewerHasReacted }
+  reviewRequests(first: 30) {
+    nodes {
+      asCodeOwner
+      requestedReviewer {
+        __typename
+        ... on User { login avatarUrl(size: 64) }
+        ... on Bot { login avatarUrl(size: 64) }
+        ... on Mannequin { login avatarUrl(size: 64) }
+        ... on Team { name combinedSlug avatarUrl(size: 64) }
+      }
+    }
+  }
+  reviews(last: 100) {
+    nodes {
+      id url state submittedAt createdAt bodyHTML
+      author { ...Who }
+      commit { oid }
+      reactionGroups { viewerHasReacted }
+    }
+  }
+  reviewThreads(first: 100) {
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      id isResolved isOutdated path line originalLine subjectType
+      resolvedBy { ...Who }
+      comments(first: 100) {
+        nodes {
+          id url state createdAt bodyHTML diffHunk isMinimized
+          author { ...Who }
+          reactionGroups { viewerHasReacted }
+        }
+      }
+    }
+  }
+  comments(last: 100) {
+    nodes {
+      id url createdAt bodyHTML isMinimized
+      author { ...Who }
+      reactionGroups { viewerHasReacted }
+    }
+  }
+  statusCheckRollup {
+    contexts(first: 100) {
+      pageInfo { hasNextPage endCursor }
+      checkRunCountsByState { state count }
+      statusContextCountsByState { state count }
+      nodes {
+        __typename
+        ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { workflow { name } } } }
+        ... on StatusContext { context state targetUrl createdAt }
+      }
+    }
+  }
+  commits: timelineItems(last: 100, itemTypes: [PULL_REQUEST_COMMIT]) {
+    nodes {
+      __typename
+      ... on PullRequestCommit {
+        commit {
+          messageHeadline
+          committedDate
+          author { user { __typename login avatarUrl(size: 64) } name }
+        }
+      }
+    }
+  }
+  events: timelineItems(last: 100, itemTypes: [READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT, REVIEW_REQUESTED_EVENT, REVIEW_REQUEST_REMOVED_EVENT, REVIEW_DISMISSED_EVENT, HEAD_REF_FORCE_PUSHED_EVENT, MERGED_EVENT, CLOSED_EVENT, REOPENED_EVENT, ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT, AUTO_MERGE_ENABLED_EVENT, AUTO_MERGE_DISABLED_EVENT]) {
+    nodes {
+      __typename
+      ... on ReadyForReviewEvent { createdAt actor { ...Who } }
+      ... on ConvertToDraftEvent { createdAt actor { ...Who } }
+      ... on ReviewRequestedEvent {
+        createdAt
+        actor { ...Who }
+        requestedReviewer {
+          __typename
+          ... on User { login avatarUrl(size: 64) }
+          ... on Bot { login avatarUrl(size: 64) }
+          ... on Mannequin { login avatarUrl(size: 64) }
+          ... on Team { name combinedSlug avatarUrl(size: 64) }
+        }
+      }
+      ... on ReviewRequestRemovedEvent {
+        createdAt
+        actor { ...Who }
+        requestedReviewer {
+          __typename
+          ... on User { login avatarUrl(size: 64) }
+          ... on Bot { login avatarUrl(size: 64) }
+          ... on Mannequin { login avatarUrl(size: 64) }
+          ... on Team { name combinedSlug avatarUrl(size: 64) }
+        }
+      }
+      ... on ReviewDismissedEvent { createdAt actor { ...Who } dismissalMessage }
+      ... on HeadRefForcePushedEvent { createdAt actor { ...Who } }
+      ... on MergedEvent { createdAt actor { ...Who } }
+      ... on ClosedEvent { createdAt actor { ...Who } }
+      ... on ReopenedEvent { createdAt actor { ...Who } }
+      ... on AddedToMergeQueueEvent { createdAt actor { ...Who } }
+      ... on RemovedFromMergeQueueEvent { createdAt actor { ...Who } reason }
+      ... on AutoMergeEnabledEvent { createdAt actor { ...Who } }
+      ... on AutoMergeDisabledEvent { createdAt actor { ...Who } }
+    }
+  }
+}

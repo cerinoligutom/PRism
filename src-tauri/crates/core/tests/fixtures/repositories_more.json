@@ -1,0 +1,18 @@
+{
+  "data": {
+    "repo0": {
+      "pullRequests": {
+        "pageInfo": { "hasNextPage": true, "endCursor": "repo-2" },
+        "nodes": [
+          {
+            "__typename": "PullRequest",
+            "id": "PR_1",
+            "number": 1,
+            "updatedAt": "2026-01-02T00:00:00Z",
+            "repository": { "name": "web", "owner": { "login": "acme" } }
+          }
+        ]
+      }
+    }
+  }
+}

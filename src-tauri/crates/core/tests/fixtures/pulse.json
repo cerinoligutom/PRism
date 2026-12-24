@@ -1,0 +1,86 @@
+{
+  "data": {
+    "nodes": [
+      {
+        "id": "PR_1",
+        "updatedAt": "2026-05-19T10:00:00Z",
+        "state": "OPEN",
+        "isDraft": false,
+        "headRefOid": "sha-1",
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "CLEAN",
+        "reviewDecision": "APPROVED",
+        "autoMergeRequest": { "enabledAt": "2026-05-19T09:00:00Z" },
+        "mergeQueueEntry": {
+          "position": 1,
+          "enqueuedAt": "2026-05-19T09:30:00Z",
+          "estimatedTimeToMerge": 120
+        },
+        "stackEntry": { "position": 2 },
+        "stack": { "size": 3 },
+        "statusCheckRollup": {
+          "contexts": {
+            "pageInfo": { "hasNextPage": false, "endCursor": null },
+            "checkRunCountsByState": [
+              { "state": "SUCCESS", "count": 2 },
+              { "state": "FAILURE", "count": 1 }
+            ],
+            "statusContextCountsByState": [
+              { "state": "PENDING", "count": 1 }
+            ],
+            "nodes": [
+              {
+                "__typename": "CheckRun",
+                "name": "unit",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS",
+                "startedAt": "2026-05-19T09:00:00Z",
+                "completedAt": "2026-05-19T09:01:00Z",
+                "detailsUrl": "https://example.test/unit",
+                "checkSuite": { "workflowRun": { "workflow": { "name": "CI" } } }
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "build",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": null,
+                "completedAt": null,
+                "detailsUrl": null,
+                "checkSuite": null
+              },
+              {
+                "__typename": "StatusContext",
+                "context": "deploy",
+                "state": "PENDING",
+                "targetUrl": "https://example.test/deploy",
+                "createdAt": "2026-05-19T09:02:00Z"
+              }
+            ]
+          }
+        },
+        "reviewThreads": {
+          "nodes": [
+            {
+              "id": "T_1",
+              "isResolved": true,
+              "isOutdated": false,
+              "resolvedBy": {
+                "__typename": "User",
+                "login": "ben",
+                "avatarUrl": "https://example.test/ben.png"
+              }
+            },
+            {
+              "id": "T_2",
+              "isResolved": false,
+              "isOutdated": true,
+              "resolvedBy": null
+            },
+            null
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "data": {
+    "authored": { "issueCount": 0, "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
+    "asked": { "issueCount": 0, "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
+    "team": { "issueCount": 0, "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
+    "involved": { "issueCount": 0, "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
+    "reviewed": { "issueCount": 0, "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] }
+  }
+}

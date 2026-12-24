@@ -1,0 +1,17 @@
+{
+  "data": {
+    "search": {
+      "issueCount": 2,
+      "pageInfo": { "hasNextPage": false, "endCursor": null },
+      "nodes": [
+        {
+          "__typename": "PullRequest",
+          "id": "PR_2",
+          "number": 2,
+          "updatedAt": "2026-01-03T00:00:00Z",
+          "repository": { "name": "web", "owner": { "login": "acme" } }
+        }
+      ]
+    }
+  }
+}

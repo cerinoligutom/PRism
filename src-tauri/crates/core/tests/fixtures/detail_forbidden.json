@@ -1,0 +1,40 @@
+{
+  "data": {
+    "nodes": [
+      null,
+      {
+        "id": "PR_2",
+        "number": 2,
+        "url": "https://github.com/acme/web/pull/2",
+        "title": "Readable",
+        "state": "OPEN",
+        "isDraft": false,
+        "createdAt": "2026-05-01T00:00:00Z",
+        "updatedAt": "2026-05-19T10:00:00Z",
+        "baseRefName": "main",
+        "headRefName": "feature/readable",
+        "headRefOid": "sha-2",
+        "additions": 0,
+        "deletions": 0,
+        "changedFiles": 0,
+        "bodyHTML": "",
+        "author": null,
+        "repository": {
+          "name": "web",
+          "owner": { "login": "acme" },
+          "viewerPermission": "READ"
+        },
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "CLEAN",
+        "reviewDecision": null
+      }
+    ]
+  },
+  "errors": [
+    {
+      "type": "NOT_FOUND",
+      "path": ["nodes", 0],
+      "message": "Could not resolve to a node"
+    }
+  ]
+}

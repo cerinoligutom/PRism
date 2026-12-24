@@ -1,0 +1,16 @@
+query CheckContexts($id: ID!, $after: String) {
+  node(id: $id) {
+    ... on PullRequest {
+      statusCheckRollup {
+        contexts(first: 100, after: $after) {
+          pageInfo { hasNextPage endCursor }
+          nodes {
+            __typename
+            ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { workflow { name } } } }
+            ... on StatusContext { context state targetUrl createdAt }
+          }
+        }
+      }
+    }
+  }
+}

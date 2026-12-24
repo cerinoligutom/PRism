@@ -1,0 +1,33 @@
+query Pulse($ids: [ID!]!) {
+  nodes(ids: $ids) {
+    ... on PullRequest {
+      id
+      updatedAt
+      state
+      isDraft
+      headRefOid
+      mergeable
+      mergeStateStatus
+      reviewDecision
+      autoMergeRequest { enabledAt }
+      mergeQueueEntry { position enqueuedAt estimatedTimeToMerge }
+      stackEntry { position }
+      stack { size }
+      statusCheckRollup {
+        contexts(first: 100) {
+          pageInfo { hasNextPage endCursor }
+          checkRunCountsByState { state count }
+          statusContextCountsByState { state count }
+          nodes {
+            __typename
+            ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { workflow { name } } } }
+            ... on StatusContext { context state targetUrl createdAt }
+          }
+        }
+      }
+      reviewThreads(first: 100) {
+        nodes { id isResolved isOutdated resolvedBy { __typename login avatarUrl(size: 64) } }
+      }
+    }
+  }
+}

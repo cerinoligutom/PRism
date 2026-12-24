@@ -1,0 +1,56 @@
+query OpenPullRequests(
+  $owner0: String!, $name0: String!, $after0: String,
+  $owner1: String!, $name1: String!, $after1: String,
+  $owner2: String!, $name2: String!, $after2: String,
+  $owner3: String!, $name3: String!, $after3: String,
+  $owner4: String!, $name4: String!, $after4: String,
+  $owner5: String!, $name5: String!, $after5: String,
+  $owner6: String!, $name6: String!, $after6: String,
+  $owner7: String!, $name7: String!, $after7: String,
+  $owner8: String!, $name8: String!, $after8: String,
+  $owner9: String!, $name9: String!, $after9: String
+) {
+  repo0: repository(owner: $owner0, name: $name0) {
+    pullRequests(states: OPEN, first: 100, after: $after0, orderBy: {field: UPDATED_AT, direction: DESC}) { ...OpenPrs }
+  }
+  repo1: repository(owner: $owner1, name: $name1) {
+    pullRequests(states: OPEN, first: 100, after: $after1, orderBy: {field: UPDATED_AT, direction: DESC}) { ...OpenPrs }
+  }
+  repo2: repository(owner: $owner2, name: $name2) {
+    pullRequests(states: OPEN, first: 100, after: $after2, orderBy: {field: UPDATED_AT, direction: DESC}) { ...OpenPrs }
+  }
+  repo3: repository(owner: $owner3, name: $name3) {
+    pullRequests(states: OPEN, first: 100, after: $after3, orderBy: {field: UPDATED_AT, direction: DESC}) { ...OpenPrs }
+  }
+  repo4: repository(owner: $owner4, name: $name4) {
+    pullRequests(states: OPEN, first: 100, after: $after4, orderBy: {field: UPDATED_AT, direction: DESC}) { ...OpenPrs }
+  }
+  repo5: repository(owner: $owner5, name: $name5) {
+    pullRequests(states: OPEN, first: 100, after: $after5, orderBy: {field: UPDATED_AT, direction: DESC}) { ...OpenPrs }
+  }
+  repo6: repository(owner: $owner6, name: $name6) {
+    pullRequests(states: OPEN, first: 100, after: $after6, orderBy: {field: UPDATED_AT, direction: DESC}) { ...OpenPrs }
+  }
+  repo7: repository(owner: $owner7, name: $name7) {
+    pullRequests(states: OPEN, first: 100, after: $after7, orderBy: {field: UPDATED_AT, direction: DESC}) { ...OpenPrs }
+  }
+  repo8: repository(owner: $owner8, name: $name8) {
+    pullRequests(states: OPEN, first: 100, after: $after8, orderBy: {field: UPDATED_AT, direction: DESC}) { ...OpenPrs }
+  }
+  repo9: repository(owner: $owner9, name: $name9) {
+    pullRequests(states: OPEN, first: 100, after: $after9, orderBy: {field: UPDATED_AT, direction: DESC}) { ...OpenPrs }
+  }
+}
+
+fragment OpenPrs on PullRequestConnection {
+  pageInfo { hasNextPage endCursor }
+  nodes {
+    __typename
+    ... on PullRequest {
+      id
+      number
+      updatedAt
+      repository { name owner { login } }
+    }
+  }
+}

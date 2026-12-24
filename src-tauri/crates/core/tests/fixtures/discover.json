@@ -1,0 +1,88 @@
+{
+  "data": {
+    "viewer": {
+      "login": "ada",
+      "avatarUrl": "https://example.test/ada.png"
+    },
+    "authored": {
+      "issueCount": 1,
+      "pageInfo": { "hasNextPage": false, "endCursor": null },
+      "nodes": [
+        {
+          "__typename": "PullRequest",
+          "id": "PR_1",
+          "number": 1,
+          "updatedAt": "2026-01-02T00:00:00Z",
+          "repository": { "name": "web", "owner": { "login": "acme" } }
+        }
+      ]
+    },
+    "asked": {
+      "issueCount": 2,
+      "pageInfo": { "hasNextPage": false, "endCursor": null },
+      "nodes": [
+        {
+          "__typename": "PullRequest",
+          "id": "PR_1",
+          "number": 1,
+          "updatedAt": "2026-01-02T00:00:00Z",
+          "repository": { "name": "web", "owner": { "login": "acme" } }
+        },
+        {
+          "__typename": "PullRequest",
+          "id": "PR_2",
+          "number": 2,
+          "updatedAt": "2026-01-03T00:00:00Z",
+          "repository": { "name": "web", "owner": { "login": "acme" } }
+        }
+      ]
+    },
+    "team": {
+      "issueCount": 1,
+      "pageInfo": { "hasNextPage": false, "endCursor": null },
+      "nodes": [
+        {
+          "__typename": "PullRequest",
+          "id": "PR_4",
+          "number": 4,
+          "updatedAt": "2026-01-04T00:00:00Z",
+          "repository": { "name": "tools", "owner": { "login": "acme" } }
+        }
+      ]
+    },
+    "involved": {
+      "issueCount": 2,
+      "pageInfo": { "hasNextPage": false, "endCursor": null },
+      "nodes": [
+        {
+          "__typename": "PullRequest",
+          "id": "PR_1",
+          "number": 1,
+          "updatedAt": "2026-01-02T00:00:00Z",
+          "repository": { "name": "web", "owner": { "login": "acme" } }
+        },
+        {
+          "__typename": "PullRequest",
+          "id": "PR_5",
+          "number": 5,
+          "updatedAt": "2026-01-05T00:00:00Z",
+          "repository": { "name": "web", "owner": { "login": "acme" } }
+        }
+      ]
+    },
+    "reviewed": {
+      "issueCount": 2,
+      "pageInfo": { "hasNextPage": false, "endCursor": null },
+      "nodes": [
+        null,
+        {
+          "__typename": "PullRequest",
+          "id": "PR_6",
+          "number": 6,
+          "updatedAt": "2026-01-06T00:00:00Z",
+          "repository": { "name": "api", "owner": { "login": "acme" } }
+        }
+      ]
+    }
+  }
+}

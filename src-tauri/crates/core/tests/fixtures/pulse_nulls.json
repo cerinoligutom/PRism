@@ -1,0 +1,33 @@
+{
+  "data": {
+    "nodes": [
+      null,
+      {
+        "id": "PR_2",
+        "updatedAt": null,
+        "state": "OPEN",
+        "isDraft": null,
+        "headRefOid": null,
+        "mergeable": null,
+        "mergeStateStatus": null,
+        "reviewDecision": null,
+        "autoMergeRequest": null,
+        "mergeQueueEntry": null,
+        "stackEntry": null,
+        "stack": null,
+        "statusCheckRollup": null,
+        "reviewThreads": {
+          "nodes": [
+            {
+              "id": "T_null",
+              "isResolved": null,
+              "isOutdated": null,
+              "resolvedBy": null
+            },
+            null
+          ]
+        }
+      }
+    ]
+  }
+}

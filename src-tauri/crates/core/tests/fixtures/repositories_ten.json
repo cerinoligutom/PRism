@@ -1,0 +1,14 @@
+{
+  "data": {
+    "repo0": { "pullRequests": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] } },
+    "repo1": { "pullRequests": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] } },
+    "repo2": { "pullRequests": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] } },
+    "repo3": { "pullRequests": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] } },
+    "repo4": { "pullRequests": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] } },
+    "repo5": { "pullRequests": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] } },
+    "repo6": { "pullRequests": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] } },
+    "repo7": { "pullRequests": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] } },
+    "repo8": { "pullRequests": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] } },
+    "repo9": { "pullRequests": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] } }
+  }
+}
