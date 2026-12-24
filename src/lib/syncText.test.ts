@@ -50,13 +50,24 @@ describe("sync problem sentences", () => {
     expect(syncProblemSentence("rate_limited", { resetsAt: at })).toBe(
       "GitHub is limiting requests. PRism will continue at 14:05.",
     );
-    expect(syncProblemSentence("keychain")).toContain("system keychain");
     expect(syncProblemSentence("unexpected")).toBe(
       "Something went wrong while syncing. PRism will try again soon.",
     );
     expect(unreadableSentence(["acme/secret#12", "acme/secret#40"])).toBe(
       "GitHub won't let PRism read acme/secret#12 and acme/secret#40.",
     );
+  });
+
+  it.each([
+    ["macos", "the macOS keychain"],
+    ["windows", "Windows Credential Manager"],
+    ["linux", "your desktop's keyring"],
+  ] as const)("names the sign-in store on %s", (os, name) => {
+    const sentence = syncProblemSentence("keychain", { os });
+    expect(sentence).toBe(
+      `PRism can't read its saved sign-ins from ${name}. Unlock it and PRism will try again.`,
+    );
+    if (os !== "macos") expect(sentence).not.toContain("keychain");
   });
 });
 

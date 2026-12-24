@@ -96,6 +96,7 @@ describe("AccountsPanel", () => {
     await flushPromises();
     expect(backendMock.renameAccount).toHaveBeenCalledWith(1, "Private");
     expect(wrapper.text()).toContain("Private");
+    expect(document.activeElement?.textContent?.trim()).toBe("Rename");
 
     await wrapper.findAll("button").find((button) => button.text() === "Rename")?.trigger("click");
     const second = wrapper.get('input[aria-label="Account name for ada"]');
@@ -103,6 +104,7 @@ describe("AccountsPanel", () => {
     await second.trigger("keydown", { key: "Escape" });
     await flushPromises();
     expect(backendMock.renameAccount).toHaveBeenCalledTimes(1);
+    expect(document.activeElement?.textContent?.trim()).toBe("Rename");
 
     await wrapper.findAll("button").find((button) => button.text() === "Rename")?.trigger("click");
     const third = wrapper.get('input[aria-label="Account name for ada"]');
@@ -177,5 +179,44 @@ describe("AccountsPanel", () => {
     expect(accounts.accounts).toEqual([ADA]);
     expect(toast.toasts.at(-1)?.message).toBe("ada is connected.");
     expect(document.querySelector(".dialog")).toBeNull();
+  });
+
+  it("submits the add form and starts signing in", async () => {
+    let resolveSignIn: (account: Account) => void = () => undefined;
+    backendMock.signIn.mockImplementation((_target, onPrompt) => {
+      onPrompt({
+        user_code: "WDJB-MJHT",
+        verification_uri: "https://github.com/login/device",
+      });
+      return new Promise<Account>((resolve) => {
+        resolveSignIn = resolve;
+      });
+    });
+    const { wrapper } = await setup();
+    await wrapper.findAll("button").find((button) =>
+      button.text().includes("Add an account"),
+    )?.trigger("click");
+    await flushPromises();
+    const form = document.querySelector("form");
+    expect(form).not.toBeNull();
+    const continueButton = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(".dialog__foot button"),
+    ).find((button) => button.textContent?.trim() === "Continue");
+    expect(continueButton?.getAttribute("type")).toBe("submit");
+    expect(continueButton?.getAttribute("form")).toBe(form?.id);
+    const input = document.querySelector<HTMLInputElement>(".dialog input");
+    if (input === null) throw new Error("missing name field");
+    input.value = "Work";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await nextTick();
+    form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await flushPromises();
+    expect(backendMock.signIn).toHaveBeenCalledWith(
+      { kind: "new", label: "Work" },
+      expect.any(Function),
+    );
+    expect(document.body.textContent).toContain("Enter this code on GitHub");
+    resolveSignIn(ADA);
+    await flushPromises();
   });
 });

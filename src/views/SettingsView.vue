@@ -78,17 +78,6 @@ const currentPanel = computed<Component>(
 </template>
 
 <style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 .settings {
   display: flex;
   flex-direction: column;
@@ -128,45 +117,6 @@ const currentPanel = computed<Component>(
   flex-direction: column;
   gap: 1px;
   min-height: 0;
-}
-
-.sidebar__link {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  height: 30px;
-  padding: 0 8px;
-  border-radius: var(--r-2);
-  color: var(--text-mute);
-  font-size: var(--fs-12);
-  font-weight: 500;
-  text-decoration: none;
-  min-width: 0;
-}
-
-.sidebar__link:hover {
-  background: var(--bg-3);
-  color: var(--text);
-}
-
-.sidebar__link .icon {
-  color: var(--text-faint);
-}
-
-.sidebar__link--active {
-  background: var(--bg-4);
-  color: var(--text-strong);
-}
-
-.sidebar__link--active .icon {
-  color: var(--accent);
-}
-
-.sidebar__link > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .settings__scroll {

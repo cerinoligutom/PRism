@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed } from "vue";
 import {
   Archive,
   ExternalLink,
@@ -12,7 +12,9 @@ import { backend } from "@/api";
 import type { Account, SyncStatus } from "@/api/types";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
+import PRismCallout from "@/components/ui/PRismCallout.vue";
 import PRismSelect from "@/components/ui/PRismSelect.vue";
+import { useNowEverySecond } from "@/composables/useNowSeconds";
 import { usePlatformModifier } from "@/composables/usePlatformModifier";
 import { archiveDaysChoices, syncIntervalChoices } from "@/lib/settingsChoices";
 import {
@@ -46,9 +48,7 @@ const settings = useSettingsStore();
 const sync = useSyncStore();
 const toast = useToastStore();
 const modifier = usePlatformModifier();
-
-const now = ref(Math.floor(Date.now() / 1000));
-let timer: number | null = null;
+const now = useNowEverySecond();
 
 const syncSeconds = computed(() =>
   syncIntervalChoices(settings.settings.sync_seconds).map((choice) => ({
@@ -108,17 +108,6 @@ async function reviewAccess(): Promise<void> {
   }
 }
 
-onMounted(() => {
-  if (typeof window === "undefined") return;
-  timer = window.setInterval(() => {
-    now.value = Math.floor(Date.now() / 1000);
-  }, 1000);
-});
-
-onBeforeUnmount(() => {
-  if (timer !== null) window.clearInterval(timer);
-  timer = null;
-});
 </script>
 
 <template>
@@ -211,35 +200,27 @@ onBeforeUnmount(() => {
         </PRismButton>
       </div>
     </SettingsOptions>
-    <div v-if="sync.unreadable.length > 0" class="callout callout--info hint-row">
-      <EyeOff class="icon" aria-hidden="true" />
-      <span>{{ unreadable }}</span>
-      <PRismButton size="sm" @click="reviewAccess">
-        Review access on GitHub
-        <ExternalLink class="icon icon--xs" aria-hidden="true" />
-      </PRismButton>
-    </div>
+    <PRismCallout
+      v-if="sync.unreadable.length > 0"
+      variant="info"
+      flat
+      class="hint-row"
+    >
+      <template #icon>
+        <EyeOff class="icon" aria-hidden="true" />
+      </template>
+      {{ unreadable }}
+      <template #actions>
+        <PRismButton size="sm" @click="reviewAccess">
+          Review access on GitHub
+          <ExternalLink class="icon icon--xs" aria-hidden="true" />
+        </PRismButton>
+      </template>
+    </PRismCallout>
   </SettingsGroup>
 </template>
 
 <style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon--xs {
-  width: 12px;
-  height: 12px;
-  stroke-width: 2.5;
-}
-
 .account {
   display: flex;
   align-items: center;
@@ -310,35 +291,6 @@ onBeforeUnmount(() => {
 
 .allowance__bar i.allowance__bar--warning {
   background: var(--warning);
-}
-
-.callout {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: var(--r-3);
-  font-size: var(--fs-12);
-  line-height: 1.45;
-  background: var(--warning-bg);
-  color: var(--text);
-}
-
-.callout > .icon {
-  color: var(--warning);
-}
-
-.callout--info {
-  background: var(--info-bg);
-}
-
-.callout--info > .icon {
-  color: var(--info);
-}
-
-.callout .btn {
-  margin-left: auto;
-  flex: none;
 }
 
 .hint-row {

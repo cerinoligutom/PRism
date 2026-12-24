@@ -91,4 +91,78 @@ describe("settings store", () => {
     expect(toast.toasts).toHaveLength(1);
     expect(toast.toasts[0]?.variant).toBe("danger");
   });
+
+  it("queues saves, sends the screen state and only takes the last answer", async () => {
+    const initial = settings();
+    backendMock.getSettings.mockResolvedValue(initial);
+    const first = deferred<Settings>();
+    const second = deferred<Settings>();
+    backendMock.saveSettings
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const store = useSettingsStore();
+    await store.load();
+
+    const saveA = store.save({ recent_days: 7 });
+    const saveB = store.save({ sync_seconds: 30 });
+    expect(store.settings.recent_days).toBe(7);
+    expect(store.settings.sync_seconds).toBe(30);
+    expect(backendMock.saveSettings).toHaveBeenCalledTimes(1);
+    expect(backendMock.saveSettings.mock.calls[0]?.[0]).toMatchObject({
+      recent_days: 7,
+      sync_seconds: 60,
+    });
+
+    first.resolve(settings({ recent_days: 7 }));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(backendMock.saveSettings).toHaveBeenCalledTimes(2);
+    expect(backendMock.saveSettings.mock.calls[1]?.[0]).toMatchObject({
+      recent_days: 7,
+      sync_seconds: 30,
+    });
+    expect(store.settings.recent_days).toBe(7);
+    expect(store.settings.sync_seconds).toBe(30);
+
+    second.resolve(settings({ recent_days: 7, sync_seconds: 30 }));
+    expect(await saveA).toBe(true);
+    expect(await saveB).toBe(true);
+    expect(store.settings).toEqual(settings({ recent_days: 7, sync_seconds: 30 }));
+  });
+
+  it("reloads the backend state after a failure without dropping a queued change", async () => {
+    const initial = settings();
+    backendMock.getSettings
+      .mockResolvedValueOnce(initial)
+      .mockResolvedValueOnce(initial);
+    const first = deferred<Settings>();
+    const second = deferred<Settings>();
+    backendMock.saveSettings
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const store = useSettingsStore();
+    const toast = useToastStore();
+    await store.load();
+
+    const saveA = store.save({ recent_days: 7 });
+    const saveB = store.save({ sync_seconds: 30 });
+    first.reject(new Error("disk full"));
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(store.settings.recent_days).toBe(30);
+    expect(store.settings.sync_seconds).toBe(30);
+    expect(backendMock.saveSettings).toHaveBeenCalledTimes(2);
+    expect(backendMock.saveSettings.mock.calls[1]?.[0]).toMatchObject({
+      recent_days: 30,
+      sync_seconds: 30,
+    });
+    expect(toast.toasts).toHaveLength(1);
+
+    second.resolve(settings({ recent_days: 30, sync_seconds: 30 }));
+    expect(await saveA).toBe(false);
+    expect(await saveB).toBe(true);
+    expect(store.settings).toEqual(settings({ recent_days: 30, sync_seconds: 30 }));
+  });
 });

@@ -70,22 +70,6 @@ function onChange(value: unknown): void {
 </template>
 
 <style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon--sm {
-  width: 14px;
-  height: 14px;
-}
-
 .select {
   position: relative;
   display: inline-flex;
@@ -164,14 +148,4 @@ function onChange(value: unknown): void {
   color: var(--accent);
 }
 
-.prism-select__indicator .icon {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
 </style>

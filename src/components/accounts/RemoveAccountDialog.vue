@@ -4,6 +4,7 @@ import { computed, ref, watch } from "vue";
 import type { Account } from "@/api/types";
 import PRismConfirmDialog from "@/components/ui/PRismConfirmDialog.vue";
 import { accountErrorInfo } from "@/lib/accountErrors";
+import { detectOs, keychainName } from "@/lib/platform";
 import { useAccountsStore } from "@/stores/accounts";
 
 interface Props {
@@ -17,6 +18,7 @@ const open = defineModel<boolean>("open", { required: true });
 const emit = defineEmits<{ removed: [accountId: number] }>();
 
 const accounts = useAccountsStore();
+const keychain = keychainName(detectOs());
 const errorMessage = ref<string | null>(null);
 const busy = ref(false);
 
@@ -58,7 +60,7 @@ async function confirm(): Promise<void> {
     <template #description>
       <span v-if="account">
         PRism forgets {{ account.login }}'s pull requests, what you've seen, done and
-        archived, and the sign-in in the keychain. Nothing changes on GitHub.
+        archived, and the sign-in in {{ keychain }}. Nothing changes on GitHub.
       </span>
     </template>
     <p v-if="errorMessage !== null" class="remove-account__error" role="alert">

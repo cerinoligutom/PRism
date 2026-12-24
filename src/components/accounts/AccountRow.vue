@@ -25,6 +25,7 @@ const accounts = useAccountsStore();
 const editing = ref(false);
 const draft = ref("");
 const renameInput = ref<HTMLInputElement | null>(null);
+const renameButton = ref<{ $el?: unknown } | null>(null);
 
 const problem = computed(() => props.status?.problem ?? null);
 const signedOut = computed(() => problem.value === "signed_out");
@@ -55,9 +56,17 @@ function startRename(): void {
   });
 }
 
+function focusRenameButton(): void {
+  void nextTick(() => {
+    const element = renameButton.value?.$el;
+    if (element instanceof HTMLElement) element.focus();
+  });
+}
+
 async function commitRename(): Promise<void> {
   if (!editing.value) return;
   editing.value = false;
+  focusRenameButton();
   const value = draft.value;
   if (value.trim() === props.account.label) return;
   await accounts.renameAccount(props.account.id, value);
@@ -66,6 +75,7 @@ async function commitRename(): Promise<void> {
 function cancelRename(): void {
   editing.value = false;
   draft.value = props.account.label;
+  focusRenameButton();
 }
 </script>
 
@@ -104,7 +114,13 @@ function cancelRename(): void {
       </div>
     </div>
     <div class="account__actions">
-      <PRismButton v-if="!editing" variant="ghost" size="sm" @click="startRename">
+      <PRismButton
+        v-if="!editing"
+        ref="renameButton"
+        variant="ghost"
+        size="sm"
+        @click="startRename"
+      >
         Rename
       </PRismButton>
       <PRismButton
@@ -122,23 +138,6 @@ function cancelRename(): void {
 </template>
 
 <style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon--xs {
-  width: 12px;
-  height: 12px;
-  stroke-width: 2.5;
-}
-
 .account {
   display: flex;
   align-items: center;

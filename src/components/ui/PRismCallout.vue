@@ -5,13 +5,20 @@ type CalloutVariant = "accent" | "info" | "warning" | "danger";
 
 interface Props {
   variant?: CalloutVariant;
+  /** Flat, borderless callout with normal text colour, for inline notices. */
+  flat?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   variant: "accent",
+  flat: false,
 });
 
-const classes = computed(() => ["callout", `callout--${props.variant}`]);
+const classes = computed(() => [
+  "callout",
+  `callout--${props.variant}`,
+  { "callout--flat": props.flat },
+]);
 </script>
 
 <template>
@@ -21,6 +28,9 @@ const classes = computed(() => ["callout", `callout--${props.variant}`]);
     </span>
     <div class="callout__body">
       <slot />
+    </div>
+    <div v-if="$slots.actions" class="callout__actions">
+      <slot name="actions" />
     </div>
   </div>
 </template>
@@ -44,6 +54,16 @@ const classes = computed(() => ["callout", `callout--${props.variant}`]);
 
 .callout__body {
   flex: 1;
+  min-width: 0;
+}
+
+.callout__actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  flex-wrap: wrap;
 }
 
 .callout__body :deep(strong) {
@@ -89,5 +109,20 @@ const classes = computed(() => ["callout", `callout--${props.variant}`]);
 
 .callout--danger .callout__icon {
   color: var(--danger);
+}
+
+.callout--flat {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 0;
+  font-size: var(--fs-12);
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.callout--flat .callout__icon {
+  margin-top: 0;
 }
 </style>

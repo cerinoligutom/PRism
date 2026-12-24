@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import type { AppInfo } from "@/api/types";
 import { appInfoCopyLine, appInfoLine, builtDateText } from "./appInfo";
-import { detectOs, notificationOptionText, osDisplayName } from "./platform";
+import {
+  detectOs,
+  keychainName,
+  notificationOptionText,
+  osDisplayName,
+} from "./platform";
+import { readOnlyText } from "./signIn";
 
 const INFO: AppInfo = {
   version: "2.0.0",
@@ -46,6 +52,21 @@ describe("about text", () => {
     );
     expect(notificationOptionText("linux")).toContain(
       "the settings of your desktop",
+    );
+  });
+
+  it("names the place sign-ins are kept on each system", () => {
+    expect(keychainName("macos")).toBe("the macOS keychain");
+    expect(keychainName("windows")).toBe("Windows Credential Manager");
+    expect(keychainName("linux")).toBe("your desktop's keyring");
+    expect(readOnlyText("macos")).toBe(
+      "PRism only reads. Replying, reviewing and merging stay on GitHub. Your sign-in is kept in the macOS keychain.",
+    );
+    expect(readOnlyText("windows")).toBe(
+      "PRism only reads. Replying, reviewing and merging stay on GitHub. Your sign-in is kept in Windows Credential Manager.",
+    );
+    expect(readOnlyText("linux")).toBe(
+      "PRism only reads. Replying, reviewing and merging stay on GitHub. Your sign-in is kept in your desktop's keyring.",
     );
   });
 });

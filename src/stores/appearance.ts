@@ -14,15 +14,6 @@ export interface AccentHue {
   readonly c: number;
 }
 
-export const ACCENT_PRESETS: Record<string, AccentHue> = {
-  magenta: { h: 320, c: 0.14 },
-  violet: { h: 270, c: 0.18 },
-  green: { h: 145, c: 0.18 },
-  red: { h: 25, c: 0.18 },
-  amber: { h: 80, c: 0.15 },
-  blue: { h: 240, c: 0.12 },
-};
-
 export interface NamedAccentPreset extends AccentHue {
   readonly name: string;
 }
@@ -201,10 +192,6 @@ export const useAppearanceStore = defineStore("appearance", () => {
     applyToDocument();
   }
 
-  function commitAccentHue(hue: number): void {
-    setAccentHue(hue);
-  }
-
   return {
     mode,
     density,
@@ -215,6 +202,5 @@ export const useAppearanceStore = defineStore("appearance", () => {
     setAccent,
     setAccentHue,
     previewAccentHue,
-    commitAccentHue,
   };
 });

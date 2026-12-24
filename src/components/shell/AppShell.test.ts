@@ -14,6 +14,7 @@ import type {
 } from "@/api/types";
 import { SECTION_ORDER } from "@/lib/sections";
 import { makeTestRow } from "@/lib/testFixtures";
+import { useAccountsStore } from "@/stores/accounts";
 import AppShell from "./AppShell.vue";
 
 const handlers = vi.hoisted(() => new Map<string, (payload: unknown) => void>());
@@ -108,6 +109,7 @@ async function setup(
 ) {
   const pinia = createPinia();
   setActivePinia(pinia);
+  const accountsStore = useAccountsStore();
   backendMock.listAccounts.mockResolvedValue(options.accounts ?? [ADA]);
   backendMock.getInbox.mockResolvedValue(
     options.inbox ?? { revision: 1, rows: [], new_count: 0 },
@@ -136,7 +138,7 @@ async function setup(
   mounted.push(wrapper);
   await flushPromises();
   await settle();
-  return { wrapper, router };
+  return { wrapper, router, accounts: accountsStore };
 }
 
 describe("AppShell", () => {
@@ -226,11 +228,22 @@ describe("AppShell", () => {
     );
   });
 
-  it("shows no sidebar on welcome and moves there without an account", async () => {
-    const { wrapper, router } = await setup({ accounts: [] });
+  it("shows no sidebar on welcome", async () => {
+    const { wrapper, router } = await setup({ accounts: [], path: "/welcome" });
     expect(router.currentRoute.value.path).toBe("/welcome");
     expect(wrapper.find("nav.sidebar").exists()).toBe(false);
     expect(wrapper.find(".shell--welcome").exists()).toBe(true);
     expect(backendMock.getAppInfo).not.toHaveBeenCalled();
+  });
+
+  it("moves between welcome and inbox when the first account appears or the last goes", async () => {
+    const { router, accounts } = await setup({ accounts: [], path: "/welcome" });
+    expect(router.currentRoute.value.path).toBe("/welcome");
+    accounts.accounts = [ADA];
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe("/");
+    accounts.accounts = [];
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe("/welcome");
   });
 });

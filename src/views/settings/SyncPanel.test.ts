@@ -77,9 +77,12 @@ async function setup(statuses: SyncStatus[]) {
   await router.push("/settings/sync");
   await router.isReady();
   const wrapper = mount(SyncPanel, { global: { plugins: [pinia, router] } });
+  mounted.push(wrapper);
   await flushPromises();
   return { wrapper, sync: useSyncStore() };
 }
+
+const mounted: Array<ReturnType<typeof mount>> = [];
 
 describe("SyncPanel", () => {
   beforeEach(() => {
@@ -93,6 +96,7 @@ describe("SyncPanel", () => {
   });
 
   afterEach(() => {
+    for (const wrapper of mounted.splice(0)) wrapper.unmount();
     vi.useRealTimers();
   });
 

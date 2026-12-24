@@ -3,19 +3,19 @@ import { computed } from "vue";
 import { RefreshCw } from "@lucide/vue";
 
 import type { SyncProblem } from "@/api/types";
-import { useNowSeconds } from "@/composables/useNowSeconds";
+import { useNowEverySecond } from "@/composables/useNowSeconds";
 import { formatShortTime } from "@/lib/format";
 import { useSyncStore } from "@/stores/sync";
 
 const sync = useSyncStore();
-const now = useNowSeconds();
+const now = useNowEverySecond();
 
 const PROBLEM_WORDS: Record<SyncProblem, string> = {
   signed_out: "Sign in again",
   offline: "Offline",
   outage: "GitHub is down",
   rate_limited: "Rate limited",
-  keychain: "Keychain unavailable",
+  keychain: "Can't read the sign-in",
   unexpected: "Sync failed",
 };
 
@@ -64,7 +64,6 @@ const busy = computed<boolean>(() => {
 </template>
 
 <style scoped>
-
 .sync {
   display: flex;
   align-items: center;

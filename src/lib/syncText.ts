@@ -1,11 +1,13 @@
 import type { Budget, SyncProblem, SyncStatus } from "@/api/types";
 import { joinNames } from "@/lib/asks";
 import { formatClock, formatShortTime } from "@/lib/format";
+import { detectOs, keychainName, type OsName } from "@/lib/platform";
 
 export interface SyncProblemContext {
   readonly login?: string | null;
   readonly lastSyncedAt?: number | null;
   readonly resetsAt?: number | null;
+  readonly os?: OsName;
 }
 
 /** The wording for a sync problem, shared by every surface that names one. */
@@ -35,7 +37,7 @@ export function syncProblemSentence(
         : `GitHub is limiting requests. PRism will continue at ${formatClock(at)}.`;
     }
     case "keychain":
-      return "PRism can't read its saved sign-ins from the system keychain. Unlock it and PRism will try again.";
+      return `PRism can't read its saved sign-ins from ${keychainName(context.os ?? detectOs())}. Unlock it and PRism will try again.`;
     case "unexpected":
       return "Something went wrong while syncing. PRism will try again soon.";
   }

@@ -5,16 +5,18 @@ import { CircleX, Copy, LoaderCircle } from "@lucide/vue";
 import { backend } from "@/api";
 import type { Account, SignInPrompt, SignInTarget } from "@/api/types";
 import PRismButton from "@/components/ui/PRismButton.vue";
+import PRismCallout from "@/components/ui/PRismCallout.vue";
 import { accountErrorInfo } from "@/lib/accountErrors";
+import { detectOs } from "@/lib/platform";
 import {
   CODE_TEXT,
   CODE_TITLE,
   COPIED_TEXT,
   COPY_FAILED_TEXT,
-  READ_ONLY_TEXT,
   WELCOME_TEXT,
   WELCOME_TITLE,
   codeGroups,
+  readOnlyText,
 } from "@/lib/signIn";
 import { useAccountsStore } from "@/stores/accounts";
 import { useToastStore } from "@/stores/toast";
@@ -47,6 +49,7 @@ type Handoff = "none" | "copied" | "copy_failed";
 
 const accounts = useAccountsStore();
 const toast = useToastStore();
+const readOnly = readOnlyText(detectOs());
 const phase = ref<Phase>({ kind: "start" });
 const handoff = ref<Handoff>("none");
 const opened = ref(false);
@@ -175,7 +178,7 @@ onMounted(() => {
           <LoaderCircle class="icon icon--sm sign-in__spinner" aria-hidden="true" />
           Getting a code from GitHub
         </span>
-        <p v-if="layout === 'welcome'" class="welcome__small">{{ READ_ONLY_TEXT }}</p>
+        <p v-if="layout === 'welcome'" class="welcome__small">{{ readOnly }}</p>
       </template>
 
       <template v-else-if="phase.kind === 'code'">
@@ -211,10 +214,12 @@ onMounted(() => {
       </template>
 
       <template v-else>
-        <div class="callout callout--danger" role="alert">
-          <CircleX class="icon" aria-hidden="true" />
-          <span>{{ phase.message }}</span>
-        </div>
+        <PRismCallout variant="danger" flat class="sign-in__callout" role="alert">
+          <template #icon>
+            <CircleX class="icon" aria-hidden="true" />
+          </template>
+          {{ phase.message }}
+        </PRismCallout>
         <PRismButton
           v-if="phase.retryable"
           variant="primary"
@@ -229,22 +234,6 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon--sm {
-  width: 14px;
-  height: 14px;
-}
-
 .sign-in {
   display: flex;
   flex-direction: column;
@@ -337,30 +326,9 @@ onMounted(() => {
   animation: sign-in-spin 1.1s linear infinite;
 }
 
-.callout {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: var(--r-3);
-  font-size: var(--fs-12);
-  line-height: 1.45;
-  background: var(--warning-bg);
-  color: var(--text);
-  text-align: left;
+.sign-in__callout {
   width: 100%;
-}
-
-.callout > .icon {
-  color: var(--warning);
-}
-
-.callout--danger {
-  background: var(--danger-bg);
-}
-
-.callout--danger > .icon {
-  color: var(--danger);
+  text-align: left;
 }
 
 @keyframes sign-in-spin {

@@ -9,7 +9,8 @@ import AddAccountDialog from "@/components/accounts/AddAccountDialog.vue";
 import RemoveAccountDialog from "@/components/accounts/RemoveAccountDialog.vue";
 import SignInAgainDialog from "@/components/accounts/SignInAgainDialog.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
-import { useNowSeconds } from "@/composables/useNowSeconds";
+import { useNowEverySecond } from "@/composables/useNowSeconds";
+import { detectOs, keychainName } from "@/lib/platform";
 import { useAccountsStore } from "@/stores/accounts";
 import { useSyncStore } from "@/stores/sync";
 import { useToastStore } from "@/stores/toast";
@@ -20,7 +21,8 @@ import SettingsOptions from "@/views/settings/SettingsOptions.vue";
 const accounts = useAccountsStore();
 const sync = useSyncStore();
 const toast = useToastStore();
-const now = useNowSeconds();
+const now = useNowEverySecond();
+const keychain = keychainName(detectOs());
 
 const addOpen = ref(false);
 const signInOpen = ref(false);
@@ -91,7 +93,7 @@ async function reviewAccess(): Promise<void> {
     <SettingsOptions>
       <SettingsOption
         :icon="KeyRound"
-        name="Your sign-ins are in the macOS keychain"
+        :name="`Your sign-ins are in ${keychain}`"
         text="They never leave this computer, except to GitHub itself"
       />
       <SettingsOption
@@ -120,22 +122,3 @@ async function reviewAccess(): Promise<void> {
     :account="removeAccount"
   />
 </template>
-
-<style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon--xs {
-  width: 12px;
-  height: 12px;
-  stroke-width: 2.5;
-}
-</style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, useId, watch } from "vue";
 
 import type { Account } from "@/api/types";
 import SignInFlow from "@/components/accounts/SignInFlow.vue";
@@ -13,6 +13,7 @@ const emit = defineEmits<{ connected: [account: Account] }>();
 
 const step = ref<"form" | "code">("form");
 const name = ref("");
+const formId = useId();
 
 const title = computed(() =>
   step.value === "form" ? "Add an account" : "Enter this code on GitHub",
@@ -36,20 +37,22 @@ function onSignedIn(account: Account): void {
 <template>
   <PRismDialog v-model:open="open" :title="title">
     <template v-if="step === 'form'">
-      <p class="account-dialog__text">
-        Sign out of GitHub in your browser first, or switch to the other account
-        there. GitHub connects the one that's signed in.
-      </p>
-      <label class="field">
-        Name
-        <PRismInput
-          v-model="name"
-          placeholder="Such as Work"
-          autocomplete="off"
-          :spellcheck="false"
-        />
-        <small>Without a name PRism shows the login.</small>
-      </label>
+      <form :id="formId" @submit.prevent="continueToCode">
+        <p class="account-dialog__text">
+          Sign out of GitHub in your browser first, or switch to the other account
+          there. GitHub connects the one that's signed in.
+        </p>
+        <label class="field">
+          Name
+          <PRismInput
+            v-model="name"
+            placeholder="Such as Work"
+            autocomplete="off"
+            :spellcheck="false"
+          />
+          <small>Without a name PRism shows the login.</small>
+        </label>
+      </form>
     </template>
     <SignInFlow
       v-else
@@ -60,7 +63,9 @@ function onSignedIn(account: Account): void {
     />
     <template v-if="step === 'form'" #footer>
       <PRismButton @click="open = false">Cancel</PRismButton>
-      <PRismButton variant="primary" @click="continueToCode">Continue</PRismButton>
+      <PRismButton variant="primary" type="submit" :form="formId">
+        Continue
+      </PRismButton>
     </template>
   </PRismDialog>
 </template>

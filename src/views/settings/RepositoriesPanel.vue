@@ -227,17 +227,13 @@ watch(
           {{ view.hiddenOthers }} more. Search to find them.
         </div>
 
-        <div v-if="view.candidate !== null" class="option option--short">
-          <Plus class="icon" aria-hidden="true" />
-          <div class="option__main">
-            <div class="option__name">
+        <SettingsOption v-if="view.candidate !== null" :icon="Plus" short>
+          <template #name>
               <button type="button" class="track-button" @click="trackCandidate">
                 Track {{ view.candidate.slug }}
               </button>
-            </div>
-          </div>
-          <div class="option__control"></div>
-        </div>
+          </template>
+        </SettingsOption>
       </template>
       <div v-if="refreshing" class="options__more" role="status">
         Asking GitHub for your repositories
@@ -247,28 +243,6 @@ watch(
 </template>
 
 <style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon--sm {
-  width: 14px;
-  height: 14px;
-}
-
-.icon--xs {
-  width: 12px;
-  height: 12px;
-  stroke-width: 2.5;
-}
-
 .find {
   display: flex;
   gap: 8px;
@@ -342,36 +316,6 @@ watch(
 
 .option + .option {
   border-top: 1px solid var(--border-1);
-}
-
-.option > .icon {
-  color: var(--text-faint);
-}
-
-.option__main {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.option__name {
-  font-size: var(--fs-12);
-  font-weight: 500;
-  color: var(--text-strong);
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.option__control {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.option--short {
-  min-height: 40px;
-  padding-block: 5px;
 }
 
 .track-button {

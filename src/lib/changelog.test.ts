@@ -74,4 +74,56 @@ describe("changelog parsing", () => {
     expect(renderMarkdown("")).toBe("");
     expect(entriesSinceCurrent(null, "2.0.0")).toEqual([]);
   });
+
+  it("finds what is new in 2.0.0 in the bundled file, released or not", () => {
+    const entries = entriesSinceCurrent("1.9.0", "2.0.0");
+    expect(entries.map((entry) => entry.version)).toEqual(["2.0.0"]);
+    expect(entries[0]?.body).toContain("The inbox.");
+  });
+
+  it("takes Unreleased for the running version while that has no section of its own", () => {
+    const raw = `## [Unreleased]
+
+### Added
+
+- New work.
+
+## [1.9.0] - 2026-11-01
+
+### Added
+
+- Older work.
+`;
+    const since = sectionsSince(
+      parseChangelog(raw, { includeUnreleased: true }),
+      "1.9.0",
+      "2.0.0",
+    );
+    expect(since).toHaveLength(1);
+    expect(since[0]?.body).toContain("New work.");
+    expect(changelogMarkdown(since)).toContain("## v2.0.0");
+    expect(changelogMarkdown(since)).not.toContain("Unreleased");
+  });
+
+  it("uses a released 2.0.0 section and leaves Unreleased out once it exists", () => {
+    const raw = `## [Unreleased]
+
+### Added
+
+- Later work.
+
+## [2.0.0] - 2026-12-24
+
+### Added
+
+- Shipped work.
+`;
+    const entries = parseChangelog(raw, { includeUnreleased: true });
+    const since = sectionsSince(entries, "1.9.0", "2.0.0");
+    expect(since).toHaveLength(1);
+    expect(since[0]?.version).toBe("2.0.0");
+    expect(since[0]?.date).toBe("2026-12-24");
+    expect(since[0]?.body).toContain("Shipped work.");
+    expect(since[0]?.body).not.toContain("Later work.");
+  });
 });

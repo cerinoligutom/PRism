@@ -17,14 +17,30 @@ describe("accountErrorInfo", () => {
       false,
     ],
     ["not_found", "This account isn't connected any more.", false],
-    [
-      "keychain_denied",
-      "The keychain refused access. Allow it for PRism and try again.",
-      true,
-    ],
     ["internal", "Something went wrong. Try again.", true],
   ] as const)("describes %s", (kind, message, retryable) => {
-    expect(accountErrorInfo({ kind })).toEqual({ message, retryable });
+    expect(accountErrorInfo({ kind }, "macos")).toEqual({ message, retryable });
+  });
+
+  it.each([
+    ["macos", "the macOS keychain", "The macOS keychain"],
+    ["windows", "Windows Credential Manager", "Windows Credential Manager"],
+    ["linux", "your desktop's keyring", "Your desktop's keyring"],
+  ] as const)("names the sign-in store on %s", (os, name, capitalised) => {
+    expect(accountErrorInfo({ kind: "keychain_unavailable", hint: "Unlock it." }, os)).toEqual({
+      message: `PRism can't reach ${name}. Unlock it.`,
+      retryable: true,
+    });
+    expect(accountErrorInfo({ kind: "keychain_denied" }, os)).toEqual({
+      message: `${capitalised} refused access. Allow it for PRism and try again.`,
+      retryable: true,
+    });
+    expect(accountErrorMessage({ kind: "keychain_denied" }, os)).toBe(
+      `${capitalised} refused access. Allow it for PRism and try again.`,
+    );
+    if (os !== "macos") {
+      expect(accountErrorMessage({ kind: "keychain_denied" }, os)).not.toContain("keychain");
+    }
   });
 
   it("fills in the values in refused, scopes, login and keychain errors", () => {
@@ -49,9 +65,9 @@ describe("accountErrorInfo", () => {
       retryable: true,
     });
     expect(
-      accountErrorInfo({ kind: "keychain_unavailable", hint: "Unlock it." }),
+      accountErrorInfo({ kind: "keychain_unavailable", hint: "Unlock it." }, "macos"),
     ).toEqual({
-      message: "PRism can't reach the system's keychain. Unlock it.",
+      message: "PRism can't reach the macOS keychain. Unlock it.",
       retryable: true,
     });
   });

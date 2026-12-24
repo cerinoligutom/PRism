@@ -29,17 +29,6 @@ withDefaults(defineProps<Props>(), {
 </template>
 
 <style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 .option {
   display: flex;
   align-items: center;

@@ -25,6 +25,17 @@ export function osDisplayName(os: string): string {
   }
 }
 
+export function keychainName(os: OsName): string {
+  switch (os) {
+    case "macos":
+      return "the macOS keychain";
+    case "windows":
+      return "Windows Credential Manager";
+    case "linux":
+      return "your desktop's keyring";
+  }
+}
+
 export function notificationOptionText(os: OsName): string {
   const base = "For everything that gets a dot, while you're not looking at PRism.";
   switch (os) {

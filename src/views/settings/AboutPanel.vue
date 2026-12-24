@@ -17,6 +17,7 @@ import { backend } from "@/api";
 import type { AppInfo } from "@/api/types";
 import WhatsNewDialog from "@/components/updates/WhatsNewDialog.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
+import PRismCallout from "@/components/ui/PRismCallout.vue";
 import PRismLogo from "@/components/ui/PRismLogo.vue";
 import PRismSwitch from "@/components/ui/PRismSwitch.vue";
 import { useNowSeconds } from "@/composables/useNowSeconds";
@@ -62,7 +63,7 @@ const updateCallout = computed(() => {
     return {
       kind: "available" as const,
       version: state.value.update.version,
-      installed: state.value.kind === "installing",
+      installing: state.value.kind === "installing",
     };
   }
   if (state.value.kind === "install_failed") {
@@ -81,13 +82,7 @@ const statusName = computed<string>(() => {
       return "Checking for updates";
     case "up_to_date":
       return "PRism is up to date";
-    case "nothing":
-      return `PRism ${currentVersion.value} is running`.trim();
-    case "available":
-    case "installing":
-    case "install_failed":
-      return `PRism ${currentVersion.value} is running`.trim();
-    case "check_failed":
+    default:
       return `PRism ${currentVersion.value} is running`.trim();
   }
 });
@@ -181,53 +176,65 @@ onMounted(async () => {
   </div>
 
   <SettingsGroup title="Updates">
-    <div
+    <PRismCallout
       v-if="updateCallout?.kind === 'available'"
-      class="callout callout--info hint-row"
+      variant="info"
+      flat
+      class="hint-row"
       role="status"
     >
-      <CircleArrowUp class="icon" aria-hidden="true" />
+      <template #icon>
+        <CircleArrowUp class="icon" aria-hidden="true" />
+      </template>
       <span>
         <b>PRism {{ updateCallout.version }} is available.</b>
         Installing it restarts PRism.
       </span>
-      <PRismButton size="sm" variant="ghost" @click="openUpdateNotes">
-        What's new
-      </PRismButton>
-      <PRismButton
-        size="sm"
-        variant="primary"
-        :disabled="updateCallout.installed"
-        :aria-busy="updateCallout.installed"
-        @click="updates.install()"
-      >
-        <LoaderCircle
-          v-if="updateCallout.installed"
-          class="icon icon--xs spinner"
-          aria-hidden="true"
-        />
-        Install and restart
-      </PRismButton>
-    </div>
+      <template #actions>
+        <PRismButton size="sm" variant="ghost" @click="openUpdateNotes">
+          What's new
+        </PRismButton>
+        <PRismButton
+          size="sm"
+          variant="primary"
+          :disabled="updateCallout.installing"
+          :aria-busy="updateCallout.installing"
+          @click="updates.install()"
+        >
+          <LoaderCircle
+            v-if="updateCallout.installing"
+            class="icon icon--xs spinner"
+            aria-hidden="true"
+          />
+          Install and restart
+        </PRismButton>
+      </template>
+    </PRismCallout>
 
-    <div
+    <PRismCallout
       v-else-if="updateCallout?.kind === 'failed'"
-      class="callout callout--danger hint-row"
+      variant="danger"
+      flat
+      class="hint-row"
       role="alert"
     >
-      <CircleAlert class="icon" aria-hidden="true" />
+      <template #icon>
+        <CircleAlert class="icon" aria-hidden="true" />
+      </template>
       <span>{{ updateCallout.message }}</span>
-      <PRismButton size="sm" variant="ghost" @click="openUpdateNotes">
-        What's new
-      </PRismButton>
-      <PRismButton size="sm" variant="primary" @click="updates.install()">
-        Try again
-      </PRismButton>
-      <PRismButton size="sm" @click="openUrl(PRISM_RELEASES_URL)">
-        Download from GitHub
-        <ExternalLink class="icon icon--xs" aria-hidden="true" />
-      </PRismButton>
-    </div>
+      <template #actions>
+        <PRismButton size="sm" variant="ghost" @click="openUpdateNotes">
+          What's new
+        </PRismButton>
+        <PRismButton size="sm" variant="primary" @click="updates.install()">
+          Try again
+        </PRismButton>
+        <PRismButton size="sm" @click="openUrl(PRISM_RELEASES_URL)">
+          Download from GitHub
+          <ExternalLink class="icon icon--xs" aria-hidden="true" />
+        </PRismButton>
+      </template>
+    </PRismCallout>
 
     <SettingsOptions>
       <SettingsOption
@@ -315,23 +322,6 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon--xs {
-  width: 12px;
-  height: 12px;
-  stroke-width: 2.5;
-}
-
 .about {
   display: flex;
   align-items: center;
@@ -363,48 +353,6 @@ onMounted(async () => {
   font-size: var(--fs-11);
   line-height: 1.45;
   color: var(--text-faint);
-}
-
-.callout {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: var(--r-3);
-  font-size: var(--fs-12);
-  line-height: 1.45;
-  background: var(--warning-bg);
-  color: var(--text);
-}
-
-.callout > .icon {
-  color: var(--warning);
-}
-
-.callout--info {
-  background: var(--info-bg);
-}
-
-.callout--info > .icon {
-  color: var(--info);
-}
-
-.callout--danger {
-  background: var(--danger-bg);
-}
-
-.callout--danger > .icon {
-  color: var(--danger);
-}
-
-.callout .btn {
-  margin-left: auto;
-  flex: none;
-}
-
-.callout .btn + .btn {
-  margin-left: 0;
 }
 
 .hint-row {

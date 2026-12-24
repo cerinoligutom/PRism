@@ -88,7 +88,7 @@ describe("AppearancePanel", () => {
       window.localStorage.getItem("prism:appearance:v1") ?? "{}",
     );
     expect(stored).toMatchObject({ accent: { h: 320, c: 0.14 } });
-    appearance.commitAccentHue(100);
+    appearance.setAccentHue(100);
     await nextTick();
     const committed: unknown = JSON.parse(
       window.localStorage.getItem("prism:appearance:v1") ?? "{}",

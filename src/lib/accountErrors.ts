@@ -1,3 +1,5 @@
+import { detectOs, keychainName, type OsName } from "@/lib/platform";
+
 const SOMETHING_WRONG = "Something went wrong. Try again.";
 
 export interface AccountErrorInfo {
@@ -18,7 +20,10 @@ function text(value: unknown, fallback = ""): string {
  * person, and say whether trying again can help. `cancelled` returns null
  * because choosing to stop isn't a failure to report.
  */
-export function accountErrorInfo(error: unknown): AccountErrorInfo | null {
+export function accountErrorInfo(
+  error: unknown,
+  os: OsName = detectOs(),
+): AccountErrorInfo | null {
   if (!isRecord(error)) return { message: SOMETHING_WRONG, retryable: true };
   const kind = text(error.kind);
   switch (kind) {
@@ -79,25 +84,29 @@ export function accountErrorInfo(error: unknown): AccountErrorInfo | null {
       return { message: "This account isn't connected any more.", retryable: false };
     case "keychain_unavailable": {
       const hint = text(error.hint).trim();
+      const base = `PRism can't reach ${keychainName(os)}.`;
       return {
-        message:
-          hint.length === 0
-            ? "PRism can't reach the system's keychain."
-            : `PRism can't reach the system's keychain. ${hint}`,
+        message: hint.length === 0 ? base : `${base} ${hint}`,
         retryable: true,
       };
     }
-    case "keychain_denied":
+    case "keychain_denied": {
+      const name = keychainName(os);
+      const capitalised = `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
       return {
-        message: "The keychain refused access. Allow it for PRism and try again.",
+        message: `${capitalised} refused access. Allow it for PRism and try again.`,
         retryable: true,
       };
+    }
     default:
       return { message: SOMETHING_WRONG, retryable: true };
   }
 }
 
 /** The sentence for an account failure, or null when it was cancelled. */
-export function accountErrorMessage(error: unknown): string | null {
-  return accountErrorInfo(error)?.message ?? null;
+export function accountErrorMessage(
+  error: unknown,
+  os?: OsName,
+): string | null {
+  return accountErrorInfo(error, os)?.message ?? null;
 }

@@ -8,7 +8,6 @@ import { useToastStore } from "@/stores/toast";
 const STORAGE_KEY = "prism:accounts:selected";
 
 function readSelected(): number | null {
-  if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw === null) return null;
@@ -20,7 +19,6 @@ function readSelected(): number | null {
 }
 
 function writeSelected(id: number | null): void {
-  if (typeof window === "undefined") return;
   if (id === null) window.localStorage.removeItem(STORAGE_KEY);
   else window.localStorage.setItem(STORAGE_KEY, String(id));
 }

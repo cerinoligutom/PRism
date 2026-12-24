@@ -36,27 +36,73 @@ function cloneSettings(value: Settings): Settings {
   };
 }
 
+function plain<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value));
+}
+
+interface SaveTask {
+  readonly seq: number;
+  readonly changes: Partial<Settings>;
+  readonly resolve: (ok: boolean) => void;
+}
+
 export const useSettingsStore = defineStore("settings", () => {
   const settings = ref<Settings>(defaultSettings());
   const loaded = ref(false);
   const toast = useToastStore();
+  const tasks: SaveTask[] = [];
+  let sequence = 0;
+  let draining = false;
 
   async function load(): Promise<void> {
     settings.value = await backend.getSettings();
     loaded.value = true;
   }
 
-  async function save(changes: Partial<Settings>): Promise<boolean> {
-    const previous = cloneSettings(settings.value);
-    settings.value = { ...settings.value, ...changes };
+  async function performSave(task: SaveTask): Promise<void> {
+    const snapshot = cloneSettings(settings.value);
     try {
-      settings.value = await backend.saveSettings(cloneSettings(settings.value));
-      return true;
+      const saved = await backend.saveSettings(snapshot);
+      if (task.seq === sequence) settings.value = cloneSettings(saved);
+      task.resolve(true);
     } catch {
-      settings.value = previous;
+      try {
+        const latest = cloneSettings(await backend.getSettings());
+        let next = latest;
+        for (const queued of tasks) {
+          next = { ...next, ...queued.changes };
+        }
+        settings.value = next;
+      } catch {
+        // Leave the screen as it is when the backend cannot be read either.
+      }
       toast.show("Couldn't save settings.", { variant: "danger" });
-      return false;
+      task.resolve(false);
     }
+  }
+
+  async function drain(): Promise<void> {
+    try {
+      while (tasks.length > 0) {
+        const task = tasks.shift();
+        if (task === undefined) break;
+        await performSave(task);
+      }
+    } finally {
+      draining = false;
+    }
+  }
+
+  function save(changes: Partial<Settings>): Promise<boolean> {
+    const stored = plain(changes);
+    settings.value = { ...settings.value, ...stored };
+    const seq = ++sequence;
+    return new Promise<boolean>((resolve) => {
+      tasks.push({ seq, changes: stored, resolve });
+      if (draining) return;
+      draining = true;
+      void drain();
+    });
   }
 
   return { settings, loaded, load, save };

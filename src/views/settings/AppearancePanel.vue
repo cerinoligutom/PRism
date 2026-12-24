@@ -50,7 +50,7 @@ function onHueCommit(value: number[] | undefined): void {
   const next = value?.[0];
   if (typeof next !== "number") return;
   hue.value = next;
-  appearance.commitAccentHue(next);
+  appearance.setAccentHue(next);
 }
 
 function isPresetOn(preset: { readonly h: number; readonly c: number }): boolean {
