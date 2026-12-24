@@ -17,16 +17,6 @@ pub struct AppInfo {
     pub arch: String,
 }
 
-/// Whether the system lets PRism show notifications.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-pub enum NotificationPermission {
-    /// The person hasn't been asked.
-    NotAsked,
-    Granted,
-    Denied,
-}
-
 /// A newer version that can be installed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct Update {

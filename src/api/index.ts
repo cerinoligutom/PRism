@@ -76,8 +76,6 @@ export const backend: Backend = {
   syncNow: () => call((b) => b.syncNow()),
 
   getAppInfo: () => call((b) => b.getAppInfo()),
-  getNotificationPermission: () => call((b) => b.getNotificationPermission()),
-  askNotificationPermission: () => call((b) => b.askNotificationPermission()),
   checkForUpdate: () => call((b) => b.checkForUpdate()),
   installUpdate: () => call((b) => b.installUpdate()),
 

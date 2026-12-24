@@ -11,7 +11,6 @@ import type {
   ActivityItem,
   AppInfo,
   Inbox,
-  NotificationPermission,
   OpenPullRequest,
   PullRequestDetail,
   PullRequestKey,
@@ -83,9 +82,6 @@ export interface Backend {
   syncNow(): Promise<void>;
 
   getAppInfo(): Promise<AppInfo>;
-  getNotificationPermission(): Promise<NotificationPermission>;
-  /** Shows the system's own question if it wasn't answered yet. */
-  askNotificationPermission(): Promise<NotificationPermission>;
   checkForUpdate(): Promise<Update | null>;
   /** Downloads and installs the update, then restarts PRism. */
   installUpdate(): Promise<void>;

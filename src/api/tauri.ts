@@ -7,7 +7,6 @@ import type {
   ActivityItem,
   AppInfo,
   Inbox,
-  NotificationPermission,
   OpenPullRequest,
   PullRequestDetail,
   PullRequestKey,
@@ -65,10 +64,6 @@ export function createTauriBackend(): Backend {
     syncNow: () => invoke<void>("sync_now"),
 
     getAppInfo: () => invoke<AppInfo>("get_app_info"),
-    getNotificationPermission: () =>
-      invoke<NotificationPermission>("get_notification_permission"),
-    askNotificationPermission: () =>
-      invoke<NotificationPermission>("ask_notification_permission"),
     checkForUpdate: () => invoke<Update | null>("check_for_update"),
     installUpdate: () => invoke<void>("install_update"),
 

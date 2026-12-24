@@ -444,11 +444,6 @@ built_at: string,
 os: string, arch: string, };
 
 /**
- * Whether the system lets PRism show notifications.
- */
-export type NotificationPermission = "not_asked" | "granted" | "denied";
-
-/**
  * A newer version that can be installed.
  */
 export type Update = { version: string, 

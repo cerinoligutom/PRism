@@ -1,7 +1,6 @@
 import type {
   Account,
   AskKind,
-  NotificationPermission,
   PullRequestKey,
   Repository,
   Row,
@@ -75,7 +74,6 @@ export interface DemoState {
   unseen: Set<string>;
   seen: Set<string>;
   nextAccountId: number;
-  notificationPermission: NotificationPermission;
   pendingOpen: { pull_request: PullRequestKey; ask: string | null } | null;
 }
 
@@ -521,7 +519,6 @@ function buildState(scenario: ScenarioName, now: number): DemoState {
     unseen: new Set(),
     seen: new Set(),
     nextAccountId: Math.max(1, ...accounts.map((account) => account.id)) + 1,
-    notificationPermission: "not_asked",
     pendingOpen: null,
   };
   for (const row of [...rows, ...state.archived]) {

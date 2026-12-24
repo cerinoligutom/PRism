@@ -89,7 +89,6 @@ fn types() -> String {
         Progress,
         Budget,
         AppInfo,
-        NotificationPermission,
         Update,
         OpenPullRequest,
         CommandError,

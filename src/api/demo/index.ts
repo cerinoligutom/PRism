@@ -7,7 +7,6 @@ import type {
   AskKind,
   CommandError,
   Inbox,
-  NotificationPermission,
   OpenPullRequest,
   PullRequestDetail,
   PullRequestKey,
@@ -497,15 +496,6 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
         os: detectOs(),
         arch: "arm64",
       };
-    },
-
-    async getNotificationPermission(): Promise<NotificationPermission> {
-      return state.notificationPermission;
-    },
-
-    async askNotificationPermission(): Promise<NotificationPermission> {
-      state.notificationPermission = "granted";
-      return state.notificationPermission;
     },
 
     async checkForUpdate(): Promise<Update | null> {
