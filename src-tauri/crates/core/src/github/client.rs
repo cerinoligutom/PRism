@@ -1,0 +1,556 @@
+//! Shared HTTP client for the GraphQL and REST surfaces.
+//!
+//! One `GitHubClient` per account. It holds the account and the rate limit
+//! budget but not the token, which it asks the [`TokenSource`] for with every
+//! request.
+
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use bytes::Bytes;
+use http::HeaderMap;
+use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderName, HeaderValue, USER_AGENT};
+use reqwest::{Method, RequestBuilder, Response, StatusCode};
+use secrecy::{ExposeSecret, SecretString};
+use serde::de::DeserializeOwned;
+use url::Url;
+
+use crate::clock::system_clock;
+use crate::github::auth::{AccountHandle, TokenSource};
+use crate::github::connection;
+use crate::github::error::{GitHubError, GraphqlError};
+use crate::github::rate_limit::RateBudget;
+
+/// Default `User-Agent` sent with every request.
+pub(crate) const DEFAULT_USER_AGENT: &str = concat!("PRism/", env!("CARGO_PKG_VERSION"));
+
+/// Extract the URL targeted by `rel="next"` from an RFC 5988 `Link` header,
+/// if present. Returns `None` when the header is missing or has no `next` rel.
+pub fn parse_next_link(headers: &HeaderMap) -> Option<String> {
+    parse_link(headers, "next")
+}
+
+/// Same as [`parse_next_link`], for the URL that `rel` names.
+pub fn parse_link(headers: &HeaderMap, rel: &str) -> Option<String> {
+    let raw = headers.get(http::header::LINK)?.to_str().ok()?;
+    for entry in raw.split(',') {
+        let entry = entry.trim();
+        let is_wanted = entry
+            .split(';')
+            .skip(1)
+            .filter_map(|param| param.trim().strip_prefix("rel="))
+            .any(|value| value.trim_matches('"') == rel);
+        if !is_wanted {
+            continue;
+        }
+        let start = entry.find('<')?;
+        let end = entry[start + 1..].find('>')?;
+        return Some(entry[start + 1..start + 1 + end].to_string());
+    }
+    None
+}
+
+/// Per-account HTTP entrypoint. Cheap to clone (everything inside is `Arc`).
+pub struct GitHubClient {
+    inner: reqwest::Client,
+    account: AccountHandle,
+    token_source: Arc<dyn TokenSource>,
+    rate: Arc<RateBudget>,
+    base_rest_url: Url,
+    base_graphql_url: Url,
+}
+
+impl std::fmt::Debug for GitHubClient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GitHubClient")
+            .field("account", &self.account)
+            .field("base_rest_url", &self.base_rest_url.as_str())
+            .field("base_graphql_url", &self.base_graphql_url.as_str())
+            .finish_non_exhaustive()
+    }
+}
+
+impl GitHubClient {
+    pub fn builder() -> GitHubClientBuilder {
+        GitHubClientBuilder::default()
+    }
+
+    pub fn account(&self) -> &AccountHandle {
+        &self.account
+    }
+
+    pub fn rate(&self) -> &RateBudget {
+        &self.rate
+    }
+
+    /// GET a REST path. Returns the body and the headers, which carry the link
+    /// to the next page.
+    pub async fn get(&self, path: &str) -> Result<(Bytes, HeaderMap), GitHubError> {
+        let response = self.send(self.rest_get(path)?).await?;
+        if !response.status().is_success() {
+            return Err(map_error_status(response).await);
+        }
+        let headers = response.headers().clone();
+        Ok((response.bytes().await?, headers))
+    }
+
+    fn rest_get(&self, path: &str) -> Result<RequestBuilder, GitHubError> {
+        let url = self.base_rest_url.join(path.trim_start_matches('/'))?;
+        Ok(self
+            .inner
+            .request(Method::GET, url)
+            .header(ACCEPT, "application/vnd.github+json")
+            .header("X-GitHub-Api-Version", "2022-11-28"))
+    }
+
+    /// POST a GraphQL query and deserialise the `data` payload into `T`.
+    ///
+    /// Errors in the GraphQL response's `errors` array surface as
+    /// [`GitHubError::Graphql`], or [`GitHubError::RateLimited`] if that's what
+    /// they say, even if the HTTP status is 200. The exception is a field the
+    /// account can't read: it comes back `null`, so `T` has to allow for that
+    /// wherever GitHub may withhold something.
+    pub async fn post_graphql<T>(
+        &self,
+        query: &str,
+        vars: serde_json::Value,
+    ) -> Result<T, GitHubError>
+    where
+        T: DeserializeOwned,
+    {
+        let (data, _body) = self.post_graphql_with_raw(query, vars).await?;
+        Ok(data)
+    }
+
+    /// Variant of [`post_graphql`] that returns the raw response bytes alongside
+    /// the parsed payload, for a caller that has to show what GitHub sent.
+    pub async fn post_graphql_with_raw<T>(
+        &self,
+        query: &str,
+        vars: serde_json::Value,
+    ) -> Result<(T, Bytes), GitHubError>
+    where
+        T: DeserializeOwned,
+    {
+        let payload = serde_json::json!({
+            "query": query,
+            "variables": vars,
+        });
+
+        let req = self
+            .inner
+            .request(Method::POST, self.base_graphql_url.clone())
+            .header(ACCEPT, "application/json")
+            .json(&payload);
+
+        let response = self.send(req).await?;
+        if !response.status().is_success() {
+            return Err(map_error_status(response).await);
+        }
+
+        let headers = response.headers().clone();
+        let body = response.bytes().await?;
+        let envelope: GraphqlEnvelope<T> = serde_json::from_slice(&body)?;
+        let errors = envelope.errors.unwrap_or_default();
+        if !errors.iter().all(GraphqlError::is_unreadable_field) {
+            let is_limit = |error: &GraphqlError| is_rate_limit(&headers, &error.message);
+            return Err(if errors.iter().any(is_limit) {
+                GitHubError::RateLimited {
+                    retry_after: time_to_wait(&headers),
+                }
+            } else {
+                GitHubError::Graphql(errors)
+            });
+        }
+        let Some(data) = envelope.data else {
+            return Err(GitHubError::Graphql(if errors.is_empty() {
+                vec![GraphqlError {
+                    message: "graphql response had neither data nor errors".to_string(),
+                    path: None,
+                    kind: None,
+                }]
+            } else {
+                errors
+            }));
+        };
+        if let Some(first) = errors.first() {
+            tracing::warn!(
+                account_id = self.account.id,
+                withheld = errors.len(),
+                reason = %first.message,
+                "github left out part of a response this account can't read"
+            );
+        }
+        Ok((data, body))
+    }
+
+    /// Send a request with the account's token, renewing the token and trying
+    /// once more if GitHub rejects it.
+    async fn send(&self, req: RequestBuilder) -> Result<Response, GitHubError> {
+        let source = Arc::clone(&self.token_source);
+        let account = self.account.clone();
+        let token = tokio::task::spawn_blocking(move || source.token(&account))
+            .await
+            .map_err(|err| GitHubError::InvalidHeader(format!("token task failed: {err}")))??;
+        let retry = req.try_clone();
+        let mut response = authorise(req, &token)?.send().await?;
+
+        if response.status() == StatusCode::UNAUTHORIZED {
+            let renewed = Arc::clone(&self.token_source)
+                .renew(&self.account, token)
+                .await?;
+            if let (Some(retry), Some(renewed)) = (retry, renewed) {
+                response = authorise(retry, &renewed)?.send().await?;
+            }
+        }
+
+        self.rate
+            .update_from_headers(response.headers(), system_clock()());
+        Ok(response)
+    }
+}
+
+fn authorise(req: RequestBuilder, token: &SecretString) -> Result<RequestBuilder, GitHubError> {
+    let mut value = HeaderValue::from_str(&format!("Bearer {}", token.expose_secret()))
+        .map_err(|e| GitHubError::InvalidHeader(e.to_string()))?;
+    value.set_sensitive(true);
+    Ok(req.header(AUTHORIZATION, value))
+}
+
+/// GraphQL response envelope. `data` is generic so callers pick the shape.
+#[derive(Debug, serde::Deserialize)]
+struct GraphqlEnvelope<T> {
+    #[serde(default = "default_none::<T>")]
+    data: Option<T>,
+    #[serde(default)]
+    errors: Option<Vec<GraphqlError>>,
+}
+
+fn default_none<T>() -> Option<T> {
+    None
+}
+
+async fn map_error_status(response: Response) -> GitHubError {
+    let headers = response.headers().clone();
+    let limited = GitHubError::RateLimited {
+        retry_after: time_to_wait(&headers),
+    };
+    match response.status() {
+        StatusCode::UNAUTHORIZED => GitHubError::Unauthorized,
+        StatusCode::NOT_FOUND => GitHubError::NotFound,
+        StatusCode::TOO_MANY_REQUESTS => limited,
+        StatusCode::FORBIDDEN => {
+            let message = response.text().await.unwrap_or_default();
+            if is_rate_limit(&headers, &message) {
+                limited
+            } else {
+                GitHubError::Forbidden
+            }
+        }
+        s => GitHubError::Server { status: s.as_u16() },
+    }
+}
+
+/// Tell a rate limit from another error, since GitHub answers one with a 403,
+/// or with a 200 for GraphQL. Most limits show in the headers; some secondary
+/// limits only say so in the message.
+fn is_rate_limit(headers: &HeaderMap, message: &str) -> bool {
+    headers.contains_key("retry-after")
+        || budget_is_used_up(headers)
+        || message.to_ascii_lowercase().contains("rate limit")
+}
+
+fn budget_is_used_up(headers: &HeaderMap) -> bool {
+    headers
+        .get("x-ratelimit-remaining")
+        .is_some_and(|remaining| remaining == "0")
+}
+
+/// How long GitHub asks a rate-limited client to wait: what `Retry-After` says,
+/// or else until the budget resets if that is what ran out.
+fn time_to_wait(headers: &HeaderMap) -> Option<Duration> {
+    parse_retry_after(headers).or_else(|| {
+        let reset_at: u64 = headers
+            .get("x-ratelimit-reset")?
+            .to_str()
+            .ok()?
+            .parse()
+            .ok()?;
+        let reset_at = UNIX_EPOCH.checked_add(Duration::from_secs(reset_at))?;
+        budget_is_used_up(headers).then(|| {
+            reset_at
+                .duration_since(SystemTime::now())
+                .unwrap_or_default()
+        })
+    })
+}
+
+/// Parse the `Retry-After` header (RFC 9110 §10.2.3, formerly RFC 7231
+/// §7.1.3). The value is either:
+///
+///   - `delta-seconds`: a non-negative integer count of seconds, or
+///   - `HTTP-date`: an IMF-fixdate timestamp (`Sun, 06 Nov 1994 08:49:37 GMT`),
+///     plus the two obsolete RFC 850 + asctime formats accepted by the spec.
+///
+/// Returns `None` when the header is absent or unparseable. Secondary
+/// rate-limit (abuse detection) responses use this same header for their
+/// pause hint, so the GraphQL / REST surfaces don't need to peek at the body.
+fn parse_retry_after(headers: &HeaderMap) -> Option<Duration> {
+    let raw = headers.get("retry-after").and_then(|v| v.to_str().ok())?;
+    let trimmed = raw.trim();
+    if let Ok(secs) = trimmed.parse::<u64>() {
+        return Some(Duration::from_secs(secs));
+    }
+    parse_retry_after_date(trimmed)
+}
+
+/// Parse an `HTTP-date` value and return the duration from now until then.
+/// Returns `None` for unparseable input or a date already in the past.
+fn parse_retry_after_date(raw: &str) -> Option<Duration> {
+    use time::OffsetDateTime;
+    use time::format_description::well_known::Rfc2822;
+
+    // RFC 9110 mandates IMF-fixdate (`Sun, 06 Nov 1994 08:49:37 GMT`), which
+    // is RFC 5322 / 2822 with `GMT` as the only legal timezone. `time`'s
+    // RFC 2822 parser accepts this form. The two obsolete forms (RFC 850 +
+    // asctime) are absent in practice from modern HTTP intermediaries and
+    // GitHub itself; surfacing them would require hand-rolling parsers for
+    // each. We bail rather than ship dead branches.
+    let parsed = OffsetDateTime::parse(raw, &Rfc2822).ok()?;
+    let now = OffsetDateTime::now_utc();
+    let delta = parsed - now;
+    if delta.is_negative() {
+        return None;
+    }
+    delta.try_into().ok()
+}
+
+/// Fluent builder for [`GitHubClient`].
+#[derive(Default)]
+pub struct GitHubClientBuilder {
+    account: Option<AccountHandle>,
+    token_source: Option<Arc<dyn TokenSource>>,
+    rate: Option<Arc<RateBudget>>,
+    user_agent: Option<String>,
+    base_rest_url: Option<Url>,
+    base_graphql_url: Option<Url>,
+    extra_headers: Vec<(HeaderName, HeaderValue)>,
+    timeout: Option<Duration>,
+}
+
+impl GitHubClientBuilder {
+    pub fn account(mut self, account: AccountHandle) -> Self {
+        self.account = Some(account);
+        self
+    }
+
+    pub fn token_source(mut self, source: Arc<dyn TokenSource>) -> Self {
+        self.token_source = Some(source);
+        self
+    }
+
+    pub fn rate_budget(mut self, budget: Arc<RateBudget>) -> Self {
+        self.rate = Some(budget);
+        self
+    }
+
+    pub fn user_agent(mut self, ua: impl Into<String>) -> Self {
+        self.user_agent = Some(ua.into());
+        self
+    }
+
+    pub fn base_rest_url(mut self, url: Url) -> Self {
+        self.base_rest_url = Some(url);
+        self
+    }
+
+    pub fn base_graphql_url(mut self, url: Url) -> Self {
+        self.base_graphql_url = Some(url);
+        self
+    }
+
+    pub fn timeout(mut self, t: Duration) -> Self {
+        self.timeout = Some(t);
+        self
+    }
+
+    pub fn build(self) -> Result<GitHubClient, GitHubError> {
+        let account = self
+            .account
+            .ok_or_else(|| GitHubError::InvalidHeader("account is required".into()))?;
+        let token_source = self
+            .token_source
+            .ok_or_else(|| GitHubError::InvalidHeader("token_source is required".into()))?;
+        let rate = self.rate.unwrap_or_else(|| Arc::new(RateBudget::new()));
+        let ua = self
+            .user_agent
+            .unwrap_or_else(|| DEFAULT_USER_AGENT.to_string());
+
+        let (rest_url, graphql_url) = resolve_endpoints(self.base_rest_url, self.base_graphql_url);
+
+        let mut default_headers = HeaderMap::new();
+        default_headers.insert(
+            USER_AGENT,
+            HeaderValue::from_str(&ua)
+                .map_err(|e| GitHubError::InvalidHeader(format!("user-agent: {e}")))?,
+        );
+        for (name, value) in self.extra_headers {
+            default_headers.insert(name, value);
+        }
+
+        let mut builder =
+            connection::builder(connection::Durations::default()).default_headers(default_headers);
+        if let Some(t) = self.timeout {
+            builder = builder.timeout(t);
+        }
+        let inner = builder.build().map_err(GitHubError::Network)?;
+
+        Ok(GitHubClient {
+            inner,
+            account,
+            token_source,
+            rate,
+            base_rest_url: rest_url,
+            base_graphql_url: graphql_url,
+        })
+    }
+}
+
+/// GitHub's own addresses, unless a test points the client somewhere else.
+fn resolve_endpoints(rest: Option<Url>, graphql: Option<Url>) -> (Url, Url) {
+    let github = |address: &str| Url::parse(address).expect("the address is a constant");
+    (
+        rest.unwrap_or_else(|| github("https://api.github.com/")),
+        graphql.unwrap_or_else(|| github("https://api.github.com/graphql")),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::github::auth::StaticTokenSource;
+
+    #[test]
+    fn the_client_talks_to_github_unless_told_otherwise() {
+        let (rest, graphql) = resolve_endpoints(None, None);
+        assert_eq!(rest.as_str(), "https://api.github.com/");
+        assert_eq!(graphql.as_str(), "https://api.github.com/graphql");
+
+        let elsewhere = Url::parse("https://example.test/").unwrap();
+        assert_eq!(
+            resolve_endpoints(Some(elsewhere.clone()), Some(elsewhere.clone())),
+            (elsewhere.clone(), elsewhere)
+        );
+    }
+
+    #[test]
+    fn builder_requires_account_and_token_source() {
+        let err = GitHubClient::builder().build().unwrap_err();
+        assert!(matches!(err, GitHubError::InvalidHeader(_)));
+
+        let err = GitHubClient::builder()
+            .account(AccountHandle::new(1, "alice"))
+            .build()
+            .unwrap_err();
+        assert!(matches!(err, GitHubError::InvalidHeader(_)));
+    }
+
+    #[test]
+    fn builder_defaults_provide_a_rate_budget() {
+        let client = GitHubClient::builder()
+            .account(AccountHandle::new(1, "alice"))
+            .token_source(Arc::new(StaticTokenSource::new("ghp_test")))
+            .build()
+            .unwrap();
+        assert_eq!(client.account().id, 1);
+        assert_eq!(client.rate().budget(), None);
+    }
+
+    #[test]
+    fn parse_next_link_pulls_url_from_rel_next() {
+        let mut h = HeaderMap::new();
+        h.insert(
+            http::header::LINK,
+            HeaderValue::from_static(
+                "<https://api.github.com/repos/x/y/issues/1/timeline?page=2>; rel=\"next\", \
+                 <https://api.github.com/repos/x/y/issues/1/timeline?page=5>; rel=\"last\"",
+            ),
+        );
+        assert_eq!(
+            parse_next_link(&h).as_deref(),
+            Some("https://api.github.com/repos/x/y/issues/1/timeline?page=2"),
+        );
+    }
+
+    #[test]
+    fn parse_next_link_returns_none_when_only_prev_and_first() {
+        let mut h = HeaderMap::new();
+        h.insert(
+            http::header::LINK,
+            HeaderValue::from_static(
+                "<https://api.github.com/x?page=4>; rel=\"prev\", \
+                 <https://api.github.com/x?page=1>; rel=\"first\"",
+            ),
+        );
+        assert!(parse_next_link(&h).is_none());
+    }
+
+    #[test]
+    fn parse_next_link_returns_none_when_header_absent() {
+        let h = HeaderMap::new();
+        assert!(parse_next_link(&h).is_none());
+    }
+
+    fn retry_after(value: &'static str) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert("retry-after", HeaderValue::from_static(value));
+        h
+    }
+
+    #[test]
+    fn parse_retry_after_handles_numeric_seconds() {
+        let d = parse_retry_after(&retry_after("60")).expect("parsed");
+        assert_eq!(d, Duration::from_secs(60));
+    }
+
+    #[test]
+    fn parse_retry_after_handles_zero() {
+        let d = parse_retry_after(&retry_after("0")).expect("parsed");
+        assert_eq!(d, Duration::from_secs(0));
+    }
+
+    #[test]
+    fn parse_retry_after_handles_http_date_in_future() {
+        // A date well past wall-clock now should yield a positive duration.
+        // Use 2099 so this test stays stable through any plausible CI clock.
+        let d = parse_retry_after(&retry_after("Wed, 21 Oct 2099 07:28:00 GMT"))
+            .expect("future date parses");
+        // Without a faked clock we can't assert an exact value, only that the
+        // result is plausibly far away (well over a year).
+        assert!(d > Duration::from_secs(60 * 60 * 24 * 365));
+    }
+
+    #[test]
+    fn parse_retry_after_returns_none_for_past_http_date() {
+        let d = parse_retry_after(&retry_after("Wed, 21 Oct 1970 07:28:00 GMT"));
+        assert!(d.is_none(), "past date must not produce a Duration");
+    }
+
+    #[test]
+    fn parse_retry_after_returns_none_for_garbage() {
+        assert!(parse_retry_after(&retry_after("not-a-date")).is_none());
+    }
+
+    #[test]
+    fn parse_retry_after_returns_none_when_header_absent() {
+        assert!(parse_retry_after(&HeaderMap::new()).is_none());
+    }
+
+    #[test]
+    fn parse_retry_after_trims_whitespace_around_numeric_value() {
+        // wiremock and various proxies normalise whitespace differently; we
+        // accept either side trimmed.
+        let d = parse_retry_after(&retry_after("  90  ")).expect("trimmed numeric parses");
+        assert_eq!(d, Duration::from_secs(90));
+    }
+}

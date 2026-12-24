@@ -1,0 +1,20 @@
+# Check every text file out with LF on every system.
+* text=auto eol=lf
+
+# Images, fonts and icons.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.bmp binary
+*.tif binary
+*.tiff binary
+*.avif binary
+*.ico binary
+*.icns binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.eot binary

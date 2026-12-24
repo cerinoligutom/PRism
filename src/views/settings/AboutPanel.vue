@@ -1,324 +1,337 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
+import {
+  Bug,
+  CircleArrowUp,
+  CodeXml,
+  Copy,
+  Download,
+  ExternalLink,
+  RefreshCw,
+  Sparkles,
+} from "@lucide/vue";
 
+import { backend } from "@/api";
+import type { AppInfo } from "@/api/types";
+import WhatsNewDialog from "@/components/updates/WhatsNewDialog.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
-import { useAppMetadata } from "@/composables/useAppMetadata";
-import { useAccountsStore } from "@/stores/accounts";
-import { useWhatsNewStore } from "@/stores/whatsNew";
+import PRismCallout from "@/components/ui/PRismCallout.vue";
+import PRismIconButton from "@/components/ui/PRismIconButton.vue";
+import PRismLogo from "@/components/ui/PRismLogo.vue";
+import PRismSwitch from "@/components/ui/PRismSwitch.vue";
+import { useOpenLink } from "@/composables/useOpenLink";
+import { useNowSeconds } from "@/composables/useNowSeconds";
+import { appInfoCopyLine, appInfoLine } from "@/lib/appInfo";
+import {
+  changelogHtml,
+  fullChangelogEntries,
+} from "@/lib/changelog";
+import { renderMarkdown } from "@/lib/markdown";
+import { checkedAgoLabel } from "@/lib/updates";
+import { useSettingsStore } from "@/stores/settings";
+import { useToastStore } from "@/stores/toast";
+import {
+  PRISM_RELEASES_URL,
+  useUpdatesStore,
+  type UpdateState,
+} from "@/stores/updates";
+import SettingsGroup from "@/views/settings/SettingsGroup.vue";
+import SettingsOption from "@/views/settings/SettingsOption.vue";
+import SettingsOptions from "@/views/settings/SettingsOptions.vue";
 
-const { metadata } = useAppMetadata();
-const accounts = useAccountsStore();
-const whatsNew = useWhatsNewStore();
+const PROBLEM_URL = "https://github.com/cerinoligutom/PRism/issues/new";
+const SOURCE_URL = "https://github.com/cerinoligutom/PRism";
 
-// Issue #375: ask the App-level WhatsNewDialog host to open with the full
-// changelog. The store is a signal-only Pinia store; the dialog itself
-// lives in App.vue.
-function openChangelog(): void {
-  whatsNew.requestManualOpen();
-}
+const updates = useUpdatesStore();
+const settings = useSettingsStore();
+const toast = useToastStore();
+const { openLink } = useOpenLink();
+const now = useNowSeconds();
 
-const versionLabel = computed<string>(() =>
-  metadata.value === null ? "" : `v${metadata.value.version}`,
-);
+const appInfo = ref<AppInfo | null>(null);
+const changelogOpen = ref(false);
+const changelogBody = ref("");
+const notesOpen = ref(false);
+const notesTitle = ref("What's new");
+const notesBody = ref("");
+const notesFallback = ref("No release notes.");
 
-const buildLabel = computed<string>(() =>
-  metadata.value === null ? "" : `Build ${metadata.value.commit_sha}`,
-);
+const state = computed<UpdateState>(() => updates.state);
 
-const builtAtLabel = computed<string>(() => metadata.value?.build_date ?? "");
-
-const platformLabel = computed<string>(() =>
-  metadata.value === null ? "" : `${metadata.value.os} · ${metadata.value.arch}`,
-);
-
-const isDevBuild = computed<boolean>(() => metadata.value?.profile !== "release");
-
-const hostsLabel = computed<string>(() => {
-  const hosts = Array.from(new Set(accounts.accounts.map((a) => a.host)));
-  if (hosts.length === 0) return "none connected";
-  return hosts.join(", ");
-});
-
-/**
- * Diagnostics payload pasted into bug reports. Plain text rather than markdown
- * because it lands in GitHub issue templates, Discord, email — all of which
- * render plain text cleanly and markdown inconsistently.
- */
-const diagnosticsText = computed<string>(() => {
-  const m = metadata.value;
-  if (m === null) return "";
-  const lines = [
-    `PRism v${m.version} (Build ${m.commit_sha})`,
-    `Built: ${m.build_date} (${m.profile})`,
-    `Platform: ${m.os} ${m.arch}`,
-    `GitHub hosts: ${hostsLabel.value}`,
-  ];
-  return lines.join("\n");
-});
-
-type CopyState = "idle" | "copied" | "error";
-const copyState = ref<CopyState>("idle");
-let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
-
-async function copyDiagnostics(): Promise<void> {
-  if (diagnosticsText.value === "") return;
-  try {
-    await navigator.clipboard.writeText(diagnosticsText.value);
-    copyState.value = "copied";
-  } catch (err) {
-    console.warn("copy diagnostics failed:", err);
-    copyState.value = "error";
+const updateCallout = computed(() => {
+  if (state.value.kind === "available" || state.value.kind === "installing") {
+    return {
+      kind: "available" as const,
+      version: state.value.update.version,
+      installing: state.value.kind === "installing",
+    };
   }
-  if (copyResetTimer !== null) clearTimeout(copyResetTimer);
-  copyResetTimer = setTimeout(() => {
-    copyState.value = "idle";
-  }, 1800);
+  if (state.value.kind === "install_failed") {
+    return {
+      kind: "failed" as const,
+      version: state.value.update.version,
+      message: state.value.message,
+    };
+  }
+  return null;
+});
+
+const statusName = computed<string>(() => {
+  switch (state.value.kind) {
+    case "checking":
+      return "Checking for updates";
+    case "up_to_date":
+      return "PRism is up to date";
+    default:
+      return "Check for updates";
+  }
+});
+
+const statusText = computed<string>(() => {
+  switch (state.value.kind) {
+    case "checking":
+      return "Asking GitHub";
+    case "up_to_date":
+      return checkedAgoLabel(state.value.since, now.value);
+    case "available":
+    case "installing":
+    case "install_failed":
+      return checkedAgoLabel(state.value.since, now.value);
+    case "check_failed":
+      return state.value.message;
+    case "nothing":
+      return "Not checked yet";
+  }
+});
+
+const checkFailed = computed(() => state.value.kind === "check_failed");
+const checking = computed(() => state.value.kind === "checking");
+
+async function copyInfo(): Promise<void> {
+  if (appInfo.value === null) return;
+  try {
+    await navigator.clipboard.writeText(appInfoCopyLine(appInfo.value));
+    toast.show("Version information copied", { variant: "success" });
+  } catch {
+    toast.show("Couldn't copy the version information.", { variant: "danger" });
+  }
 }
 
-const copyButtonLabel = computed<string>(() => {
-  switch (copyState.value) {
-    case "copied":
-      return "Copied!";
-    case "error":
-      return "Copy failed — select & copy below";
-    case "idle":
-    default:
-      return "Copy diagnostics";
+function setCheckUpdates(value: boolean): void {
+  void settings.save({ check_for_updates: value });
+}
+
+function openUpdateNotes(): void {
+  const update = updates.currentUpdate;
+  if (update === null) return;
+  notesTitle.value = `What's new in ${update.version}`;
+  notesBody.value = renderMarkdown(update.notes ?? "");
+  notesFallback.value = "No release notes.";
+  notesOpen.value = true;
+}
+
+function openFullChangelog(): void {
+  changelogBody.value = changelogHtml(fullChangelogEntries());
+  changelogOpen.value = true;
+}
+
+onMounted(async () => {
+  try {
+    appInfo.value = await backend.getAppInfo();
+  } catch {
+    toast.show("Couldn't load app information.", { variant: "danger" });
   }
 });
 </script>
 
 <template>
-  <div class="about-panel">
-    <header class="about-panel__header">
-      <h1 class="about-panel__title">About PRism</h1>
-    </header>
-
-    <!-- Hero identity card. Brand mark + the canonical identifiers a bug
-         report needs (version, commit, date, platform). The dev-profile
-         badge only appears for non-release builds so release users aren't
-         shown an irrelevant pill. -->
-    <section class="about-card">
-      <span class="about-card__mark" aria-hidden="true">
-        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
-          <line x1="2" y1="16" x2="9.5" y2="16" opacity="0.55" />
-          <path d="M16 4 L28 26 L4 26 Z" />
-          <line x1="20.5" y1="17.5" x2="30" y2="11" stroke="oklch(0.72 0.18 25)" />
-          <line x1="21" y1="19" x2="30" y2="16" stroke="oklch(0.78 0.15 80)" />
-          <line x1="21.5" y1="20.5" x2="30" y2="21" stroke="oklch(0.74 0.16 145)" />
-          <line x1="22" y1="22" x2="29" y2="26" stroke="oklch(0.72 0.14 320)" />
-        </svg>
-      </span>
-
-      <div class="about-card__text">
-        <div class="about-card__name-row">
-          <span class="about-card__name">PRism</span>
-          <code class="about-card__version">{{ versionLabel || "v—" }}</code>
-          <span v-if="isDevBuild && metadata !== null" class="about-card__profile">{{ metadata.profile }}</span>
-        </div>
-        <div class="about-card__meta">
-          <code>{{ buildLabel || "Build —" }}</code>
-          <template v-if="builtAtLabel !== ''">
-            <span aria-hidden="true">·</span>
-            <code>{{ builtAtLabel }}</code>
-          </template>
-        </div>
-        <div class="about-card__meta">
-          <code>{{ platformLabel || "platform —" }}</code>
-        </div>
+  <div class="about">
+    <PRismLogo class="about__logo" />
+    <div class="about__text">
+      <div class="about__name">
+        PRism{{ appInfo === null ? "" : ` ${appInfo.version}` }}
       </div>
-
-      <div class="about-card__cta">
-        <PRismButton
-          variant="ghost"
-          size="sm"
-          :disabled="metadata === null"
-          @click="openChangelog"
-        >
-          View changelog
-        </PRismButton>
+      <div v-if="appInfo !== null" class="option__text">
+        {{ appInfoLine(appInfo) }}
       </div>
-    </section>
-
-    <section class="about-panel__section">
-      <div class="about-panel__section-head">
-        <h3 class="about-panel__section-title">Diagnostics</h3>
-        <span class="about-panel__section-desc">
-          Paste this block into a bug report. No sign-in details, no PR data — only build identifiers and connected hosts.
-        </span>
-      </div>
-
-      <pre class="about-panel__diagnostics" aria-label="Diagnostics payload">{{ diagnosticsText || "Loading..." }}</pre>
-
-      <div class="about-panel__actions">
-        <PRismButton
-          variant="primary"
-          :disabled="metadata === null"
-          @click="copyDiagnostics"
-        >
-          {{ copyButtonLabel }}
-        </PRismButton>
-      </div>
-    </section>
+    </div>
+    <PRismIconButton
+      v-if="appInfo !== null"
+      class="about__copy"
+      label="Copy version information"
+      size="sm"
+      @click="copyInfo"
+    >
+      <Copy class="icon icon--sm" aria-hidden="true" />
+    </PRismIconButton>
   </div>
+
+  <SettingsGroup title="Updates">
+    <PRismCallout
+      v-if="updateCallout?.kind === 'available'"
+      variant="info"
+      :icon="CircleArrowUp"
+      class="hint-row"
+      role="status"
+    >
+      <span>
+        <b>PRism {{ updateCallout.version }} is available.</b>
+        Installing it restarts PRism.
+      </span>
+      <template #actions>
+        <PRismButton size="sm" variant="ghost" @click="openUpdateNotes">
+          What's new
+        </PRismButton>
+        <PRismButton
+          size="sm"
+          variant="primary"
+          :busy="updateCallout.installing"
+          @click="updates.install()"
+        >
+          Install and restart
+        </PRismButton>
+      </template>
+    </PRismCallout>
+
+    <PRismCallout
+      v-else-if="updateCallout?.kind === 'failed'"
+      variant="danger"
+      class="hint-row"
+      role="alert"
+    >
+      <span>{{ updateCallout.message }}</span>
+      <template #actions>
+        <PRismButton size="sm" variant="ghost" @click="openUpdateNotes">
+          What's new
+        </PRismButton>
+        <PRismButton size="sm" variant="primary" @click="updates.install()">
+          Try again
+        </PRismButton>
+        <PRismButton size="sm" @click="openLink(PRISM_RELEASES_URL)">
+          Download from GitHub
+          <ExternalLink class="icon icon--xs" aria-hidden="true" />
+        </PRismButton>
+      </template>
+    </PRismCallout>
+
+    <SettingsOptions>
+      <SettingsOption
+        :icon="Download"
+        name="Check for updates automatically"
+        text="Shortly after the start and every 6 hours. Nothing is installed until you say so."
+      >
+        <template #control>
+          <PRismSwitch
+            :model-value="settings.settings.check_for_updates"
+            aria-label="Check for updates automatically"
+            @update:model-value="setCheckUpdates"
+          />
+        </template>
+      </SettingsOption>
+      <SettingsOption :icon="RefreshCw" :name="statusName">
+        <template #text>
+          <span v-if="checkFailed" role="alert">{{ statusText }}</span>
+          <template v-else>{{ statusText }}</template>
+        </template>
+        <template #control>
+          <PRismButton
+            size="sm"
+            :busy="checking"
+            @click="updates.check()"
+          >
+            Check now
+          </PRismButton>
+        </template>
+      </SettingsOption>
+    </SettingsOptions>
+  </SettingsGroup>
+
+  <SettingsGroup title="More">
+    <SettingsOptions>
+      <SettingsOption
+        :icon="Sparkles"
+        name="What's new"
+        text="What changed in each version"
+      >
+        <template #control>
+          <PRismButton size="sm" @click="openFullChangelog">Open</PRismButton>
+        </template>
+      </SettingsOption>
+      <SettingsOption
+        :icon="Bug"
+        name="Report a problem"
+        text="Opens a new issue on GitHub"
+      >
+        <template #control>
+          <PRismButton size="sm" @click="openLink(PROBLEM_URL)">
+            Report
+            <ExternalLink class="icon icon--xs" aria-hidden="true" />
+          </PRismButton>
+        </template>
+      </SettingsOption>
+      <SettingsOption
+        :icon="CodeXml"
+        name="Source code"
+        text="github.com/cerinoligutom/PRism"
+      >
+        <template #control>
+          <PRismButton size="sm" @click="openLink(SOURCE_URL)">
+            Open
+            <ExternalLink class="icon icon--xs" aria-hidden="true" />
+          </PRismButton>
+        </template>
+      </SettingsOption>
+    </SettingsOptions>
+  </SettingsGroup>
+
+  <WhatsNewDialog
+    v-model:open="changelogOpen"
+    title="What's new"
+    :html="changelogBody"
+  />
+  <WhatsNewDialog
+    v-model:open="notesOpen"
+    :title="notesTitle"
+    :html="notesBody"
+    :fallback="notesFallback"
+  />
 </template>
 
 <style scoped>
-.about-panel__header {
+.about {
   display: flex;
-  align-items: baseline;
-  gap: var(--s-3);
-  margin-bottom: var(--s-6);
+  align-items: center;
+  gap: 16px;
 }
 
-.about-panel__title {
-  margin: 0;
-  font-size: var(--fs-24);
-  font-weight: 600;
+.about__logo {
+  width: 48px;
+  height: 48px;
   color: var(--text-strong);
-  letter-spacing: -0.5px;
+  flex: none;
 }
 
-.about-panel__section {
-  margin-bottom: var(--s-7);
+.about__text {
+  min-width: 0;
 }
 
-.about-panel__section-head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s-3);
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--border-1);
-  margin-bottom: var(--s-4);
-}
-
-.about-panel__section-title {
-  margin: 0;
+.about__name {
   font-size: var(--fs-16);
   font-weight: 600;
   color: var(--text-strong);
 }
 
-.about-panel__section-desc {
-  font-size: var(--fs-12);
-  color: var(--text-mute);
+.about__copy {
+  margin-left: auto;
 }
 
-/* ────── about-card BEM block (build-identity hero) ──────
- * Mark + identity stack laid out horizontally; the brand mark is the same
- * SVG used in the sidebar at a larger size. */
-.about-card {
-  display: flex;
-  align-items: center;
-  gap: var(--s-5);
-  padding: 20px 22px;
-  background: var(--bg-2);
-  border: 1px solid var(--border-1);
-  border-radius: var(--r-3);
-  margin-bottom: var(--s-7);
-}
-
-.about-card__mark {
-  flex-shrink: 0;
-  width: 56px;
-  height: 56px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-strong);
-}
-
-.about-card__mark svg {
-  width: 100%;
-  height: 100%;
-}
-
-.about-card__text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.about-card__cta {
-  flex-shrink: 0;
-  align-self: center;
-}
-
-.about-card__name-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s-3);
-  flex-wrap: wrap;
-}
-
-.about-card__name {
-  font-size: var(--fs-20);
-  font-weight: 600;
-  color: var(--text-strong);
-  letter-spacing: -0.3px;
-}
-
-.about-card__version {
-  font-family: var(--font-mono);
-  font-size: var(--fs-13);
-  color: var(--text);
-  background: var(--bg-3);
-  padding: 2px 8px;
-  border-radius: var(--r-2);
-  border: 1px solid var(--border-1);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Dev-profile pill: tinted with the accent so it stands out enough to
- * remind the user this isn't a release build. */
-.about-card__profile {
-  font-family: var(--font-mono);
-  font-size: var(--fs-10);
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  color: var(--accent);
-  background: var(--accent-bg, color-mix(in oklch, var(--accent) 14%, transparent));
-  border: 1px solid color-mix(in oklch, var(--accent) 35%, transparent);
-  padding: 2px 8px;
-  border-radius: var(--r-2);
-}
-
-.about-card__meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--font-mono);
+.option__text {
   font-size: var(--fs-11);
+  line-height: 1.45;
   color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
 }
 
-.about-card__meta code {
-  font-family: inherit;
-  background: transparent;
-  padding: 0;
-  border: 0;
-  color: inherit;
-}
-
-.about-panel__diagnostics {
-  font-family: var(--font-mono);
-  font-size: var(--fs-12);
-  color: var(--text);
-  background: var(--bg-3);
-  border: 1px solid var(--border-1);
-  border-radius: var(--r-3);
-  padding: 12px 14px;
-  margin: 0;
-  white-space: pre-wrap;
-  user-select: text;
-}
-
-.about-panel__actions {
-  margin-top: var(--s-3);
-  display: flex;
-  justify-content: flex-end;
+.hint-row {
+  margin-top: 12px;
 }
 </style>

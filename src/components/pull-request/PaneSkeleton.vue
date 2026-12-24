@@ -1,0 +1,135 @@
+<script setup lang="ts">
+defineProps<{
+  withIdentity?: boolean;
+}>();
+</script>
+
+<template>
+  <div class="skeleton" role="status" aria-label="Loading pull request">
+    <template v-if="withIdentity">
+      <span class="skeleton__block skeleton__block--title"></span>
+      <span class="skeleton__block skeleton__block--meta"></span>
+      <div class="skeleton__gates">
+        <span v-for="index in 3" :key="index" class="skeleton__gate"></span>
+      </div>
+    </template>
+    <span class="skeleton__durations"></span>
+    <span class="skeleton__activity"></span>
+    <div class="skeleton__jump">
+      <span v-for="index in 4" :key="index" class="skeleton__jump-block"></span>
+    </div>
+    <div class="skeleton__columns">
+      <div class="skeleton__column">
+        <span class="skeleton__block skeleton__block--card"></span>
+        <span class="skeleton__block skeleton__block--card skeleton__block--tall"></span>
+      </div>
+      <div class="skeleton__column">
+        <span class="skeleton__block skeleton__block--card"></span>
+        <span class="skeleton__block skeleton__block--card"></span>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.skeleton {
+  min-width: 0;
+}
+
+.skeleton__gates {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.skeleton__gate {
+  display: block;
+  height: 61px;
+  border-radius: var(--r-3);
+  background: var(--bg-3);
+}
+
+.skeleton__durations,
+.skeleton__activity {
+  display: block;
+  margin-top: 12px;
+  border-radius: var(--r-2);
+  background: var(--bg-3);
+}
+
+.skeleton__durations {
+  height: 17px;
+}
+
+.skeleton__activity {
+  height: 18px;
+}
+
+.skeleton__jump {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 41px;
+  margin: 16px calc(var(--bar) - 20px) 0 -20px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border-1);
+}
+
+.skeleton__jump-block {
+  display: block;
+  width: 64px;
+  height: 14px;
+  border-radius: var(--r-2);
+  background: var(--bg-3);
+}
+
+.skeleton__columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+  margin-top: 22px;
+}
+
+.skeleton__column {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.skeleton__block {
+  display: block;
+  border-radius: var(--r-3);
+  background: var(--bg-3);
+}
+
+.skeleton__block--title {
+  height: 24px;
+  width: 70%;
+}
+
+.skeleton__block--meta {
+  height: 16px;
+  width: 50%;
+  margin-top: 10px;
+}
+
+.skeleton__block--card {
+  height: 150px;
+}
+
+.skeleton__block--tall {
+  height: 220px;
+}
+
+@container detail (width < 569px) {
+  .skeleton__gates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .skeleton__gates > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+</style>

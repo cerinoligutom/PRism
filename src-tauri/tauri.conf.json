@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "PRism",
-  "version": "0.1.0",
+  "version": "2.0.0",
   "identifier": "com.zeferinix.prism",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -20,13 +20,14 @@
         "minHeight": 640,
         "resizable": true,
         "fullscreen": false,
+        "visible": false,
         "titleBarStyle": "Visible",
         "transparent": false,
         "hiddenTitle": false
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com https://*.githubusercontent.com https://github.com; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; img-src 'self' data: https://avatars.githubusercontent.com https://*.githubusercontent.com https://github.com https://github.githubassets.com; media-src https://*.githubusercontent.com https://github.com; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ipc: http://ipc.localhost"
     }
   },
   "bundle": {
@@ -39,10 +40,15 @@
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
+      "icons/icon.ico",
       "icons/icon.png"
     ],
+    "macOS": {
+      "minimumSystemVersion": "13.3",
+      "signingIdentity": "-"
+    },
     "shortDescription": "Cross-platform desktop dashboard for managing GitHub pull requests.",
-    "longDescription": "PRism is a local-first desktop app that watches every pull request you care about across repos, orgs, and GitHub accounts. V1 is read-only: PRism observes and surfaces state; all writes happen on GitHub itself."
+    "longDescription": "PRism watches every pull request you care about, across repositories, organisations and GitHub accounts, and shows where you are needed. It only reads: everything you change, you change on GitHub."
   },
   "plugins": {
     "updater": {

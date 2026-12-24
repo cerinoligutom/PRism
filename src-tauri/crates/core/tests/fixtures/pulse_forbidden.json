@@ -1,0 +1,39 @@
+{
+  "data": {
+    "nodes": [
+      null,
+      {
+        "id": "PR_2",
+        "updatedAt": "2026-05-19T10:00:00Z",
+        "state": "OPEN",
+        "isDraft": false,
+        "headRefOid": "sha-2",
+        "mergeable": "CONFLICTING",
+        "mergeStateStatus": "DIRTY",
+        "reviewDecision": null,
+        "autoMergeRequest": null,
+        "mergeQueueEntry": null,
+        "stackEntry": null,
+        "stack": null,
+        "statusCheckRollup": null,
+        "reviewThreads": {
+          "nodes": [
+            {
+              "id": "T_2",
+              "isResolved": true,
+              "isOutdated": false,
+              "resolvedBy": null
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "errors": [
+    {
+      "type": "NOT_FOUND",
+      "path": ["nodes", 0],
+      "message": "Could not resolve to a node with the global id of 'PR_1'."
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "data": {
+    "authored": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
+    "asked": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
+    "team": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
+    "involved": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
+    "reviewed": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] }
+  }
+}

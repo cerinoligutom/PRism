@@ -1,0 +1,24 @@
+query Threads($id: ID!, $after: String) {
+  node(id: $id) {
+    ... on PullRequest {
+      reviewThreads(first: 100, after: $after) { ...Threads }
+    }
+  }
+}
+
+fragment Who on Actor { __typename login avatarUrl(size: 64) }
+
+fragment Threads on PullRequestReviewThreadConnection {
+  pageInfo { hasNextPage endCursor }
+  nodes {
+    id isResolved isOutdated path line originalLine subjectType
+    resolvedBy { ...Who }
+    comments(first: 100) {
+      nodes {
+        id url state createdAt bodyHTML diffHunk isMinimized
+        author { ...Who }
+        reactionGroups { viewerHasReacted }
+      }
+    }
+  }
+}

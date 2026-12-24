@@ -1,0 +1,12 @@
+fragment OpenPrs on PullRequestConnection {
+  pageInfo { hasNextPage endCursor }
+  nodes {
+    __typename
+    ... on PullRequest {
+      id
+      number
+      updatedAt
+      repository { name owner { login } }
+    }
+  }
+}

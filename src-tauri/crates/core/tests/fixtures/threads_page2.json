@@ -1,0 +1,36 @@
+{
+  "data": {
+    "node": {
+      "reviewThreads": {
+        "pageInfo": { "hasNextPage": false, "endCursor": null },
+        "nodes": [
+          {
+            "id": "T_101",
+            "isResolved": true,
+            "isOutdated": false,
+            "path": "src/extra.rs",
+            "line": 3,
+            "originalLine": 3,
+            "subjectType": "LINE",
+            "resolvedBy": null,
+            "comments": {
+              "nodes": [
+                {
+                  "id": "C_101",
+                  "url": "https://example.test/c101",
+                  "state": "SUBMITTED",
+                  "createdAt": "2026-05-19T10:00:00Z",
+                  "bodyHTML": "<p>extra</p>",
+                  "diffHunk": "@@ -3 +3 @@",
+                  "isMinimized": false,
+                  "author": null,
+                  "reactionGroups": []
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -5,6 +5,8 @@
   paths = [
     # Documentation snippets that include placeholder tokens (e.g. "ghp_xxxxxx").
     '''docs/wiki/.*\.md''',
+    # Decision records are gone from main, but their files are still in the
+    # history that gitleaks scans.
     '''docs/adr/.*\.md''',
     '''CONTRIBUTING\.md''',
     '''CLAUDE\.md''',

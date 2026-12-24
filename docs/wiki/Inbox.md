@@ -1,0 +1,144 @@
+# The inbox
+
+The inbox shows every open pull request that involves you, in the section that says what happens next. Each pull request is in one section only, and each row lists what it asks of you: who, where and since when.
+
+## Sections
+
+A pull request is in the first section that fits. For one of yours:
+
+| Order | Section | When |
+| --- | --- | --- |
+| 1 | Merging | It's in the merge queue. |
+| 2 | Needs action | It isn't a draft, and changes were requested, a check failed, it has conflicts, you started a review on it and haven't submitted it, or a branch rule is all that's left in the way. |
+| 3 | Needs your reply | Someone is waiting for your answer in a conversation. |
+| 4 | Your drafts | It's a draft. |
+| 5 | Ready to merge | It's approved, or needs no approval and nobody was asked. Checks passed and there are no conflicts. |
+| 6 | Waiting for review or checks | Everything else. |
+
+For someone else's:
+
+| Order | Section | When |
+| --- | --- | --- |
+| 1 | Needs your review | You were asked to review, or you started a review and haven't submitted it. |
+| 2 | Needs your reply | Someone is waiting for your answer in a conversation. |
+| 3 | Needs your teams' review | One of your teams was asked to review. |
+
+Anything else someone else wrote isn't in the inbox. You find it under "Involves me" or "Tracked".
+
+A pull request is yours when you wrote it, or when a bot wrote it and it's assigned to you. If you were also asked to review the bot's work, it counts as someone else's until you have.
+
+These are GitHub's inbox sections with "Needs your reply" added. PRism differs from GitHub in five places:
+
+- "Ready to merge" means it can be merged now. GitHub also lists approved pull requests that have checks running or a branch rule in the way.
+- When you ask someone to review again after they requested changes, it's their turn, so the pull request moves from "Needs action" to "Waiting for review or checks".
+- In a repository where you can't merge, an approved pull request is waiting for a maintainer.
+- A check counts by its latest run. GitHub shows a pull request as failed when a run was cancelled, even if a newer one passed. A run that was skipped doesn't replace one that ran.
+- After a push, checks have two minutes to start. Until then a pull request without checks is waiting for them, and not ready to merge.
+
+The order of the sections on the page is up to you, and so is which ones are shown. Neither changes which section a pull request is in.
+
+Each section starts with the pull request that asked something of you last, and that time is on the row. Labels, bots and pushes change nothing about it. Where nothing is asked of you, such as in "Your drafts", the one updated last comes first.
+
+The two buttons on the right of a section's head open all of its pull requests, on Unravel or on GitHub. PRism asks first when that's more than 15 tabs.
+
+## Conversations
+
+Each review thread is a conversation, and so is everything outside the threads: the description, the general comments and the review summaries.
+
+A conversation needs you when someone wrote something after you last took part, and one of these is true:
+
+- They mentioned you.
+- It's a review thread you're in.
+- It's on your pull request.
+
+You take part by writing a comment, submitting a review, or reacting with an emoji. A reaction is enough of an answer to "done, thanks". On someone else's pull request, a review you submit answers everything that was written before it, in the threads too.
+
+Three things don't count:
+
+- Resolved threads, unless someone writes in one after it was resolved.
+- Bots outside review threads, unless they mention you.
+- The summary of a review that approves or requests changes, unless it mentions you. PRism shows it with the approval or the request.
+
+If you've joined someone else's pull request, new general comments there show up too, but only until you've seen them.
+
+## Seen and done
+
+Something new has a dot. The dot goes away when you've seen it: opening a pull request is enough for what's about the pull request itself, and a conversation has to be on screen for a moment. What it asks of you stays in the list, because looking at a question doesn't answer it.
+
+A conversation leaves the list when you reply, react, or someone resolves the thread on GitHub. If no answer is needed, mark it as done. It comes back when someone writes again.
+
+Everything else leaves the list when the pull request changes: you review it, push a fix, or merge it.
+
+## What gets a dot
+
+The dot, the number on the app icon and the notifications always go together. In the settings you choose what they're for:
+
+| Setting | What it's for | Default |
+| --- | --- | --- |
+| Conversations | Mentions, replies and comments that wait for you | On |
+| Reviews | Someone asks for your review, or for another look after changes | On |
+| Team reviews | One of your teams is asked to review | Off |
+| Changes requested | Someone requests changes on your pull request | On |
+| Problems | Failed checks, conflicts, or a branch rule that blocks your pull request | On |
+| Ready to merge | Nothing is left but to merge your pull request | On |
+
+What's off still shows in the inbox, without a dot. So does a review you haven't submitted, because you started it yourself.
+
+## What the marks mean
+
+A block in your accent colour is yours. A disc, a triangle, a ring or a tick is a state. Point at any mark to read what it says.
+
+| Mark | Meaning |
+| --- | --- |
+| Red disc with an x | Changes were requested, or checks failed |
+| Red triangle | Conflicts |
+| Green disc | Approved or ready to merge, and nothing is missing |
+| Green ring | Approved, but something is missing |
+| Bar | The threads. The tall part waits for your answer, the blue one is open and waits for somebody else, the thin green one is resolved. In a list, eight threads or more fill the bar. |
+| Faces | The reviewers. A dim face hasn't answered. A tick approved, an x requested changes, a bubble commented. The ring is you. |
+| Square in front of a line | What it asks of you. Filled is new, outlined is seen. |
+| Amber | Checks are running, it's in the merge queue, or something has waited for a week |
+
+## Search
+
+The inbox, every list and the archive have a search field. Each word has to be in the title, the repository, the author, the branch or the number. Filters narrow it down:
+
+| Filter | What it finds |
+| --- | --- |
+| `author:ada` | Written by this person |
+| `reviewer:ben` | This person or team was asked to review, or has reviewed |
+| `repo:web`, `repo:acme/web` | In this repository |
+| `label:bug` | With this label |
+| `is:new` | With a dot |
+| `is:draft`, `is:changes`, `is:approved`, `is:queued` | Drafts, with changes requested, approved, in the merge queue |
+| `is:failing`, `is:running` | At least one check failed, or is still running |
+| `is:conflicts` | With conflicts |
+| `is:unresolved` | With open threads |
+| `is:unassigned` | Nobody was asked to review it, and nobody did |
+| `is:stale` | Without an update for a week |
+
+A part of a name is enough, so `repo:web` finds `acme/web-tools` too. In quotes it has to be the whole name: `repo:"web"`, `label:"good first issue"`. A minus in front turns a word or a filter around: `-label:dependencies`.
+
+In a list, "Save as view" keeps the search, the groups and the order as a view in the sidebar.
+
+## Archive
+
+A pull request that was merged or closed leaves the lists. After 30 days without an update it moves to the archive, and 60 days later PRism deletes it. The number of days is a setting. With "Never" it isn't archived, and PRism deletes it a year after its last update.
+
+You can archive an open pull request yourself. It stays there until you take it out.
+
+## Keyboard
+
+| Key | What it does |
+| --- | --- |
+| `j` and `k`, or the arrows | Move through the list |
+| `Enter` and `Esc` | Open and close the pull request next to the list |
+| `o` | Open it on GitHub |
+| `u` | Open it on Unravel |
+| `Shift+O` and `Shift+U` | Open all pull requests of its group, on GitHub or on Unravel |
+| `d` | Mark a conversation as done: the one with the focus, otherwise the first |
+| `e` | Archive it |
+| Cmd+Z, on Windows and Linux Ctrl+Z | Take back the last `d` or `e`, as long as its message is on screen |
+| `/` | Search or filter. `Enter` goes to the first result. |
+
+`?` lists all of them.

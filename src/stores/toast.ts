@@ -1,17 +1,12 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 
-/**
- * Reusable transient toast system. Toasts render in a bottom-right viewport
- * mounted once in `App.vue` (see `PRismToastViewport.vue`); any component
- * can call `useToastStore().show(...)` to enqueue one. Toasts auto-dismiss
- * after their configured `duration` and are also click-to-dismiss.
- *
- * Variants map to the four design-token colour roles (`success`, `info`,
- * `warning`, `danger`) so callers don't reinvent styling per surface. The
- * default is `info` so a bare `show("…")` works without ceremony.
- */
 export type ToastVariant = "success" | "info" | "warning" | "danger";
+
+export interface ToastAction {
+  readonly label: string;
+  readonly run: () => void;
+}
 
 export interface Toast {
   readonly id: string;
@@ -19,79 +14,110 @@ export interface Toast {
   readonly variant: ToastVariant;
   /** Milliseconds before auto-dismiss. `0` = sticky (manual dismiss only). */
   readonly duration: number;
+  readonly action?: ToastAction;
 }
 
 export interface ToastOptions {
   readonly variant?: ToastVariant;
   readonly duration?: number;
+  readonly action?: ToastAction;
 }
 
-const DEFAULT_DURATION_MS = 3000;
-
-/**
- * Soft cap on the visible stack. A 5th toast bumps the oldest out so the
- * stack can't blanket the viewport during a fast burst (e.g. an org-level
- * "Track all" toggle that fans out per-repo writes). Tune if a real surface
- * needs more.
- */
+const PLAIN_DURATION_MS = 4000;
+const ACTION_DURATION_MS = 8000;
 const MAX_VISIBLE = 4;
 
 export const useToastStore = defineStore("toast", () => {
   const toasts = ref<readonly Toast[]>([]);
-
-  // Per-toast auto-dismiss timers. Kept outside the reactive ref because the
-  // timer ids are plumbing - mutating them shouldn't trigger renders.
-  const timers = new Map<string, number>();
+  const leftMs = new Map<string, number>();
 
   function makeId(): string {
     return `t-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   }
 
-  function clearTimer(id: string): void {
-    const handle = timers.get(id);
-    if (handle !== undefined) {
-      window.clearTimeout(handle);
-      timers.delete(id);
-    }
+  function remove(id: string): void {
+    leftMs.delete(id);
+    toasts.value = toasts.value.filter((toast) => toast.id !== id);
   }
 
-  /**
-   * Enqueue a toast. Returns the toast id so callers can dismiss it
-   * programmatically (e.g. a long-running operation that wants to clear its
-   * own progress toast on completion).
-   */
   function show(message: string, options: ToastOptions = {}): string {
+    // One with an action stays: it can be the only way back for a different change.
+    for (const toast of toasts.value) {
+      if (toast.message === message && toast.action === undefined) remove(toast.id);
+    }
     const id = makeId();
+    const duration =
+      options.duration ??
+      (options.action === undefined ? PLAIN_DURATION_MS : ACTION_DURATION_MS);
     const toast: Toast = {
       id,
       message,
       variant: options.variant ?? "info",
-      duration: options.duration ?? DEFAULT_DURATION_MS,
+      duration,
+      ...(options.action === undefined ? {} : { action: options.action }),
     };
-    let next = toasts.value.slice();
+    const next = toasts.value.slice();
     while (next.length >= MAX_VISIBLE) {
       const dropped = next.shift();
-      if (dropped !== undefined) clearTimer(dropped.id);
+      if (dropped !== undefined) dismiss(dropped.id);
     }
     next.push(toast);
     toasts.value = next;
-    if (toast.duration > 0) {
-      const handle = window.setTimeout(() => dismiss(id), toast.duration);
-      timers.set(id, handle);
-    }
+    if (toast.duration > 0) leftMs.set(id, toast.duration);
     return id;
   }
 
   function dismiss(id: string): void {
-    clearTimer(id);
-    toasts.value = toasts.value.filter((t) => t.id !== id);
+    remove(id);
   }
 
   function clear(): void {
-    for (const handle of timers.values()) window.clearTimeout(handle);
-    timers.clear();
+    leftMs.clear();
     toasts.value = [];
   }
 
-  return { toasts, show, dismiss, clear };
+  function countDown(elapsed: number): void {
+    const expired = new Set<string>();
+    for (const toast of toasts.value) {
+      const left = leftMs.get(toast.id);
+      if (left === undefined) continue;
+      const next = left - elapsed;
+      if (next <= 0) {
+        leftMs.delete(toast.id);
+        expired.add(toast.id);
+      } else {
+        leftMs.set(toast.id, next);
+      }
+    }
+    if (expired.size > 0) {
+      toasts.value = toasts.value.filter((toast) => !expired.has(toast.id));
+    }
+  }
+
+  function runAction(id: string): boolean {
+    const toast = toasts.value.find((item) => item.id === id);
+    if (toast?.action === undefined) return false;
+    dismiss(id);
+    toast.action.run();
+    return true;
+  }
+
+  /** Runs the action on the newest toast that has one. */
+  function runLatestAction(): boolean {
+    for (let index = toasts.value.length - 1; index >= 0; index -= 1) {
+      const toast = toasts.value[index];
+      if (toast?.action !== undefined) return runAction(toast.id);
+    }
+    return false;
+  }
+
+  return {
+    toasts,
+    show,
+    dismiss,
+    clear,
+    countDown,
+    runAction,
+    runLatestAction,
+  };
 });

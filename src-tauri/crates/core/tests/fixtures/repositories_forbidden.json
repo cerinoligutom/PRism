@@ -1,0 +1,26 @@
+{
+  "data": {
+    "repo0": {
+      "pullRequests": {
+        "pageInfo": { "hasNextPage": false, "endCursor": null },
+        "nodes": [
+          {
+            "__typename": "PullRequest",
+            "id": "PR_1",
+            "number": 1,
+            "updatedAt": "2026-01-02T00:00:00Z",
+            "repository": { "name": "web", "owner": { "login": "acme" } }
+          }
+        ]
+      }
+    },
+    "repo1": null
+  },
+  "errors": [
+    {
+      "type": "FORBIDDEN",
+      "path": ["repo1"],
+      "message": "Resource protected by organization SAML enforcement"
+    }
+  ]
+}

@@ -1,204 +1,154 @@
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import { Channel, invoke } from "@tauri-apps/api/core";
 
-import { useAppearanceStore } from "@/stores/appearance";
-import { useDashboardStore } from "@/stores/dashboard";
-import { useReposStore } from "@/stores/repos";
-import { useSyncStore } from "@/stores/sync";
+import { backend } from "@/api";
+import type { Account, Row, SignInPrompt, SignInTarget } from "@/api/types";
+import { useToastStore } from "@/stores/toast";
 
-export interface Account {
-  readonly id: number;
-  readonly label: string;
-  readonly host: string;
-  readonly login: string;
-  readonly scopes: readonly string[];
-  readonly expires_at: string | null;
-  /**
-   * GitHub avatar URL for `login`, resolved at read time by the backend via
-   * `LEFT JOIN users` (ADR 0013). `null` when no sync cycle has yet populated
-   * the `users` row for this login, in which case the UI falls back to the
-   * palette swatch.
-   */
-  readonly avatar_url: string | null;
-}
+const STORAGE_KEY = "prism:accounts:selected";
 
-/** What a sign-in is for. Mirrors `SignInTarget` in `src-tauri/src/auth/sign_in.rs`. */
-export type SignInTarget =
-  | { readonly kind: "new"; readonly label: string }
-  | { readonly kind: "existing"; readonly account_id: number };
-
-/** What someone needs to approve the sign-in on GitHub. */
-export interface SignInPrompt {
-  readonly user_code: string;
-  readonly verification_uri: string;
-}
-
-type AuthCommandError =
-  | { kind: "network" }
-  | { kind: "cancelled" }
-  | { kind: "declined" }
-  | { kind: "code_expired" }
-  | { kind: "unknown_client" }
-  | { kind: "device_flow_disabled" }
-  | { kind: "refused"; code: string }
-  | { kind: "missing_scopes"; missing: readonly string[] }
-  | { kind: "not_found" }
-  | { kind: "unsupported_host"; host: string }
-  | { kind: "login_mismatch"; expected_login: string; actual_login: string }
-  | { kind: "duplicate_account"; existing_label: string; login: string }
-  | { kind: "keychain_unavailable"; hint: string }
-  | { kind: "keychain_access_denied" }
-  | { kind: "internal" };
-
-function isAuthCommandError(raw: unknown): raw is AuthCommandError {
-  return typeof raw === "object" && raw !== null && "kind" in raw;
-}
-
-/**
- * Translates the structured Rust error into a single user-facing message.
- * The shape comes from `#[serde(tag = "kind", rename_all = "snake_case")]`
- * on `AuthCommandError` in `src-tauri/src/auth/commands.rs`.
- */
-function formatAuthError(raw: unknown): string {
-  if (isAuthCommandError(raw)) {
-    switch (raw.kind) {
-      case "network":
-        return "Couldn't reach GitHub. Check your connection, then try again.";
-      case "cancelled":
-        return "Sign-in cancelled.";
-      case "declined":
-        return "The request was declined on GitHub, so nothing changed.";
-      case "code_expired":
-        return "The code expired before it was approved. Try again for a new one.";
-      case "unknown_client":
-        return "GitHub doesn't recognise this version of PRism, so it can't sign you in. Install the latest version, then try again.";
-      case "device_flow_disabled":
-        return "Signing in with a code is turned off for PRism on GitHub. Please report this on PRism's issue tracker.";
-      case "refused":
-        return `GitHub refused the sign-in (${raw.code}). Try again in a few minutes.`;
-      case "missing_scopes":
-        return `GitHub didn't grant all the access PRism needs (missing ${raw.missing.join(", ")}). Try again and approve everything it asks for.`;
-      case "not_found":
-        return "This account is no longer connected.";
-      case "unsupported_host":
-        return `PRism can only sign in to github.com, so it can't renew access to ${raw.host}.`;
-      case "login_mismatch":
-        return `GitHub signed you in as ${raw.actual_login}, but this account is ${raw.expected_login}. Switch to ${raw.expected_login} on github.com, then try again.`;
-      case "duplicate_account":
-        return `${raw.login} is already connected (${raw.existing_label}). To add a different account, switch to it on github.com, then try again.`;
-      case "keychain_unavailable":
-        // Hint copy is OS-specific and assembled by the Rust keychain layer
-        // (`backend_unavailable_hint`); render it verbatim so the frontend
-        // doesn't need to know the host platform.
-        return `Couldn't reach the OS credential store. ${raw.hint}`;
-      case "keychain_access_denied":
-        return "The OS credential store refused access. Approve the keychain prompt, or re-grant PRism access in your system settings.";
-      case "internal":
-        return "Something went wrong saving the account. Check the application logs.";
-    }
+function readSelected(): number | null {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw === null) return null;
+    const value = Number(raw);
+    return Number.isInteger(value) && value > 0 ? value : null;
+  } catch {
+    return null;
   }
-  return typeof raw === "string" ? raw : "Unexpected error.";
+}
+
+function writeSelected(id: number | null): void {
+  if (id === null) window.localStorage.removeItem(STORAGE_KEY);
+  else window.localStorage.setItem(STORAGE_KEY, String(id));
 }
 
 export const useAccountsStore = defineStore("accounts", () => {
   const accounts = ref<Account[]>([]);
-  const loading = ref(false);
-  const lastError = ref<string | null>(null);
+  const selectedId = ref<number | null>(readSelected());
+  const loaded = ref(false);
+  const toast = useToastStore();
+  let attempted = false;
+  let loading: Promise<boolean> | null = null;
 
-  const isEmpty = computed(() => accounts.value.length === 0);
-  const count = computed(() => accounts.value.length);
+  const selectedAccount = computed<Account | null>(
+    () => accounts.value.find((account) => account.id === selectedId.value) ?? null,
+  );
 
-  async function refresh(): Promise<void> {
-    loading.value = true;
-    lastError.value = null;
-    try {
-      accounts.value = await invoke<Account[]>("list_accounts");
-    } catch (err) {
-      lastError.value = formatAuthError(err);
-    } finally {
-      loading.value = false;
+  function applyAccounts(listed: Account[]): void {
+    accounts.value = listed;
+    loaded.value = true;
+    if (
+      selectedId.value !== null &&
+      !listed.some((account) => account.id === selectedId.value)
+    ) {
+      selectedId.value = null;
+      writeSelected(null);
     }
   }
 
-  /**
-   * Connects an account, or signs an existing one in again. `onPrompt` gets
-   * the code to enter on GitHub, then the promise stays pending until that's
-   * approved or refused. Resolves `null` if the sign-in was cancelled.
-   *
-   * Failures are thrown and leave `lastError` alone: the sign-in UI shows them
-   * next to the code, and the accounts panel would repeat them behind it.
-   */
+  async function load(): Promise<boolean> {
+    try {
+      applyAccounts(await backend.listAccounts());
+      return true;
+    } catch {
+      toast.show("Couldn't load your accounts.", { variant: "danger" });
+      return false;
+    }
+  }
+
+  /** Load once for startup and route guards; later signs-in call `load` again. */
+  async function ensureLoaded(): Promise<boolean> {
+    if (loaded.value) return true;
+    if (loading !== null) return loading;
+    if (attempted) return false;
+    attempted = true;
+    loading = load().finally(() => {
+      loading = null;
+    });
+    const result = await loading;
+    if (result) attempted = false;
+    return result;
+  }
+
+  function select(id: number | null): void {
+    if (id !== null && !accounts.value.some((account) => account.id === id)) return;
+    selectedId.value = id;
+    writeSelected(id);
+  }
+
   async function signIn(
     target: SignInTarget,
     onPrompt: (prompt: SignInPrompt) => void,
+  ): Promise<Account> {
+    const account = await backend.signIn(target, onPrompt);
+    const refreshed = await load();
+    if (!refreshed) {
+      applyAccounts([
+        ...accounts.value.filter((item) => item.id !== account.id),
+        account,
+      ]);
+    }
+    return account;
+  }
+
+  async function cancelSignIn(): Promise<void> {
+    try {
+      await backend.cancelSignIn();
+    } catch {
+      // A sign-in that already finished has nothing left to cancel.
+    }
+  }
+
+  async function renameAccount(
+    accountId: number,
+    label: string,
   ): Promise<Account | null> {
     try {
-      const account = await invoke<Account>("sign_in", {
-        target,
-        onPrompt: new Channel<SignInPrompt>(onPrompt),
-      });
-      await refresh();
-      return account;
-    } catch (err) {
-      if (isAuthCommandError(err) && err.kind === "cancelled") return null;
-      throw new Error(formatAuthError(err));
+      const updated = await backend.renameAccount(accountId, label);
+      accounts.value = accounts.value.map((account) =>
+        account.id === accountId ? updated : account,
+      );
+      return updated;
+    } catch {
+      toast.show("Couldn't rename the account.", { variant: "danger" });
+      return null;
     }
   }
 
-  /** Stops the sign-in in progress, if there is one. */
-  async function cancelSignIn(): Promise<void> {
-    await invoke<void>("cancel_sign_in");
-  }
-
-  /** GitHub's page for reviewing or revoking PRism's access. */
-  async function githubAccessUrl(): Promise<string> {
-    return await invoke<string>("github_access_url");
-  }
-
-  async function removeAccount(id: number): Promise<void> {
-    loading.value = true;
-    lastError.value = null;
+  async function removeAccount(
+    accountId: number,
+  ): Promise<{ ok: true } | { ok: false; error: unknown }> {
     try {
-      await invoke<void>("remove_account", { id });
-      accounts.value = accounts.value.filter((a) => a.id !== id);
-      // The Rust worker prunes its per-account sync map in `on_removed` but
-      // doesn't emit a follow-up status event, so the frontend's mirror has
-      // no other signal to drop the dead account. Without these cleanups the
-      // status bar reads its phase from a stale entry (e.g. green "Live"
-      // after the last account is gone) and the persisted dashboard scope
-      // can dangle until `DashboardView` remounts.
-      const sync = useSyncStore();
-      const repos = useReposStore();
-      const appearance = useAppearanceStore();
-      const dashboard = useDashboardStore();
-      sync.forgetAccount(id);
-      repos.forgetAccount(id);
-      if (appearance.accountScope === id) appearance.setAccountScope(null);
-      if (dashboard.accountScope === id) dashboard.accountScope = null;
-    } catch (err) {
-      lastError.value = formatAuthError(err);
-      throw new Error(lastError.value);
-    } finally {
-      loading.value = false;
+      await backend.removeAccount(accountId);
+      accounts.value = accounts.value.filter((account) => account.id !== accountId);
+      if (selectedId.value === accountId) select(null);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error };
     }
   }
 
-  function clearError(): void {
-    lastError.value = null;
+  /** All accounts leaves out duplicates; one account shows all of its own rows. */
+  function filterRows(rows: readonly Row[]): Row[] {
+    if (selectedId.value === null) {
+      return rows.filter((row) => !row.is_duplicate);
+    }
+    return rows.filter((row) => row.key.account_id === selectedId.value);
   }
 
   return {
     accounts,
-    loading,
-    lastError,
-    isEmpty,
-    count,
-    refresh,
+    selectedId,
+    selectedAccount,
+    loaded,
+    load,
+    ensureLoaded,
+    select,
     signIn,
     cancelSignIn,
-    githubAccessUrl,
+    renameAccount,
     removeAccount,
-    clearError,
+    filterRows,
   };
 });

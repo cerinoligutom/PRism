@@ -1,0 +1,475 @@
+{
+  "data": {
+    "nodes": [
+      {
+        "id": "PR_1",
+        "number": 42,
+        "url": "https://github.com/acme/web/pull/42",
+        "title": "Add a thing",
+        "state": "OPEN",
+        "isDraft": false,
+        "createdAt": "2026-05-01T00:00:00Z",
+        "updatedAt": "2026-05-19T10:00:00Z",
+        "closedAt": null,
+        "mergedAt": null,
+        "baseRefName": "main",
+        "headRefName": "feature/thing",
+        "headRefOid": "sha-1",
+        "additions": 10,
+        "deletions": 2,
+        "changedFiles": 3,
+        "bodyHTML": "<p>Hi <a class=\"user-mention notranslate\" href=\"https://github.com/ada\">@ada</a>, please check.</p><blockquote><p>quoted <a class=\"user-mention notranslate\" href=\"https://github.com/ada\">@ada</a></p></blockquote><details><summary>More</summary><p>hidden</p></details>",
+        "author": {
+          "__typename": "User",
+          "login": "ada",
+          "avatarUrl": "https://example.test/ada.png"
+        },
+        "repository": {
+          "name": "web",
+          "owner": { "login": "acme" },
+          "viewerPermission": "WRITE"
+        },
+        "labels": {
+          "nodes": [
+            { "name": "bug", "color": "d73a4a" },
+            null
+          ]
+        },
+        "assignees": {
+          "nodes": [
+            {
+              "__typename": "User",
+              "login": "ben",
+              "avatarUrl": "https://example.test/ben.png"
+            },
+            {
+              "__typename": "Bot",
+              "login": "dependabot[bot]",
+              "avatarUrl": null
+            }
+          ]
+        },
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "CLEAN",
+        "reviewDecision": "APPROVED",
+        "autoMergeRequest": { "enabledAt": "2026-05-19T09:00:00Z" },
+        "mergeQueueEntry": {
+          "position": 2,
+          "enqueuedAt": "2026-05-19T09:30:00Z",
+          "estimatedTimeToMerge": 300
+        },
+        "stackEntry": { "position": 1 },
+        "stack": { "size": 2 },
+        "reactionGroups": [
+          { "viewerHasReacted": false },
+          { "viewerHasReacted": true }
+        ],
+        "reviewRequests": {
+          "nodes": [
+            {
+              "asCodeOwner": false,
+              "requestedReviewer": {
+                "__typename": "User",
+                "login": "ben",
+                "avatarUrl": "https://example.test/ben.png"
+              }
+            },
+            {
+              "asCodeOwner": true,
+              "requestedReviewer": {
+                "__typename": "Team",
+                "name": "Platform",
+                "combinedSlug": "acme/platform",
+                "avatarUrl": "https://example.test/team.png"
+              }
+            },
+            {
+              "asCodeOwner": false,
+              "requestedReviewer": {
+                "__typename": "Bot",
+                "login": "dependabot[bot]",
+                "avatarUrl": "https://example.test/bot.png"
+              }
+            },
+            {
+              "asCodeOwner": false,
+              "requestedReviewer": {
+                "__typename": "Mannequin",
+                "login": "ghost",
+                "avatarUrl": null
+              }
+            },
+            {
+              "asCodeOwner": false,
+              "requestedReviewer": null
+            }
+          ]
+        },
+        "reviews": {
+          "nodes": [
+            {
+              "id": "R_2",
+              "url": "https://github.com/acme/web/pull/42#pullrequestreview-2",
+              "state": "PENDING",
+              "submittedAt": null,
+              "createdAt": "2026-05-19T09:00:00Z",
+              "bodyHTML": "<p>Draft summary <a class=\"user-mention notranslate\" href=\"https://github.com/ada\">@ada</a></p>",
+              "author": { "__typename": "User", "login": "ada", "avatarUrl": null },
+              "commit": { "oid": "sha-1" },
+              "reactionGroups": [{ "viewerHasReacted": true }]
+            },
+            {
+              "id": "R_1",
+              "url": "https://github.com/acme/web/pull/42#pullrequestreview-1",
+              "state": "APPROVED",
+              "submittedAt": "2026-05-18T10:00:00Z",
+              "createdAt": "2026-05-18T09:00:00Z",
+              "bodyHTML": "<p>Looks good <a class=\"user-mention notranslate\" href=\"https://github.com/ada\">@ada</a></p>",
+              "author": { "__typename": "User", "login": "ben", "avatarUrl": null },
+              "commit": { "oid": "sha-0" },
+              "reactionGroups": [{ "viewerHasReacted": false }]
+            },
+            {
+              "id": "R_3",
+              "url": "https://github.com/acme/web/pull/42#pullrequestreview-3",
+              "state": "COMMENTED",
+              "submittedAt": "2026-05-18T11:00:00Z",
+              "createdAt": "2026-05-18T10:30:00Z",
+              "bodyHTML": "",
+              "author": null,
+              "commit": null,
+              "reactionGroups": null
+            }
+          ]
+        },
+        "reviewThreads": {
+          "pageInfo": { "hasNextPage": false, "endCursor": null },
+          "nodes": [
+            {
+              "id": "T_1",
+              "isResolved": false,
+              "isOutdated": false,
+              "path": "src/lib.rs",
+              "line": null,
+              "originalLine": 12,
+              "subjectType": "LINE",
+              "resolvedBy": null,
+              "comments": {
+                "nodes": [
+                  {
+                    "id": "C_2",
+                    "url": "https://github.com/acme/web/pull/42#discussion_r2",
+                    "state": "SUBMITTED",
+                    "createdAt": "2026-05-18T12:05:00Z",
+                    "bodyHTML": "<p>Reply <a class=\"user-mention notranslate\" href=\"https://github.com/ada\">@ada</a></p>",
+                    "diffHunk": "hunk-reply",
+                    "isMinimized": false,
+                    "author": { "__typename": "User", "login": "ben", "avatarUrl": null },
+                    "reactionGroups": [{ "viewerHasReacted": false }]
+                  },
+                  {
+                    "id": "C_1",
+                    "url": "https://github.com/acme/web/pull/42#discussion_r1",
+                    "state": "SUBMITTED",
+                    "createdAt": "2026-05-18T12:00:00Z",
+                    "bodyHTML": "<p>First</p>",
+                    "diffHunk": "hunk-first",
+                    "isMinimized": false,
+                    "author": { "__typename": "User", "login": "ada", "avatarUrl": null },
+                    "reactionGroups": []
+                  },
+                  {
+                    "id": "C_hidden",
+                    "url": "https://github.com/acme/web/pull/42#discussion_r_hidden",
+                    "state": "SUBMITTED",
+                    "createdAt": "2026-05-18T12:01:00Z",
+                    "bodyHTML": "<p>hidden</p>",
+                    "diffHunk": "hunk-hidden",
+                    "isMinimized": true,
+                    "author": null,
+                    "reactionGroups": []
+                  },
+                  {
+                    "id": "C_pending",
+                    "url": "https://github.com/acme/web/pull/42#discussion_r_pending",
+                    "state": "PENDING",
+                    "createdAt": "2026-05-18T12:02:00Z",
+                    "bodyHTML": "<p>pending</p>",
+                    "diffHunk": "hunk-pending",
+                    "isMinimized": false,
+                    "author": null,
+                    "reactionGroups": []
+                  }
+                ]
+              }
+            },
+            {
+              "id": "T_2",
+              "isResolved": true,
+              "isOutdated": true,
+              "path": "src/old.rs",
+              "line": 5,
+              "originalLine": 4,
+              "subjectType": "FILE",
+              "resolvedBy": {
+                "__typename": "Bot",
+                "login": "dependabot[bot]",
+                "avatarUrl": null
+              },
+              "comments": {
+                "nodes": [
+                  {
+                    "id": "C_3",
+                    "url": "https://github.com/acme/web/pull/42#discussion_r3",
+                    "state": "SUBMITTED",
+                    "createdAt": "2026-05-17T10:00:00Z",
+                    "bodyHTML": "<p>Hunk from <a class=\"user-mention notranslate\" href=\"https://github.com/ada\">@ada</a></p>",
+                    "diffHunk": "@@ -5 +5 @@",
+                    "isMinimized": false,
+                    "author": { "__typename": "Mannequin", "login": "ghost", "avatarUrl": null },
+                    "reactionGroups": [{ "viewerHasReacted": true }]
+                  }
+                ]
+              }
+            },
+            {
+              "id": "T_3",
+              "isResolved": false,
+              "isOutdated": false,
+              "path": "src/empty.rs",
+              "line": 1,
+              "originalLine": 1,
+              "subjectType": "LINE",
+              "resolvedBy": null,
+              "comments": {
+                "nodes": [
+                  {
+                    "id": "C_4",
+                    "url": "https://github.com/acme/web/pull/42#discussion_r4",
+                    "state": "PENDING",
+                    "createdAt": "2026-05-16T10:00:00Z",
+                    "bodyHTML": "<p>never</p>",
+                    "diffHunk": "hunk-pending",
+                    "isMinimized": false,
+                    "author": null,
+                    "reactionGroups": []
+                  },
+                  {
+                    "id": "C_5",
+                    "url": "https://github.com/acme/web/pull/42#discussion_r5",
+                    "state": "SUBMITTED",
+                    "createdAt": "2026-05-16T10:00:00Z",
+                    "bodyHTML": "<p>hidden</p>",
+                    "diffHunk": "hunk-hidden",
+                    "isMinimized": true,
+                    "author": null,
+                    "reactionGroups": []
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "comments": {
+          "nodes": [
+            {
+              "id": "IC_2",
+              "url": "https://github.com/acme/web/pull/42#issuecomment-2",
+              "createdAt": "2026-05-18T09:00:00Z",
+              "bodyHTML": "<p>Later <a class=\"user-mention notranslate\" href=\"https://github.com/ada\">@ada</a></p>",
+              "isMinimized": false,
+              "author": { "__typename": "User", "login": "ben", "avatarUrl": null },
+              "reactionGroups": [{ "viewerHasReacted": false }]
+            },
+            {
+              "id": "IC_1",
+              "url": "https://github.com/acme/web/pull/42#issuecomment-1",
+              "createdAt": "2026-05-17T09:00:00Z",
+              "bodyHTML": "<p>Earlier</p>",
+              "isMinimized": false,
+              "author": null,
+              "reactionGroups": [{ "viewerHasReacted": true }]
+            },
+            {
+              "id": "IC_hidden",
+              "url": "https://github.com/acme/web/pull/42#issuecomment-3",
+              "createdAt": "2026-05-18T10:00:00Z",
+              "bodyHTML": "<p>hidden</p>",
+              "isMinimized": true,
+              "author": null,
+              "reactionGroups": []
+            }
+          ]
+        },
+        "statusCheckRollup": {
+          "contexts": {
+            "pageInfo": { "hasNextPage": false, "endCursor": null },
+            "checkRunCountsByState": [
+              { "state": "SUCCESS", "count": 1 },
+              { "state": "IN_PROGRESS", "count": 1 }
+            ],
+            "statusContextCountsByState": [
+              { "state": "EXPECTED", "count": 1 },
+              { "state": "FAILURE", "count": 1 }
+            ],
+            "nodes": [
+              {
+                "__typename": "CheckRun",
+                "name": "unit",
+                "status": "COMPLETED",
+                "conclusion": "SUCCESS",
+                "startedAt": "2026-05-19T09:00:00Z",
+                "completedAt": "2026-05-19T09:02:00Z",
+                "detailsUrl": "https://example.test/unit",
+                "checkSuite": { "workflowRun": { "workflow": { "name": "CI" } } }
+              },
+              {
+                "__typename": "CheckRun",
+                "name": "lint",
+                "status": "IN_PROGRESS",
+                "conclusion": null,
+                "startedAt": "2026-05-19T09:01:00Z",
+                "completedAt": null,
+                "detailsUrl": null,
+                "checkSuite": null
+              },
+              {
+                "__typename": "StatusContext",
+                "context": "legacy",
+                "state": "FAILURE",
+                "targetUrl": "https://example.test/legacy",
+                "createdAt": "2026-05-19T08:00:00Z"
+              },
+              {
+                "__typename": "StatusContext",
+                "context": "wait",
+                "state": "EXPECTED",
+                "targetUrl": null,
+                "createdAt": null
+              },
+              {
+                "__typename": "SomethingElse",
+                "name": "ignored"
+              }
+            ]
+          }
+        },
+        "commits": {
+          "nodes": [
+            {
+              "__typename": "PullRequestCommit",
+              "commit": {
+                "messageHeadline": "Second commit",
+                "committedDate": "2026-05-18T10:00:00Z",
+                "author": {
+                  "user": {
+                    "__typename": "User",
+                    "login": "ada",
+                    "avatarUrl": "https://example.test/ada.png"
+                  },
+                  "name": "Ada"
+                }
+              }
+            },
+            {
+              "__typename": "PullRequestCommit",
+              "commit": {
+                "messageHeadline": "First commit",
+                "committedDate": "2026-05-17T10:00:00Z",
+                "author": {
+                  "user": null,
+                  "name": "Ben Git"
+                }
+              }
+            },
+            {
+              "__typename": "SomethingNew"
+            }
+          ]
+        },
+        "events": {
+          "nodes": [
+            {
+              "__typename": "ReadyForReviewEvent",
+              "createdAt": "2026-05-17T09:00:00Z",
+              "actor": { "__typename": "User", "login": "ada", "avatarUrl": null }
+            },
+            {
+              "__typename": "ConvertToDraftEvent",
+              "createdAt": "2026-05-17T09:10:00Z",
+              "actor": null
+            },
+            {
+              "__typename": "ReviewRequestedEvent",
+              "createdAt": "2026-05-17T09:20:00Z",
+              "actor": { "__typename": "Bot", "login": "dependabot[bot]", "avatarUrl": null },
+              "requestedReviewer": {
+                "__typename": "Team",
+                "name": "Platform",
+                "combinedSlug": "acme/platform",
+                "avatarUrl": null
+              }
+            },
+            {
+              "__typename": "ReviewRequestRemovedEvent",
+              "createdAt": "2026-05-17T09:30:00Z",
+              "actor": { "__typename": "User", "login": "ada", "avatarUrl": null },
+              "requestedReviewer": null
+            },
+            {
+              "__typename": "ReviewDismissedEvent",
+              "createdAt": "2026-05-17T09:40:00Z",
+              "actor": { "__typename": "User", "login": "ben", "avatarUrl": null },
+              "dismissalMessage": "Stale approval"
+            },
+            {
+              "__typename": "HeadRefForcePushedEvent",
+              "createdAt": "2026-05-17T09:50:00Z",
+              "actor": null
+            },
+            {
+              "__typename": "ReopenedEvent",
+              "createdAt": "2026-05-18T11:00:00Z",
+              "actor": { "__typename": "User", "login": "ada", "avatarUrl": null }
+            },
+            {
+              "__typename": "MergedEvent",
+              "createdAt": "2026-05-19T09:00:00Z",
+              "actor": { "__typename": "User", "login": "ada", "avatarUrl": null }
+            },
+            {
+              "__typename": "ClosedEvent",
+              "createdAt": "2026-05-19T09:01:00Z",
+              "actor": { "__typename": "User", "login": "ada", "avatarUrl": null }
+            },
+            {
+              "__typename": "AddedToMergeQueueEvent",
+              "createdAt": "2026-05-19T09:02:00Z",
+              "actor": { "__typename": "User", "login": "ada", "avatarUrl": null }
+            },
+            {
+              "__typename": "RemovedFromMergeQueueEvent",
+              "createdAt": "2026-05-19T09:03:00Z",
+              "actor": { "__typename": "User", "login": "ada", "avatarUrl": null },
+              "reason": "Failed checks"
+            },
+            {
+              "__typename": "AutoMergeEnabledEvent",
+              "createdAt": "2026-05-19T09:04:00Z",
+              "actor": { "__typename": "User", "login": "ada", "avatarUrl": null }
+            },
+            {
+              "__typename": "AutoMergeDisabledEvent",
+              "createdAt": "2026-05-19T09:05:00Z",
+              "actor": { "__typename": "User", "login": "ada", "avatarUrl": null }
+            },
+            {
+              "__typename": "SomethingNew",
+              "createdAt": "2026-05-19T09:06:00Z"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

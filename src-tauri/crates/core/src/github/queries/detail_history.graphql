@@ -1,0 +1,25 @@
+query DetailHistory($id: ID!, $commentsBefore: String, $reviewsBefore: String, $includeComments: Boolean!, $includeReviews: Boolean!) {
+  node(id: $id) {
+    ... on PullRequest {
+      comments(last: 100, before: $commentsBefore) @include(if: $includeComments) {
+        pageInfo { hasPreviousPage startCursor }
+        nodes {
+          id url createdAt bodyHTML isMinimized
+          author { ...Who }
+          reactionGroups { viewerHasReacted }
+        }
+      }
+      reviews(last: 100, before: $reviewsBefore) @include(if: $includeReviews) {
+        pageInfo { hasPreviousPage startCursor }
+        nodes {
+          id url state submittedAt createdAt bodyHTML
+          author { ...Who }
+          commit { oid }
+          reactionGroups { viewerHasReacted }
+        }
+      }
+    }
+  }
+}
+
+fragment Who on Actor { __typename login avatarUrl(size: 64) }

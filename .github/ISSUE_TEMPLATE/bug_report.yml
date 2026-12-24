@@ -20,8 +20,8 @@ body:
       label: Steps to reproduce
       description: Minimal steps to trigger the bug.
       placeholder: |
-        1. Sign in to account "Work".
-        2. Open the "Authored by me" view.
+        1. Sign in with a GitHub account.
+        2. Open a pull request in the inbox.
         3. ...
     validations:
       required: true
@@ -42,7 +42,7 @@ body:
     id: version
     attributes:
       label: PRism version
-      placeholder: e.g. 0.1.0 or commit SHA
+      placeholder: e.g. 2.0.0 or commit SHA
     validations:
       required: false
   - type: dropdown
@@ -59,8 +59,10 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: Logs / additional context
-      description: Paste any relevant log output here. Scrub tokens and secrets first.
+      label: Logs
+      description: |
+        Paste the last lines of `prism.log`. It is at `~/Library/Logs/PRism/prism.log` on macOS, `%LOCALAPPDATA%\PRism\Logs\prism.log` (usually `C:\Users\<you>\AppData\Local\PRism\Logs\prism.log`) on Windows, and `$XDG_CACHE_HOME/PRism/prism.log` (usually `~/.cache/PRism/prism.log`) on Linux.
+        It has no tokens and no text from pull requests, but an error from GitHub can name an organisation, so read the lines first.
       render: shell
     validations:
       required: false

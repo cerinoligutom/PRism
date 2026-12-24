@@ -1,31 +1,47 @@
-import { computed, type ComputedRef } from "vue";
-import { useIntervalFn, useTimestamp } from "@vueuse/core";
-
-/**
- * Shared reactive "now in unix seconds" ref, ticking every 60s. Lets dashboard
- * rows recompute relative time labels and stale strips off a real Vue
- * dependency instead of a `Date.now()` call inside a `computed` (which is not
- * tracked and won't invalidate without an unrelated re-render).
- *
- * Module-level singleton so a list of N rows shares one interval rather than
- * spinning up one per row. `useIntervalFn` from VueUse handles the underlying
- * `setInterval` lifecycle (and scope cleanup), and `ShallowRef<number>` is
- * already a reactive source.
- *
- * Interval is 60s because the visible labels round to minute/hour/day - faster
- * ticks would burn cycles without changing what the user sees.
- */
-const TICK_INTERVAL_MS = 60_000;
+import { computed, ref, type ComputedRef } from "vue";
+import { tryOnScopeDispose, useIntervalFn, useTimestamp } from "@vueuse/core";
 
 const nowMs = useTimestamp({
-  scheduler: (tick) => useIntervalFn(tick, TICK_INTERVAL_MS),
+  scheduler: (tick) => useIntervalFn(tick, 60_000),
 });
 
 const nowSecondsRef: ComputedRef<number> = computed(() =>
   Math.floor(nowMs.value / 1000),
 );
 
-/** Returns the shared reactive unix-seconds ref. Safe to call from any setup. */
+/** Shared unix-seconds clock for labels that only change by the minute. */
 export function useNowSeconds(): ComputedRef<number> {
   return nowSecondsRef;
+}
+
+const fastNowMs = ref(Date.now());
+let fastUsers = 0;
+let fastTimer: number | null = null;
+
+function startFastTimer(): void {
+  if (fastTimer !== null) return;
+  fastTimer = window.setInterval(() => {
+    fastNowMs.value = Date.now();
+  }, 1000);
+}
+
+function stopFastTimer(): void {
+  if (fastTimer === null) return;
+  window.clearInterval(fastTimer);
+  fastTimer = null;
+}
+
+/** Shared unix-seconds clock ticking every second, running only while used. */
+export function useNowEverySecond(): ComputedRef<number> {
+  fastUsers += 1;
+  fastNowMs.value = Date.now();
+  startFastTimer();
+  let released = false;
+  tryOnScopeDispose(() => {
+    if (released) return;
+    released = true;
+    fastUsers -= 1;
+    if (fastUsers === 0) stopFastTimer();
+  });
+  return computed(() => Math.floor(fastNowMs.value / 1000));
 }

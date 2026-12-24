@@ -2,83 +2,103 @@ import { defineStore } from "pinia";
 import { ref, watch } from "vue";
 import { usePreferredDark } from "@vueuse/core";
 
-import type { PrDetailSurface } from "@/types/conversation";
+import { backend } from "@/api";
 
 export type ThemeMode = "dark" | "light" | "system";
-export type Density = "tight" | "comfortable" | "roomy";
-export type { PrDetailSurface };
+export type Density = "comfortable" | "compact";
 
 export interface AccentHue {
   /** OKLCH hue in degrees (0-360). */
-  h: number;
+  readonly h: number;
   /** OKLCH chroma. */
-  c: number;
+  readonly c: number;
 }
 
-// Curated accent presets mirroring the swatch row in the design artboard
-// (docs/design/artboards/settings.html). Custom hues land via the slider
-// in AppearanceSettings.vue and pin chroma to the magenta default so the
-// downstream OKLCH-derived tokens stay in their tested envelope.
-export const ACCENT_PRESETS: Record<string, AccentHue> = {
-  magenta: { h: 320, c: 0.14 },
-  violet: { h: 270, c: 0.18 },
-  green: { h: 145, c: 0.18 },
-  red: { h: 25, c: 0.18 },
-  amber: { h: 80, c: 0.15 },
-  blue: { h: 240, c: 0.12 },
-};
+export interface NamedAccentPreset extends AccentHue {
+  readonly name: string;
+}
 
+export const ACCENT_PRESET_LIST: readonly NamedAccentPreset[] = [
+  { name: "Magenta", h: 320, c: 0.14 },
+  { name: "Violet", h: 270, c: 0.18 },
+  { name: "Blue", h: 240, c: 0.12 },
+  { name: "Green", h: 145, c: 0.18 },
+  { name: "Amber", h: 80, c: 0.15 },
+  { name: "Red", h: 25, c: 0.18 },
+];
+
+export function isAccentPreset(accent: AccentHue, preset: AccentHue): boolean {
+  return accent.h === preset.h && accent.c === preset.c;
+}
+
+const DEFAULT_ACCENT: AccentHue = { h: 320, c: 0.14 };
 const STORAGE_KEY = "prism:appearance:v1";
 
 interface PersistedState {
-  mode: ThemeMode;
-  density: Density;
-  accent: AccentHue;
-  prDetailSurface: PrDetailSurface;
-  /**
-   * Dashboard account scope (ADR 0016, "Account picker - option 1").
-   * `null` = unified ("All accounts"), a positive integer = a specific
-   * `accounts.id`. Persisted so the last scope survives across restarts.
-   */
-  accountScope: number | null;
+  readonly mode: ThemeMode;
+  readonly density: Density;
+  readonly accent: AccentHue;
 }
 
 const DEFAULT_STATE: PersistedState = {
   mode: "system",
   density: "comfortable",
-  accent: ACCENT_PRESETS.magenta!,
-  prDetailSurface: "drawer",
-  accountScope: null,
+  accent: DEFAULT_ACCENT,
 };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function clampHue(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_ACCENT.h;
+  const wrapped = ((value % 360) + 360) % 360;
+  return Math.round(wrapped);
+}
+
+function normaliseDensity(value: unknown): Density {
+  if (value === "compact" || value === "tight") return "compact";
+  return "comfortable";
+}
+
+function normaliseAccent(value: unknown): AccentHue {
+  if (!isRecord(value)) return DEFAULT_ACCENT;
+  const h = typeof value.h === "number" ? clampHue(value.h) : DEFAULT_ACCENT.h;
+  const c =
+    typeof value.c === "number" && Number.isFinite(value.c) && value.c >= 0
+      ? value.c
+      : DEFAULT_ACCENT.c;
+  return { h, c };
+}
 
 function readPersisted(): PersistedState {
   if (typeof window === "undefined") return DEFAULT_STATE;
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_STATE;
-    return { ...DEFAULT_STATE, ...JSON.parse(raw) };
+    if (raw === null) return DEFAULT_STATE;
+    const parsed: unknown = JSON.parse(raw);
+    if (!isRecord(parsed)) return DEFAULT_STATE;
+    const mode =
+      parsed.mode === "dark" || parsed.mode === "light" || parsed.mode === "system"
+        ? parsed.mode
+        : DEFAULT_STATE.mode;
+    return {
+      mode,
+      density: normaliseDensity(parsed.density),
+      accent: normaliseAccent(parsed.accent),
+    };
   } catch {
     return DEFAULT_STATE;
   }
-}
-
-function clampHue(value: number): number {
-  if (!Number.isFinite(value)) return DEFAULT_STATE.accent.h;
-  const wrapped = ((value % 360) + 360) % 360;
-  return Math.round(wrapped);
 }
 
 export const useAppearanceStore = defineStore("appearance", () => {
   const mode = ref<ThemeMode>(DEFAULT_STATE.mode);
   const density = ref<Density>(DEFAULT_STATE.density);
   const accent = ref<AccentHue>({ ...DEFAULT_STATE.accent });
-  const prDetailSurface = ref<PrDetailSurface>(DEFAULT_STATE.prDetailSurface);
-  const accountScope = ref<number | null>(DEFAULT_STATE.accountScope);
-
-  // VueUse manages the matchMedia listener (registration, removal, SSR
-  // guard) for us. The watcher below re-applies the document attributes
-  // when the OS preference flips while `mode === "system"`.
+  const previewHue = ref<number | null>(null);
   const osPrefersDark = usePreferredDark();
+  let lastWindowTheme: ThemeMode | null = null;
 
   function effectiveTheme(): "dark" | "light" {
     if (mode.value === "system") return osPrefersDark.value ? "dark" : "light";
@@ -90,18 +110,18 @@ export const useAppearanceStore = defineStore("appearance", () => {
     const root = document.documentElement;
     root.dataset.theme = effectiveTheme();
     root.dataset.density = density.value;
-    root.style.setProperty("--accent-h", String(accent.value.h));
+    root.style.setProperty(
+      "--accent-h",
+      String(previewHue.value ?? accent.value.h),
+    );
     root.style.setProperty("--accent-c", String(accent.value.c));
   }
 
   function persist(): void {
-    if (typeof window === "undefined") return;
     const payload: PersistedState = {
       mode: mode.value,
       density: density.value,
       accent: { ...accent.value },
-      prDetailSurface: prDetailSurface.value,
-      accountScope: accountScope.value,
     };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   }
@@ -111,63 +131,75 @@ export const useAppearanceStore = defineStore("appearance", () => {
     mode.value = stored.mode;
     density.value = stored.density;
     accent.value = { ...stored.accent };
-    // Guard against stale persisted values — anything other than `"route"`
-    // (including a leftover `"inline"` from M3-F's now-cancelled reserved
-    // value, per ADR 0011) is coerced back to the `"drawer"` default.
-    prDetailSurface.value =
-      stored.prDetailSurface === "route" ? "route" : "drawer";
-    // `accountScope` is either a positive integer id or `null` (unified).
-    // A stale id whose account no longer exists is reconciled by the
-    // dashboard mount path - we keep the persisted value here so the
-    // restore-then-load ordering still applies.
-    accountScope.value =
-      typeof stored.accountScope === "number" && Number.isFinite(stored.accountScope)
-        ? stored.accountScope
-        : null;
-    applyToDocument();
-  }
-
-  watch([mode, density, accent, prDetailSurface, accountScope], () => {
+    previewHue.value = null;
     applyToDocument();
     persist();
-  }, { deep: true });
+    syncWindowTheme();
+  }
 
-  // Re-apply when the OS preference flips so "system" mode tracks live.
+  function syncWindowTheme(force = false): void {
+    if (!force && lastWindowTheme === mode.value) return;
+    lastWindowTheme = mode.value;
+    void backend.setTheme(mode.value).catch(() => undefined);
+  }
+
+  watch(
+    [mode, density, accent],
+    () => {
+      applyToDocument();
+      persist();
+    },
+    { deep: true },
+  );
+
   watch(osPrefersDark, () => {
-    if (mode.value === "system") applyToDocument();
+    if (mode.value === "system") {
+      applyToDocument();
+      syncWindowTheme(true);
+    }
   });
+
+  watch(
+    mode,
+    () => {
+      syncWindowTheme();
+    },
+    { flush: "sync" },
+  );
 
   function setMode(next: ThemeMode): void {
     mode.value = next;
   }
+
   function setDensity(next: Density): void {
     density.value = next;
   }
+
   function setAccent(next: AccentHue): void {
-    accent.value = { ...next };
+    previewHue.value = null;
+    accent.value = { h: clampHue(next.h), c: next.c };
   }
+
   function setAccentHue(hue: number): void {
+    previewHue.value = null;
     accent.value = { ...accent.value, h: clampHue(hue) };
   }
-  function setPrDetailSurface(next: PrDetailSurface): void {
-    prDetailSurface.value = next;
-  }
-  function setAccountScope(next: number | null): void {
-    accountScope.value = next;
+
+  /** Apply a hue while a slider is moving without writing storage yet. */
+  function previewAccentHue(hue: number): void {
+    previewHue.value = clampHue(hue);
+    applyToDocument();
   }
 
   return {
     mode,
     density,
     accent,
-    prDetailSurface,
-    accountScope,
     hydrate,
     setMode,
     setDensity,
     setAccent,
     setAccentHue,
-    setPrDetailSurface,
-    setAccountScope,
+    previewAccentHue,
   };
 });

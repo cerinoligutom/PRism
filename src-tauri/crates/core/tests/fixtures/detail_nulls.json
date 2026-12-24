@@ -1,0 +1,102 @@
+{
+  "data": {
+    "nodes": [
+      null,
+      {
+        "id": "PR_2",
+        "number": 2,
+        "url": null,
+        "title": null,
+        "state": null,
+        "isDraft": null,
+        "createdAt": null,
+        "updatedAt": null,
+        "closedAt": null,
+        "mergedAt": null,
+        "baseRefName": null,
+        "headRefName": null,
+        "headRefOid": null,
+        "additions": null,
+        "deletions": null,
+        "changedFiles": null,
+        "bodyHTML": null,
+        "author": null,
+        "repository": null,
+        "labels": null,
+        "assignees": null,
+        "mergeable": null,
+        "mergeStateStatus": null,
+        "reviewDecision": null,
+        "autoMergeRequest": null,
+        "mergeQueueEntry": null,
+        "stackEntry": null,
+        "stack": null,
+        "reactionGroups": null,
+        "reviewRequests": {
+          "nodes": [
+            {
+              "asCodeOwner": null,
+              "requestedReviewer": null
+            },
+            {
+              "asCodeOwner": false,
+              "requestedReviewer": {
+                "__typename": "SomethingNew",
+                "login": "x"
+              }
+            }
+          ]
+        },
+        "reviews": {
+          "nodes": null
+        },
+        "reviewThreads": {
+          "pageInfo": null,
+          "nodes": [
+            {
+              "id": "T_null",
+              "isResolved": null,
+              "isOutdated": null,
+              "path": null,
+              "line": null,
+              "originalLine": null,
+              "subjectType": null,
+              "resolvedBy": null,
+              "comments": {
+                "nodes": [
+                  {
+                    "id": "C_null",
+                    "url": null,
+                    "state": "SUBMITTED",
+                    "createdAt": null,
+                    "bodyHTML": null,
+                    "diffHunk": null,
+                    "isMinimized": null,
+                    "author": null,
+                    "reactionGroups": null
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "comments": null,
+        "statusCheckRollup": null,
+        "commits": null,
+        "events": {
+          "nodes": [
+            {
+              "__typename": "ClosedEvent",
+              "createdAt": null,
+              "actor": null
+            },
+            {
+              "__typename": "SomethingNew",
+              "createdAt": "2026-05-19T10:00:00Z"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

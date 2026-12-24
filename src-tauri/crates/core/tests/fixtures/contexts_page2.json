@@ -1,0 +1,23 @@
+{
+  "data": {
+    "node": {
+      "statusCheckRollup": {
+        "contexts": {
+          "pageInfo": { "hasNextPage": false, "endCursor": null },
+          "nodes": [
+            {
+              "__typename": "CheckRun",
+              "name": "failure",
+              "status": "COMPLETED",
+              "conclusion": "FAILURE",
+              "startedAt": "2026-05-19T09:00:00Z",
+              "completedAt": "2026-05-19T09:01:00Z",
+              "detailsUrl": "https://example.test/failure",
+              "checkSuite": null
+            }
+          ]
+        }
+      }
+    }
+  }
+}

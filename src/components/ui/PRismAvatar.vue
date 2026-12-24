@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { avatarSeed, initials } from "@/lib/format";
+import { DELETED_ACCOUNT } from "@/lib/names";
 
 /**
  * GitHub avatar primitive. Renders the cached `avatarUrl` when present; falls
@@ -53,8 +54,12 @@ const showImage = computed<boolean>(
   () => typeof props.avatarUrl === "string" && props.avatarUrl.length > 0 && !imgFailed.value,
 );
 
-const fallbackInitials = computed<string>(() => initials(props.login));
-const fallbackSeed = computed<string>(() => avatarSeed(props.login));
+/** Somebody whose account is gone has no initials and no colour of their own. */
+const isGone = computed<boolean>(() => props.login === DELETED_ACCOUNT);
+const fallbackInitials = computed<string>(() => (isGone.value ? "?" : initials(props.login)));
+const fallbackSeed = computed<string>(() =>
+  isGone.value ? "prism-avatar--gone" : avatarSeed(props.login),
+);
 const tooltipText = computed<string | null>(() => {
   // Explicit null = caller wants no internal tooltip (typically because a
   // PRismTooltip is wrapping the avatar). Undefined falls back to login.
@@ -83,7 +88,7 @@ function onError(): void {
 </script>
 
 <template>
-  <PRismTooltip :disabled="!showTooltip" :text="tooltipText ?? ''" :as-child="true">
+  <PRismTooltip v-if="showTooltip" :text="tooltipText ?? ''" :as-child="true">
     <span
       v-if="showImage"
       :class="['avatar', sizeClass, 'prism-avatar', 'prism-avatar--image']"
@@ -102,6 +107,23 @@ function onError(): void {
       :class="['avatar', sizeClass, fallbackSeed, 'prism-avatar', 'prism-avatar--initials']"
     >{{ fallbackInitials }}</span>
   </PRismTooltip>
+  <span
+    v-else-if="showImage"
+    :class="['avatar', sizeClass, 'prism-avatar', 'prism-avatar--image']"
+  >
+    <img
+      :src="avatarUrl ?? undefined"
+      :alt="login"
+      class="prism-avatar__img"
+      loading="lazy"
+      decoding="async"
+      @error="onError"
+    />
+  </span>
+  <span
+    v-else
+    :class="['avatar', sizeClass, fallbackSeed, 'prism-avatar', 'prism-avatar--initials']"
+  >{{ fallbackInitials }}</span>
 </template>
 
 <style scoped>
@@ -111,6 +133,11 @@ function onError(): void {
   background: var(--bg-4);
   overflow: hidden;
   padding: 0;
+}
+
+.prism-avatar--gone {
+  background: var(--bg-5);
+  color: var(--text-mute);
 }
 
 .prism-avatar__img {

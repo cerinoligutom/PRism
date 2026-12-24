@@ -1,0 +1,134 @@
+<script setup lang="ts">
+import { computed, ref, type Component } from "vue";
+
+import type { Row } from "@/api/types";
+import GitHubIcon from "@/components/ui/GitHubIcon.vue";
+import PRismConfirmDialog from "@/components/ui/PRismConfirmDialog.vue";
+import PRismIconButton from "@/components/ui/PRismIconButton.vue";
+import UnravelIcon from "@/components/ui/UnravelIcon.vue";
+import { useOpenLink } from "@/composables/useOpenLink";
+import { unravelUrl } from "@/lib/links";
+
+interface OpenTarget {
+  readonly id: "unravel" | "github";
+  readonly name: string;
+  readonly icon: Component;
+  readonly address: (row: Row) => string;
+}
+
+const TARGETS: readonly OpenTarget[] = [
+  {
+    id: "unravel",
+    name: "Unravel",
+    icon: UnravelIcon,
+    address: (row) => unravelUrl(row),
+  },
+  {
+    id: "github",
+    name: "GitHub",
+    icon: GitHubIcon,
+    address: (row) => row.url,
+  },
+];
+
+const MAX_UNASKED_ADDRESSES = 15;
+
+interface TargetOption {
+  readonly target: OpenTarget;
+  readonly addresses: readonly string[];
+  readonly label: string;
+}
+
+const props = defineProps<{
+  rows: readonly Row[];
+}>();
+
+const { openLink } = useOpenLink();
+const opening = ref(false);
+const asking = ref(false);
+/** What the question is about. It stays after the answer, so the title doesn't change while the dialog fades. */
+const asked = ref<readonly string[]>([]);
+
+function uniqueAddresses(target: OpenTarget): string[] {
+  const seen = new Set<string>();
+  const addresses: string[] = [];
+  for (const row of props.rows) {
+    const address = target.address(row);
+    if (seen.has(address)) continue;
+    seen.add(address);
+    addresses.push(address);
+  }
+  return addresses;
+}
+
+function labelFor(name: string, count: number): string {
+  return count === 1 ? `Open on ${name}` : `Open all ${count} on ${name}`;
+}
+
+const options = computed<TargetOption[]>(() =>
+  TARGETS.map((target) => {
+    const addresses = uniqueAddresses(target);
+    return { target, addresses, label: labelFor(target.name, addresses.length) };
+  }),
+);
+
+async function openAddresses(addresses: readonly string[]): Promise<void> {
+  if (opening.value) return;
+  opening.value = true;
+  try {
+    for (const address of addresses) {
+      if (!(await openLink(address))) return;
+    }
+  } finally {
+    opening.value = false;
+  }
+}
+
+function onClick(option: TargetOption): void {
+  if (opening.value || asking.value) return;
+  if (option.addresses.length > MAX_UNASKED_ADDRESSES) {
+    asked.value = option.addresses;
+    asking.value = true;
+    return;
+  }
+  void openAddresses(option.addresses);
+}
+
+function onConfirm(): void {
+  asking.value = false;
+  void openAddresses(asked.value);
+}
+</script>
+
+<template>
+  <div v-if="props.rows.length > 0" class="open-all">
+    <PRismIconButton
+      v-for="option in options"
+      :key="option.target.id"
+      :label="option.label"
+      size="sm"
+      quiet
+      :data-open-all="option.target.id"
+      @click="onClick(option)"
+    >
+      <component :is="option.target.icon" class="icon icon--sm icon--filled" />
+    </PRismIconButton>
+  </div>
+  <PRismConfirmDialog
+    v-if="asked.length > 0"
+    v-model:open="asking"
+    :title="`Open ${asked.length} pull requests?`"
+    confirm-label="Open all"
+    @confirm="onConfirm"
+  >
+    <template #description>Each one opens in a browser tab of its own.</template>
+  </PRismConfirmDialog>
+</template>
+
+<style scoped>
+.open-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+</style>

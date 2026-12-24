@@ -1,0 +1,101 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted } from "vue";
+import { useRoute, useRouter } from "vue-router";
+
+import type { Row } from "@/api/types";
+import ListEmpty, { type ListEmptyState } from "@/components/shell/ListEmpty.vue";
+import ListGroup from "@/components/shell/ListGroup.vue";
+import ListPage from "@/components/shell/ListPage.vue";
+import { useNowSeconds } from "@/composables/useNowSeconds";
+import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
+import { keyText } from "@/lib/keys";
+import { parseQuery } from "@/lib/query";
+import { copyQueryExcept, queryText } from "@/lib/routing";
+import { useAccountsStore } from "@/stores/accounts";
+import { useAppearanceStore } from "@/stores/appearance";
+import { useArchiveStore } from "@/stores/archive";
+import { useSettingsStore } from "@/stores/settings";
+
+const route = useRoute();
+const router = useRouter();
+const archive = useArchiveStore();
+const accounts = useAccountsStore();
+const appearance = useAppearanceStore();
+const settings = useSettingsStore();
+const now = useNowSeconds();
+const { current } = useOpenPullRequest();
+
+const queryValue = computed(() => queryText(route.query.q) ?? "");
+
+function setSearch(value: string, mode: "push" | "replace"): void {
+  const next = copyQueryExcept(route.query, ["q"]);
+  next.q = value;
+  const location = { path: route.path, query: next, hash: route.hash };
+  if (mode === "push") void router.push(location);
+  else void router.replace(location);
+}
+
+const queryModel = computed<string>({
+  get: () => queryValue.value,
+  set: (value) => setSearch(value, "replace"),
+});
+
+const baseRows = computed<readonly Row[]>(() => accounts.filterRows(archive.sortedRows));
+const displayedRows = computed<readonly Row[]>(() => {
+  const matches = parseQuery(queryValue.value, now.value);
+  return baseRows.value.filter((row) => matches(row));
+});
+const contextKey = computed(() => `${queryValue.value}\u0000${accounts.selectedId ?? "all"}`);
+const compact = computed(() => appearance.density === "compact");
+const openKey = computed(() => (current.value === null ? null : keyText(current.value.key)));
+
+const emptyState = computed<ListEmptyState | null>(() => {
+  if (!archive.loaded) return null;
+  if (baseRows.value.length === 0) {
+    return { kind: "archive", afterDays: settings.settings.archive_after_days };
+  }
+  if (displayedRows.value.length === 0 && queryValue.value.trim().length > 0) {
+    return { kind: "search" };
+  }
+  return null;
+});
+
+function clearSearch(): void {
+  setSearch("", "push");
+  const input = document.querySelector<HTMLInputElement>("[data-search-input]");
+  input?.focus();
+}
+
+onMounted(() => {
+  archive.start();
+});
+
+onBeforeUnmount(() => {
+  archive.stop();
+});
+</script>
+
+<template>
+  <ListPage
+    title="Archive"
+    v-model:search="queryModel"
+    :rows="baseRows"
+    :empty="emptyState !== null"
+    :context="contextKey"
+  >
+    <template #empty>
+      <ListEmpty
+        v-if="emptyState !== null"
+        :state="emptyState"
+        @clear-search="clearSearch"
+      />
+    </template>
+    <ListGroup
+      :rows="displayedRows"
+      :now="now"
+      :compact="compact"
+      :open-key="openKey"
+      archived
+    />
+  </ListPage>
+</template>

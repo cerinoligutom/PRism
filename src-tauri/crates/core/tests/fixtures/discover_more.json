@@ -1,0 +1,20 @@
+{
+  "data": {
+    "authored": {
+      "pageInfo": { "hasNextPage": true, "endCursor": "authored-2" },
+      "nodes": [
+        {
+          "__typename": "PullRequest",
+          "id": "PR_1",
+          "number": 1,
+          "updatedAt": "2026-01-02T00:00:00Z",
+          "repository": { "name": "web", "owner": { "login": "acme" } }
+        }
+      ]
+    },
+    "asked": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
+    "team": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
+    "involved": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
+    "reviewed": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] }
+  }
+}

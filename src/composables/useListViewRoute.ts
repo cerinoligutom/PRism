@@ -1,0 +1,110 @@
+import { computed } from "vue";
+import { useRoute, useRouter } from "vue-router";
+
+import type { Group, ListName, Sort, View } from "@/api/types";
+import { asListName, listName } from "@/lib/lists";
+import { isSort } from "@/lib/query";
+import { copyQueryExcept, queryText } from "@/lib/routing";
+import { useSettingsStore } from "@/stores/settings";
+
+export function useListViewRoute() {
+  const route = useRoute();
+  const router = useRouter();
+  const settings = useSettingsStore();
+
+  const isViewRoute = computed(() => route.name === "view");
+
+  const view = computed<View | null>(() => {
+    if (!isViewRoute.value) return null;
+    const id = typeof route.params.id === "string" ? route.params.id : "";
+    return settings.settings.views.find((item) => item.id === id) ?? null;
+  });
+  const viewMissing = computed(
+    () => isViewRoute.value && settings.loaded && view.value === null,
+  );
+
+  const list = computed<ListName>(() => {
+    if (isViewRoute.value) return view.value?.list ?? "all";
+    const name = typeof route.params.name === "string" ? route.params.name : null;
+    return asListName(name) ?? "all";
+  });
+
+  const queryValue = computed<string>(() => {
+    const param = queryText(route.query.q);
+    if (param !== null) return param;
+    if (isViewRoute.value && view.value !== null) return view.value.query;
+    return "";
+  });
+
+  const sortValue = computed<Sort>(() => {
+    const param = queryText(route.query.sort);
+    if (param !== null && isSort(param)) return param;
+    if (isViewRoute.value && view.value !== null) return view.value.sort;
+    return "updated";
+  });
+
+  const groupValue = computed<Group>(() => {
+    const param = queryText(route.query.group);
+    if (param === "none" || param === "repository") return param;
+    if (isViewRoute.value && view.value !== null) return view.value.group;
+    return "none";
+  });
+
+  const pageTitle = computed(() => {
+    if (isViewRoute.value) return view.value?.name ?? "View";
+    return listName(list.value);
+  });
+
+  function setRouteParams(
+    values: { q?: string; sort?: Sort; group?: Group },
+    mode: "push" | "replace",
+  ): void {
+    const next = copyQueryExcept(route.query, ["q", "sort", "group"]);
+    next.q = values.q ?? queryValue.value;
+    next.sort = values.sort ?? sortValue.value;
+    next.group = values.group ?? groupValue.value;
+    const location = { path: route.path, query: next, hash: route.hash };
+    if (mode === "push") void router.push(location);
+    else void router.replace(location);
+  }
+
+  const queryModel = computed<string>({
+    get: () => queryValue.value,
+    set: (value) => setRouteParams({ q: value }, "replace"),
+  });
+
+  function onChipUpdate(value: string): void {
+    setRouteParams({ q: value }, "push");
+  }
+
+  function onSort(value: Sort): void {
+    setRouteParams({ sort: value }, "push");
+  }
+
+  function onGroup(value: Group): void {
+    setRouteParams({ group: value }, "push");
+  }
+
+  function clearSearch(): void {
+    setRouteParams({ q: "" }, "push");
+    const input = document.querySelector<HTMLInputElement>("[data-search-input]");
+    input?.focus();
+  }
+
+  return {
+    route,
+    isViewRoute,
+    view,
+    viewMissing,
+    list,
+    pageTitle,
+    queryValue,
+    sortValue,
+    groupValue,
+    queryModel,
+    onChipUpdate,
+    onSort,
+    onGroup,
+    clearSearch,
+  };
+}

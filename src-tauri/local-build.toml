@@ -1,0 +1,4 @@
+# Used by `pnpm tauri:build`. The files for the updater have to be signed with
+# the release key, which only the release workflow has.
+[bundle]
+createUpdaterArtifacts = false

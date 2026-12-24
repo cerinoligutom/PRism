@@ -6,9 +6,48 @@ This file is the source of truth for working on PRism with Claude Code. Other ag
 
 ## Project context
 
-PRism is a cross-platform desktop dashboard for managing GitHub pull requests. The MVP (v1) is **read-only**: it observes and surfaces PR state; all writes happen on GitHub itself. See [README.md](README.md) for the overview and the [wiki Architecture page](https://github.com/cerinoligutom/PRism/wiki/Architecture) for the system design.
+PRism is a desktop app that shows every GitHub pull request you're involved in, and tells you which ones need you, why, and where. It's **read-only**: it observes pull requests, and every write happens on GitHub itself. [README.md](README.md) says what it's for, and that's the guide for every decision. [docs/wiki/Inbox.md](docs/wiki/Inbox.md) has the rules for what needs you, and [docs/wiki/Architecture.md](docs/wiki/Architecture.md) has the system design.
 
-**Stack:** Tauri 2 (Rust core + system webview), Vue 3 + TypeScript via Vite, Reka UI + Tailwind CSS, Pinia, Vue Router, VueUse, embedded SQLite, OS keychain for GitHub tokens. Architectural decisions live in [docs/adr/](docs/adr/).
+**Stack:** Tauri 2 (Rust core + system webview), Vue 3 + TypeScript via Vite, Reka UI + Tailwind CSS, Pinia, Vue Router, VueUse, embedded SQLite, OS keychain for GitHub tokens.
+
+### Where things go
+
+| Path | Holds |
+| --- | --- |
+| `src-tauri/crates/core/src/model` | The types everything shares. `src/api/types.ts` is generated from them. |
+| `src-tauri/crates/core/src/github` | Requests to GitHub, and turning the answers into `model` types. |
+| `src-tauri/crates/core/src/store` | SQLite. The only place with SQL. |
+| `src-tauri/crates/core/src/derive` | What needs you. Pure functions. |
+| `src-tauri/crates/core/src/board` | Publishes the result of `derive` after every change. |
+| `src-tauri/crates/core/src/sync` | What to fetch, and when. |
+| `src-tauri/crates/core/src/auth` | Signing in, and tokens. |
+| `src-tauri/src` | The Tauri app: commands, window, notifications, app icon, updates. |
+| `src/api` | The one interface between the window and the app, with a real and a demo implementation. |
+| `src/lib` | Plain TypeScript functions, no Vue. |
+| `src/stores`, `src/composables` | State and shared behaviour. |
+| `src/components/ui` | `PRism*` primitives. |
+| `src/components`, `src/views` | Everything else that's on screen. |
+
+### Rules that keep it reliable
+
+- **`derive` decides what needs you, and nothing else does.** Lists, dots, counts, the number on the app icon and notifications read its result. Don't work any of it out again in SQL, in a command or in the window.
+- **`derive` is pure.** Time, settings and marks are parameters.
+- **Facts are replaceable, choices aren't.** What comes from GitHub is a cache with a version number. What you did in PRism is migrated with care and never lost.
+- **One failure stays small.** A problem with one account or one pull request never stops the others.
+- **The window never talks to Tauri directly**, only through `src/api`.
+- After changing a type in `model`, run `UPDATE_TYPES=1 cargo test --manifest-path src-tauri/Cargo.toml -p prism-core --test typescript`.
+
+### Commands
+
+```bash
+pnpm dev              # the window in a browser, with made-up data
+pnpm tauri dev        # the real app
+pnpm typecheck
+pnpm test
+cargo test --manifest-path src-tauri/Cargo.toml -p prism-core    # the core, in seconds
+cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings
+cargo fmt --manifest-path src-tauri/Cargo.toml --all --check
+```
 
 ## Working agreements
 
@@ -27,13 +66,13 @@ Every `gh pr create` (or web-UI / agent equivalent) must include the assignee an
 
 Full rule and a worked example: [CONTRIBUTING.md → PR assignees and labels](CONTRIBUTING.md#pr-assignees-and-labels).
 
-### Architectural Decision Records
+### Decisions
 
-Non-trivial decisions (stack, storage, sync, security, API protocol, library choice with downstream impact) get an ADR in [`docs/adr/`](docs/adr/). Use the template at `docs/adr/0000-template.md`. Every ADR links a GitHub issue (`Issue: #N`). The full workflow is in [CONTRIBUTING.md](CONTRIBUTING.md#adr-process). When you would otherwise write "we chose X because..." in a code comment or commit body, write an ADR instead.
+There are no decision records. When a decision changes how PRism works, change the wiki page that describes it in the same pull request, and give the reason there in a sentence or two. When the reason only matters for one piece of code, put it in a comment next to that code.
 
 ### Issues, milestones, kanban
 
-All work is tied to a GitHub issue. The roadmap lives in milestones M1–M7 (mirroring the PRD milestones in the wiki Roadmap page). The kanban board is at <https://github.com/users/cerinoligutom/projects/7>.
+All work is tied to a GitHub issue. The kanban board is at <https://github.com/users/cerinoligutom/projects/7>.
 
 **Issue-first routine.** Before starting non-trivial work, check for an existing issue. If none exists, open one with `gh issue create` (set the milestone, `type:*` / `scope:*` / `priority:*` labels, and assignee) _before_ branching. Reference the number in the branch name, commits, and PR body (`Closes #N` / `Refs #N`). Setting labels and assignee at issue creation keeps project-board automation firing in the correct order; applying them later mis-sequences the workflows. Trivial typo, doc grammar, and single-line config fixes are exempt. See [CONTRIBUTING.md → Pull request workflow](CONTRIBUTING.md#pull-request-workflow) for the full submission steps.
 
@@ -97,7 +136,7 @@ Australian English in prose, documentation, comments, and code identifiers.
 - Don't split sentences across multiple lines in markdown — it breaks diffs and readability.
 - Use `_underscores_` for italics and `**double asterisks**` for bold.
 - Start with what it does, not why it's amazing.
-- Don't create new markdown files unless explicitly requested or genuinely needed (a new ADR, a new wiki page). Update existing docs first.
+- Don't create new markdown files unless explicitly requested or genuinely needed (a new wiki page). Update existing docs first.
 - Code comments: explain _why_, not _what_, and only for non-obvious logic. No process comments (`// improved`, `// fixed`, `// FIX:`).
 
 ---
@@ -125,7 +164,7 @@ Australian English in prose, documentation, comments, and code identifiers.
 - Cyclomatic complexity: under 10.
 - Tests run quickly (seconds); no external service dependencies.
 - Build time: optimise if over 1 minute.
-- Coverage: 80% minimum for new code (informational, not gating in v1).
+- Coverage: 80% minimum for new code (informational, not gating).
 
 ### Configuration
 
@@ -180,34 +219,34 @@ Australian English in prose, documentation, comments, and code identifiers.
 
 PRism's UI is layered, lowest to highest:
 
-1. **CSS primitives** in [`src/assets/styles/primitives.css`](src/assets/styles/primitives.css) — `.btn`, `.badge`, `.avatar`, `.nav-item`, etc. The bespoke equivalent of Tailwind utilities, mirrored from [`docs/design/app.css`](docs/design/app.css).
+1. **CSS primitives** in [`src/assets/styles/primitives.css`](src/assets/styles/primitives.css) — `.btn`, `.avatar`, `.chip`, `.sidebar__link`, etc. The bespoke equivalent of Tailwind utilities.
 2. **Headless behaviour** from [Reka UI](https://reka-ui.com/) — `DialogRoot`, `SwitchRoot`, `PopoverRoot`, `RadioGroupRoot`, etc. Provides focus management, keyboard handling, ARIA wiring.
-3. **Vue component primitives** in `src/components/ui/`, named `PRism*` (e.g. `PRismButton.vue`, `PRismBadge.vue`, `PRismDialog.vue`). Wrap layers 1 and 2 with a typed `<script setup lang="ts">` API and `defineProps<{ variant?: ... }>()`.
+3. **Vue component primitives** in `src/components/ui/`, named `PRism*` (e.g. `PRismButton.vue`, `PRismLabel.vue`, `PRismDialog.vue`). Wrap layers 1 and 2 with a typed `<script setup lang="ts">` API and `defineProps<{ variant?: ... }>()`.
 
 **Rules:**
 
-- **Reach for a `PRism*` primitive first** when you need a button, badge, avatar, input, card, chip, dialog, etc. If one doesn't exist, decide whether to add it (see below) or use the underlying CSS / Reka primitive directly.
+- **Reach for a `PRism*` primitive first** when you need a button, label, avatar, input, empty state, dialog, etc. If one doesn't exist, decide whether to add it (see below) or use the underlying CSS / Reka primitive directly.
 - **Extract a new primitive when a pattern is about to appear in three places.** Two places is borderline; one place is premature. The point is centralising shared behaviour, not pre-building everything.
 - **Component API surface:** `defineProps<{ ... }>()` with explicit unions (`variant?: "default" | "primary" | "ghost"`) rather than `string`. Use `withDefaults` for default values. Slots for content; props for variants and behaviour flags.
 - **Where applicable, let the primitive render different elements via a prop** (`to` → `RouterLink`, `href` → `<a>`, default → `<button>`) so call sites read like `<PRismButton to="/settings">` instead of nesting `RouterLink` + class chains.
-- **Keep `PRism*` primitives styled via the CSS primitives layer** (`.btn`, `.badge`, etc.) — don't reintroduce hex codes or pixel values. New variants extend the CSS primitives first, then the Vue prop type.
-- **App-level components** (`AppShell`, `SidebarNav`, `StatusBar`, view components) sit on top of `PRism*` primitives. They live in `src/components/` (top level) or `src/views/`, not `src/components/ui/`.
+- **Keep `PRism*` primitives styled via the CSS primitives layer** (`.btn`, `.avatar`, etc.) — don't reintroduce hex codes or pixel values. New variants extend the CSS primitives first, then the Vue prop type.
+- **App-level components** (the shell, the inbox, the opened pull request, views) sit on top of `PRism*` primitives. They live in the other folders of `src/components/` or in `src/views/`, not in `src/components/ui/`.
 
 ### Tooltips
 
-- **Always use `PRismTooltip`** for tooltip affordances. Don't use the browser-native `:title` HTML attribute — scoped CSS doesn't propagate across the tooltip portal, browser styling is OS-dependent, and `:title` double-renders alongside any sibling `PRismTooltip` (the OS tooltip appears after ~2s in addition to the styled chip). The `:title` attribute is acceptable only when a screen reader needs the cue AND no visual tooltip is desired; none of v1's surfaces fall into that bucket.
+- **Always use `PRismTooltip`** for tooltip affordances. Don't use the browser-native `:title` HTML attribute — scoped CSS doesn't propagate across the tooltip portal, browser styling is OS-dependent, and `:title` double-renders alongside any sibling `PRismTooltip` (the OS tooltip appears after ~2s in addition to the styled chip). The `:title` attribute is acceptable only when a screen reader needs the cue AND no visual tooltip is desired; no surface in PRism falls into that bucket.
 - **Don't use `cursor: help`** (the question-mark cursor) to advertise a tooltip. It promises an interaction that doesn't exist (no click target). The tooltip itself is the hover affordance.
 
 ### CSS and styling
 
 - **Prefer Tailwind utilities.** Layout, spacing, colour, typography, sizing — all default to Tailwind classes (`flex`, `gap-3`, `bg-surface`, `text-fg-mute`, `border-border-faint`). The Tailwind theme in [`src/assets/styles/main.css`](src/assets/styles/main.css) already aliases every design token, so utilities like `text-accent`, `bg-surface-raised`, `text-fg-strong` resolve against the OKLCH-backed CSS variables.
-- **Reuse the design-system primitives** in [`src/assets/styles/primitives.css`](src/assets/styles/primitives.css) before writing new CSS. Buttons, badges, dots, avatars, inputs, cards, chips, nav-items, kbd, repo / branch chips are already defined and mirror [`docs/design/app.css`](docs/design/app.css). Use these directly in markup — don't reinvent them with Tailwind chains.
+- **Reuse the design-system primitives** in [`src/assets/styles/primitives.css`](src/assets/styles/primitives.css) before writing new CSS. Icons, buttons, avatars, inputs, switches, chips, sidebar links, segmented controls and kbd are already defined. Use these directly in markup — don't reinvent them with Tailwind chains.
 - **If you still need custom CSS, name it with [BEM](https://getbem.com/naming/).**
   - **Block** — the standalone component: `account-card`, `sync-banner`.
   - **Element** — a part of the block, joined with `__`: `account-card__avatar`, `sync-banner__icon`.
   - **Modifier** — a variation, joined with `--`: `account-card--expired`, `sync-banner--info`.
 - **Don't nest custom selectors deeper than one level.** BEM removes the need; if you reach for `.parent .child`, the child should be its own block or an element of the parent.
-- **`primitives.css` is exempt from BEM** — it mirrors the design source verbatim (`.btn`, `.btn-primary`, `.badge`, `.nav-item.active`) so it stays diff-able against `docs/design/app.css`. Treat it like Tailwind: a utility layer to be consumed, not extended.
+- **`primitives.css` is exempt from BEM** (`.btn`, `.btn-primary`, `.chip.active`). Treat it like Tailwind: a utility layer to be consumed.
 - **Never hardcode colour / size values in custom CSS.** Use Tailwind utilities (resolving to design tokens), or read the CSS variables directly (`var(--accent)`, `var(--s-3)`, `var(--r-2)`). Magic hex codes and pixel values that bypass the token layer don't survive review.
 
 ### Rust
@@ -269,4 +308,4 @@ After implementing a list of changes, perform a critical self-review pass before
 
 ## Attribution
 
-The Writing & Communication, Architecture, Security, Error Handling, Testing, and Tool Usage sections of this file are adapted from [sammcj/agentic-coding](https://github.com/sammcj/agentic-coding) (Apache-2.0). Project-specific guidance, the Conventional Commits / ADR / wiki workflows, and the stack-specific rules are PRism's own.
+The Writing & Communication, Architecture, Security, Error Handling, Testing, and Tool Usage sections of this file are adapted from [sammcj/agentic-coding](https://github.com/sammcj/agentic-coding) (Apache-2.0). Project-specific guidance, the Conventional Commits / wiki workflows, and the stack-specific rules are PRism's own.

@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import vue from "@vitejs/plugin-vue";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath, URL } from "node:url";
@@ -13,6 +13,11 @@ export default defineConfig({
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
+  },
+  test: {
+    environment: "happy-dom",
+    include: ["src/**/*.test.ts"],
+    setupFiles: ["src/testing/fixedClock.ts"],
   },
   clearScreen: false,
   server: {
@@ -32,10 +37,10 @@ export default defineConfig({
   },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
   build: {
-    // Tauri's webview baseline: macOS Safari 15+ (macOS 11+) and WebView2
-    // (Chromium evergreen) on Windows.
+    // What macOS 13.3 brings, the oldest version PRism runs on. WebView2 on
+    // Windows updates itself.
     target:
-      process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome120" : "safari15",
+      process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome120" : "safari16.4",
     minify: !process.env.TAURI_ENV_DEBUG,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
   },
