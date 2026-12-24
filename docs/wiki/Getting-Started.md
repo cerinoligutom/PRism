@@ -101,6 +101,8 @@ pnpm tauri:build
 
 The installers land under `src-tauri/target/release/bundle/`. The files for the updater are left out, because they have to be signed with the release key. For the frontend bundle alone, run `pnpm build`; it writes to `dist/`.
 
+On macOS, Finder arranges the window of the disk image, so macOS asks the first time whether your terminal may control Finder. `CI=true pnpm tauri:build` leaves that step out, for when nobody is there to answer.
+
 ## Your data
 
 A build from source uses the same database, settings and keychain entries as an installed PRism, because both use the identifier `com.zeferinix.prism` and the keychain service `com.zeferinix.prism`. They share accounts, what you've seen, done and archived, and your settings.
