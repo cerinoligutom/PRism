@@ -5,7 +5,7 @@ import type {
   WorkSpan,
   WorkStats,
 } from "@/api/types";
-import { durationParts, durationText, formatNumber } from "@/lib/format";
+import { durationParts, durationText, formatNumber, percentOf } from "@/lib/format";
 import type { Tone } from "@/lib/tones";
 
 export type WorkStatId =
@@ -154,7 +154,7 @@ function countValue(raw: number): StatValue {
 
 function percentValue(numerator: number, denominator: number): StatValue {
   if (denominator <= 0) return { kind: "percent", raw: null, value: "-", rest: null };
-  const percent = Math.round((numerator / denominator) * 100);
+  const percent = percentOf(numerator, denominator);
   return { kind: "percent", raw: percent, value: String(percent), rest: "%" };
 }
 

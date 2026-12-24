@@ -93,6 +93,13 @@ export function formatNumber(value: number): string {
   return NUMBER_FORMAT.format(value);
 }
 
+/** To the nearest, but 0 and 100 only for none and all. */
+export function percentOf(part: number, whole: number): number {
+  if (part <= 0) return 0;
+  if (part >= whole) return 100;
+  return Math.min(99, Math.max(1, Math.round((part / whole) * 100)));
+}
+
 /** How many files it changes, such as "12 files". */
 export function formatFiles(count: number): string {
   return `${formatNumber(count)} ${count === 1 ? "file" : "files"}`;

@@ -6,6 +6,7 @@ import {
   formatExactTime,
   formatNumber,
   formatRelativeAgo,
+  percentOf,
   WEEK,
 } from "./format";
 import type { Tone } from "./tones";
@@ -163,7 +164,7 @@ function resolvedStat(stats: Stats): PaneStat | null {
     id: "resolved",
     tone: "go",
     label: "Resolved",
-    value: formatNumber(Math.floor((stats.threads_resolved / stats.threads) * 100)),
+    value: String(percentOf(stats.threads_resolved, stats.threads)),
     rest: "%",
     note: stats.threads === 1 ? `${share} thread` : `${share} threads`,
     tooltip: stats.threads === 1 ? `${share} thread is resolved` : `${share} threads are resolved`,

@@ -14,6 +14,7 @@ import {
   formatShortTime,
   formatStatusTime,
   initials,
+  percentOf,
 } from "./format";
 
 const NOW = 2_000_000;
@@ -121,6 +122,18 @@ describe("formatNumber", () => {
     expect(formatNumber(999)).toBe("999");
     expect(formatNumber(1290)).toBe("1,290");
     expect(formatNumber(1234567)).toBe("1,234,567");
+  });
+});
+
+describe("percentOf", () => {
+  it.each([
+    [0, 3, 0],
+    [2, 3, 67],
+    [3, 3, 100],
+    [299, 300, 99],
+    [1, 300, 1],
+  ])("makes %i of %i %i percent", (part, whole, expected) => {
+    expect(percentOf(part, whole)).toBe(expected);
   });
 });
 
