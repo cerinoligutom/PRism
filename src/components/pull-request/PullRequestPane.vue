@@ -11,6 +11,7 @@ import { useNowSeconds } from "@/composables/useNowSeconds";
 import { useOpenLink } from "@/composables/useOpenLink";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
 import { useRowActions } from "@/composables/useRowActions";
+import { moveFocus } from "@/lib/focus";
 import { keyText } from "@/lib/keys";
 import { formatNumber } from "@/lib/format";
 import { waitingText as waitingRowText } from "@/lib/signals";
@@ -180,12 +181,12 @@ function openErrorUrl(): void {
 async function onDone(askKey: string): Promise<void> {
   const ok = await inbox.markDone(props.pullRequest, [askKey]);
   if (!ok) return;
-  scrollEl.value?.focus({ preventScroll: true });
+  moveFocus(scrollEl.value, { preventScroll: true });
 }
 
 function onRetry(): void {
   // The button goes with the message, so the focus moves to what comes in its place.
-  scrollEl.value?.focus({ preventScroll: true });
+  moveFocus(scrollEl.value, { preventScroll: true });
   void retry();
 }
 

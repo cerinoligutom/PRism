@@ -10,7 +10,7 @@ import PRismConfirmDialog from "@/components/ui/PRismConfirmDialog.vue";
 import PRismIconButton from "@/components/ui/PRismIconButton.vue";
 import PRismNameDialog from "@/components/ui/PRismNameDialog.vue";
 import PRismSelect from "@/components/ui/PRismSelect.vue";
-import { activePageLink } from "@/lib/focus";
+import { activePageLink, moveFocus } from "@/lib/focus";
 import {
   DEFAULT_LIST_STATE,
   GROUP_LABELS,
@@ -97,7 +97,7 @@ async function saveAsView(name: string): Promise<void> {
   toast.show("View saved", { variant: "success" });
   await router.push(`/view/${entry.id}`);
   await nextTick();
-  activePageLink()?.focus();
+  moveFocus(activePageLink());
 }
 
 async function updateView(
@@ -123,7 +123,7 @@ async function updateCurrentView(): Promise<void> {
   });
   if (!saved) return;
   toast.show("View updated", { variant: "success" });
-  viewActions.value?.querySelector("button")?.focus();
+  moveFocus(viewActions.value?.querySelector("button"));
 }
 
 /** Leaves the view first, so that its page never says that it doesn't exist. */
@@ -134,7 +134,7 @@ async function deleteView(): Promise<void> {
   const inSidebar = SIDEBAR_LISTS.some((list) => list === target.list);
   await router.push(inSidebar ? `/list/${target.list}` : "/");
   await nextTick();
-  activePageLink()?.focus();
+  moveFocus(activePageLink());
   const views = settings.settings.views
     .filter((item) => item.id !== target.id)
     .map((item) => ({ ...item }));

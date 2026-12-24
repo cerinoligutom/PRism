@@ -3,6 +3,7 @@ import { nextTick, ref, watch } from "vue";
 import { useIntervalFn } from "@vueuse/core";
 import { X } from "@lucide/vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
+import { moveFocus } from "@/lib/focus";
 import { useToastStore, type ToastVariant } from "@/stores/toast";
 
 const TICK_MS = 250;
@@ -49,7 +50,7 @@ async function leave(act: () => void): Promise<void> {
   act();
   if (!hadFocus) return;
   await nextTick();
-  if (cameFrom?.isConnected === true) cameFrom.focus({ preventScroll: true });
+  if (cameFrom?.isConnected === true) moveFocus(cameFrom, { preventScroll: true });
 }
 
 function variantClass(variant: ToastVariant): string {

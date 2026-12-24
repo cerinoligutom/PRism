@@ -17,6 +17,7 @@ import {
   groupActivity,
   msUntilNextMidnight,
 } from "@/lib/activity";
+import { moveFocus } from "@/lib/focus";
 import { sameKey } from "@/lib/keys";
 import { useAccountsStore } from "@/stores/accounts";
 import { useActivityStore } from "@/stores/activity";
@@ -51,11 +52,11 @@ function onFilterChange(value: string): void {
 }
 
 function focusActiveFilter(): void {
-  document
-    .querySelector<HTMLElement>(
+  moveFocus(
+    document.querySelector<HTMLElement>(
       '[aria-label="Activity filter"] [role="radio"][aria-checked="true"]',
-    )
-    ?.focus();
+    ),
+  );
 }
 
 async function markAllSeen(): Promise<void> {

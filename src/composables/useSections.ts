@@ -1,6 +1,7 @@
 import { computed, nextTick, ref, type Ref } from "vue";
 
 import type { Section, SectionSetting } from "@/api/types";
+import { moveFocus } from "@/lib/focus";
 import {
   isDefaultSectionOrder,
   moveSection,
@@ -34,7 +35,7 @@ export function useSections(container: Ref<HTMLElement | null>) {
     announcement.value = movedSectionAnnouncement(next, section);
     void settings.save({ sections: next });
     await nextTick();
-    arrow(section, direction === -1 ? "up" : "down")?.focus();
+    moveFocus(arrow(section, direction === -1 ? "up" : "down"));
   }
 
   function setVisible(section: Section, visible: boolean): void {
@@ -47,7 +48,7 @@ export function useSections(container: Ref<HTMLElement | null>) {
     void settings.save({ sections: resetSectionOrder(sections.value) });
     announcement.value = "Sections are back in the usual order";
     await nextTick();
-    container.value?.querySelector<HTMLButtonElement>('button[data-dir="down"]')?.focus();
+    moveFocus(container.value?.querySelector<HTMLButtonElement>('button[data-dir="down"]'));
   }
 
   return { sections, defaultOrder, announcement, move, setVisible, reset };

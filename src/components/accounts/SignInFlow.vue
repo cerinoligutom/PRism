@@ -7,6 +7,7 @@ import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismCallout from "@/components/ui/PRismCallout.vue";
 import { useOpenLink } from "@/composables/useOpenLink";
 import { accountErrorInfo } from "@/lib/accountErrors";
+import { moveFocus } from "@/lib/focus";
 import { detectOs } from "@/lib/platform";
 import {
   CODE_LEAD,
@@ -138,7 +139,7 @@ function focusNextStep(): void {
     actions.value?.querySelector("button") ??
     foot?.querySelector<HTMLButtonElement>(".btn-primary") ??
     foot?.querySelector("button");
-  next?.focus();
+  moveFocus(next);
 }
 
 /** Every step replaces the button of the one before, which had the focus. */

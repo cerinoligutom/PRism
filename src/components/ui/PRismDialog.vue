@@ -11,6 +11,7 @@ import {
 } from "reka-ui";
 
 import PRismIconButton from "@/components/ui/PRismIconButton.vue";
+import { moveFocus } from "@/lib/focus";
 
 interface Props {
   title: string;
@@ -35,7 +36,7 @@ function onOpenAutoFocus(event: Event): void {
   const action = event.target.querySelector<HTMLButtonElement>(".dialog__foot button");
   if (action === null) return;
   event.preventDefault();
-  action.focus();
+  moveFocus(action);
 }
 </script>
 
