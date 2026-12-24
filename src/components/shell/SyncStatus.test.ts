@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SyncStatus as SyncStatusData } from "@/api/types";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 
 const backendMock = vi.hoisted(() => ({
   syncNow: vi.fn<() => Promise<void>>(),
@@ -84,6 +85,29 @@ describe("SyncStatus", () => {
 
   it("says when there is no account", () => {
     expect(setup([]).text()).toBe("Not signed in");
+  });
+
+  it("uses the sync problem's icon, tone and tooltip", () => {
+    const offline = setup([status({ problem: "offline" })]);
+    expect(offline.get(".sync__icon").classes()).toContain("sync__icon--warning");
+    expect(offline.get(".sync__icon").classes()).not.toContain("icon--sm");
+    expect(offline.get(".sync").classes()).toContain("sync--problem");
+    expect(offline.findComponent(PRismTooltip).props("text")).toBe("Sync now");
+
+    const signedOut = setup([status({ problem: "signed_out" })]);
+    expect(signedOut.get(".sync__icon").classes()).toContain("sync__icon--danger");
+    expect(signedOut.findComponent(PRismTooltip).props("text")).toBe("Sign in again");
+    expect(signedOut.get(".sync").classes()).toContain("sync--problem");
+  });
+
+  it("keeps the plain refresh icon and no problem tone when syncing works", () => {
+    const wrapper = setup([status()]);
+    expect(wrapper.get(".sync__icon").classes()).toContain("icon");
+    expect(wrapper.get(".sync__icon").classes()).not.toContain("icon--sm");
+    expect(wrapper.get(".sync__icon").classes()).not.toContain("sync__icon--warning");
+    expect(wrapper.get(".sync__icon").classes()).not.toContain("sync__icon--danger");
+    expect(wrapper.get(".sync").classes()).not.toContain("sync--problem");
+    expect(wrapper.findComponent(PRismTooltip).props("text")).toBe("Sync now");
   });
 
   it("syncs when clicked", async () => {

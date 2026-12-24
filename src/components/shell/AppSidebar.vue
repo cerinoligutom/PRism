@@ -17,18 +17,23 @@ import {
 
 import type { ListName, View } from "@/api/types";
 import SyncStatus from "@/components/shell/SyncStatus.vue";
+import PRismLogo from "@/components/ui/PRismLogo.vue";
 import PRismSelect from "@/components/ui/PRismSelect.vue";
 import { useNowSeconds } from "@/composables/useNowSeconds";
+import { firstSyncRunning } from "@/lib/emptyState";
+import { formatNumber } from "@/lib/format";
 import { filterRows, inList, listName, SIDEBAR_LISTS } from "@/lib/lists";
 import { useAccountsStore } from "@/stores/accounts";
 import { useInboxStore } from "@/stores/inbox";
 import { useSettingsStore } from "@/stores/settings";
+import { useSyncStore } from "@/stores/sync";
 import { useUpdatesStore } from "@/stores/updates";
 
 const route = useRoute();
 const accounts = useAccountsStore();
 const inbox = useInboxStore();
 const settings = useSettingsStore();
+const sync = useSyncStore();
 const updates = useUpdatesStore();
 const now = useNowSeconds();
 
@@ -46,8 +51,10 @@ const newCount = computed(
   () => visibleRows.value.filter((row) => row.is_new).length,
 );
 
-const savedViews = computed(() => settings.settings.views);
 const updateVersion = computed(() => updates.availableVersion);
+const unknownCounts = computed(
+  () => !inbox.loaded || firstSyncRunning(sync.statuses),
+);
 
 function listCount(list: ListName): number {
   return visibleRows.value.filter(
@@ -62,6 +69,27 @@ function viewCount(view: View): number {
     now: now.value,
   }).length;
 }
+
+function countLabel(count: number): string | null {
+  if (count === 0 && unknownCounts.value) return null;
+  return formatNumber(count);
+}
+
+const listEntries = computed(() =>
+  SIDEBAR_LISTS.map((list) => ({
+    list,
+    name: listName(list),
+    icon: LIST_ICONS[list],
+    count: countLabel(listCount(list)),
+  })),
+);
+
+const viewEntries = computed(() =>
+  settings.settings.views.map((view) => ({
+    view,
+    count: countLabel(viewCount(view)),
+  })),
+);
 
 function isInboxActive(): boolean {
   return route.path === "/";
@@ -101,66 +129,7 @@ function onAccountChange(value: string): void {
 <template>
   <nav class="sidebar" aria-label="Main">
     <div class="sidebar__brand">
-      <svg
-        class="sidebar__logo"
-        viewBox="0 0 32 32"
-        fill="none"
-        aria-hidden="true"
-      >
-        <line
-          x1="2"
-          y1="16"
-          x2="9.5"
-          y2="16"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linecap="round"
-          opacity="0.55"
-        />
-        <path
-          d="M16 4 L28 26 L4 26 Z"
-          stroke="currentColor"
-          stroke-width="1.6"
-          stroke-linejoin="round"
-          fill="none"
-        />
-        <line
-          x1="20.5"
-          y1="17.5"
-          x2="30"
-          y2="11"
-          stroke="var(--danger)"
-          stroke-width="1.6"
-          stroke-linecap="round"
-        />
-        <line
-          x1="21"
-          y1="19"
-          x2="30"
-          y2="16"
-          stroke="var(--warning)"
-          stroke-width="1.6"
-          stroke-linecap="round"
-        />
-        <line
-          x1="21.5"
-          y1="20.5"
-          x2="30"
-          y2="21"
-          stroke="var(--success)"
-          stroke-width="1.6"
-          stroke-linecap="round"
-        />
-        <line
-          x1="22"
-          y1="22"
-          x2="29"
-          y2="26"
-          stroke="var(--accent)"
-          stroke-width="1.6"
-          stroke-linecap="round"
-        />
-      </svg>
+      <PRismLogo class="sidebar__logo" />
       <span>PRism</span>
     </div>
 
@@ -176,57 +145,59 @@ function onAccountChange(value: string): void {
       </div>
     </div>
 
-    <div class="sidebar__group">
-      <RouterLink
-        to="/"
-        class="sidebar__link"
-        :class="{ 'sidebar__link--active': isInboxActive() }"
-      >
-        <Inbox class="icon" aria-hidden="true" />
-        <span>Inbox</span>
-        <span v-if="newCount > 0" class="sidebar__new">{{ newCount }}</span>
-      </RouterLink>
-      <RouterLink
-        to="/activity"
-        class="sidebar__link"
-        :class="{ 'sidebar__link--active': isPathActive('/activity') }"
-      >
-        <History class="icon" aria-hidden="true" />
-        <span>Activity</span>
-      </RouterLink>
-    </div>
-
-    <div class="sidebar__title">Pull requests</div>
-    <div class="sidebar__group">
-      <RouterLink
-        v-for="list in SIDEBAR_LISTS"
-        :key="list"
-        :to="`/list/${list}`"
-        class="sidebar__link"
-        :class="{ 'sidebar__link--active': isListActive(list) }"
-      >
-        <component :is="LIST_ICONS[list]" class="icon" aria-hidden="true" />
-        <span>{{ listName(list) }}</span>
-        <span class="sidebar__count">{{ listCount(list) }}</span>
-      </RouterLink>
-    </div>
-
-    <template v-if="savedViews.length > 0">
-      <div class="sidebar__title">Views</div>
+    <div class="sidebar__lists scroll">
       <div class="sidebar__group">
         <RouterLink
-          v-for="view in savedViews"
-          :key="view.id"
-          :to="`/view/${view.id}`"
+          to="/"
           class="sidebar__link"
-          :class="{ 'sidebar__link--active': isViewActive(view) }"
+          :class="{ 'sidebar__link--active': isInboxActive() }"
         >
-          <Bookmark class="icon" aria-hidden="true" />
-          <span class="sidebar__view-name">{{ view.name }}</span>
-          <span class="sidebar__count">{{ viewCount(view) }}</span>
+          <Inbox class="icon" aria-hidden="true" />
+          <span>Inbox</span>
+          <span v-if="newCount > 0" class="sidebar__new">{{ formatNumber(newCount) }}</span>
+        </RouterLink>
+        <RouterLink
+          to="/activity"
+          class="sidebar__link"
+          :class="{ 'sidebar__link--active': isPathActive('/activity') }"
+        >
+          <History class="icon" aria-hidden="true" />
+          <span>Activity</span>
         </RouterLink>
       </div>
-    </template>
+
+      <div class="sidebar__title">Pull requests</div>
+      <div class="sidebar__group">
+        <RouterLink
+          v-for="entry in listEntries"
+          :key="entry.list"
+          :to="`/list/${entry.list}`"
+          class="sidebar__link"
+          :class="{ 'sidebar__link--active': isListActive(entry.list) }"
+        >
+          <component :is="entry.icon" class="icon" aria-hidden="true" />
+          <span>{{ entry.name }}</span>
+          <span v-if="entry.count !== null" class="sidebar__count">{{ entry.count }}</span>
+        </RouterLink>
+      </div>
+
+      <template v-if="viewEntries.length > 0">
+        <div class="sidebar__title">Views</div>
+        <div class="sidebar__group">
+          <RouterLink
+            v-for="entry in viewEntries"
+            :key="entry.view.id"
+            :to="`/view/${entry.view.id}`"
+            class="sidebar__link"
+            :class="{ 'sidebar__link--active': isViewActive(entry.view) }"
+          >
+            <Bookmark class="icon" aria-hidden="true" />
+            <span class="sidebar__view-name">{{ entry.view.name }}</span>
+            <span v-if="entry.count !== null" class="sidebar__count">{{ entry.count }}</span>
+          </RouterLink>
+        </div>
+      </template>
+    </div>
 
     <div class="sidebar__foot">
       <RouterLink
@@ -308,6 +279,14 @@ function onAccountChange(value: string): void {
   gap: 1px;
 }
 
+.sidebar__lists {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin: -3px -10px 0;
+  padding: 3px 10px;
+}
+
 .sidebar__title {
   padding: 16px 8px 5px;
   font-size: var(--fs-10);
@@ -324,7 +303,6 @@ function onAccountChange(value: string): void {
 
 .sidebar__count {
   margin-left: auto;
-  font-family: var(--font-mono);
   font-size: var(--fs-10);
   font-weight: 500;
   line-height: 1;
@@ -342,14 +320,14 @@ function onAccountChange(value: string): void {
   border-radius: 9px;
   background: var(--accent);
   color: var(--accent-fg);
-  font-family: var(--font-mono);
   font-size: var(--fs-10);
   font-weight: 600;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .sidebar__foot {
-  margin-top: auto;
+  flex: none;
   padding-top: 10px;
   display: flex;
   flex-direction: column;

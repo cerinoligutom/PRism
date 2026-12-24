@@ -153,6 +153,7 @@ describe("archive store", () => {
     store.rows = [row("one", 20), row("two", 10)];
     await expect(store.takeOut([KEY_1])).resolves.toBe(false);
     expect(store.rows.map((item) => item.key.id)).toEqual(["one", "two"]);
+    expect(toast.toasts[0]?.message).toBe("Couldn't take it out of the archive.");
     expect(toast.toasts[0]?.variant).toBe("danger");
   });
 
@@ -164,6 +165,7 @@ describe("archive store", () => {
     await store.takeOut([KEY_1]);
     await store.putBack([KEY_1]);
     expect(store.rows.map((item) => item.key.id)).toEqual(["two"]);
+    expect(toast.toasts.at(-1)?.message).toBe("Couldn't undo.");
     expect(toast.toasts.some((item) => item.variant === "danger")).toBe(true);
   });
 });

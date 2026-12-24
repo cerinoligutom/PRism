@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { useRouter } from "vue-router";
 import { RefreshCw } from "@lucide/vue";
 
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { useNowEverySecond } from "@/composables/useNowSeconds";
 import { formatShortTime } from "@/lib/format";
 import { SYNC_PROBLEMS } from "@/lib/syncProblems";
@@ -40,25 +41,43 @@ const busy = computed<boolean>(() =>
   sync.statuses.some((status) => status.phase === "syncing"),
 );
 
+const problem = computed(() => sync.mainProblem?.problem ?? null);
+const look = computed(() =>
+  problem.value === null ? null : SYNC_PROBLEMS[problem.value],
+);
+const icon = computed(() =>
+  busy.value ? RefreshCw : (look.value?.icon ?? RefreshCw),
+);
+const toneClass = computed<string | null>(() =>
+  look.value === null ? null : `sync__icon--${look.value.tone}`,
+);
+const tooltip = computed<string>(() =>
+  problem.value === "signed_out" ? "Sign in again" : "Sync now",
+);
+
 function onClick(): void {
-  if (sync.mainProblem?.problem === "signed_out") void router.push("/settings/accounts");
+  if (problem.value === "signed_out") void router.push("/settings/accounts");
   else void sync.syncNow();
 }
 </script>
 
 <template>
-  <button
-    type="button"
-    class="sync"
-    @click="onClick"
-  >
-    <RefreshCw
-      class="sync__icon icon icon--sm"
-      :class="{ 'icon--spin': busy }"
-      aria-hidden="true"
-    />
-    <span class="sync__text">{{ label }}</span>
-  </button>
+  <PRismTooltip :text="tooltip" :as-child="true">
+    <button
+      type="button"
+      class="sync"
+      :class="{ 'sync--problem': look !== null }"
+      @click="onClick"
+    >
+      <component
+        :is="icon"
+        class="sync__icon icon"
+        :class="[toneClass, { 'icon--spin': busy }]"
+        aria-hidden="true"
+      />
+      <span class="sync__text">{{ label }}</span>
+    </button>
+  </PRismTooltip>
 </template>
 
 <style scoped>
@@ -84,8 +103,20 @@ function onClick(): void {
   color: var(--text-mute);
 }
 
+.sync--problem {
+  color: var(--text-mute);
+}
+
 .sync__icon {
   color: var(--text-faint);
+}
+
+.sync__icon--warning {
+  color: var(--warning);
+}
+
+.sync__icon--danger {
+  color: var(--danger);
 }
 
 .sync__text {

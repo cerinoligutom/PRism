@@ -55,6 +55,67 @@ async function setup(initial: RowItem[]) {
   return { rows, wrapper };
 }
 
+const RowWithActions = defineComponent({
+  props: { itemKey: { type: String, required: true } },
+  setup(props) {
+    const focused = ref(false);
+    function onFocusOut(event: FocusEvent): void {
+      const current = event.currentTarget;
+      const next = event.relatedTarget;
+      if (current instanceof HTMLElement && next instanceof Node && current.contains(next)) {
+        return;
+      }
+      focused.value = false;
+    }
+    return () =>
+      h(
+        "article",
+        {
+          "data-row-key": props.itemKey,
+          "data-row-url": `https://github.com/acme/web/pull/${props.itemKey}`,
+          onFocusin: () => {
+            focused.value = true;
+          },
+          onFocusout: onFocusOut,
+        },
+        [
+          h(
+            "a",
+            {
+              "data-row-title": "",
+              href: "#",
+              onClick: (event: Event) => event.preventDefault(),
+            },
+            props.itemKey,
+          ),
+          h("button", { type: "button", class: "row-line" }, "line"),
+          focused.value
+            ? h("button", { type: "button", class: "row-action" }, "Archive")
+            : null,
+        ],
+      );
+  },
+});
+
+async function setupWithHidingActions(keys: readonly string[]) {
+  const Host = defineComponent({
+    setup() {
+      const container = ref<HTMLElement | null>(null);
+      useRowFocus(container);
+      return () =>
+        h(
+          "main",
+          { ref: container },
+          keys.map((key) => h(RowWithActions, { key, itemKey: key })),
+        );
+    },
+  });
+  const wrapper = mount(Host, { attachTo: document.body });
+  wrappers.push(wrapper);
+  await nextTick();
+  return { wrapper };
+}
+
 function title(key: string): HTMLElement {
   const element = document.querySelector<HTMLElement>(
     `[data-row-key="${key}"] [data-row-title], [data-row-key="${key}"][data-row-title]`,
@@ -142,5 +203,29 @@ describe("useRowFocus", () => {
     ];
     await settle();
     expect(document.activeElement).toBe(title("b"));
+  });
+
+  it("does not pull focus back when a row hides its buttons as focus leaves it", async () => {
+    await setupWithHidingActions(["a", "b"]);
+    title("a").focus();
+    await nextTick();
+    const action = document.querySelector<HTMLElement>(
+      '[data-row-key="a"] .row-action',
+    );
+    if (action === null) throw new Error("missing row actions");
+    action.focus();
+    expect(document.activeElement).toBe(action);
+
+    const row = document.querySelector<HTMLElement>('[data-row-key="a"]');
+    if (row === null) throw new Error("missing row a");
+    // Browsers check microtasks between listeners, so the row hides its
+    // buttons before the document hears the bubbling focusout. Happy DOM runs
+    // every listener before microtasks, so this event stays out of the bubble.
+    row.dispatchEvent(
+      new FocusEvent("focusout", { bubbles: false, relatedTarget: title("b") }),
+    );
+    await settle();
+    expect(row.querySelector(".row-action")).toBeNull();
+    expect(document.activeElement?.closest('[data-row-key="a"]')).toBeNull();
   });
 });

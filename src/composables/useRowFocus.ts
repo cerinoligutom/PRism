@@ -108,7 +108,7 @@ export function useRowFocus(container: Ref<HTMLElement | null>): void {
   }
 
   useEventListener(document, "focusin", onFocusIn);
-  useEventListener(document, "focusout", onFocusOut);
+  useEventListener(document, "focusout", onFocusOut, { capture: true });
 
   onMounted(() => {
     const root = container.value;

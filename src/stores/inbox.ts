@@ -133,7 +133,7 @@ export const useInboxStore = defineStore("inbox", () => {
       await backend.unarchive(keys);
       return true;
     } catch {
-      toast.show("Couldn't unarchive.", { variant: "danger" });
+      toast.show("Couldn't undo.", { variant: "danger" });
       return false;
     }
   }

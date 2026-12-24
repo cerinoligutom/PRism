@@ -89,6 +89,7 @@ describe("settings store", () => {
     expect(saved).toBe(false);
     expect(store.settings.recent_days).toBe(30);
     expect(toast.toasts).toHaveLength(1);
+    expect(toast.toasts[0]?.message).toBe("Couldn't save settings.");
     expect(toast.toasts[0]?.variant).toBe("danger");
   });
 

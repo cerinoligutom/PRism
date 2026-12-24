@@ -201,8 +201,8 @@ function teamReviewSegments(ask: Ask): AskSegment[] {
       text("to review"),
     ];
   }
-  if (teams.length > 0) return [text(teams), text("was asked to review")];
-  return [text("Your team was asked to review")];
+  if (teams.length > 0) return [strong(teams), text("was asked to review")];
+  return [strong("Your team was asked to review")];
 }
 
 function changesSegments(ask: Ask): AskSegment[] {

@@ -123,6 +123,7 @@ describe("sync store", () => {
     backendMock.syncNow.mockRejectedValueOnce(new Error("offline"));
     await store.syncNow();
     expect(toast.toasts).toHaveLength(1);
+    expect(toast.toasts[0]?.message).toBe("Couldn't sync right now.");
     expect(toast.toasts[0]?.variant).toBe("danger");
   });
 });

@@ -10,6 +10,13 @@ export interface LoadingEmptyState {
   readonly progress: LoadingProgress | null;
 }
 
+/** Whether an account has neither finished nor failed its first sync yet. */
+export function firstSyncRunning(statuses: readonly SyncStatus[]): boolean {
+  return statuses.some(
+    (status) => status.last_synced_at === null && status.problem === null,
+  );
+}
+
 /**
  * What a page without rows says while GitHub's answer is still on its way: null
  * when there's nothing to wait for. A sync announces a new inbox before it says
@@ -19,9 +26,7 @@ export function loadingEmptyState(
   statuses: readonly SyncStatus[],
   inboxIsCurrent: boolean,
 ): LoadingEmptyState | null {
-  const firstSync = statuses.some(
-    (status) => status.last_synced_at === null && status.problem === null,
-  );
+  const firstSync = firstSyncRunning(statuses);
   if (inboxIsCurrent && !firstSync) return null;
   const progress =
     statuses.find((status) => status.progress !== null)?.progress ?? null;

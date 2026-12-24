@@ -192,7 +192,7 @@ function onPointerDown(event: PointerEvent): void {
         class="page__divider"
         role="separator"
         aria-orientation="vertical"
-        aria-label="Resize the detail pane"
+        aria-label="Resize the pull request"
         aria-valuemin="380"
         :aria-valuemax="maxLeft"
         :aria-valuenow="leftWidth ?? 0"
@@ -255,6 +255,10 @@ function onPointerDown(event: PointerEvent): void {
   background: var(--accent);
 }
 
+.page__divider:focus-visible {
+  outline: none;
+}
+
 @media (max-width: 1159px) {
   .page--split,
   .page--split.page--sized {
@@ -262,11 +266,14 @@ function onPointerDown(event: PointerEvent): void {
     position: relative;
   }
 
+  .page--split :slotted(*) {
+    visibility: hidden;
+  }
+
   .page--split :deep(.detail) {
     position: absolute;
-    inset: 0 0 0 auto;
-    width: min(100%, 640px);
-    box-shadow: var(--shadow-3);
+    inset: 0;
+    width: 100%;
     z-index: 5;
   }
 

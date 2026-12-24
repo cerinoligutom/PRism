@@ -186,6 +186,7 @@ describe("inbox store", () => {
     backendMock.markSeen.mockRejectedValueOnce(new Error("nope"));
     expect(await store.markSeen(KEY, ["ask-1"])).toBe(false);
     expect(toast.toasts).toHaveLength(1);
+    expect(toast.toasts[0]?.message).toBe("Couldn't mark it as seen.");
     expect(toast.toasts[0]?.variant).toBe("danger");
   });
 
@@ -225,14 +226,17 @@ describe("inbox store", () => {
     backendMock.markDone.mockRejectedValueOnce(new Error("nope"));
     expect(await store.markDone(KEY, ["ask-1"])).toBe(false);
     expect(toast.toasts.at(-1)?.action).toBeUndefined();
+    expect(toast.toasts.at(-1)?.message).toBe("Couldn't mark it as done.");
     expect(toast.toasts.at(-1)?.variant).toBe("danger");
 
     backendMock.undoDone.mockRejectedValueOnce(new Error("nope"));
     expect(await store.undoDone(KEY, ["ask-1"])).toBe(false);
+    expect(toast.toasts.at(-1)?.message).toBe("Couldn't undo.");
     expect(toast.toasts.at(-1)?.variant).toBe("danger");
 
     backendMock.archive.mockRejectedValueOnce(new Error("nope"));
     expect(await store.archive([KEY])).toBe(false);
+    expect(toast.toasts.at(-1)?.message).toBe("Couldn't archive.");
     expect(toast.toasts.at(-1)?.variant).toBe("danger");
   });
 
@@ -249,6 +253,7 @@ describe("inbox store", () => {
 
     backendMock.unarchive.mockRejectedValueOnce(new Error("nope"));
     expect(await store.unarchive([KEY])).toBe(false);
+    expect(toast.toasts.at(-1)?.message).toBe("Couldn't undo.");
     expect(toast.toasts.at(-1)?.variant).toBe("danger");
   });
 

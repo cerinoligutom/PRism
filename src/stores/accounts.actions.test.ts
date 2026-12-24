@@ -71,6 +71,7 @@ describe("accounts actions", () => {
 
     backendMock.renameAccount.mockRejectedValueOnce(new Error("no"));
     expect(await store.renameAccount(1, "Other")).toBeNull();
+    expect(toast.toasts.at(-1)?.message).toBe("Couldn't rename the account.");
     expect(toast.toasts.at(-1)?.variant).toBe("danger");
 
     backendMock.removeAccount.mockRejectedValueOnce({ kind: "not_found" });

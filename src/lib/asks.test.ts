@@ -131,6 +131,21 @@ describe("askLine reviews and checks", () => {
     expect(result.label).toBe("ben-okafor asked acme/platform to review");
   });
 
+  it("shows who asked when a team was asked to review", () => {
+    const team = line({ kind: "team_review", person: null, names: ["acme/platform"] });
+    expect(team.label).toBe("acme/platform was asked to review");
+    expect(team.segments).toEqual([
+      { kind: "strong", text: "acme/platform" },
+      { kind: "text", text: "was asked to review" },
+    ]);
+
+    const unnamed = line({ kind: "team_review", person: null, names: [] });
+    expect(unnamed.label).toBe("Your team was asked to review");
+    expect(unnamed.segments).toEqual([
+      { kind: "strong", text: "Your team was asked to review" },
+    ]);
+  });
+
   it("handles changes requested with an excerpt and commits since", () => {
     const result = line({
       kind: "changes_requested",

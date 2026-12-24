@@ -84,6 +84,7 @@ const mounted: VueWrapper[] = [];
 async function setup(
   initialPath = "/",
   initialRows: Row[] = defaultRows(),
+  options: { covered?: boolean } = {},
 ): Promise<Harness> {
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -130,46 +131,56 @@ async function setup(
           else bucket.push(item);
         }
         return h("div", [
-          h("div", { ref: container }, [
-            h("input", {
-              "data-search-input": "",
-              onFocus: () => {
-                state.searchFocused += 1;
-              },
-            }),
-            ...Array.from(groups.entries()).map(([label, items]) =>
-              h(
-                "section",
-                {
-                  key: label,
-                  "data-row-group": "",
+          h(
+            "div",
+            {
+              ref: container,
+              style:
+                options.covered === true && route.query.pr
+                  ? { visibility: "hidden" }
+                  : undefined,
+            },
+            [
+              h("input", {
+                "data-search-input": "",
+                onFocus: () => {
+                  state.searchFocused += 1;
                 },
-                [
-                  h(OpenAll, { rows: items }),
-                  ...items.map((item) =>
-                    h(
-                      "article",
-                      {
-                        "data-row-key": keyText(item.key),
-                        "data-row-url": item.url,
-                      },
-                      [
-                        h(
-                          "a",
-                          {
-                            "data-row-title": "",
-                            href: item.url,
-                            onClick: (event: Event) => event.preventDefault(),
-                          },
-                          item.title,
-                        ),
-                      ],
+              }),
+              ...Array.from(groups.entries()).map(([label, items]) =>
+                h(
+                  "section",
+                  {
+                    key: label,
+                    "data-row-group": "",
+                  },
+                  [
+                    h(OpenAll, { rows: items }),
+                    ...items.map((item) =>
+                      h(
+                        "article",
+                        {
+                          "data-row-key": keyText(item.key),
+                          "data-row-url": item.url,
+                        },
+                        [
+                          h(
+                            "a",
+                            {
+                              "data-row-title": "",
+                              href: item.url,
+                              onClick: (event: Event) => event.preventDefault(),
+                            },
+                            item.title,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ]),
+            ],
+          ),
           route.query.pr
             ? (() => {
                 const active = rows.value.find(
@@ -308,6 +319,91 @@ describe("useKeyboardShortcuts", () => {
     await settle();
     expect(router.currentRoute.value.query.pr).toBeUndefined();
     expect(document.activeElement).toBe(await titleOf(KEY_A));
+  });
+
+  it("keeps the pane open and focuses search with / and Cmd/Ctrl+K in the split layout", async () => {
+    const { router, state } = await setup("/?pr=1:PR_b");
+    const input = document.querySelector<HTMLElement>("[data-search-input]");
+    if (input === null) throw new Error("missing search");
+
+    const slash = keydown(window, "/");
+    expect(slash.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(input);
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_b");
+    expect(state.searchFocused).toBe(1);
+
+    input.blur();
+    const chord = keydown(window, "k", { metaKey: true });
+    expect(chord.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(input);
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_b");
+    expect(state.searchFocused).toBe(2);
+  });
+
+  it("closes the pane before focusing a search field it covers", async () => {
+    const { router, state } = await setup("/?pr=1:PR_b", defaultRows(), {
+      covered: true,
+    });
+    const input = document.querySelector<HTMLElement>("[data-search-input]");
+    if (input === null) throw new Error("missing search");
+    const realFocus = input.focus.bind(input);
+    vi.spyOn(input, "focus").mockImplementation(() => {
+      if (router.currentRoute.value.query.pr !== undefined) return;
+      realFocus();
+    });
+
+    const slash = keydown(window, "/");
+    expect(slash.defaultPrevented).toBe(true);
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBeUndefined();
+    expect(document.activeElement).toBe(input);
+    expect(state.searchFocused).toBe(1);
+
+    await router.push("/?pr=1:PR_b");
+    await settle();
+    input.blur();
+    const chord = keydown(window, "k", { ctrlKey: true });
+    expect(chord.defaultPrevented).toBe(true);
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBeUndefined();
+    expect(document.activeElement).toBe(input);
+    expect(state.searchFocused).toBe(2);
+  });
+
+  it("moves through pull requests with j and k while the list is covered", async () => {
+    const { router } = await setup("/?pr=1:PR_a", defaultRows(), {
+      covered: true,
+    });
+    keydown(window, "j");
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_b");
+    keydown(window, "j");
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_c");
+    keydown(window, "j");
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_c");
+    keydown(window, "k");
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_b");
+    keydown(window, "k");
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_a");
+  });
+
+  it("closes a covered pane with Escape and restores focus to the row", async () => {
+    const { router } = await setup("/", defaultRows(), { covered: true });
+    const first = await titleOf(KEY_A);
+    first.focus();
+    keydown(window, "Enter");
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_a");
+    expect(document.activeElement?.hasAttribute("data-pane-scroll")).toBe(true);
+
+    keydown(window, "Escape");
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBeUndefined();
+    expect(document.activeElement).toBe(first);
   });
 
   it("opens GitHub and Unravel from a row and from the pane", async () => {

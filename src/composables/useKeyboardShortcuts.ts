@@ -73,12 +73,8 @@ function askForElement(element: HTMLElement | null): string | null {
   return ask.length > 0 ? ask : null;
 }
 
-function focusSearch(): boolean {
-  const input = document.querySelector<HTMLInputElement>("[data-search-input]");
-  if (input === null) return false;
-  input.focus();
-  input.select();
-  return true;
+function searchInput(): HTMLInputElement | null {
+  return document.querySelector<HTMLInputElement>("[data-search-input]");
 }
 
 function isPlatformChord(event: KeyboardEvent): boolean {
@@ -93,7 +89,25 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
   const actions = useRowActions();
   const { openLink } = useOpenLink();
   const router = useRouter();
-  const { current, open, closeAndRestoreFocus } = useOpenPullRequest();
+  const { current, open, close, closeAndRestoreFocus } = useOpenPullRequest();
+
+  async function focusSearch(): Promise<boolean> {
+    const input = searchInput();
+    if (input === null) return false;
+    input.focus();
+    if (document.activeElement === input) {
+      input.select();
+      return true;
+    }
+    if (current.value === null) return false;
+    await close();
+    await nextTick();
+    const revealed = searchInput();
+    if (revealed === null) return false;
+    revealed.focus();
+    revealed.select();
+    return document.activeElement === revealed;
+  }
 
   function paneKey(): PullRequestKey | null {
     return current.value?.key ?? null;
@@ -231,7 +245,10 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
 
   function handleSearchKey(event: KeyboardEvent): boolean {
     if (event.key === "/") {
-      if (focusSearch()) event.preventDefault();
+      if (searchInput() !== null) {
+        event.preventDefault();
+        void focusSearch();
+      }
       return true;
     }
     if (event.key === "?") {
@@ -245,7 +262,10 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
       !event.shiftKey &&
       (event.key === "k" || event.key === "K")
     ) {
-      if (focusSearch()) event.preventDefault();
+      if (searchInput() !== null) {
+        event.preventDefault();
+        void focusSearch();
+      }
       return true;
     }
     return false;

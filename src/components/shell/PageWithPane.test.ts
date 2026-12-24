@@ -96,6 +96,7 @@ describe("PageWithPane", () => {
     expect(wrapper.find(".detail").exists()).toBe(true);
     const divider = wrapper.get('[role="separator"]');
     expect(divider.attributes("aria-orientation")).toBe("vertical");
+    expect(divider.attributes("aria-label")).toBe("Resize the pull request");
     expect(Number(divider.attributes("aria-valuenow"))).toBeGreaterThan(0);
   });
 

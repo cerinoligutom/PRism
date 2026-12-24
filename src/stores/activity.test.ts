@@ -110,6 +110,7 @@ describe("activity store", () => {
     backendMock.markSeen.mockRejectedValueOnce(new Error("no"));
     expect(await store.markSeen(first)).toBe(false);
     expect(store.items.find((entry) => entry.ask.key === "a")?.state).toBe("new");
+    expect(toast.toasts[0]?.message).toBe("Couldn't mark it as seen.");
     expect(toast.toasts[0]?.variant).toBe("danger");
 
     const fresh = store.items.find((entry) => entry.state === "new");

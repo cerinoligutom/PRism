@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SyncStatus } from "@/api/types";
-import { loadingEmptyState } from "./emptyState";
+import { firstSyncRunning, loadingEmptyState } from "./emptyState";
 
 function status(overrides: Partial<SyncStatus> = {}): SyncStatus {
   return {
@@ -18,6 +18,15 @@ function status(overrides: Partial<SyncStatus> = {}): SyncStatus {
 }
 
 describe("loadingEmptyState", () => {
+  it("names a first sync that has neither finished nor failed", () => {
+    expect(firstSyncRunning([])).toBe(false);
+    expect(firstSyncRunning([status()])).toBe(false);
+    expect(
+      firstSyncRunning([status({ last_synced_at: null, problem: "offline" })]),
+    ).toBe(false);
+    expect(firstSyncRunning([status({ last_synced_at: null })])).toBe(true);
+  });
+
   it("returns null once a sync has completed or failed", () => {
     expect(loadingEmptyState([], true)).toBeNull();
     expect(loadingEmptyState([status()], true)).toBeNull();
