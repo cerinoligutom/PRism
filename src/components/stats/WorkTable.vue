@@ -254,16 +254,14 @@ function showFewer(): void {
   width: 37%;
 }
 
-.stats-table__table th:last-child,
-.stats-table__table td:last-child {
+/* The columns with bars get no width of their own: they share the rest equally, so that the bars in
+   one can be compared with the bars in the other. */
+.stats-table__table th.stats-table__right {
   width: 25%;
-}
-
-.stats-table__right {
   text-align: right;
 }
 
-.stats-table__table th.stats-table__right {
+.stats-table__right {
   text-align: right;
 }
 
