@@ -45,7 +45,7 @@ Tokens are in the OS keychain and nowhere else.
 
 Each account syncs on its own, every minute by default, and also when you come back to the window after a while. One round has five steps:
 
-1. **Find.** One request runs all the searches: written by you, waiting for your review or your teams', involving you, reviewed by you. A second one lists the open pull requests of the repositories you track.
+1. **Find.** One request runs all the searches: written by you, waiting for your review or your teams', involving you, reviewed by you. A second one lists the open pull requests of the repositories you track, up to 200 of each, the most recently updated first.
 2. **Check.** For the pull requests that didn't change, one request for every 15 refreshes what changes without GitHub counting it as an update: checks, conflicts, the merge queue and resolved threads.
 3. **Fetch.** New and changed pull requests are fetched in full, a few at a time. When a batch fails, its pull requests are tried one by one, so a single bad one can't stop the others.
 4. **Tidy up.** Pull requests that no search returns any more were merged, closed, or no longer involve you. PRism looks each one up before it lets go of it.

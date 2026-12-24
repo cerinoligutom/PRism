@@ -180,6 +180,20 @@ describe("RepositoriesPanel", () => {
     expect(wrapper.text()).not.toContain("Others");
   });
 
+  it.each([
+    { name: "nothing is tracked", tracked: false, heads: ["Your repositories2"] },
+    { name: "one is tracked", tracked: true, heads: ["Tracked1", "Others1"] },
+  ])("names the groups when $name", async ({ tracked, heads }) => {
+    backendMock.listRepositories.mockResolvedValueOnce([
+      { owner: "acme", name: "web", is_private: false, is_tracked: tracked },
+      { owner: "acme", name: "api", is_private: false, is_tracked: false },
+    ]);
+    const { wrapper } = await setup();
+    await flushPromises();
+    expect(wrapper.findAll(".options__title").map((head) => head.text())).toEqual(heads);
+    wrapper.unmount();
+  });
+
   it("names a private repository lock Private for screen readers and on hover", async () => {
     backendMock.listRepositories.mockResolvedValueOnce([
       { owner: "acme", name: "web", is_private: true, is_tracked: true },

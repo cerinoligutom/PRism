@@ -46,12 +46,14 @@ function sortIntoGroups(): void {
 const view = computed(() =>
   repositoryView(repositories.value, query.value, underTracked.value),
 );
-const groups = computed(() =>
-  [
-    { title: "Tracked", total: view.value.trackedTotal, repositories: view.value.tracked },
-    { title: "Others", total: view.value.othersTotal, repositories: view.value.others },
-  ].filter((group) => group.repositories.length > 0),
-);
+const groups = computed(() => {
+  const { tracked, trackedTotal, others, othersTotal } = view.value;
+  const othersTitle = tracked.length > 0 ? "Others" : "Your repositories";
+  return [
+    { title: "Tracked", total: trackedTotal, repositories: tracked },
+    { title: othersTitle, total: othersTotal, repositories: others },
+  ].filter((group) => group.repositories.length > 0);
+});
 
 const accountOptions = computed(() =>
   accounts.accounts.map((account) => ({
@@ -173,7 +175,8 @@ watch(
   <SettingsGroup title="Tracked repositories">
     <template #text>
       Every pull request that involves you is in PRism by itself. Track a repository to also
-      see the rest of its open pull requests, under Tracked in the sidebar.
+      see its other open pull requests under Tracked in the sidebar. If it has more than 200,
+      you see the 200 updated last.
     </template>
     <div class="find">
       <div class="find__search">
