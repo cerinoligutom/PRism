@@ -1,3 +1,4 @@
+import { emptyWorkNumbers } from "@/lib/workStats";
 import type { Person, WorkItem, WorkNumbers, WorkPart, WorkPerson, WorkRepository, WorkSpan, WorkStats } from "../types";
 
 export type Look = Pick<
@@ -25,14 +26,6 @@ export interface PastReview {
   readonly seconds: number | null;
   readonly verdict: "approved" | "changes_requested" | "commented";
   readonly comments: number;
-}
-
-export function emptyWorkNumbers(): WorkNumbers {
-  return {
-    opened: 0, merged: 0, closed: 0, additions: 0, deletions: 0, merged_after_review: 0, merged_first_try: 0,
-    merge_seconds: null, first_review_seconds: null, reviewed: 0, approved: 0, changes_requested: 0,
-    commented: 0, code_comments: 0, answer_seconds: null,
-  };
 }
 
 const inWindow = (at: number | null, from: number, to: number): boolean => at !== null && at >= from && at < to;

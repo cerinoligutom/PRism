@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import type { WorkSpan } from "../types";
 import { workSpan, type WorkRange } from "@/lib/workSpan";
+import { emptyWorkNumbers } from "@/lib/workStats";
 import { createDemoBackend } from "./index";
 import { createDemoState } from "./scenarios";
 import { historyStatuses, workStats } from "./work";
-import { emptyWorkNumbers } from "./workCount";
 
 const NOW = Math.floor(new Date(2026, 11, 24, 12, 0).getTime() / 1000);
 const MORNING = Math.floor(new Date(2026, 11, 24, 6, 0).getTime() / 1000);

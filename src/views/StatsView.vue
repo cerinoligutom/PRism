@@ -237,14 +237,12 @@ onBeforeUnmount(() => {
 @container stats (width < 860px) {
   .stats__pair--tables {
     grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: 1fr;
   }
 }
 
 @container stats (width < 700px) {
   .stats__pair--charts {
     grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: 1fr;
   }
 }
 

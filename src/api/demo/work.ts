@@ -1,6 +1,7 @@
-import type { HistoryStatus, SyncProblem, WorkNumbers, WorkSpan, WorkStats } from "../types";
+import { emptyWorkStats } from "@/lib/workStats";
+import type { HistoryStatus, SyncProblem, WorkSpan, WorkStats } from "../types";
 import type { DemoState, ScenarioName } from "./scenarios";
-import { countWork, emptyWorkNumbers, type PastOwn, type PastReview } from "./workCount";
+import { countWork, type PastOwn, type PastReview } from "./workCount";
 import { demoRowEntries, generatedWork } from "./workData";
 
 const NO_WORK_SCENARIOS: ReadonlySet<ScenarioName> = new Set(["empty", "new", "quiet"]);
@@ -12,21 +13,11 @@ const HISTORY_PROBLEMS: Partial<Record<ScenarioName, SyncProblem>> = {
 
 const DAY_SECONDS = 24 * 60 * 60;
 
-function emptyStats(span: WorkSpan): WorkStats {
-  const now: WorkNumbers = emptyWorkNumbers();
-  const before: WorkNumbers = emptyWorkNumbers();
-  return {
-    now, before,
-    parts: span.edges.slice(0, -1).map((from) => ({ from, merged: 0, reviewed: 0 })),
-    repositories: [], people: [], merged: [], reviewed: [],
-  };
-}
-
 /** Your own work in that time. */
 export function workStats(state: DemoState, accountId: number | null, span: WorkSpan): WorkStats {
-  if (NO_WORK_SCENARIOS.has(state.scenario)) return emptyStats(span);
+  if (NO_WORK_SCENARIOS.has(state.scenario)) return emptyWorkStats(span);
   const accounts = accountId === null ? state.accounts : state.accounts.filter((account) => account.id === accountId);
-  if (accounts.length === 0) return emptyStats(span);
+  if (accounts.length === 0) return emptyWorkStats(span);
   const own: PastOwn[] = [];
   const reviewed: PastReview[] = [];
   for (const account of accounts) {

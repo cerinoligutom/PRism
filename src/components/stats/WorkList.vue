@@ -222,8 +222,8 @@ watch(current, async (next, previous) => {
     <div class="work-list__panel">
       <div class="work-list__cols work-list__heads">
         <span aria-hidden="true"></span>
-        <span>Pull request</span>
-        <span>{{ kindHead }}</span>
+        <span class="work-list__name-head">Pull request</span>
+        <span class="work-list__verdict-head">{{ kindHead }}</span>
         <span class="work-list__cell--right work-list__lines">Lines</span>
         <span class="work-list__cell--right work-list__duration">{{ durationHead }}</span>
         <span class="work-list__cell--right">{{ whenHead }}</span>
@@ -242,11 +242,13 @@ watch(current, async (next, previous) => {
           <PRismState :kind="stateKind(row.item)" />
           <span class="work-list__title">
             <span class="work-list__name"><PRismTitle :title="row.item.title" /></span>
-            <span class="work-list__ref">
-              {{ row.item.owner }}/{{ row.item.repo }} #{{ row.item.number }}
-            </span>
-            <span v-if="kind === 'reviewed'" class="work-list__author">
-              {{ authorOf(row.item) }}
+            <span class="work-list__where">
+              <span class="work-list__ref">
+                <span class="work-list__owner">{{ row.item.owner }}/</span>{{ row.item.repo }} #{{ row.item.number }}
+              </span>
+              <span v-if="kind === 'reviewed'" class="work-list__author">
+                {{ authorOf(row.item) }}
+              </span>
             </span>
           </span>
           <span
@@ -379,6 +381,13 @@ watch(current, async (next, previous) => {
   color: var(--text-strong);
 }
 
+.work-list__where {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  min-width: 0;
+}
+
 .work-list__ref,
 .work-list__author {
   min-width: 0;
@@ -387,14 +396,6 @@ watch(current, async (next, previous) => {
   white-space: nowrap;
   font-size: var(--fs-11);
   color: var(--text-faint);
-}
-
-.work-list__ref {
-  flex: none;
-}
-
-.work-list__author {
-  flex: 0 1 auto;
 }
 
 .work-list__verdict {
@@ -413,6 +414,12 @@ watch(current, async (next, previous) => {
   font-size: var(--fs-11);
   color: var(--text-mute);
   white-space: nowrap;
+}
+
+.work-list__verdict-word {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .work-list__verdict--plain .work-list__verdict-inner {
@@ -443,54 +450,58 @@ watch(current, async (next, previous) => {
   border-top: 1px solid var(--border-1);
 }
 
+/* Two lines, as in the inbox: the title keeps its room, and everything about it stands below. */
+@container stats (width < 860px) {
+  .work-list__cols {
+    grid-template-columns: 16px minmax(0, max-content) minmax(0, 1fr) 104px 84px 76px;
+  }
+
+  .work-list__row {
+    row-gap: 2px;
+    align-content: center;
+    height: 50px;
+  }
+
+  .work-list__title {
+    display: contents;
+  }
+
+  .work-list__name,
+  .work-list__name-head {
+    grid-column: 2 / 4;
+  }
+
+  .work-list__where {
+    grid-area: 2 / 2;
+  }
+
+  .work-list__verdict {
+    grid-area: 2 / 3 / auto / -1;
+  }
+
+  .work-list__verdict-head {
+    display: none;
+  }
+}
+
 @container stats (width < 700px) {
   .work-list__cols {
-    grid-template-columns: 16px minmax(0, 1fr) 80px 84px 76px;
+    grid-template-columns: 16px minmax(0, max-content) minmax(0, 1fr) 84px 76px;
   }
 
   .work-list__lines {
     display: none;
   }
-
-  .work-list__verdict-word {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
-  .work-list__verdict--plain .work-list__verdict-word {
-    position: static;
-    width: auto;
-    height: auto;
-    margin: 0;
-    overflow: visible;
-    clip: auto;
-  }
 }
 
 @container stats (width < 480px) {
   .work-list__cols {
-    grid-template-columns: 16px minmax(0, 1fr) 80px 76px;
+    grid-template-columns: 16px minmax(0, max-content) minmax(0, 1fr) 76px;
   }
 
-  .work-list__duration {
+  .work-list__duration,
+  .work-list__owner {
     display: none;
-  }
-}
-
-@container stats (width < 360px) {
-  .work-list__ref,
-  .work-list__author {
-    flex: 0 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 }
 </style>
