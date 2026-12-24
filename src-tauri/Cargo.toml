@@ -78,5 +78,5 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"
 codegen-units = 1
 lto = true
 opt-level = "s"
-panic = "abort"
+# Unwinding lets a bad sync round fail alone instead of ending PRism.
 strip = true

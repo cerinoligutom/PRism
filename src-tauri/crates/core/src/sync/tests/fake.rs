@@ -96,6 +96,7 @@ pub(crate) struct Fake {
     pub(crate) fail_fetch_ids: Mutex<HashMap<String, Fault>>,
     pub(crate) budget: Mutex<Option<Budget>>,
     pub(crate) fetch_delay: Mutex<Option<Duration>>,
+    panic_step: Mutex<Option<Step>>,
     gates: Mutex<HashMap<Step, Arc<Notify>>>,
 }
 
@@ -122,6 +123,7 @@ impl Fake {
             fail_fetch_ids: Mutex::new(HashMap::new()),
             budget: Mutex::new(None),
             fetch_delay: Mutex::new(None),
+            panic_step: Mutex::new(None),
             gates: Mutex::new(HashMap::new()),
         })
     }
@@ -154,6 +156,20 @@ impl Fake {
     pub(crate) fn release(&self, step: Step) {
         if let Some(notify) = self.gates.lock().unwrap().remove(&step) {
             notify.notify_one();
+        }
+    }
+
+    pub(crate) fn panic_once(&self, step: Step) {
+        *self.panic_step.lock().unwrap() = Some(step);
+    }
+
+    fn take_panic(&self, step: Step) -> bool {
+        let mut panic_step = self.panic_step.lock().unwrap();
+        if *panic_step == Some(step) {
+            *panic_step = None;
+            true
+        } else {
+            false
         }
     }
 
@@ -201,11 +217,15 @@ impl GitHub for Fake {
     fn discover(&self, tracked: Vec<(String, String)>) -> Answer<'_, Discovery> {
         self.calls.lock().unwrap().push(Call::Discover(tracked));
         let gate = self.gate(Step::Discover);
+        let panic = self.take_panic(Step::Discover);
         let fail = *self.fail_discover.lock().unwrap();
         let discovery = self.discovery.lock().unwrap().clone();
         Box::pin(async move {
             if let Some(gate) = gate {
                 gate.notified().await;
+            }
+            if panic {
+                panic!("the fake GitHub panicked in discover");
             }
             if let Some(fault) = fail {
                 return Err(fault.error().await);
@@ -217,6 +237,7 @@ impl GitHub for Fake {
     fn check(&self, ids: Vec<String>) -> Answer<'_, Vec<Check>> {
         self.calls.lock().unwrap().push(Call::Check(ids.clone()));
         let gate = self.gate(Step::Check);
+        let panic = self.take_panic(Step::Check);
         let fail = *self.fail_check.lock().unwrap();
         let mut checks = Vec::new();
         for id in &ids {
@@ -231,6 +252,9 @@ impl GitHub for Fake {
             if let Some(gate) = gate {
                 gate.notified().await;
             }
+            if panic {
+                panic!("the fake GitHub panicked in check");
+            }
             if let Some(fault) = fail {
                 return Err(fault.error().await);
             }
@@ -241,6 +265,7 @@ impl GitHub for Fake {
     fn fetch(&self, ids: Vec<String>) -> Answer<'_, Vec<Fetched>> {
         self.calls.lock().unwrap().push(Call::Fetch(ids.clone()));
         let gate = self.gate(Step::Fetch);
+        let panic = self.take_panic(Step::Fetch);
         let delay = *self.fetch_delay.lock().unwrap();
         let all = *self.fail_fetch_all.lock().unwrap();
         let many = if ids.len() > 1 {
@@ -266,6 +291,9 @@ impl GitHub for Fake {
             if let Some(gate) = gate {
                 gate.notified().await;
             }
+            if panic {
+                panic!("the fake GitHub panicked in fetch");
+            }
             if let Some(delay) = delay {
                 tokio::time::sleep(delay).await;
             }
@@ -279,11 +307,15 @@ impl GitHub for Fake {
     fn teams(&self) -> Answer<'_, Vec<String>> {
         self.calls.lock().unwrap().push(Call::Teams);
         let gate = self.gate(Step::Teams);
+        let panic = self.take_panic(Step::Teams);
         let fail = *self.fail_teams.lock().unwrap();
         let teams = self.teams.lock().unwrap().clone();
         Box::pin(async move {
             if let Some(gate) = gate {
                 gate.notified().await;
+            }
+            if panic {
+                panic!("the fake GitHub panicked in teams");
             }
             if let Some(fault) = fail {
                 return Err(fault.error().await);

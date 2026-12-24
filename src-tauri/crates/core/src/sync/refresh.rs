@@ -13,6 +13,12 @@ use crate::sync::support::{self, on_store};
 const FRESH_SECONDS: i64 = 15;
 
 pub(crate) async fn refresh(shared: Arc<Shared>, key: &PullRequestKey) -> Result<(), SyncProblem> {
+    support::without_panicking(key.account_id, refresh_inner(shared, key))
+        .await
+        .unwrap_or(Err(SyncProblem::Unexpected))
+}
+
+async fn refresh_inner(shared: Arc<Shared>, key: &PullRequestKey) -> Result<(), SyncProblem> {
     let Some((stored, bodies, account)) = current(&shared, key).await? else {
         return Ok(());
     };

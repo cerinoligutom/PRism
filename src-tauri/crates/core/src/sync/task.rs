@@ -11,7 +11,7 @@ use crate::model::{AccountId, Budget, Progress, Settings, SyncPhase, SyncProblem
 use crate::sync::error::Failure;
 use crate::sync::pace::{self, Cause, Pacing};
 use crate::sync::round::{self, RoundContext, RoundOutcome, RoundProblem};
-use crate::sync::support::on_store;
+use crate::sync::support::{on_store, without_panicking};
 use crate::sync::{Command, Shared};
 
 const MAX_WAIT_SLICE_SECONDS: u64 = 30;
@@ -128,7 +128,7 @@ impl AccountTask {
             progress,
             checked_at: Arc::clone(&self.checked_at),
         };
-        let round = round::run(context);
+        let round = without_panicking(account_id, round::run(context));
         tokio::pin!(round);
         let mut rerun = false;
         let outcome = loop {
@@ -148,6 +148,10 @@ impl AccountTask {
                 }
                 result = &mut round => break result,
             }
+        };
+        let outcome = match outcome {
+            Some(outcome) => outcome,
+            None => failed_before_round(Failure::unexpected(), None),
         };
         Some((outcome, rerun))
     }

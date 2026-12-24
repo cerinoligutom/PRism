@@ -1,11 +1,15 @@
 //! Small async helpers shared by the sync tasks and rounds.
 
+use std::future::Future;
+use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 
+use futures_util::FutureExt;
 use tokio_util::sync::CancellationToken;
 
 use crate::board::Board;
 use crate::github::GitHubError;
+use crate::model::AccountId;
 use crate::store::StoreError;
 use crate::sync::Answer;
 
@@ -31,5 +35,20 @@ pub(crate) async fn on_github<T>(
         biased;
         _ = cancel.cancelled() => None,
         result = answer => Some(result),
+    }
+}
+
+/// Runs a future, turning a panic into `None`. The panic's message is dropped
+/// because it can quote the pull request that caused it.
+pub(crate) async fn without_panicking<T>(
+    account_id: AccountId,
+    future: impl Future<Output = T>,
+) -> Option<T> {
+    match AssertUnwindSafe(future).catch_unwind().await {
+        Ok(value) => Some(value),
+        Err(_) => {
+            tracing::error!(account_id, "sync work panicked");
+            None
+        }
     }
 }

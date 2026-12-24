@@ -265,3 +265,114 @@ fn excerpt_counts_the_prefix_towards_the_limit() {
     assert!(result.starts_with("... @ada "));
     assert_eq!(result.chars().count(), EXCERPT_LENGTH);
 }
+
+fn xorshift(state: &mut u32) -> u32 {
+    *state ^= *state << 13;
+    *state ^= *state >> 17;
+    *state ^= *state << 5;
+    *state
+}
+
+const MARKUP_PIECES: &[&str] = &[
+    "<p>",
+    "</p>",
+    "<div>",
+    "</div>",
+    "<blockquote>",
+    "</blockquote>",
+    "<pre>",
+    "</pre>",
+    "<code>",
+    "</code>",
+    "<h2>",
+    "</h2>",
+    "<details>",
+    "</details>",
+    "<table>",
+    "</table>",
+    "<tr>",
+    "<td>",
+    "</td>",
+    "<ul>",
+    "<li>",
+    "</li>",
+    "</ul>",
+    "<br>",
+    "<hr>",
+    "<img>",
+    "<p",
+    "</p",
+    "<a href=\"",
+    "<!--",
+    "</",
+    "<!",
+    "<?",
+    "<p><div></p>",
+    "</blockquote></div>",
+    "<li><p></li></p>",
+    "<p class=note>",
+    "<p class=\"note\">",
+    "<p class='note'>",
+    "<img alt=diagram>",
+    "<img alt=\"diagram\">",
+    "<img alt='diagram'>",
+    "<img alt=\"a > b\">",
+    "<img alt=\"unclosed>",
+    "<a href=https://github.com/ada>@ada</a>",
+    "<a class=user-mention href=/users/ada>@ada</a>",
+    "&amp;",
+    "&#39;",
+    "&#x1F600;",
+    "&nbsp;",
+    "&mdash;",
+    "&hellip;",
+    "&unknown;",
+    "&amp",
+    "&",
+    "&#",
+    "&#x",
+    "&#;",
+    "&#x110000;",
+    "&#999999999999999999999999999999;",
+    "&#xD800;",
+    "&;",
+    "<!-- comment -->",
+    "<!-- unclosed",
+    "<!-->",
+    "<!-- <p>inside</p> -->",
+    "caf\u{00E9}",
+    "e\u{0301}",
+    "\u{0301}",
+    "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}",
+    "\u{130}",
+    "\u{130}stanbul",
+    "\u{2028}",
+    "\u{2029}",
+    "\0",
+    "a\0b",
+    " ",
+    "\n",
+    "text",
+    "word ",
+];
+
+#[test]
+fn random_markup_never_panics_and_keeps_the_excerpt_limit() {
+    let ada = mention("ada");
+    let long = "a".repeat(EXCERPT_LENGTH + 20);
+    let mut pieces = MARKUP_PIECES.to_vec();
+    pieces.push(&ada);
+    pieces.push(&long);
+    let mut seed: u32 = 0x2545_F491;
+    for _ in 0..2_000 {
+        let count = 4 + (xorshift(&mut seed) % 37) as usize;
+        let mut html = String::new();
+        for _ in 0..count {
+            html.push_str(pieces[(xorshift(&mut seed) as usize) % pieces.len()]);
+        }
+        let text = excerpt(Some(&html), "ada");
+        assert!(text.chars().count() <= EXCERPT_LENGTH, "{html:?}");
+        let _ = mentions_you(Some(&html), "ada");
+        let _ = mentioned_logins(&html);
+    }
+}

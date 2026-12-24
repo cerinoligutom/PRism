@@ -517,6 +517,28 @@ async fn refresh_saves_changed_bodies_and_returns_problem_codes() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_panic_in_refresh_returns_the_unexpected_problem() {
+    let h = Harness::new();
+    let ada = h.synced_account("ada");
+    let fakes = fakes_map();
+    let fake = Fake::new("ada");
+    let pr = pull_request("PR_1", "you");
+    h.save(ada.id, pr.clone());
+    fake.put(fetched(pr));
+    fake.panic_once(Step::Fetch);
+    add_fake(&fakes, "ada", Arc::clone(&fake));
+    let sync = build_sync(&h, fakes);
+    let key = h.key(ada.id, "PR_1");
+    h.advance(15).await;
+
+    assert_eq!(
+        sync.refresh(&key).await.unwrap_err(),
+        SyncProblem::Unexpected
+    );
+    sync.stop(ada.id).await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn refresh_reopens_an_archived_pull_request_and_runs_next_to_a_round() {
     let h = Harness::new();
     let ada = h.synced_account("ada");
@@ -765,4 +787,58 @@ async fn an_early_round_keeps_the_previous_unreadable_and_budget() {
     assert_eq!(after.unreadable, vec!["acme/blocked"]);
     assert_eq!(after.budget, Some(budget));
     sync.stop(ada.id).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_panic_in_a_round_is_an_unexpected_problem_and_the_next_round_recovers() {
+    let h = Harness::new();
+    h.settings(Settings {
+        sync_seconds: 60,
+        ..Settings::default()
+    });
+    let ada = h.account("ada");
+    let grace = h.account("grace");
+    let fakes = fakes_map();
+    let fake_ada = Fake::new("ada");
+    let pr = pull_request("PR_1", "you");
+    fake_ada.put(fetched(pr.clone()));
+    fake_ada.set_discovery(discovery_for("ada", &[pr]));
+    fake_ada.panic_once(Step::Fetch);
+    add_fake(&fakes, "ada", Arc::clone(&fake_ada));
+    let fake_grace = Fake::new("grace");
+    add_fake(&fakes, "grace", Arc::clone(&fake_grace));
+    let sync = build_sync(&h, fakes);
+    sync.accounts_changed().await.unwrap();
+
+    wait_for(|| {
+        let statuses = sync.statuses();
+        statuses.len() == 2
+            && account_status(&statuses, ada.id).problem == Some(SyncProblem::Unexpected)
+            && account_status(&statuses, grace.id).last_synced_at.is_some()
+    })
+    .await;
+
+    let statuses = sync.statuses();
+    let ada_status = account_status(&statuses, ada.id);
+    assert_eq!(ada_status.phase, SyncPhase::Waiting);
+    assert_eq!(ada_status.problem, Some(SyncProblem::Unexpected));
+    assert!(ada_status.next_sync_at.is_some_and(|next| next > h.now()));
+    assert_eq!(ada_status.last_synced_at, None);
+    let grace_status = account_status(&statuses, grace.id);
+    assert_eq!(grace_status.phase, SyncPhase::Waiting);
+    assert_eq!(grace_status.problem, None);
+    assert!(grace_status.last_synced_at.is_some());
+    assert_eq!(fake_ada.count(|call| matches!(call, Call::Fetch(_))), 1);
+
+    h.advance(3600).await;
+    wait_for(|| {
+        let statuses = sync.statuses();
+        let status = account_status(&statuses, ada.id);
+        status.problem.is_none() && status.last_synced_at.is_some()
+    })
+    .await;
+    assert_eq!(fake_ada.count(|call| matches!(call, Call::Fetch(_))), 2);
+    assert_eq!(h.board.inbox().rows.len(), 1);
+    sync.stop(ada.id).await;
+    sync.stop(grace.id).await;
 }
