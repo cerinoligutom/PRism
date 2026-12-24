@@ -22,6 +22,12 @@ const props = withDefaults(
 const empty = computed(() => props.checks.state === "none" && !props.starting);
 const label = computed(() => checksLabel(props.checks, props.starting));
 const finished = computed(() => props.checks.passed + props.checks.failed);
+/** From 100 on, both numbers are too long for the column. The ring shows the share then. */
+const runningNumber = computed(() =>
+  props.checks.total < 100
+    ? `${formatNumber(finished.value)}/${formatNumber(props.checks.total)}`
+    : formatNumber(finished.value),
+);
 </script>
 
 <template>
@@ -42,7 +48,7 @@ const finished = computed(() => props.checks.passed + props.checks.failed);
       </template>
       <template v-else-if="props.checks.state === 'running'">
         <PRismRing :done="finished" :total="props.checks.total" />
-        <span class="checks__number">{{ formatNumber(finished) }}/{{ formatNumber(props.checks.total) }}</span>
+        <span class="checks__number">{{ runningNumber }}</span>
       </template>
       <PRismRing v-else :done="0" :total="0" />
     </span>

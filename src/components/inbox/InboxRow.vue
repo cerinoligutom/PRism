@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, useTemplateRef, watch } from "vue";
 
 import type { PullRequestKey, Row } from "@/api/types";
 import InboxAsk from "@/components/inbox/InboxAsk.vue";
@@ -41,6 +41,14 @@ const actionsUnravel = computed(() => unravelUrl(props.row));
 const hovered = ref(false);
 const focused = ref(false);
 const active = computed(() => hovered.value || focused.value);
+
+const titleLink = useTemplateRef<HTMLElement>("titleLink");
+/** Only a title without enough room needs a tooltip. */
+const isTitleCut = ref(false);
+watch(active, () => {
+  const link = titleLink.value;
+  isTitleCut.value = link !== null && link.scrollWidth > link.clientWidth;
+});
 
 const state = computed<Standing>(() => standing(props.row, props.now));
 const standingLabel = computed(() => standingText(state.value));
@@ -148,6 +156,7 @@ function onFocusOut(event: FocusEvent): void {
     <div class="row__main">
       <div class="row__title">
         <a
+          ref="titleLink"
           class="row__title-link"
           data-row-title
           :href="props.row.url"
@@ -155,7 +164,14 @@ function onFocusOut(event: FocusEvent): void {
           :aria-current="props.open ? 'true' : undefined"
           @click.prevent
         >
-          <PRismTitle :title="props.row.title" />
+          <PRismTooltip
+            :text="plainTitle(props.row.title)"
+            align="start"
+            :disabled="!active || !isTitleCut"
+            :as-child="true"
+          >
+            <span><PRismTitle :title="props.row.title" /></span>
+          </PRismTooltip>
         </a>
         <span v-if="props.row.labels.length > 0" class="row__labels">
           <span class="row__labels__guard" aria-hidden="true"></span>
@@ -266,7 +282,7 @@ function onFocusOut(event: FocusEvent): void {
 .row {
   --slot-threads: 120px;
   --slot-reviewers: 76px;
-  --slot-checks: 54px;
+  --slot-checks: 55px;
   --slot-status: 112px;
   --slot-gap: 14px;
   --surface: var(--bg-1);
@@ -488,7 +504,7 @@ function onFocusOut(event: FocusEvent): void {
   .row {
     --slot-threads: clamp(64px, 19cqi, 104px);
     --slot-reviewers: 66px;
-    --slot-checks: 52px;
+    --slot-checks: 55px;
     --slot-status: 0px;
     --slot-gap: 10px;
   }

@@ -43,6 +43,14 @@ describe("ChecksSignal", () => {
     expect(wrapper.get('[role="img"]').classes()).toContain("checks--running");
   });
 
+  it("shows only the finished ones from 100 checks on", () => {
+    const wrapper = mount(ChecksSignal, {
+      props: { checks: { state: "running", total: 130, passed: 112, failed: 0, running: 18 } },
+    });
+    expect(wrapper.get(".checks__number").text()).toBe("112");
+    expect(wrapper.get('[role="img"]').attributes("aria-label")).toBe("112 of 130 checks finished");
+  });
+
   it("draws a red disc with the failed count", () => {
     const wrapper = mount(ChecksSignal, { props: { checks: CHECKS.failed } });
     expect(wrapper.get('[role="img"]').attributes("aria-label")).toBe("2 of 31 checks failed");

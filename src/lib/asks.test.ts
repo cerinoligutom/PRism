@@ -55,7 +55,7 @@ describe("askLine conversations", () => {
 
   it("uses a deleted account when a conversation has no person", () => {
     const result = line({ kind: "reply", person: null });
-    expect(result.person).toBeNull();
+    expect(result.person?.login).toBe("A deleted account");
     expect(result.label).toBe("A deleted account replied");
   });
 

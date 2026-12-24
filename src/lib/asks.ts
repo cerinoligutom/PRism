@@ -50,6 +50,9 @@ const CONVERSATION_KINDS: ReadonlySet<AskKind> = new Set([
   "follow_up",
 ]);
 
+/** Whoever wrote a conversation and has deleted the account since. */
+const GONE: Person = { login: DELETED_ACCOUNT, avatar_url: null, is_bot: false };
+
 /** Whether an ask is about a conversation, which can be marked as done. */
 export function isConversationKind(kind: AskKind): boolean {
   return CONVERSATION_KINDS.has(kind);
@@ -280,7 +283,7 @@ function avatarPerson(ask: Ask): Person | null {
     case "blocked":
       return null;
     default:
-      return ask.person;
+      return ask.person ?? (isConversationKind(ask.kind) ? GONE : null);
   }
 }
 

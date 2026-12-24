@@ -88,8 +88,9 @@ const emit = defineEmits<{
 
 :root[data-density="compact"] .row__actions {
   top: 3px;
-  padding-left: 10px;
-  background: var(--surface);
+  margin-right: -4px;
+  padding: 0 4px 0 24px;
+  background: linear-gradient(to right, transparent, var(--surface) 20px);
 }
 
 @container list (width < 780px) {
