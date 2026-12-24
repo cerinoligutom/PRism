@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+
+import type { ActivityItem } from "@/api/types";
+import { makeTestAsk } from "@/lib/testFixtures";
+import {
+  activityDayKey,
+  activityEmptyText,
+  activityItemKey,
+  dayLabel,
+  filterActivity,
+  groupActivity,
+  msUntilNextMidnight,
+  sortActivity,
+} from "./activity";
+
+function item(
+  at: number,
+  state: ActivityItem["state"],
+  accountId = 1,
+  key = "ask-1",
+): ActivityItem {
+  return {
+    pull_request: { account_id: accountId, id: `PR_${key}` },
+    owner: "acme",
+    repo: "web",
+    number: 12,
+    title: "Fix it",
+    ask: makeTestAsk({ key, at }),
+    noticed_at: at,
+    state,
+  };
+}
+
+describe("activity days", () => {
+  const now = Math.floor(new Date(2025, 11, 23, 12, 0, 0).getTime() / 1000);
+
+  it("names today, yesterday and other days", () => {
+    const today = Math.floor(new Date(2025, 11, 23, 8, 0, 0).getTime() / 1000);
+    const yesterday = Math.floor(new Date(2025, 11, 22, 8, 0, 0).getTime() / 1000);
+    const earlier = Math.floor(new Date(2025, 11, 16, 8, 0, 0).getTime() / 1000);
+    const otherYear = Math.floor(new Date(2024, 11, 22, 8, 0, 0).getTime() / 1000);
+    expect(dayLabel(today, now)).toBe("Today");
+    expect(dayLabel(yesterday, now)).toBe("Yesterday");
+    expect(dayLabel(earlier, now)).toBe("Tuesday, 16 December");
+    expect(dayLabel(otherYear, now)).toBe("Sunday, 22 December 2024");
+  });
+
+  it("groups newest first in day order", () => {
+    const dayOne = now;
+    const dayTwo = now - 86_400;
+    const items = sortActivity([
+      item(dayTwo, "seen"),
+      item(dayOne, "new", 1, "a"),
+      item(dayOne - 60, "over", 1, "b"),
+    ]);
+    const groups = groupActivity(items, now);
+    expect(groups.map((group) => group.label)).toEqual(["Today", "Yesterday"]);
+    expect(groups[0]?.items.map((entry) => entry.ask.key)).toEqual(["a", "b"]);
+    expect(activityDayKey(dayOne)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("moves to the next day at local midnight", () => {
+    const late = new Date(2025, 11, 23, 23, 59, 30, 0).getTime();
+    expect(msUntilNextMidnight(late)).toBe(30_000);
+  });
+});
+
+describe("activity filters", () => {
+  it("filters by account and leaves out what is over", () => {
+    const items = [
+      item(10, "new", 1, "a"),
+      item(9, "over", 1, "b"),
+      item(8, "new", 2, "c"),
+    ];
+    expect(filterActivity(items, "all", null)).toHaveLength(3);
+    expect(filterActivity(items, "needs_you", null).map((entry) => entry.ask.key)).toEqual([
+      "a",
+      "c",
+    ]);
+    expect(filterActivity(items, "all", 2).map((entry) => entry.ask.key)).toEqual(["c"]);
+    expect(filterActivity(items, "needs_you", 1).map((entry) => entry.ask.key)).toEqual([
+      "a",
+    ]);
+  });
+
+  it("explains an empty list", () => {
+    expect(activityEmptyText([], [])).toBe("Nothing has needed you yet.");
+    const over = [item(1, "over")];
+    expect(activityEmptyText(over, [])).toBe("Nothing needs you now.");
+    expect(activityEmptyText(over, over)).toBe("");
+  });
+
+  it("gives each line a stable key", () => {
+    expect(activityItemKey(item(10, "new"))).toBe("1:PR_ask-1:ask-1:10");
+  });
+});

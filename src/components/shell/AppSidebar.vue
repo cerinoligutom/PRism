@@ -4,6 +4,7 @@ import { RouterLink, useRoute } from "vue-router";
 import {
   Archive,
   Bookmark,
+  CircleArrowUp,
   Eye,
   FolderGit2,
   GitPullRequest,
@@ -21,11 +22,13 @@ import { filterRows, inList, listName, SIDEBAR_LISTS } from "@/lib/lists";
 import { useAccountsStore } from "@/stores/accounts";
 import { useInboxStore } from "@/stores/inbox";
 import { useSettingsStore } from "@/stores/settings";
+import { useUpdatesStore } from "@/stores/updates";
 
 const route = useRoute();
 const accounts = useAccountsStore();
 const inbox = useInboxStore();
 const settings = useSettingsStore();
+const updates = useUpdatesStore();
 const now = useNowSeconds();
 
 const LIST_ICONS = {
@@ -43,6 +46,7 @@ const newCount = computed(
 );
 
 const savedViews = computed(() => settings.settings.views);
+const updateVersion = computed(() => updates.availableVersion);
 
 function listCount(list: ListName): number {
   return visibleRows.value.filter(
@@ -234,6 +238,14 @@ function onAccountChange(event: Event): void {
         <Settings class="icon" aria-hidden="true" />
         <span>Settings</span>
       </RouterLink>
+      <RouterLink
+        v-if="updateVersion !== null"
+        to="/settings/about"
+        class="sidebar__link sidebar__update"
+      >
+        <CircleArrowUp class="icon" aria-hidden="true" />
+        <span>Update to {{ updateVersion }}</span>
+      </RouterLink>
       <SyncStatus />
     </div>
   </nav>
@@ -392,5 +404,13 @@ function onAccountChange(event: Event): void {
   display: flex;
   flex-direction: column;
   gap: 1px;
+}
+
+.sidebar__update {
+  color: var(--accent-strong);
+}
+
+.sidebar__update .icon {
+  color: var(--accent);
 }
 </style>

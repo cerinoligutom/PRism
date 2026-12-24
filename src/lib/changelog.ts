@@ -21,11 +21,16 @@
  * as markdown link references but harmlessly so.
  */
 
+import changelogRaw from "../../CHANGELOG.md?raw";
+import { renderMarkdown } from "./markdown";
+
 /** Sentinel `version` value the manual-open path uses for the Unreleased
  *  entry (when `includeUnreleased: true`). Consumers that compose headings
  *  per entry (notably `WhatsNewDialog`) special-case this string to render
  *  "## Unreleased" instead of "## vUnreleased - ". */
 export const UNRELEASED_VERSION = "Unreleased";
+
+export const BUNDLED_CHANGELOG_RAW = changelogRaw;
 
 export interface ChangelogEntry {
   /** Semver string as it appears between the `[` and `]`, e.g. `0.4.0`.
@@ -47,6 +52,33 @@ export interface ParseChangelogOptions {
    *  Unreleased body is skipped so a stale heading doesn't render alone
    *  immediately after a release stamp resets the section. */
   includeUnreleased?: boolean;
+}
+
+/** Every version in the bundled changelog, including unreleased changes. */
+export function fullChangelogEntries(): ChangelogEntry[] {
+  return parseChangelog(changelogRaw, { includeUnreleased: true });
+}
+
+export function changelogEntryHeading(entry: ChangelogEntry): string {
+  if (entry.version === UNRELEASED_VERSION) return "## Unreleased";
+  return `## v${entry.version} - ${entry.date}`;
+}
+
+export function changelogMarkdown(entries: readonly ChangelogEntry[]): string {
+  return entries
+    .map((entry) => `${changelogEntryHeading(entry)}\n\n${entry.body}`)
+    .join("\n\n");
+}
+
+export function changelogHtml(entries: readonly ChangelogEntry[]): string {
+  return renderMarkdown(changelogMarkdown(entries));
+}
+
+export function entriesSinceCurrent(
+  lastSeen: string | null,
+  current: string,
+): ChangelogEntry[] {
+  return sectionsSince(parseChangelog(changelogRaw), lastSeen, current);
 }
 
 const VERSION_HEADING = /^## \[(\d+\.\d+\.\d+(?:[-+][^\]]+)?)\] - (.+)$/;

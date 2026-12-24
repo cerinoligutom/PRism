@@ -21,6 +21,23 @@ export const ACCENT_PRESETS: Record<string, AccentHue> = {
   blue: { h: 240, c: 0.12 },
 };
 
+export interface NamedAccentPreset extends AccentHue {
+  readonly name: string;
+}
+
+export const ACCENT_PRESET_LIST: readonly NamedAccentPreset[] = [
+  { name: "Magenta", h: 320, c: 0.14 },
+  { name: "Violet", h: 270, c: 0.18 },
+  { name: "Blue", h: 240, c: 0.12 },
+  { name: "Green", h: 145, c: 0.18 },
+  { name: "Amber", h: 80, c: 0.15 },
+  { name: "Red", h: 25, c: 0.18 },
+];
+
+export function isAccentPreset(accent: AccentHue, preset: AccentHue): boolean {
+  return accent.h === preset.h && accent.c === preset.c;
+}
+
 const DEFAULT_ACCENT: AccentHue = { h: 320, c: 0.14 };
 const STORAGE_KEY = "prism:appearance:v1";
 
@@ -86,6 +103,7 @@ export const useAppearanceStore = defineStore("appearance", () => {
   const mode = ref<ThemeMode>(DEFAULT_STATE.mode);
   const density = ref<Density>(DEFAULT_STATE.density);
   const accent = ref<AccentHue>({ ...DEFAULT_STATE.accent });
+  const previewHue = ref<number | null>(null);
   const osPrefersDark = usePreferredDark();
 
   function effectiveTheme(): "dark" | "light" {
@@ -98,7 +116,10 @@ export const useAppearanceStore = defineStore("appearance", () => {
     const root = document.documentElement;
     root.dataset.theme = effectiveTheme();
     root.dataset.density = density.value;
-    root.style.setProperty("--accent-h", String(accent.value.h));
+    root.style.setProperty(
+      "--accent-h",
+      String(previewHue.value ?? accent.value.h),
+    );
     root.style.setProperty("--accent-c", String(accent.value.c));
   }
 
@@ -117,6 +138,7 @@ export const useAppearanceStore = defineStore("appearance", () => {
     mode.value = stored.mode;
     density.value = stored.density;
     accent.value = { ...stored.accent };
+    previewHue.value = null;
     applyToDocument();
     persist();
   }
@@ -143,11 +165,23 @@ export const useAppearanceStore = defineStore("appearance", () => {
   }
 
   function setAccent(next: AccentHue): void {
-    accent.value = { ...next, h: clampHue(next.h) };
+    previewHue.value = null;
+    accent.value = { h: clampHue(next.h), c: next.c };
   }
 
   function setAccentHue(hue: number): void {
+    previewHue.value = null;
     accent.value = { ...accent.value, h: clampHue(hue) };
+  }
+
+  /** Apply a hue while a slider is moving without writing storage yet. */
+  function previewAccentHue(hue: number): void {
+    previewHue.value = clampHue(hue);
+    applyToDocument();
+  }
+
+  function commitAccentHue(hue: number): void {
+    setAccentHue(hue);
   }
 
   return {
@@ -159,5 +193,7 @@ export const useAppearanceStore = defineStore("appearance", () => {
     setDensity,
     setAccent,
     setAccentHue,
+    previewAccentHue,
+    commitAccentHue,
   };
 });

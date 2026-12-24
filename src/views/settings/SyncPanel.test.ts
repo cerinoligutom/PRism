@@ -1,0 +1,166 @@
+import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nextTick } from "vue";
+import { defineComponent, h } from "vue";
+import { createMemoryHistory, createRouter } from "vue-router";
+
+import type { Account, Settings, SyncStatus } from "@/api/types";
+import { SECTION_ORDER } from "@/lib/sections";
+import { useAccountsStore } from "@/stores/accounts";
+import { useSettingsStore } from "@/stores/settings";
+import { useSyncStore } from "@/stores/sync";
+import SyncPanel from "./SyncPanel.vue";
+
+const backendMock = vi.hoisted(() => ({
+  saveSettings: vi.fn<(settings: Settings) => Promise<Settings>>(),
+  githubAccessUrl: vi.fn<() => Promise<string>>(),
+  openUrl: vi.fn<(url: string) => Promise<void>>(),
+  syncNow: vi.fn<() => Promise<void>>(),
+}));
+
+vi.mock("@/api", () => ({ backend: backendMock }));
+
+const ACCOUNTS: Account[] = [
+  { id: 1, login: "ada", label: "Personal", avatar_url: null, scopes: [] },
+  { id: 2, login: "ada-l", label: "Private", avatar_url: null, scopes: [] },
+];
+
+const SETTINGS: Settings = {
+  sections: SECTION_ORDER.map((section) => ({ section, visible: true })),
+  recent_days: 30,
+  signals: {
+    conversations: true,
+    reviews: true,
+    team_reviews: false,
+    changes_requested: true,
+    problems: true,
+    ready: true,
+  },
+  notifications: true,
+  views: [],
+  archive_after_days: 30,
+  sync_seconds: 60,
+  check_for_updates: false,
+  last_seen_version: null,
+};
+
+function status(overrides: Partial<SyncStatus> = {}): SyncStatus {
+  const now = Math.floor(Date.now() / 1000);
+  return {
+    account_id: 1,
+    phase: "waiting",
+    last_synced_at: now - 20,
+    next_sync_at: now + 40,
+    progress: null,
+    problem: null,
+    unreadable: [],
+    budget: { limit: 5000, remaining: 4702, resets_at: now + 3600 },
+    ...overrides,
+  };
+}
+
+async function setup(statuses: SyncStatus[]) {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  useAccountsStore().accounts = ACCOUNTS;
+  useSettingsStore().settings = SETTINGS;
+  useSettingsStore().loaded = true;
+  useSyncStore().statuses = statuses;
+  const Empty = defineComponent({ render: () => h("div") });
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: "/settings/:panel", component: Empty },
+    ],
+  });
+  await router.push("/settings/sync");
+  await router.isReady();
+  const wrapper = mount(SyncPanel, { global: { plugins: [pinia, router] } });
+  await flushPromises();
+  return { wrapper, sync: useSyncStore() };
+}
+
+describe("SyncPanel", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    backendMock.saveSettings.mockImplementation(async (next) => next);
+    backendMock.githubAccessUrl.mockResolvedValue(
+      "https://github.com/settings/applications",
+    );
+    backendMock.openUrl.mockResolvedValue(undefined);
+    backendMock.syncNow.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("shows each account with its sync state, sign in again and allowance", async () => {
+    const { wrapper } = await setup([
+      status(),
+      status({
+        account_id: 2,
+        last_synced_at: null,
+        next_sync_at: null,
+        problem: "signed_out",
+        budget: { limit: 5000, remaining: 400, resets_at: Math.floor(Date.now() / 1000) },
+      }),
+    ]);
+    expect(wrapper.text()).toContain("Synced 20s ago, again in 40s");
+    expect(wrapper.text()).toContain("GitHub doesn't accept ada-l's sign-in any more.");
+    expect(wrapper.text()).toContain("Sign in again");
+    expect(wrapper.text()).toContain("4,702 of the 5,000 points");
+    expect(wrapper.find(".allowance__bar--warning").exists()).toBe(true);
+  });
+
+  it("updates the countdown every second", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2_000_000 * 1000));
+    const { wrapper } = await setup([
+      status({ last_synced_at: 2_000_000 - 20, next_sync_at: 2_000_000 + 40 }),
+    ]);
+    expect(wrapper.text()).toContain("Synced 20s ago, again in 40s");
+    vi.advanceTimersByTime(1000);
+    await nextTick();
+    expect(wrapper.text()).toContain("Synced 21s ago, again in 39s");
+  });
+
+  it("omits the allowance until it is known and shows progress while loading", async () => {
+    const { wrapper } = await setup([
+      status({
+        phase: "syncing",
+        progress: { done: 40, total: 120 },
+        budget: null,
+      }),
+    ]);
+    expect(wrapper.text()).toContain("Loading 40 of 120");
+    expect(wrapper.find(".allowance").exists()).toBe(false);
+  });
+
+  it("names unreadable pull requests and opens the access page", async () => {
+    const { wrapper } = await setup([
+      status({ unreadable: ["acme/secret#12", "acme/secret#40"] }),
+    ]);
+    expect(wrapper.text()).toContain(
+      "GitHub won't let PRism read acme/secret#12 and acme/secret#40.",
+    );
+    const button = wrapper.findAll("button").find((item) =>
+      item.text().includes("Review access on GitHub"),
+    );
+    await button?.trigger("click");
+    await flushPromises();
+    expect(backendMock.openUrl).toHaveBeenCalledWith(
+      "https://github.com/settings/applications",
+    );
+  });
+
+  it("asks for a sync now", async () => {
+    const { wrapper } = await setup([status()]);
+    const button = wrapper.findAll("button").find((item) =>
+      item.text().includes("Sync now"),
+    );
+    await button?.trigger("click");
+    expect(backendMock.syncNow).toHaveBeenCalledOnce();
+  });
+});

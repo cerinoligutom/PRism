@@ -145,6 +145,8 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
     typeof window === "undefined"
       ? null
       : new URLSearchParams(window.location.search).get("demo");
+  const search =
+    typeof window === "undefined" ? null : new URLSearchParams(window.location.search);
   const scenario: ScenarioName =
     parseScenario(scenarioOverride ?? queryScenario);
   const state = createDemoState(scenario, liveNow());
@@ -152,6 +154,17 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
   const removedAsks = new Map<string, RemovedAsk>();
   const sectionBeforeDone = new Map<string, Section | null>();
   let signInSession: { cancelled: boolean } | null = null;
+  let releaseSignIn: (() => void) | null = null;
+  const holdSignIn = search?.get("signin") === "wait";
+  const declineSignIn = search?.get("signin") === "declined";
+  const demoUpdate = search?.has("update") === true;
+  const DEMO_UPDATE: Update = {
+    version: "2.1.0",
+    notes: "## Added\n\n- A faster first sync.\n- Clearer error messages when GitHub is offline.\n",
+  };
+  if (demoUpdate && typeof window !== "undefined") {
+    window.setTimeout(() => events.emitUpdate(DEMO_UPDATE), 300);
+  }
 
   function commitInbox(): void {
     state.revision += 1;
@@ -174,6 +187,16 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
       verification_uri: "https://github.com/login/device",
     });
     await tick();
+    if (declineSignIn) {
+      if (signInSession === session) signInSession = null;
+      return rejectAccount({ kind: "declined" });
+    }
+    if (holdSignIn) {
+      await new Promise<void>((resolve) => {
+        releaseSignIn = resolve;
+      });
+      releaseSignIn = null;
+    }
     if (signInSession === session) signInSession = null;
     if (session.cancelled) return rejectAccount({ kind: "cancelled" });
     if (target.kind === "existing") {
@@ -439,6 +462,7 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
     signIn,
     async cancelSignIn(): Promise<void> {
       if (signInSession !== null) signInSession.cancelled = true;
+      releaseSignIn?.();
     },
     renameAccount,
     removeAccount,
@@ -490,16 +514,16 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
 
     async getAppInfo(): Promise<AppInfo> {
       return {
-        version: "0.1.0",
-        commit: "demo",
-        built_at: "2026-01-01T00:00:00Z",
+        version: "2.0.0",
+        commit: "8f2c1d9",
+        built_at: "2026-12-24T09:00:00Z",
         os: detectOs(),
         arch: "arm64",
       };
     },
 
     async checkForUpdate(): Promise<Update | null> {
-      return null;
+      return demoUpdate ? structuredClone(DEMO_UPDATE) : null;
     },
 
     async installUpdate(): Promise<void> {

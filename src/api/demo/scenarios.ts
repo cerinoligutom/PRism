@@ -200,13 +200,35 @@ export function makeAccount(id: number, login: string, label: string): Account {
 }
 
 function repositories(): Repository[] {
-  return [
+  const tracked: Repository[] = [
     { owner: "acme", name: "web", is_private: false, is_tracked: true },
     { owner: "acme", name: "api", is_private: true, is_tracked: true },
+    { owner: "vuejs", name: "core", is_private: false, is_tracked: true },
+  ];
+  const named: Repository[] = [
     { owner: "acme", name: "dashboard", is_private: true, is_tracked: false },
+    { owner: "acme", name: "billing", is_private: true, is_tracked: false },
+    { owner: "acme", name: "design-tokens", is_private: true, is_tracked: false },
     { owner: "acme", name: "docs", is_private: false, is_tracked: false },
     { owner: "acme", name: "importer", is_private: true, is_tracked: false },
+    { owner: "acme", name: "infra", is_private: true, is_tracked: false },
+    { owner: "ada", name: "dotfiles", is_private: false, is_tracked: false },
+    { owner: "ada", name: "mini-parser", is_private: false, is_tracked: false },
   ];
+  const owners = ["acme", "ada", "vuejs", "prism-labs", "open-tools"];
+  const others = [...named];
+  let index = 1;
+  while (others.length < 124) {
+    const owner = owners[index % owners.length] ?? "acme";
+    others.push({
+      owner,
+      name: `project-${String(index).padStart(3, "0")}`,
+      is_private: index % 3 === 0,
+      is_tracked: false,
+    });
+    index += 1;
+  }
+  return [...tracked, ...others];
 }
 
 function status(accountId: number, now: number, extra: Partial<SyncStatus> = {}): SyncStatus {
