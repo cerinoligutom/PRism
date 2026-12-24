@@ -91,17 +91,21 @@ const archivedTooltip = computed(() =>
   height: 20px;
 }
 
+/* Its two lines share their baselines with the title and the line below it. */
 .status {
   display: flex;
   flex-direction: column;
-  height: 32px;
+  padding-top: 1px;
   font-size: var(--fs-11);
   line-height: 16px;
   color: var(--text-mute);
   white-space: nowrap;
 }
 
-.status b { font-weight: 500; }
+.status b {
+  font-weight: 500;
+  line-height: 21px;
+}
 
 .status__time {
   font-size: var(--fs-10);
@@ -128,8 +132,10 @@ const archivedTooltip = computed(() =>
   flex-direction: row;
   gap: 6px;
   align-items: baseline;
-  height: auto;
+  padding-top: 0;
 }
+
+:root[data-density="compact"] .status b { line-height: 16px; }
 
 :root[data-density="compact"] .status--archived b::after { content: ","; }
 </style>
