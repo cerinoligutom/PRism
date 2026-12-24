@@ -128,4 +128,12 @@ A build from source signs in through the same OAuth app as the released builds. 
 
 ## Troubleshooting
 
+PRism writes a log to `prism.log` in these folders:
+
+- **macOS:** `~/Library/Logs/PRism/prism.log`
+- **Windows:** `%LOCALAPPDATA%\PRism\Logs\prism.log` (usually `C:\Users\<you>\AppData\Local\PRism\Logs\prism.log`)
+- **Linux:** `$XDG_CACHE_HOME/PRism/prism.log`, or `~/.cache/PRism/prism.log` when `XDG_CACHE_HOME` isn't set
+
+When it's larger than 1 MB at a start, PRism renames it to `prism.old.log` and begins a new one. The log has no tokens and no text from pull requests. An error from GitHub can name an organisation, so read the lines before you paste them into an issue.
+
 Open an issue with the bug report template if you hit something that isn't listed here.

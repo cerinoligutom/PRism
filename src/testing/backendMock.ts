@@ -33,7 +33,7 @@ const base = {
   getPullRequest: vi.fn<Backend["getPullRequest"]>(),
   refreshPullRequest: vi.fn<Backend["refreshPullRequest"]>(),
   findPullRequest: vi.fn<Backend["findPullRequest"]>(),
-  takeOpenRequest: vi.fn<Backend["takeOpenRequest"]>(),
+  pageReady: vi.fn<Backend["pageReady"]>(),
   markSeen: vi.fn<Backend["markSeen"]>(),
   markAllSeen: vi.fn<Backend["markAllSeen"]>(),
   markDone: vi.fn<Backend["markDone"]>(),

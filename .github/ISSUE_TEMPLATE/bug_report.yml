@@ -59,8 +59,10 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: Logs / additional context
-      description: Paste any relevant log output here. Scrub tokens and secrets first.
+      label: Logs
+      description: |
+        Paste the last lines of `prism.log`. It is at `~/Library/Logs/PRism/prism.log` on macOS, `%LOCALAPPDATA%\PRism\Logs\prism.log` (usually `C:\Users\<you>\AppData\Local\PRism\Logs\prism.log`) on Windows, and `$XDG_CACHE_HOME/PRism/prism.log` (usually `~/.cache/PRism/prism.log`) on Linux.
+        It has no tokens and no text from pull requests, but an error from GitHub can name an organisation, so read the lines first.
       render: shell
     validations:
       required: false

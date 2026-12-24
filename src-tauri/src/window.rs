@@ -1,5 +1,5 @@
-//! The main window: shown once the page has loaded, or after three seconds,
-//! and brought back to the front when a link or a notification asks.
+//! The main window: shown once the page says it is ready, or after three
+//! seconds, and brought back to the front when a link or a notification asks.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,7 +8,6 @@ use std::time::Duration;
 use prism_core::model::CommandError;
 use serde::Deserialize;
 use tauri::plugin::TauriPlugin;
-use tauri::webview::PageLoadEvent;
 use tauri::window::Color;
 use tauri::{AppHandle, Manager, Runtime, Theme, WebviewWindow};
 
@@ -16,7 +15,7 @@ pub(crate) const MAIN_WINDOW: &str = "main";
 
 const SHOW_DEADLINE: Duration = Duration::from_secs(3);
 
-/// Shows the main window once, whichever of the page load or the deadline
+/// Shows the main window once, whichever of `page_ready` or the deadline
 /// arrives first.
 pub struct InitialShow {
     shown: AtomicBool,
@@ -52,20 +51,7 @@ impl Default for InitialShow {
     }
 }
 
-/// Keeps the main window hidden until the page is ready. The webview startup
-/// is the usual reason the page load hook is not the first thing to happen.
-pub fn handle_page_load<R: Runtime>(
-    app: &AppHandle<R>,
-    show: &InitialShow,
-    label: &str,
-    event: PageLoadEvent,
-) {
-    if label == MAIN_WINDOW && event == PageLoadEvent::Finished {
-        show.show(app);
-    }
-}
-
-/// Shows the window even if the page never reports that it finished loading.
+/// Shows the window even if the page never reports that it is ready.
 pub async fn show_after<R: Runtime>(app: AppHandle<R>, show: Arc<InitialShow>, delay: Duration) {
     tokio::time::sleep(delay).await;
     show.show(&app);
@@ -179,45 +165,6 @@ mod tests {
         assert!(flags.contains(StateFlags::SIZE));
         assert!(flags.contains(StateFlags::POSITION));
         assert!(flags.contains(StateFlags::MAXIMIZED));
-    }
-
-    #[test]
-    fn a_finished_page_load_shows_the_window() {
-        let app = mock_app();
-        let window = tauri::WebviewWindowBuilder::new(
-            &app,
-            MAIN_WINDOW,
-            tauri::WebviewUrl::App("index.html".into()),
-        )
-        .build()
-        .unwrap();
-        let show = InitialShow::new();
-
-        handle_page_load(
-            window.app_handle(),
-            &show,
-            MAIN_WINDOW,
-            PageLoadEvent::Started,
-        );
-        assert!(!show.is_shown());
-
-        handle_page_load(
-            window.app_handle(),
-            &show,
-            MAIN_WINDOW,
-            PageLoadEvent::Finished,
-        );
-        assert!(show.is_shown());
-    }
-
-    #[test]
-    fn another_webview_finishing_does_not_show_the_main_window() {
-        let app = mock_app();
-        let show = InitialShow::new();
-
-        handle_page_load(app.handle(), &show, "other", PageLoadEvent::Finished);
-
-        assert!(!show.is_shown());
     }
 
     #[tokio::test(start_paused = true)]

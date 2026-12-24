@@ -373,6 +373,6 @@ describe("demo behaviour", () => {
     expect(activity.length).toBeGreaterThan(0);
     expect(activity.length).toBeLessThanOrEqual(500);
     expect(activity[0]?.noticed_at).toBeGreaterThanOrEqual(activity.at(-1)?.noticed_at ?? 0);
-    expect(await backend.takeOpenRequest()).toBeNull();
+    expect(await backend.pageReady()).toBeNull();
   });
 });

@@ -33,10 +33,11 @@ export interface Backend {
   /** Finds a pull request by its address, for a link to one in a comment. */
   findPullRequest(owner: string, repo: string, number: number): Promise<PullRequestKey | null>;
   /**
-   * What a notification or a `prism://` link asked for before the window was
-   * ready to listen. Null if nothing did, and after it was asked for once.
+   * Tells the app that the page has its first content and listens for events.
+   * Shows the window, and answers with the pull request that a link or a
+   * notification asked for before that.
    */
-  takeOpenRequest(): Promise<OpenPullRequest | null>;
+  pageReady(): Promise<OpenPullRequest | null>;
 
   /** Removes the dot from these asks. They stay in the list. */
   markSeen(key: PullRequestKey, asks: readonly string[]): Promise<void>;

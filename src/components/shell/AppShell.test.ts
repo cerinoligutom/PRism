@@ -26,7 +26,7 @@ const backendMock = vi.hoisted(() => ({
   getSettings: vi.fn<() => Promise<Settings>>(),
   saveSettings: vi.fn<(settings: Settings) => Promise<Settings>>(),
   getAppInfo: vi.fn<() => Promise<AppInfo>>(),
-  takeOpenRequest: vi.fn<() => Promise<OpenPullRequest | null>>(),
+  pageReady: vi.fn<() => Promise<OpenPullRequest | null>>(),
   on: vi.fn<(name: string, handler: (payload: unknown) => void) => () => void>(),
   markSeen: vi.fn(),
   markAllSeen: vi.fn(),
@@ -103,6 +103,8 @@ async function setup(
     accounts?: Account[];
     settings?: Settings;
     inbox?: Inbox;
+    inboxPromise?: Promise<Inbox>;
+    inboxError?: boolean;
     pendingOpen?: OpenPullRequest | null;
     path?: string;
   } = {},
@@ -111,14 +113,20 @@ async function setup(
   setActivePinia(pinia);
   const accountsStore = useAccountsStore();
   backendMock.listAccounts.mockResolvedValue(options.accounts ?? [ADA]);
-  backendMock.getInbox.mockResolvedValue(
-    options.inbox ?? { revision: 1, rows: [], new_count: 0 },
-  );
+  if (options.inboxError === true) {
+    backendMock.getInbox.mockRejectedValueOnce(new Error("offline"));
+  } else if (options.inboxPromise !== undefined) {
+    backendMock.getInbox.mockReturnValue(options.inboxPromise);
+  } else {
+    backendMock.getInbox.mockResolvedValue(
+      options.inbox ?? { revision: 1, rows: [], new_count: 0 },
+    );
+  }
   backendMock.getSyncStatus.mockResolvedValue([]);
   backendMock.getSettings.mockResolvedValue(options.settings ?? settings());
   backendMock.saveSettings.mockImplementation(async (next) => next);
   backendMock.getAppInfo.mockResolvedValue(INFO);
-  backendMock.takeOpenRequest.mockResolvedValue(options.pendingOpen ?? null);
+  backendMock.pageReady.mockResolvedValue(options.pendingOpen ?? null);
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -245,5 +253,28 @@ describe("AppShell", () => {
     accounts.accounts = [];
     await flushPromises();
     expect(router.currentRoute.value.path).toBe("/welcome");
+  });
+
+  it("waits for the inbox before telling the app the page is ready", async () => {
+    let resolveInbox: (inbox: Inbox) => void = () => undefined;
+    const pending = new Promise<Inbox>((resolve) => {
+      resolveInbox = resolve;
+    });
+    await setup({ inboxPromise: pending });
+
+    expect(handlers.has("open-pull-request")).toBe(true);
+    expect(backendMock.pageReady).not.toHaveBeenCalled();
+
+    resolveInbox({ revision: 1, rows: [], new_count: 0 });
+    await flushPromises();
+    await settle();
+    expect(backendMock.pageReady).toHaveBeenCalledOnce();
+  });
+
+  it("tells the app the page is ready after the inbox has failed", async () => {
+    await setup({ inboxError: true });
+
+    expect(backendMock.getInbox).toHaveBeenCalledOnce();
+    expect(backendMock.pageReady).toHaveBeenCalledOnce();
   });
 });

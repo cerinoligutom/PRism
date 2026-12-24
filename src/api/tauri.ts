@@ -26,7 +26,7 @@ export function createTauriBackend(): Backend {
     refreshPullRequest: (key) => invoke<void>("refresh_pull_request", { key }),
     findPullRequest: (owner, repo, number) =>
       invoke<PullRequestKey | null>("find_pull_request", { owner, repo, number }),
-    takeOpenRequest: () => invoke<OpenPullRequest | null>("take_open_request"),
+    pageReady: () => invoke<OpenPullRequest | null>("page_ready"),
 
     markSeen: (key, asks) => invoke<void>("mark_seen", { key, asks }),
     markAllSeen: (accountId) => invoke<void>("mark_all_seen", { accountId }),

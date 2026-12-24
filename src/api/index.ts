@@ -45,7 +45,7 @@ export const backend: Backend = {
   getPullRequest: (key) => call((b) => b.getPullRequest(key)),
   refreshPullRequest: (key) => call((b) => b.refreshPullRequest(key)),
   findPullRequest: (owner, repo, number) => call((b) => b.findPullRequest(owner, repo, number)),
-  takeOpenRequest: () => call((b) => b.takeOpenRequest()),
+  pageReady: () => call((b) => b.pageReady()),
 
   markSeen: (key, asks) => call((b) => b.markSeen(key, asks)),
   markAllSeen: (accountId) => call((b) => b.markAllSeen(accountId)),

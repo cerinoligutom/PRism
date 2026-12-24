@@ -473,7 +473,7 @@ mod tests {
             Arc::new(NoopNotifier),
             Arc::new(InitialShow::new()),
         ));
-        assert_eq!(desktop.take_open_request(), None);
+        assert_eq!(desktop.page_ready(), None);
         let (sender, receiver) = std::sync::mpsc::channel();
         app.listen(OPEN_PULL_REQUEST, move |event| {
             let payload: prism_core::model::OpenPullRequest =

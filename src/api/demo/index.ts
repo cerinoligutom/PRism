@@ -421,7 +421,7 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
       return found === undefined ? null : structuredClone(found.key);
     },
 
-    async takeOpenRequest(): Promise<OpenPullRequest | null> {
+    async pageReady(): Promise<OpenPullRequest | null> {
       const pending = state.pendingOpen;
       state.pendingOpen = null;
       return pending === null ? null : structuredClone(pending);

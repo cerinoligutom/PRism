@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterView, useRoute, useRouter } from "vue-router";
 
 import { backend } from "@/api";
@@ -37,41 +37,34 @@ const hasAccounts = computed<boolean>(() => accounts.accounts.length > 0);
 let stopOpenListener: (() => void) | null = null;
 let disposed = false;
 
-async function loadBase(): Promise<void> {
-  await Promise.allSettled([accounts.ensureLoaded(), settings.load()]);
-}
+/** The router's guard picks the first page. This follows what comes later. */
+watch(hasAccounts, (has) => {
+  const onWelcome = router.currentRoute.value.path === "/welcome";
+  if (accounts.loaded && has === onWelcome) void router.replace(has ? "/" : "/welcome");
+});
 
-async function takePendingOpen(): Promise<void> {
+/** The window stays hidden until there's something to see in it. */
+async function showWindow(): Promise<void> {
+  await Promise.allSettled([accounts.ensureLoaded(), settings.load(), inbox.start()]);
+  await nextTick();
+  if (disposed) return;
   try {
-    const request = await backend.takeOpenRequest();
+    const request = await backend.pageReady();
     if (request !== null && !disposed) {
       await open.open(request.pull_request, request.ask);
     }
   } catch {
-    // A missing open request is not worth interrupting startup for.
+    // The app shows the window by itself after a few seconds.
   }
 }
-
-function followAccounts(has: boolean): void {
-  if (!accounts.loaded) return;
-  if (has) {
-    if (router.currentRoute.value.path === "/welcome") void router.replace("/");
-    return;
-  }
-  if (router.currentRoute.value.path !== "/welcome") void router.replace("/welcome");
-}
-
-watch(hasAccounts, followAccounts);
 
 onMounted(() => {
-  inbox.start();
-  sync.start();
-  updates.start();
-  void loadBase();
   stopOpenListener = backend.on("open-pull-request", (request) => {
     void open.open(request.pull_request, request.ask);
   });
-  void takePendingOpen();
+  sync.start();
+  updates.start();
+  void showWindow();
 });
 
 onBeforeUnmount(() => {

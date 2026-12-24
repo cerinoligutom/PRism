@@ -48,13 +48,13 @@ export const useInboxStore = defineStore("inbox", () => {
     }
   }
 
-  function start(): void {
-    if (started.value) return;
+  function start(): Promise<void> {
+    if (started.value) return Promise.resolve();
     started.value = true;
     backend.on("inbox-changed", () => {
       void refresh();
     });
-    void refresh();
+    return refresh();
   }
 
   async function markSeen(key: PullRequestKey, asks: readonly string[]): Promise<boolean> {

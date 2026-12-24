@@ -118,7 +118,6 @@ export const useAppearanceStore = defineStore("appearance", () => {
   }
 
   function persist(): void {
-    if (typeof window === "undefined") return;
     const payload: PersistedState = {
       mode: mode.value,
       density: density.value,

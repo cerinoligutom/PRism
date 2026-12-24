@@ -53,6 +53,8 @@ describe("Tauri backend", () => {
       repo: "web",
       number: 482,
     });
+    await backend.pageReady();
+    expect(coreMock.invoke).toHaveBeenLastCalledWith("page_ready");
     await backend.markSeen(key, ["ask-1"]);
     expect(coreMock.invoke).toHaveBeenLastCalledWith("mark_seen", {
       key,

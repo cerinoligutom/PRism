@@ -5,7 +5,7 @@ macro_rules! all_commands {
     () => {
         tauri::generate_handler![
             $crate::app_info::get_app_info,
-            $crate::desktop::take_open_request,
+            $crate::desktop::page_ready,
             $crate::updates::check_for_update,
             $crate::updates::install_update,
             $crate::links::open_url,
@@ -63,7 +63,6 @@ use tauri::{App, Manager};
 pub fn run() {
     logging::start();
     let initial_show = Arc::new(window::InitialShow::new());
-    let page_load_show = Arc::clone(&initial_show);
 
     let builder: tauri::Builder<tauri::Wry> = tauri::Builder::default();
     #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -83,14 +82,6 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(navigation::plugin())
-        .on_page_load(move |webview, payload| {
-            window::handle_page_load(
-                webview.app_handle(),
-                &page_load_show,
-                webview.label(),
-                payload.event(),
-            );
-        })
         .setup(move |app| {
             // Tauri panics when setup fails, so the failure is reported here.
             let result = set_up(app, initial_show);

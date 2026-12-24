@@ -76,7 +76,7 @@ impl<R: Runtime> Desktop<R> {
     }
 
     /// Brings the window forward and either keeps the open request for the
-    /// page's first `take_open_request` or sends it now.
+    /// page's first `page_ready` or sends it now.
     pub fn open(&self, request: Option<OpenPullRequest>) {
         window::bring_to_front(&self.app, &self.initial_show);
         let Some(request) = request else {
@@ -96,10 +96,17 @@ impl<R: Runtime> Desktop<R> {
         }
     }
 
-    pub fn take_open_request(&self) -> Option<OpenPullRequest> {
+    fn take_open_request(&self) -> Option<OpenPullRequest> {
         let mut slot = self.lock_open();
         slot.listening = true;
         slot.pending.take()
+    }
+
+    /// Shows the window now that the page has its first content, then answers
+    /// with the request that waited for the page to listen.
+    pub fn page_ready(&self) -> Option<OpenPullRequest> {
+        self.initial_show.show(&self.app);
+        self.take_open_request()
     }
 
     fn lock_open(&self) -> std::sync::MutexGuard<'_, OpenSlot> {
@@ -136,11 +143,11 @@ impl<R: Runtime> Outlet for Desktop<R> {
 }
 
 #[tauri::command]
-pub fn take_open_request<R: Runtime>(
+pub fn page_ready<R: Runtime>(
     _app: AppHandle<R>,
     desktop: State<'_, Arc<Desktop<R>>>,
 ) -> Option<OpenPullRequest> {
-    desktop.take_open_request()
+    desktop.page_ready()
 }
 
 #[cfg(test)]
@@ -270,6 +277,41 @@ mod tests {
             ]
         );
         assert_eq!(desktop.take_open_request(), None);
+    }
+
+    #[test]
+    fn page_ready_shows_the_window_and_gives_the_waiting_request_once() {
+        let app = mock_app();
+        let _window = tauri::WebviewWindowBuilder::new(
+            &app,
+            crate::window::MAIN_WINDOW,
+            tauri::WebviewUrl::App("index.html".into()),
+        )
+        .build()
+        .unwrap();
+        let show = Arc::new(InitialShow::new());
+        let desktop = Desktop::new(
+            app.handle().clone(),
+            Arc::new(RecordingNotifier::default()),
+            Arc::clone(&show),
+        );
+        let events = capture(app.handle(), OPEN_PULL_REQUEST);
+
+        desktop.open(Some(request("waiting")));
+        assert!(!show.is_shown());
+        assert!(events.lock().unwrap().is_empty());
+
+        assert_eq!(desktop.page_ready(), Some(request("waiting")));
+        assert!(show.is_shown());
+        assert_eq!(desktop.page_ready(), None);
+        assert_eq!(desktop.page_ready(), None);
+        assert!(events.lock().unwrap().is_empty());
+
+        desktop.open(Some(request("later")));
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec![serde_json::to_value(request("later")).unwrap()]
+        );
     }
 
     #[test]
