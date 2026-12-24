@@ -5,7 +5,7 @@ use std::future::Future;
 use std::sync::{Arc, Mutex};
 
 use prism_core::model::{CommandError, OpenPullRequest, PullRequestKey};
-use prism_core::prism::valid_repository_part;
+use prism_core::names::{valid_owner, valid_repository_name};
 use tauri::{AppHandle, Runtime, Url};
 use tauri_plugin_deep_link::DeepLinkExt;
 
@@ -24,7 +24,7 @@ pub struct PullAddress {
 
 impl PullAddress {
     pub fn new(owner: &str, repo: &str, number: i64) -> Option<Self> {
-        (valid_repository_part(owner) && valid_repository_part(repo) && number > 0).then(|| Self {
+        (valid_owner(owner) && valid_repository_name(repo) && number > 0).then(|| Self {
             owner: owner.to_string(),
             repo: repo.to_string(),
             number,
@@ -353,13 +353,22 @@ mod tests {
 
     #[test]
     fn repositories_follow_github_names() {
-        for repo in ["web", "my_repo-2", "A1", "-old-", "a--b"] {
+        for repo in [
+            "web",
+            "my_repo-2",
+            "A1",
+            "-old-",
+            "a--b",
+            ".github",
+            "web.js",
+            "node-v0.x-archive",
+        ] {
             assert!(
                 PullAddress::new("acme", repo, 1).is_some(),
                 "should accept {repo}"
             );
         }
-        for repo in ["", ".github", "web.js", "web app", "web/app", "web$"] {
+        for repo in ["", ".", "..", "web app", "web/app", "web$"] {
             assert!(
                 PullAddress::new("acme", repo, 1).is_none(),
                 "should reject {repo}"
@@ -371,10 +380,10 @@ mod tests {
 
     #[test]
     fn addresses_are_built_after_checking() {
-        let address = PullAddress::new("ada_acme", "web_js", 482).unwrap();
+        let address = PullAddress::new("ada_acme", "web.js", 482).unwrap();
         assert_eq!(
             address.github_url(),
-            "https://github.com/ada_acme/web_js/pull/482"
+            "https://github.com/ada_acme/web.js/pull/482"
         );
     }
 

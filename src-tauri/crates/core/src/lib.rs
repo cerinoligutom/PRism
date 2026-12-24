@@ -12,6 +12,7 @@ pub mod clock;
 pub mod derive;
 pub mod github;
 pub mod model;
+pub mod names;
 pub mod outlet;
 pub mod prism;
 pub mod store;

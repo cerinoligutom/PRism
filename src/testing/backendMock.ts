@@ -59,6 +59,7 @@ const base = {
   checkForUpdate: vi.fn<Backend["checkForUpdate"]>(),
   installUpdate: vi.fn<Backend["installUpdate"]>(),
   openUrl: vi.fn<Backend["openUrl"]>(),
+  setTheme: vi.fn<Backend["setTheme"]>(async () => undefined),
   on: vi.fn<Backend["on"]>(on),
 };
 

@@ -205,8 +205,42 @@ describe("demo behaviour", () => {
     const updated = second.rows.find((item) => item.number === 482);
     expect(updated?.asks.find((item) => item.key === ask.key)?.is_new).toBe(false);
     expect(updated?.is_new).toBe(true);
-    await backend.markAllSeen();
+    await backend.markAllSeen(null);
     expect((await backend.getInbox()).new_count).toBe(0);
+  });
+
+  it("marks all asks seen for one account only", async () => {
+    const backend = createDemoBackend("two-accounts");
+    const before = await backend.getInbox();
+    expect(
+      before.rows.some(
+        (row) => row.key.account_id === 2 && row.asks.some((ask) => ask.is_new),
+      ),
+    ).toBe(true);
+    expect(
+      before.rows.some(
+        (row) => row.key.account_id === 1 && row.asks.some((ask) => ask.is_new),
+      ),
+    ).toBe(true);
+
+    await backend.markAllSeen(2);
+
+    const after = await backend.getInbox();
+    expect(
+      after.rows
+        .filter((row) => row.key.account_id === 2)
+        .every((row) => row.asks.every((ask) => !ask.is_new)),
+    ).toBe(true);
+    expect(
+      after.rows.some(
+        (row) => row.key.account_id === 1 && row.asks.some((ask) => ask.is_new),
+      ),
+    ).toBe(true);
+  });
+
+  it("ignores native window theme changes in the demo", async () => {
+    const backend = createDemoBackend("default");
+    await expect(backend.setTheme("dark")).resolves.toBeUndefined();
   });
 
   it("marks conversations done and undoes them", async () => {

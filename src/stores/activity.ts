@@ -8,6 +8,7 @@ import {
   sortActivity,
   type ActivityFilter,
 } from "@/lib/activity";
+import { useAccountsStore } from "@/stores/accounts";
 import { useToastStore } from "@/stores/toast";
 
 const FILTER_KEY = "prism:activity:filter";
@@ -37,6 +38,7 @@ export const useActivityStore = defineStore("activity", () => {
   const loaded = ref(false);
   const loading = ref(false);
   const filter = ref<ActivityFilter>(readFilter());
+  const accounts = useAccountsStore();
   const toast = useToastStore();
 
   let inFlight = false;
@@ -112,12 +114,15 @@ export const useActivityStore = defineStore("activity", () => {
 
   async function markAllSeen(): Promise<boolean> {
     const before = items.value;
-    if (!before.some((item) => item.state === "new")) return true;
+    const scope = accounts.selectedId;
+    const targeted = (item: ActivityItem): boolean =>
+      scope === null || item.pull_request.account_id === scope;
+    if (!before.some((item) => item.state === "new" && targeted(item))) return true;
     items.value = before.map((item) =>
-      item.state === "new" ? { ...item, state: "seen" } : item,
+      item.state === "new" && targeted(item) ? { ...item, state: "seen" } : item,
     );
     try {
-      await backend.markAllSeen();
+      await backend.markAllSeen(scope);
       return true;
     } catch {
       items.value = before;

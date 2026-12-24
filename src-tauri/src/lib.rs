@@ -9,6 +9,7 @@ macro_rules! all_commands {
             $crate::updates::check_for_update,
             $crate::updates::install_update,
             $crate::links::open_url,
+            $crate::window::set_theme,
             $crate::commands::get_inbox,
             $crate::commands::get_pull_request,
             $crate::commands::refresh_pull_request,

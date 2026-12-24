@@ -4,12 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ActivityItem, PullRequestKey } from "@/api/types";
 import { makeTestAsk } from "@/lib/testFixtures";
 import { useActivityStore } from "./activity";
+import { useAccountsStore } from "./accounts";
 import { useToastStore } from "./toast";
 
 const backendMock = vi.hoisted(() => ({
   getActivity: vi.fn<() => Promise<ActivityItem[]>>(),
   markSeen: vi.fn<(key: PullRequestKey, asks: readonly string[]) => Promise<void>>(),
-  markAllSeen: vi.fn<() => Promise<void>>(),
+  markAllSeen: vi.fn<(accountId: number | null) => Promise<void>>(),
   on: vi.fn<
     (name: string, handler: (payload: { revision: number }) => void) => () => void
   >(),
@@ -35,9 +36,10 @@ function item(
   at: number,
   state: ActivityItem["state"],
   key = "ask-1",
+  accountId = 1,
 ): ActivityItem {
   return {
-    pull_request: { account_id: 1, id: `PR_${key}` },
+    pull_request: { account_id: accountId, id: `PR_${key}` },
     owner: "acme",
     repo: "web",
     number: 12,
@@ -125,7 +127,25 @@ describe("activity store", () => {
     await store.markAllSeen();
     expect(store.newCount).toBe(0);
     expect(backendMock.markAllSeen).toHaveBeenCalledOnce();
+    expect(backendMock.markAllSeen).toHaveBeenCalledWith(null);
     await store.markAllSeen();
     expect(backendMock.markAllSeen).toHaveBeenCalledOnce();
+  });
+
+  it("marks all as seen for the selected account only", async () => {
+    const accounts = useAccountsStore();
+    accounts.selectedId = 2;
+    backendMock.getActivity.mockResolvedValue([
+      item(10, "new", "a", 1),
+      item(20, "new", "b", 2),
+    ]);
+    const store = useActivityStore();
+    await store.refresh();
+
+    expect(await store.markAllSeen()).toBe(true);
+
+    expect(backendMock.markAllSeen).toHaveBeenCalledWith(2);
+    expect(store.items.find((entry) => entry.ask.key === "a")?.state).toBe("new");
+    expect(store.items.find((entry) => entry.ask.key === "b")?.state).toBe("seen");
   });
 });

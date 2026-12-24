@@ -131,9 +131,9 @@ impl Board {
         self.publish()
     }
 
-    pub fn mark_all_seen(&self) -> Result<(), StoreError> {
+    pub fn mark_all_seen(&self, account_id: Option<AccountId>) -> Result<(), StoreError> {
         let now = (self.clock)();
-        self.store.mark_all_seen(now)?;
+        self.store.mark_all_seen(account_id, now)?;
         self.publish()
     }
 

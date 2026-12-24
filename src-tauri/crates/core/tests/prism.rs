@@ -605,10 +605,24 @@ async fn prism_end_to_end() {
     assert!(repositories.iter().all(|repo| !repo.is_tracked));
     assert!(
         prism
-            .track_repository(account.id, "acme".into(), "bad.name".into(), true)
+            .track_repository(account.id, "acme".into(), "bad name".into(), true)
             .await
             .is_err()
     );
+    prism
+        .track_repository(account.id, "acme".into(), "web.js".into(), true)
+        .await
+        .unwrap();
+    let listed = prism.list_repositories(account.id).await.unwrap();
+    assert!(
+        listed
+            .iter()
+            .any(|repo| repo.name == "web.js" && repo.is_tracked)
+    );
+    prism
+        .track_repository(account.id, "acme".into(), "web.js".into(), false)
+        .await
+        .unwrap();
 
     prism
         .track_repository(account.id, "acme".into(), "web".into(), true)

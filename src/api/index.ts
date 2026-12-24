@@ -48,7 +48,7 @@ export const backend: Backend = {
   takeOpenRequest: () => call((b) => b.takeOpenRequest()),
 
   markSeen: (key, asks) => call((b) => b.markSeen(key, asks)),
-  markAllSeen: () => call((b) => b.markAllSeen()),
+  markAllSeen: (accountId) => call((b) => b.markAllSeen(accountId)),
   markDone: (key, asks) => call((b) => b.markDone(key, asks)),
   undoDone: (key, asks) => call((b) => b.undoDone(key, asks)),
 
@@ -80,6 +80,7 @@ export const backend: Backend = {
   installUpdate: () => call((b) => b.installUpdate()),
 
   openUrl: (url) => call((b) => b.openUrl(url)),
+  setTheme: (theme) => call((b) => b.setTheme(theme)),
 
   on,
 };

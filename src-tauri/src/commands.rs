@@ -56,9 +56,12 @@ pub async fn mark_seen(
 }
 
 #[tauri::command]
-pub async fn mark_all_seen(prism: State<'_, Arc<Prism>>) -> Result<(), CommandError> {
+pub async fn mark_all_seen(
+    prism: State<'_, Arc<Prism>>,
+    account_id: Option<AccountId>,
+) -> Result<(), CommandError> {
     let prism = Arc::clone(prism.inner());
-    prism.mark_all_seen().await
+    prism.mark_all_seen(account_id).await
 }
 
 #[tauri::command]
@@ -354,6 +357,7 @@ mod tests {
             "number" => json!(1),
             "tracked" => json!(false),
             "url" => json!("file:///etc/hosts"),
+            "theme" => json!("dark"),
             other => panic!("the test needs a value for the new argument {other}"),
         }
     }
@@ -418,7 +422,7 @@ mod tests {
 
         let source = include_str!("../../src/api/tauri.ts");
         let calls = invokes(source);
-        assert_eq!(calls.len(), 30, "every invoke in tauri.ts is read");
+        assert_eq!(calls.len(), 31, "every invoke in tauri.ts is read");
         for (command, args) in &calls {
             let mut body = Map::new();
             for arg in args {
@@ -429,11 +433,21 @@ mod tests {
             {
                 panic!("{command} was refused before running: {message}");
             }
+            if command == "mark_all_seen" {
+                let mut unscoped = body.clone();
+                unscoped.insert("accountId".into(), Value::Null);
+                if let Err(Value::String(message)) =
+                    invoke(&window, command, Value::Object(unscoped))
+                {
+                    panic!("{command} refused a null account: {message}");
+                }
+            }
             for omitted in args {
                 let mut partial = body.clone();
                 partial.remove(omitted);
                 match invoke(&window, command, Value::Object(partial)) {
                     Err(Value::String(message)) if message.contains("invalid args") => {}
+                    Ok(_) if command == "mark_all_seen" && omitted == "accountId" => {}
                     other => panic!("{command} did not require the argument {omitted}: {other:?}"),
                 }
             }

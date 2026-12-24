@@ -58,8 +58,8 @@ describe("Tauri backend", () => {
       key,
       asks: ["ask-1"],
     });
-    await backend.markAllSeen();
-    expect(coreMock.invoke).toHaveBeenLastCalledWith("mark_all_seen");
+    await backend.markAllSeen(null);
+    expect(coreMock.invoke).toHaveBeenLastCalledWith("mark_all_seen", { accountId: null });
     await backend.archive([key]);
     expect(coreMock.invoke).toHaveBeenLastCalledWith("archive", { keys: [key] });
     await backend.renameAccount(1, "Work");
@@ -78,6 +78,8 @@ describe("Tauri backend", () => {
     expect(coreMock.invoke).toHaveBeenLastCalledWith("open_url", {
       url: "https://github.com/acme/web/pull/1",
     });
+    await backend.setTheme("dark");
+    expect(coreMock.invoke).toHaveBeenLastCalledWith("set_theme", { theme: "dark" });
   });
 
   it("saves the whole settings document", async () => {

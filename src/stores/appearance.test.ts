@@ -1,14 +1,22 @@
 import { nextTick } from "vue";
 import { createPinia, setActivePinia } from "pinia";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useAppearanceStore } from "./appearance";
+
+const backendMock = vi.hoisted(() => ({
+  setTheme: vi.fn<(theme: "system" | "light" | "dark") => Promise<void>>(),
+}));
+
+vi.mock("@/api", () => ({ backend: backendMock }));
 
 const STORAGE_KEY = "prism:appearance:v1";
 
 describe("appearance store", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+    vi.clearAllMocks();
+    backendMock.setTheme.mockResolvedValue(undefined);
     window.localStorage.clear();
     delete document.documentElement.dataset.theme;
     delete document.documentElement.dataset.density;
@@ -28,6 +36,7 @@ describe("appearance store", () => {
     const store = useAppearanceStore();
     store.hydrate();
     expect(store.mode).toBe("dark");
+    expect(backendMock.setTheme).toHaveBeenCalledWith("dark");
     expect(store.density).toBe("compact");
     expect(store.accent).toEqual({ h: 270, c: 0.18 });
     expect(document.documentElement.dataset.theme).toBe("dark");
@@ -82,6 +91,7 @@ describe("appearance store", () => {
     store.setAccentHue(-10);
     await nextTick();
     expect(store.accent.h).toBe(350);
+    expect(backendMock.setTheme).toHaveBeenLastCalledWith("light");
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(document.documentElement.dataset.density).toBe("compact");
     const persisted: unknown = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}");
@@ -96,5 +106,20 @@ describe("appearance store", () => {
     const store = useAppearanceStore();
     store.setAccent({ h: 500, c: 0.2 });
     expect(store.accent).toEqual({ h: 140, c: 0.2 });
+  });
+
+  it("ignores a failed window theme update because the page is already right", async () => {
+    const store = useAppearanceStore();
+    backendMock.setTheme.mockRejectedValueOnce(new Error("no window"));
+    store.hydrate();
+    await nextTick();
+    await Promise.resolve();
+    expect(backendMock.setTheme).toHaveBeenCalledWith("system");
+
+    backendMock.setTheme.mockResolvedValueOnce(undefined);
+    store.setMode("dark");
+    await nextTick();
+    expect(backendMock.setTheme).toHaveBeenLastCalledWith("dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
   });
 });

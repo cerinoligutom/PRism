@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 use url::Url;
 
@@ -15,23 +15,15 @@ use crate::board::Board;
 use crate::clock::Clock;
 use crate::github::auth::{AccountHandle, TokenSource};
 use crate::github::{GitHubClient, GitHubError};
+use crate::lock;
 use crate::model::{
     Account, AccountError, AccountId, ActivityItem, CommandError, Inbox, PullRequestDetail,
     PullRequestKey, Repository, Row, Settings, SignInPrompt, SignInTarget, SyncStatus,
 };
+use crate::names::{valid_owner, valid_repository_name};
 use crate::outlet::Outlet;
 use crate::store::{Store, StoreError};
 use crate::sync::{Connect, GitHub, Sync};
-
-/// Letters, digits, `-` and `_`, 1 to 100 characters. Used for owners and
-/// repository names in links and in tracking.
-pub fn valid_repository_part(value: &str) -> bool {
-    let count = value.chars().count();
-    (1..=100).contains(&count)
-        && value
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_'))
-}
 
 /// GitHub's own addresses, or those of a test.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -219,10 +211,10 @@ impl Prism {
         .await
     }
 
-    pub async fn mark_all_seen(&self) -> Result<(), CommandError> {
+    pub async fn mark_all_seen(&self, account_id: Option<AccountId>) -> Result<(), CommandError> {
         let board = Arc::clone(&self.board);
         blocking("couldn't mark everything as seen", move || {
-            board.mark_all_seen()
+            board.mark_all_seen(account_id)
         })
         .await
     }
@@ -415,7 +407,7 @@ impl Prism {
         name: String,
         tracked: bool,
     ) -> Result<(), CommandError> {
-        if !valid_repository_part(&owner) || !valid_repository_part(&name) {
+        if !valid_owner(&owner) || !valid_repository_name(&name) {
             tracing::warn!("refusing to track a repository with an invalid owner or name");
             return Err(CommandError::NotFound);
         }
@@ -480,27 +472,10 @@ fn command_failure(context: &'static str, err: &dyn fmt::Display) -> CommandErro
     CommandError::Internal
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::github::StaticTokenSource;
-
-    #[test]
-    fn repository_parts_allow_letters_digits_hyphens_and_underscores() {
-        for value in ["ada", "ada_acme", "-old-", "a--b", "A1_b-2"] {
-            assert!(valid_repository_part(value), "{value}");
-        }
-        for value in ["", "a b", "a/b", "a.b", "caf\u{e9}", &"a".repeat(101)] {
-            assert!(!valid_repository_part(value), "{value}");
-        }
-        assert!(valid_repository_part(&"a".repeat(100)));
-    }
 
     #[test]
     fn github_addresses_default_to_github() {

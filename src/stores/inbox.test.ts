@@ -7,7 +7,6 @@ import { makeTestAsk, makeTestPerson, makeTestRow } from "@/lib/testFixtures";
 const backendMock = vi.hoisted(() => ({
   getInbox: vi.fn<() => Promise<Inbox>>(),
   markSeen: vi.fn<(key: PullRequestKey, asks: readonly string[]) => Promise<void>>(),
-  markAllSeen: vi.fn<() => Promise<void>>(),
   markDone: vi.fn<(key: PullRequestKey, asks: readonly string[]) => Promise<void>>(),
   undoDone: vi.fn<(key: PullRequestKey, asks: readonly string[]) => Promise<void>>(),
   archive: vi.fn<(keys: readonly PullRequestKey[]) => Promise<void>>(),
@@ -76,7 +75,6 @@ describe("inbox store", () => {
     emitInbox = () => undefined;
     backendMock.getInbox.mockResolvedValue(inbox());
     backendMock.markSeen.mockResolvedValue(undefined);
-    backendMock.markAllSeen.mockResolvedValue(undefined);
     backendMock.markDone.mockResolvedValue(undefined);
     backendMock.undoDone.mockResolvedValue(undefined);
     backendMock.archive.mockResolvedValue(undefined);
@@ -167,17 +165,6 @@ describe("inbox store", () => {
     backendMock.markSeen.mockRejectedValueOnce(new Error("nope"));
     expect(await store.markSeen(KEY, ["ask-1"])).toBe(false);
     expect(toast.toasts).toHaveLength(1);
-    expect(toast.toasts[0]?.variant).toBe("danger");
-  });
-
-  it("marks everything as seen and reports failure", async () => {
-    const store = useInboxStore();
-    const toast = useToastStore();
-    expect(await store.markAllSeen()).toBe(true);
-    expect(backendMock.markAllSeen).toHaveBeenCalledOnce();
-
-    backendMock.markAllSeen.mockRejectedValueOnce(new Error("nope"));
-    expect(await store.markAllSeen()).toBe(false);
     expect(toast.toasts[0]?.variant).toBe("danger");
   });
 

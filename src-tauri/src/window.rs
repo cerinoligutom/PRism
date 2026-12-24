@@ -5,9 +5,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use prism_core::model::CommandError;
+use serde::Deserialize;
 use tauri::plugin::TauriPlugin;
 use tauri::webview::PageLoadEvent;
-use tauri::{AppHandle, Manager, Runtime};
+use tauri::window::Color;
+use tauri::{AppHandle, Manager, Runtime, Theme, WebviewWindow};
 
 pub(crate) const MAIN_WINDOW: &str = "main";
 
@@ -93,6 +96,59 @@ pub fn bring_to_front<R: Runtime>(app: &AppHandle<R>, show: &InitialShow) {
     }
 }
 
+/// The theme chosen in PRism.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WindowTheme {
+    System,
+    Light,
+    Dark,
+}
+
+// `--bg-1` from src/assets/styles/tokens.css: #0c0c10 in the dark theme and
+// #ffffff in the light theme.
+const DARK_BACKGROUND: (u8, u8, u8) = (0x0c, 0x0c, 0x10);
+const LIGHT_BACKGROUND: (u8, u8, u8) = (0xff, 0xff, 0xff);
+
+fn background_colour(theme: Theme) -> Color {
+    let (red, green, blue) = match theme {
+        Theme::Light => LIGHT_BACKGROUND,
+        _ => DARK_BACKGROUND,
+    };
+    Color(red, green, blue, 0xff)
+}
+
+#[tauri::command]
+pub fn set_theme<R: Runtime>(
+    window: WebviewWindow<R>,
+    theme: WindowTheme,
+) -> Result<(), CommandError> {
+    let chosen = match theme {
+        WindowTheme::System => None,
+        WindowTheme::Light => Some(Theme::Light),
+        WindowTheme::Dark => Some(Theme::Dark),
+    };
+    window.set_theme(chosen).map_err(|err| {
+        tracing::warn!(%err, "couldn't set the window theme");
+        CommandError::Internal
+    })?;
+    let effective = match theme {
+        WindowTheme::System => window.theme().map_err(|err| {
+            tracing::warn!(%err, "couldn't read the window theme");
+            CommandError::Internal
+        })?,
+        WindowTheme::Light => Theme::Light,
+        WindowTheme::Dark => Theme::Dark,
+    };
+    window
+        .set_background_color(Some(background_colour(effective)))
+        .map_err(|err| {
+            tracing::warn!(%err, "couldn't set the window background");
+            CommandError::Internal
+        })?;
+    Ok(())
+}
+
 /// The window-state plugin saves size, position and maximised state. It must
 /// not restore visibility, because the window is shown once the page is ready.
 pub fn state_flags() -> tauri_plugin_window_state::StateFlags {
@@ -110,6 +166,7 @@ pub fn state_plugin<R: Runtime>() -> TauriPlugin<R> {
 mod tests {
     use std::time::Duration;
 
+    use serde_json::json;
     use tauri::test::mock_app;
     use tauri_plugin_window_state::StateFlags;
 
@@ -205,5 +262,49 @@ mod tests {
         show.show(app.handle());
 
         assert!(show.is_shown());
+    }
+
+    #[test]
+    fn the_background_matches_the_page_colour_in_both_themes() {
+        assert_eq!(
+            background_colour(Theme::Dark),
+            Color(0x0c, 0x0c, 0x10, 0xff)
+        );
+        assert_eq!(
+            background_colour(Theme::Light),
+            Color(0xff, 0xff, 0xff, 0xff)
+        );
+    }
+
+    #[test]
+    fn theme_choices_parse_from_the_contract() {
+        assert_eq!(
+            serde_json::from_value::<WindowTheme>(json!("system")).unwrap(),
+            WindowTheme::System
+        );
+        assert_eq!(
+            serde_json::from_value::<WindowTheme>(json!("light")).unwrap(),
+            WindowTheme::Light
+        );
+        assert_eq!(
+            serde_json::from_value::<WindowTheme>(json!("dark")).unwrap(),
+            WindowTheme::Dark
+        );
+        assert!(serde_json::from_value::<WindowTheme>(json!("other")).is_err());
+    }
+
+    #[test]
+    fn setting_each_theme_updates_the_window() {
+        let app = mock_app();
+        let window = tauri::WebviewWindowBuilder::new(
+            &app,
+            MAIN_WINDOW,
+            tauri::WebviewUrl::App("index.html".into()),
+        )
+        .build()
+        .unwrap();
+        for theme in [WindowTheme::System, WindowTheme::Light, WindowTheme::Dark] {
+            assert!(set_theme(window.clone(), theme).is_ok());
+        }
     }
 }

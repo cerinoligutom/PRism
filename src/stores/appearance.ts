@@ -2,6 +2,8 @@ import { defineStore } from "pinia";
 import { ref, watch } from "vue";
 import { usePreferredDark } from "@vueuse/core";
 
+import { backend } from "@/api";
+
 export type ThemeMode = "dark" | "light" | "system";
 export type Density = "comfortable" | "compact";
 
@@ -105,6 +107,7 @@ export const useAppearanceStore = defineStore("appearance", () => {
   const accent = ref<AccentHue>({ ...DEFAULT_STATE.accent });
   const previewHue = ref<number | null>(null);
   const osPrefersDark = usePreferredDark();
+  let lastWindowTheme: ThemeMode | null = null;
 
   function effectiveTheme(): "dark" | "light" {
     if (mode.value === "system") return osPrefersDark.value ? "dark" : "light";
@@ -141,6 +144,13 @@ export const useAppearanceStore = defineStore("appearance", () => {
     previewHue.value = null;
     applyToDocument();
     persist();
+    syncWindowTheme();
+  }
+
+  function syncWindowTheme(force = false): void {
+    if (!force && lastWindowTheme === mode.value) return;
+    lastWindowTheme = mode.value;
+    void backend.setTheme(mode.value).catch(() => undefined);
   }
 
   watch(
@@ -153,8 +163,19 @@ export const useAppearanceStore = defineStore("appearance", () => {
   );
 
   watch(osPrefersDark, () => {
-    if (mode.value === "system") applyToDocument();
+    if (mode.value === "system") {
+      applyToDocument();
+      syncWindowTheme(true);
+    }
   });
+
+  watch(
+    mode,
+    () => {
+      syncWindowTheme();
+    },
+    { flush: "sync" },
+  );
 
   function setMode(next: ThemeMode): void {
     mode.value = next;

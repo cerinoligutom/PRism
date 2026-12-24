@@ -40,8 +40,8 @@ export interface Backend {
 
   /** Removes the dot from these asks. They stay in the list. */
   markSeen(key: PullRequestKey, asks: readonly string[]): Promise<void>;
-  /** Removes the dot from every ask. */
-  markAllSeen(): Promise<void>;
+  /** Removes the dot from every ask, or from those of one account. */
+  markAllSeen(accountId: number | null): Promise<void>;
   /** Removes these asks until something newer happens. Only for conversations. */
   markDone(key: PullRequestKey, asks: readonly string[]): Promise<void>;
   undoDone(key: PullRequestKey, asks: readonly string[]): Promise<void>;
@@ -88,6 +88,9 @@ export interface Backend {
 
   /** Opens a web page in the browser. */
   openUrl(url: string): Promise<void>;
+
+  /** Makes the title bar match the theme chosen in PRism. */
+  setTheme(theme: "system" | "light" | "dark"): Promise<void>;
 
   /** Calls `handler` for every event until the returned function is called. */
   on<Name extends keyof BackendEvents>(

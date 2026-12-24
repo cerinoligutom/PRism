@@ -208,9 +208,18 @@ impl Store {
         Ok(())
     }
 
-    pub fn mark_all_seen(&self, now: Timestamp) -> Result<(), StoreError> {
+    pub fn mark_all_seen(
+        &self,
+        account_id: Option<AccountId>,
+        now: Timestamp,
+    ) -> Result<(), StoreError> {
         let conn = self.lock();
-        conn.execute("UPDATE asks SET seen_at = ?1 WHERE seen_at IS NULL", [now])?;
+        conn.execute(
+            "UPDATE asks SET seen_at = ?1
+              WHERE seen_at IS NULL
+                AND (?2 IS NULL OR pull_request_id IN (SELECT id FROM pull_requests WHERE account_id = ?2))",
+            params![now, account_id],
+        )?;
         Ok(())
     }
 

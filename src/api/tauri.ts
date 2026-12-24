@@ -29,7 +29,7 @@ export function createTauriBackend(): Backend {
     takeOpenRequest: () => invoke<OpenPullRequest | null>("take_open_request"),
 
     markSeen: (key, asks) => invoke<void>("mark_seen", { key, asks }),
-    markAllSeen: () => invoke<void>("mark_all_seen"),
+    markAllSeen: (accountId) => invoke<void>("mark_all_seen", { accountId }),
     markDone: (key, asks) => invoke<void>("mark_done", { key, asks }),
     undoDone: (key, asks) => invoke<void>("undo_done", { key, asks }),
 
@@ -68,6 +68,7 @@ export function createTauriBackend(): Backend {
     installUpdate: () => invoke<void>("install_update"),
 
     openUrl: (url) => invoke<void>("open_url", { url }),
+    setTheme: (theme) => invoke<void>("set_theme", { theme }),
 
     on<Name extends keyof BackendEvents>(
       name: Name,

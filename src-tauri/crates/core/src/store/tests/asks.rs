@@ -244,10 +244,10 @@ fn mark_seen_marks_only_the_named_asks_and_mark_all_seen_marks_the_rest() {
     assert!(!marks["PR_1"]["b"].seen);
     assert!(!store.marks(grace.id).unwrap()["PR_2"]["c"].seen);
 
-    store.mark_all_seen(30).unwrap();
+    store.mark_all_seen(None, 30).unwrap();
     assert!(store.marks(ada.id).unwrap()["PR_1"]["b"].seen);
     assert!(store.marks(grace.id).unwrap()["PR_2"]["c"].seen);
-    store.mark_all_seen(40).unwrap();
+    store.mark_all_seen(None, 40).unwrap();
     let seen_at: Timestamp = raw(&store)
         .query_row(
             "SELECT seen_at FROM asks WHERE pull_request_id = 'PR_1' AND \"key\" = 'a'",
@@ -256,6 +256,33 @@ fn mark_seen_marks_only_the_named_asks_and_mark_all_seen_marks_the_rest() {
         )
         .unwrap();
     assert_eq!(seen_at, 20);
+}
+
+#[test]
+fn mark_all_seen_for_one_account_marks_shared_pull_requests_too() {
+    let store = Store::in_memory();
+    let ada = account(&store, "ada");
+    let grace = account(&store, "grace");
+    let shared_ada = setup_pull_request(&store, ada.id, "PR_1", "Shared");
+    let shared_grace = setup_pull_request(&store, grace.id, "PR_1", "Shared");
+    let grace_only = setup_pull_request(&store, grace.id, "PR_2", "Grace only");
+    store
+        .record_asks(
+            &[
+                row(shared_ada.clone(), vec![ask("a", AskKind::Mention)]),
+                row(shared_grace.clone(), vec![ask("b", AskKind::Mention)]),
+                row(grace_only.clone(), vec![ask("c", AskKind::Mention)]),
+            ],
+            &HashSet::new(),
+            10,
+        )
+        .unwrap();
+
+    store.mark_all_seen(Some(ada.id), 30).unwrap();
+
+    assert!(store.marks(ada.id).unwrap()["PR_1"]["a"].seen);
+    assert!(store.marks(grace.id).unwrap()["PR_1"]["b"].seen);
+    assert!(!store.marks(grace.id).unwrap()["PR_2"]["c"].seen);
 }
 
 #[test]

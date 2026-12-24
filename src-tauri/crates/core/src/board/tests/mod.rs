@@ -350,7 +350,48 @@ fn mark_all_seen_clears_every_dot() {
     harness.board.publish().unwrap();
     assert_eq!(harness.board.inbox().new_count, 1);
 
-    harness.board.mark_all_seen().unwrap();
+    harness.board.mark_all_seen(None).unwrap();
+    assert_eq!(harness.board.inbox().new_count, 0);
+}
+
+#[test]
+fn mark_all_seen_for_one_account_clears_shared_pull_requests_only() {
+    let harness = Harness::new();
+    let ada = harness.synced_account("ada");
+    let grace = harness.synced_account("grace");
+    harness.board.publish().unwrap();
+    let shared = mention_pr("PR_1", YOU, BASE - 10, "hello");
+    harness.save(ada.id, shared.clone());
+    harness.save(grace.id, shared);
+    harness.save(grace.id, mention_pr("PR_2", YOU, BASE - 10, "other"));
+    harness.board.publish().unwrap();
+    let inbox = harness.board.inbox();
+    let shared_ask = inbox
+        .rows
+        .iter()
+        .find(|row| row.key.id == "PR_1")
+        .unwrap()
+        .asks[0]
+        .key
+        .clone();
+    let other_ask = inbox
+        .rows
+        .iter()
+        .find(|row| row.key.id == "PR_2")
+        .unwrap()
+        .asks[0]
+        .key
+        .clone();
+
+    harness.board.mark_all_seen(Some(ada.id)).unwrap();
+
+    for account in [ada.id, grace.id] {
+        assert!(harness.store.marks(account).unwrap()["PR_1"][&shared_ask].seen);
+    }
+    assert!(!harness.store.marks(grace.id).unwrap()["PR_2"][&other_ask].seen);
+    assert_eq!(harness.board.inbox().new_count, 1);
+
+    harness.board.mark_all_seen(Some(grace.id)).unwrap();
     assert_eq!(harness.board.inbox().new_count, 0);
 }
 

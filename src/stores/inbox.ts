@@ -68,16 +68,6 @@ export const useInboxStore = defineStore("inbox", () => {
     }
   }
 
-  async function markAllSeen(): Promise<boolean> {
-    try {
-      await backend.markAllSeen();
-      return true;
-    } catch {
-      toast.show("Couldn't mark everything as seen.", { variant: "danger" });
-      return false;
-    }
-  }
-
   async function markDone(key: PullRequestKey, asks: readonly string[]): Promise<boolean> {
     if (asks.length === 0) return true;
     try {
@@ -147,7 +137,6 @@ export const useInboxStore = defineStore("inbox", () => {
     start,
     refresh,
     markSeen,
-    markAllSeen,
     markDone,
     undoDone,
     archive,

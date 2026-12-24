@@ -435,8 +435,9 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
       commitInbox();
     },
 
-    async markAllSeen(): Promise<void> {
+    async markAllSeen(accountId: number | null): Promise<void> {
       for (const row of [...state.rows, ...state.archived]) {
+        if (accountId !== null && row.key.account_id !== accountId) continue;
         for (const ask of row.asks) state.seen.add(askId(row.key, ask.key));
       }
       syncMarks(state);
@@ -549,6 +550,10 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
       if (typeof window !== "undefined" && typeof window.open === "function") {
         window.open(url, "_blank", "noopener");
       }
+    },
+
+    async setTheme(_theme: "system" | "light" | "dark"): Promise<void> {
+      return undefined;
     },
 
     on<Name extends keyof BackendEvents>(
