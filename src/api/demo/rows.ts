@@ -550,6 +550,47 @@ function actionRows(now: number, accountId: number): RowSeed[] {
       ],
     },
     {
+      id: "PR_kwDO_mock_456",
+      accountId,
+      owner: "acme",
+      repo: "web",
+      number: 456,
+      title: "Bump the lint rules to the new release",
+      author: PEOPLE.you,
+      isYours: true,
+      section: "needs_action",
+      state: "open",
+      status: "changes_requested",
+      statusSince: now - 3 * HOUR,
+      updatedAt: now - 3 * HOUR,
+      openedAt: now - 2 * DAY,
+      additions: 14,
+      deletions: 8,
+      changedFiles: 2,
+      comments: 1,
+      reviewers: [
+        reviewerState(reviewerOf("emeka"), "changes_requested", now - 3 * HOUR),
+      ],
+      checks: { state: "failed", total: 12, passed: 11, failed: 1, running: 0 },
+      labels: [DEPENDENCIES],
+      headBranch: "deps/lint-rules",
+      asks: [
+        {
+          kind: "checks_failed",
+          at: now - 3 * HOUR,
+          count: 1,
+          names: ["lint"],
+        },
+        {
+          kind: "changes_requested",
+          person: PEOPLE.emeka,
+          at: now - 3 * HOUR,
+          count: 0,
+          excerpt: "Please use the shared config.",
+        },
+      ],
+    },
+    {
       id: "PR_kwDO_mock_1195",
       accountId,
       owner: "acme",
@@ -662,7 +703,7 @@ function readyRows(now: number, accountId: number): RowSeed[] {
 }
 
 function waitingRows(now: number, accountId: number): RowSeed[] {
-  const longRepo = "this-is-a-very-long-repository-name-for-testing-layout-over";
+  const longRepo = "a-repository-name-that-is-exactly-sixty-characters-long-0001";
   return [
     {
       id: "PR_kwDO_mock_66",
@@ -884,7 +925,7 @@ function draftAndClosedRows(now: number, accountId: number): RowSeed[] {
       deletions: 9,
       changedFiles: 6,
       reviewers: [],
-      checks: { state: "failed", total: 31, passed: 28, failed: 3, running: 0 },
+      checks: { state: "failed", total: 31, passed: 3, failed: 28, running: 0 },
       labels: [BACKEND],
       headBranch: "streaming/spike",
     },
@@ -1051,7 +1092,7 @@ export function plainRowBase(
     state: "open",
     status,
     statusSince: now - (index + 1) * 3 * HOUR,
-    updatedAt: now - (index % 45) * DAY - (index % 24) * HOUR,
+    updatedAt: now - (index % 29) * DAY - (index % 24) * HOUR,
     openedAt: now - (index + 2) * DAY,
     additions: index * 7,
     deletions: index * 3,

@@ -129,3 +129,34 @@ export function summariseInbox(rows: readonly Row[]): InboxSummary {
     text: `${needYou} ${needVerb} you, ${waitForOthers} ${waitVerb} for others`,
   };
 }
+
+export interface SplitRows {
+  readonly recent: readonly Row[];
+  readonly older: readonly Row[];
+}
+
+/** Split rows into the recent ones and those without an update for recent_days. */
+export function splitOlderRows(
+  rows: readonly Row[],
+  recentDays: number,
+  now: number,
+): SplitRows {
+  if (recentDays <= 0) return { recent: rows, older: [] };
+  const cutoff = recentDays * 24 * 60 * 60;
+  const recent: Row[] = [];
+  const older: Row[] = [];
+  for (const row of rows) {
+    if (!row.is_new && now - row.updated_at >= cutoff) older.push(row);
+    else recent.push(row);
+  }
+  return { recent, older };
+}
+
+/** One line naming the sections that are visible but have no pull requests. */
+export function emptySectionsText(sections: readonly Section[]): string {
+  const names = sections.map((section) => sectionName(section));
+  if (names.length === 0) return "";
+  if (names.length === 1) return `Nothing in ${names[0]}.`;
+  if (names.length === 2) return `Nothing in ${names[0]} or ${names[1]}.`;
+  return `Nothing in ${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}.`;
+}

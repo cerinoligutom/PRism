@@ -49,7 +49,7 @@ describe("plain words", () => {
   });
 
   it("ignores case and accents", () => {
-    const accented = row({ title: "Café résumé", author: makeTestPerson("Émile") });
+    const accented = row({ title: "Caf\u00e9 r\u00e9sum\u00e9", author: makeTestPerson("\u00c9mile") });
     expect(matches("CAFE RESUME", accented)).toBe(true);
     expect(matches("emile", accented)).toBe(true);
   });

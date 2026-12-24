@@ -83,7 +83,7 @@ function onError(): void {
 </script>
 
 <template>
-  <PRismTooltip :disabled="!showTooltip" :text="tooltipText ?? ''" :as-child="true">
+  <PRismTooltip v-if="showTooltip" :text="tooltipText ?? ''" :as-child="true">
     <span
       v-if="showImage"
       :class="['avatar', sizeClass, 'prism-avatar', 'prism-avatar--image']"
@@ -102,6 +102,23 @@ function onError(): void {
       :class="['avatar', sizeClass, fallbackSeed, 'prism-avatar', 'prism-avatar--initials']"
     >{{ fallbackInitials }}</span>
   </PRismTooltip>
+  <span
+    v-else-if="showImage"
+    :class="['avatar', sizeClass, 'prism-avatar', 'prism-avatar--image']"
+  >
+    <img
+      :src="avatarUrl ?? undefined"
+      :alt="login"
+      class="prism-avatar__img"
+      loading="lazy"
+      decoding="async"
+      @error="onError"
+    />
+  </span>
+  <span
+    v-else
+    :class="['avatar', sizeClass, fallbackSeed, 'prism-avatar', 'prism-avatar--initials']"
+  >{{ fallbackInitials }}</span>
 </template>
 
 <style scoped>

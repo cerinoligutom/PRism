@@ -65,6 +65,11 @@ const CONVERSATION_KINDS: ReadonlySet<AskKind> = new Set([
   "follow_up",
 ]);
 
+/** Whether an ask is about a conversation, which can be marked as done. */
+export function isConversationKind(kind: AskKind): boolean {
+  return CONVERSATION_KINDS.has(kind);
+}
+
 const ASK_LOOK: Record<AskKind, { icon: AskIcon; tone: AskTone }> = {
   mention: { icon: "at-sign", tone: "default" },
   reply: { icon: "reply", tone: "default" },

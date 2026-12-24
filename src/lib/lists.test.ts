@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ListName, Row } from "@/api/types";
 import {
-  buildList,
+  asListName,
   filterRows,
   GROUP_LABELS,
   groupRows,
@@ -35,6 +35,10 @@ describe("list names and membership", () => {
     ]);
     expect(Object.keys(SORT_LABELS)).toEqual(["updated", "newest", "oldest", "longest"]);
     expect(Object.keys(GROUP_LABELS)).toEqual(["none", "repository"]);
+    expect(asListName("authored")).toBe("authored");
+    expect(asListName("all")).toBe("all");
+    expect(asListName("nope")).toBeNull();
+    expect(asListName(null)).toBeNull();
   });
 
   it("checks each membership flag and includes everything in all", () => {
@@ -135,7 +139,7 @@ describe("sortRows", () => {
   });
 });
 
-describe("groupRows and buildList", () => {
+describe("groupRows", () => {
   const rows = [
     row("a", { owner: "acme", repo: "web" }),
     row("b", { owner: "acme", repo: "api" }),
@@ -156,13 +160,4 @@ describe("groupRows and buildList", () => {
     expect(groups[1]?.rows.map((item) => item.key.id)).toEqual(["a", "c"]);
   });
 
-  it("filters, sorts and groups in one call", () => {
-    const groups = buildList(rows, {
-      list: "involved",
-      query: "",
-      sort: "oldest",
-      group: "repository",
-    });
-    expect(groups.map((group) => group.label)).toEqual(["acme/api", "acme/web"]);
-  });
 });

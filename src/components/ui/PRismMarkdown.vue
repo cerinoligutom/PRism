@@ -14,15 +14,14 @@ import { loadHighlighter } from "@/lib/highlighter";
  *      lazy-highlight fenced code blocks via Shiki against the
  *      `github-light` / `github-dark` dual-theme palette so the same DOM
  *      tracks the app theme via CSS variables.
- *   2. `html` empty + `fallback` populated -> pre-wrap the plain text. Matches
- *      the legacy `.thread-comment__text` / `.review-card__text` behaviour for
- *      rows persisted before ADR 0014's `body_html` columns landed.
+ *   2. `html` empty + `fallback` populated -> pre-wrap the plain text, for
+ *      rows that only have a plain-text body.
  *   3. Both empty -> render the `empty` slot (default: italic muted "No
  *      content." line).
  *
  * Anchor clicks are intercepted via event delegation and routed through
  * Tauri's `openUrl`; relative URLs resolve against the comment's own page, as
- * they do on GitHub. See ADR 0014 and issue #138.
+ * they do on GitHub.
  */
 
 interface Props {
@@ -272,7 +271,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* Layout-level hooks only — the typography / colour rules live in the
+/* Layout-level hooks only - the typography / colour rules live in the
  * global `markdown.css` so a future call site that wants to scope the
  * primitive elsewhere can opt in without duplicating styles. */
 .prism-markdown--fallback-only,

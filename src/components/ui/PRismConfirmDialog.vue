@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useEventListener } from "@vueuse/core";
 import {
   DialogContent,
   DialogDescription,
@@ -21,6 +22,12 @@ withDefaults(defineProps<Props>(), { variant: "primary" });
 
 /** Esc, a click outside and Cancel close it. Confirming leaves that to the host. */
 const open = defineModel<boolean>("open", { required: true });
+
+useEventListener(window, "keydown", (event: KeyboardEvent) => {
+  if (!open.value || event.key !== "Escape") return;
+  event.preventDefault();
+  open.value = false;
+});
 
 const emit = defineEmits<{ confirm: [] }>();
 </script>
@@ -148,6 +155,15 @@ const emit = defineEmits<{ confirm: [] }>();
   to {
     opacity: 0;
     transform: translate(-50%, calc(-50% + 6px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confirm-dialog__overlay,
+  .confirm-dialog,
+  .confirm-dialog__overlay[data-state="closed"],
+  .confirm-dialog[data-state="closed"] {
+    animation: none;
   }
 }
 </style>

@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { Ask } from "@/api/types";
-import { askLine, joinNames, waitingLine, WAITING_EMPTY_TEXT } from "./asks";
+import {
+  askLine,
+  isConversationKind,
+  joinNames,
+  waitingLine,
+  WAITING_EMPTY_TEXT,
+} from "./asks";
 import { makeTestAsk, makeTestPerson, makeTestWaiting } from "./testFixtures";
 
 const NOW = 1_000_000;
@@ -190,6 +196,17 @@ describe("joinNames", () => {
     expect(joinNames(["ada"])).toBe("ada");
     expect(joinNames(["ada", "ben"])).toBe("ada and ben");
     expect(joinNames(["ada", "ben", "chi"])).toBe("ada, ben and chi");
+  });
+});
+
+describe("isConversationKind", () => {
+  it("knows which asks can be marked as done", () => {
+    for (const kind of ["mention", "reply", "thread", "comment", "follow_up"] as const) {
+      expect(isConversationKind(kind)).toBe(true);
+    }
+    for (const kind of ["ready", "checks_failed", "review_requested"] as const) {
+      expect(isConversationKind(kind)).toBe(false);
+    }
   });
 });
 

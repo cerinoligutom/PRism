@@ -1,4 +1,4 @@
-/* PRism markdown — adapted from github-markdown-css (MIT). Scoped under
+/* PRism markdown - adapted from github-markdown-css (MIT). Scoped under
  * `.prism-markdown` so it only paints content rendered through
  * `PRismMarkdown`. Every value lands through the existing design tokens
  * (`--text`, `--bg-3`, `--accent`, `--border-1`, ...) so light/dark theme
@@ -40,7 +40,7 @@
   margin: 0 0 var(--s-3);
 }
 
-/* Headings — six levels, scaled down from GitHub's defaults to match the
+/* Headings - six levels, scaled down from GitHub's defaults to match the
  * dashboard's information-dense card type-scale. */
 .prism-markdown h1,
 .prism-markdown h2,
@@ -70,7 +70,7 @@
   padding-bottom: var(--s-1);
 }
 
-/* Links — match the in-app accent. The wrapping `PRismMarkdown` intercepts
+/* Links - match the in-app accent. The wrapping `PRismMarkdown` intercepts
  * clicks and routes them through `openUrl` for native browser handoff. */
 .prism-markdown a {
   color: var(--accent);
@@ -129,7 +129,7 @@
   background: var(--bg-2);
 }
 
-/* Blockquote — left rule + muted text. Nested quotes inherit the rule. */
+/* Blockquote - left rule + muted text. Nested quotes inherit the rule. */
 .prism-markdown blockquote {
   margin: 0 0 var(--s-3);
   padding: 0 var(--s-3);
@@ -177,7 +177,7 @@
   vertical-align: middle;
 }
 
-/* Tables — bordered, alternating rows, monospace cells stay aligned. */
+/* Tables - bordered, alternating rows, monospace cells stay aligned. */
 .prism-markdown table {
   margin: 0 0 var(--s-3);
   border-collapse: collapse;

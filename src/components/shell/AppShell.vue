@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, watch } from "vue";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterView } from "vue-router";
 
 import { backend } from "@/api";
 import AppSidebar from "@/components/shell/AppSidebar.vue";
+import KeyboardShortcutsDialog from "@/components/shell/KeyboardShortcutsDialog.vue";
 import PRismToastViewport from "@/components/ui/PRismToastViewport.vue";
+import { useKeyboardShortcuts } from "@/composables/useKeyboardShortcuts";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
 import { useAccountsStore } from "@/stores/accounts";
 import { useInboxStore } from "@/stores/inbox";
@@ -16,6 +18,13 @@ const sync = useSyncStore();
 const accounts = useAccountsStore();
 const settings = useSettingsStore();
 const open = useOpenPullRequest();
+const shortcutsOpen = ref(false);
+
+useKeyboardShortcuts({
+  openShortcuts: () => {
+    shortcutsOpen.value = true;
+  },
+});
 
 let stopOpenListener: (() => void) | null = null;
 let disposed = false;
@@ -67,6 +76,7 @@ watch(
     <RouterView />
   </div>
   <PRismToastViewport />
+  <KeyboardShortcutsDialog v-model:open="shortcutsOpen" />
 </template>
 
 <style scoped>

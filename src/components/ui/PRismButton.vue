@@ -10,9 +10,9 @@ interface Props {
   size?: ButtonSize;
   /** Renders as a square icon-only button. */
   icon?: boolean;
-  /** Internal route — renders as `<RouterLink>`. Takes precedence over `href`. */
+  /** Internal route - renders as `<RouterLink>`. Takes precedence over `href`. */
   to?: string;
-  /** External URL — renders as `<a>`. */
+  /** External URL - renders as `<a>`. */
   href?: string;
   /** Native button type when rendering as `<button>`. */
   type?: "button" | "submit" | "reset";

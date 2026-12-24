@@ -11,7 +11,7 @@ const THEMES = { light: "github-light", dark: "github-dark" } as const;
  * markup carries the colours of both themes, and `markdown.css` picks one.
  *
  * Shiki's default engine is WebAssembly, which the app's content security
- * policy doesn't allow (ADR 0014).
+ * policy doesn't allow.
  */
 export async function loadHighlighter(
   lang: BundledLanguage,

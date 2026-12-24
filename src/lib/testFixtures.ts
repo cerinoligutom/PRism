@@ -1,4 +1,4 @@
-import type { Ask, AskKind, Person, Row, Section, Status } from "@/api/types";
+import type { Ask, Person, Row, Section, Status } from "@/api/types";
 
 export function makeTestPerson(login: string, isBot = false): Person {
   return { login, avatar_url: null, is_bot: isBot };
@@ -88,24 +88,4 @@ export function makeTestWaiting(overrides: Partial<Row["waiting"][number]> = {})
     total: 0,
     ...overrides,
   };
-}
-
-export function askKinds(): readonly AskKind[] {
-  return [
-    "mention",
-    "reply",
-    "thread",
-    "comment",
-    "follow_up",
-    "review_requested",
-    "review_again",
-    "unsubmitted_review",
-    "team_review",
-    "changes_requested",
-    "checks_failed",
-    "conflicts",
-    "behind",
-    "blocked",
-    "ready",
-  ];
 }

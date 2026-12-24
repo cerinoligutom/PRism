@@ -4,24 +4,29 @@ import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Account, Inbox, Row, Settings } from "@/api/types";
+import type { Account, Inbox, PullRequestKey, Row, Settings, SyncStatus } from "@/api/types";
 import { makeTestAsk, makeTestPerson, makeTestRow } from "@/lib/testFixtures";
 import { SECTION_ORDER } from "@/lib/sections";
 
 const backendMock = vi.hoisted(() => ({
   openUrl: vi.fn<(url: string) => Promise<void>>(),
-  archive: vi.fn<() => Promise<void>>(),
+  archive: vi.fn<(keys: readonly PullRequestKey[]) => Promise<void>>(),
   githubAccessUrl: vi.fn<() => Promise<string>>(),
+  saveSettings: vi.fn<(settings: Settings) => Promise<Settings>>(),
 }));
 
 vi.mock("@/api", () => ({ backend: backendMock }));
 
 import { useAccountsStore } from "@/stores/accounts";
+import { useAppearanceStore } from "@/stores/appearance";
 import { useInboxStore } from "@/stores/inbox";
 import { useSettingsStore } from "@/stores/settings";
+import { useSyncStore } from "@/stores/sync";
 import InboxView from "./InboxView.vue";
 
 const Empty = defineComponent({ render: () => h("div") });
+const NOW = Math.floor(Date.now() / 1000);
+const DAY = 86_400;
 
 const ACCOUNT: Account = {
   id: 1,
@@ -50,7 +55,7 @@ const SETTINGS: Settings = {
   last_seen_version: null,
 };
 
-function rows(): Row[] {
+function makeRows(): Row[] {
   return [
     makeTestRow({
       key: { account_id: 1, id: "a" },
@@ -59,13 +64,27 @@ function rows(): Row[] {
       is_yours: true,
       is_new: true,
       author: makeTestPerson("you"),
-      asks: [makeTestAsk({ key: "ask-1", kind: "reply", is_new: true })],
+      updated_at: NOW - 3600,
+      asks: [
+        makeTestAsk({
+          key: "reply-1",
+          kind: "reply",
+          is_new: true,
+          thread: "t1",
+          path: "src/worker.rs",
+          line: 12,
+          excerpt: "Could you check this?",
+        }),
+        makeTestAsk({ key: "reply-2", kind: "mention", is_new: false }),
+        makeTestAsk({ key: "reply-3", kind: "thread", is_new: false }),
+      ],
     }),
     makeTestRow({
       key: { account_id: 1, id: "b" },
       title: "Second PR",
       section: "waiting",
       is_new: false,
+      updated_at: NOW - 7200,
       lists: {
         authored: true,
         review_requested: false,
@@ -77,20 +96,46 @@ function rows(): Row[] {
   ];
 }
 
+function status(overrides: Partial<SyncStatus> = {}): SyncStatus {
+  return {
+    account_id: 1,
+    phase: "waiting",
+    last_synced_at: NOW - 20,
+    next_sync_at: NOW + 40,
+    progress: null,
+    problem: null,
+    unreadable: [],
+    budget: null,
+    ...overrides,
+  };
+}
+
 function settle(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-async function setup() {
+async function setup(options: {
+  rows?: Row[];
+  statuses?: SyncStatus[];
+  path?: string;
+} = {}) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const accounts = useAccountsStore();
   accounts.accounts = [ACCOUNT];
   const inbox = useInboxStore();
-  const inboxValue: Inbox = { revision: 1, rows: rows(), new_count: 1 };
+  const inboxValue: Inbox = {
+    revision: 1,
+    rows: options.rows ?? makeRows(),
+    new_count: 1,
+  };
   inbox.inbox = inboxValue;
   const settings = useSettingsStore();
   settings.settings = SETTINGS;
+  settings.loaded = true;
+  useAppearanceStore().density = "comfortable";
+  const sync = useSyncStore();
+  sync.statuses = options.statuses ?? [status()];
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -98,48 +143,203 @@ async function setup() {
       { path: "/list/:name", component: Empty },
     ],
   });
-  await router.push("/");
+  await router.push(options.path ?? "/");
   await router.isReady();
-  const wrapper = mount(InboxView, { global: { plugins: [pinia, router] } });
-  return { wrapper, router, pinia };
+  const wrapper = mount(InboxView, {
+    attachTo: document.body,
+    global: { plugins: [pinia, router] },
+  });
+  await nextTick();
+  return { wrapper, router, inbox, settings, sync, accounts };
+}
+
+function sectionTitleFor(wrapper: ReturnType<typeof mount>, title: string): string | null {
+  for (const section of wrapper.findAll("section.section")) {
+    if (section.text().includes(title)) {
+      return section.get("h2").text();
+    }
+  }
+  return null;
 }
 
 describe("InboxView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    document.body.innerHTML = "";
+    window.localStorage.clear();
     backendMock.openUrl.mockResolvedValue(undefined);
     backendMock.archive.mockResolvedValue(undefined);
-    window.localStorage.clear();
+    backendMock.githubAccessUrl.mockResolvedValue("https://github.com/settings/applications");
+    backendMock.saveSettings.mockImplementation(async (settings) => settings);
   });
 
-  it("shows the summary, sections with counts and row titles", async () => {
+  it("shows the summary, sections, rows, asks and stats", async () => {
     const { wrapper } = await setup();
     expect(wrapper.get(".list__title").text()).toBe("Inbox");
     expect(wrapper.get(".list__summary").text()).toBe("1 needs you, 1 waits for others");
-    const headings = wrapper.findAll("h2").map((heading) => heading.text());
+    const headings = wrapper.findAll("section.section > header h2").map((heading) => heading.text());
     expect(headings.some((text) => text.includes("Needs your reply"))).toBe(true);
-    expect(headings.some((text) => text.includes("Waiting for review or checks"))).toBe(
-      true,
-    );
-    expect(wrapper.findAll("button.inbox-row__title").map((button) => button.text())).toEqual([
+    expect(headings.some((text) => text.includes("Waiting for review or checks"))).toBe(true);
+    expect(wrapper.findAll("[data-row-title]").map((item) => item.text())).toEqual([
       "First PR",
       "Second PR",
     ]);
+    expect(wrapper.findAll("button.ask:not(.ask__more)")).toHaveLength(2);
+    expect(wrapper.get("button.ask__more").text()).toBe("1 more");
+    expect(wrapper.get(".empties").text()).toContain("Nothing in Needs your review, Needs action");
+    expect(wrapper.findAll(".section__columns")).toHaveLength(1);
+    wrapper.unmount();
   });
 
-  it("opens the pane when a title is clicked and closes it again", async () => {
+  it("shows the friendly line and names empty sections", async () => {
+    const waiting = makeRows()[1];
+    if (waiting === undefined) return;
+    const { wrapper } = await setup({ rows: [waiting] });
+    expect(wrapper.get(".list__friendly").text()).toBe("Nothing needs you right now.");
+    expect(wrapper.get(".empties").text()).toContain("Nothing in Needs your reply");
+    expect(wrapper.get(".list__summary").text()).toBe("0 need you, 1 waits for others");
+    wrapper.unmount();
+  });
+
+  it("shows first sync loading when there are no rows yet", async () => {
+    const { wrapper } = await setup({
+      rows: [],
+      statuses: [status({ last_synced_at: null, progress: { done: 12, total: 30 } })],
+    });
+    expect(wrapper.text()).toContain("Getting your pull requests from GitHub");
+    expect(wrapper.text()).toContain("12 of 30");
+    expect(wrapper.get('[role="progressbar"]').attributes("aria-valuenow")).toBe("12");
+    wrapper.unmount();
+  });
+
+  it("shows the empty inbox after a sync", async () => {
+    const { wrapper } = await setup({ rows: [] });
+    expect(wrapper.text()).toContain("No open pull requests");
+    expect(wrapper.text()).toContain(
+      "The ones you write, review or are mentioned in show up here.",
+    );
+    wrapper.unmount();
+  });
+
+  it("folds old rows and sections, remembering what was folded", async () => {
+    const rows = makeRows();
+    rows.push(
+      makeTestRow({
+        key: { account_id: 1, id: "old" },
+        title: "Old PR",
+        section: "waiting",
+        updated_at: NOW - 40 * DAY,
+        is_new: false,
+      }),
+    );
+    const { wrapper } = await setup({ rows });
+    expect(wrapper.text()).not.toContain("Old PR");
+    expect(wrapper.get(".section__older").text()).toContain(
+      "1 more without an update in 30 days.",
+    );
+    await wrapper.get(".section__older button").trigger("click");
+    expect(wrapper.text()).toContain("Old PR");
+
+    const toggles = wrapper.findAll(".section__toggle");
+    const waitingToggle = toggles.find((button) => button.text().includes("Waiting for review"));
+    await waitingToggle?.trigger("click");
+    await nextTick();
+    expect(wrapper.text()).not.toContain("Old PR");
+    expect(JSON.parse(window.localStorage.getItem("prism:inbox:folded") ?? "[]")).toEqual([
+      "waiting",
+    ]);
+    wrapper.unmount();
+  });
+
+  it("filters rows with the search field and shows the clear search state", async () => {
+    const { wrapper } = await setup();
+    const input = wrapper.get("[data-search-input]");
+    await input.setValue("second");
+    await nextTick();
+    expect(wrapper.findAll("[data-row-title]").map((item) => item.text())).toEqual([
+      "Second PR",
+    ]);
+
+    await input.setValue("nothing matches this");
+    await nextTick();
+    expect(wrapper.text()).toContain("Nothing matches");
+    const clear = wrapper.findAll("button").find((button) => button.text() === "Clear the search");
+    await clear?.trigger("click");
+    await nextTick();
+    expect(wrapper.findAll("[data-row-title]")).toHaveLength(2);
+    wrapper.unmount();
+  });
+
+  it("opens the pane from a row title or an ask and closes it with its button", async () => {
     const { wrapper, router } = await setup();
-    const first = wrapper.findAll("button.inbox-row__title")[0];
-    await first?.trigger("click");
+    await wrapper.get("[data-row-title]").trigger("click");
     await settle();
     expect(router.currentRoute.value.query.pr).toBe("1:a");
+    expect(router.currentRoute.value.query.ask).toBeUndefined();
     expect(wrapper.find(".page--split").exists()).toBe(true);
     expect(wrapper.get(".detail__title").text()).toBe("First PR");
 
     await wrapper.get('button[aria-label="Close detail pane"]').trigger("click");
     await settle();
-    await nextTick();
     expect(router.currentRoute.value.query.pr).toBeUndefined();
-    expect(wrapper.find(".detail").exists()).toBe(false);
+
+    const ask = wrapper.get("button.ask:not(.ask__more)");
+    await ask.trigger("click");
+    await settle();
+    expect(router.currentRoute.value.query.pr).toBe("1:a");
+    expect(router.currentRoute.value.query.ask).toBe("reply-1");
+    wrapper.unmount();
+  });
+
+  it("opens GitHub when clicking with a modifier and archives from the hover actions", async () => {
+    const { wrapper } = await setup();
+    await wrapper.get("[data-row-title]").trigger("click", { ctrlKey: true });
+    expect(backendMock.openUrl).toHaveBeenCalledWith(
+      "https://github.com/acme/web/pull/1",
+    );
+
+    const ask = wrapper.get("button.ask:not(.ask__more)");
+    await ask.trigger("click", { metaKey: true });
+    expect(backendMock.openUrl).toHaveBeenCalledTimes(2);
+
+    await wrapper.get("article.row").trigger("mouseenter");
+    const archive = wrapper.get('button[aria-label="Archive"]');
+    await archive.trigger("click");
+    await settle();
+    expect(backendMock.archive).toHaveBeenCalledWith([{ account_id: 1, id: "a" }]);
+    wrapper.unmount();
+  });
+
+  it("keeps the open row where it was shown until the pane closes", async () => {
+    const { wrapper, inbox } = await setup();
+    await wrapper.get("[data-row-title]").trigger("click");
+    await settle();
+    expect(sectionTitleFor(wrapper, "First PR")).toContain("Needs your reply");
+
+    const moved = makeRows().map((row) =>
+      row.key.id === "a" ? { ...row, section: "waiting" as const } : row,
+    );
+    inbox.inbox = { revision: 2, rows: moved, new_count: 1 };
+    await nextTick();
+    expect(sectionTitleFor(wrapper, "First PR")).toContain("Needs your reply");
+    expect(sectionTitleFor(wrapper, "Second PR")).toContain("Waiting for review");
+
+    await wrapper.get('button[aria-label="Close detail pane"]').trigger("click");
+    await settle();
+    await nextTick();
+    expect(sectionTitleFor(wrapper, "First PR")).toContain("Waiting for review");
+    wrapper.unmount();
+  });
+
+  it("keeps showing the open row even when it leaves the inbox", async () => {
+    const { wrapper, inbox } = await setup();
+    await wrapper.get("[data-row-title]").trigger("click");
+    await settle();
+    const remaining = makeRows().filter((row) => row.key.id !== "a");
+    inbox.inbox = { revision: 2, rows: remaining, new_count: 1 };
+    await nextTick();
+    expect(wrapper.text()).toContain("First PR");
+    expect(wrapper.find(".detail").exists()).toBe(true);
+    wrapper.unmount();
   });
 });

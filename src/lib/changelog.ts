@@ -1,5 +1,5 @@
 /**
- * Pure helpers backing the in-app "What's new" dialog (ADR 0025).
+ * Pure helpers backing the in-app "What's new" dialog.
  *
  * The dialog ships with the bundled `CHANGELOG.md` content imported via
  * Vite's `?raw` query, parses it into per-version entries, and slices off
@@ -177,7 +177,7 @@ function linkifyIssueRefs(body: string): string {
  * unused, so the rendered dialog would otherwise show bare `Deprecated /
  * Removed / Security` headings with nothing below them. This walks the body
  * line-by-line, groups by `### `, and skips groups whose collected lines
- * trim to the empty string. Lines outside any `### ` group (rare — usually
+ * trim to the empty string. Lines outside any `### ` group (rare - usually
  * just a stray trailing newline) pass through unchanged.
  */
 function stripEmptySubsections(body: string): string {

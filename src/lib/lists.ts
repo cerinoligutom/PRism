@@ -35,6 +35,20 @@ export function listName(list: ListName): string {
   return LIST_NAMES[list];
 }
 
+export function asListName(value: unknown): ListName | null {
+  switch (value) {
+    case "authored":
+    case "review_requested":
+    case "assigned":
+    case "involved":
+    case "tracked":
+    case "all":
+      return value;
+    default:
+      return null;
+  }
+}
+
 export function inList(row: Row, list: ListName): boolean {
   switch (list) {
     case "authored":
@@ -131,14 +145,4 @@ export function groupRows(rows: readonly Row[], group: Group): RowGroup[] {
   return Array.from(buckets.entries())
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([label, groupRows]) => ({ key: label, label, rows: groupRows }));
-}
-
-export interface ListViewOptions extends ListFilter {
-  readonly sort: Sort;
-  readonly group: Group;
-}
-
-export function buildList(rows: readonly Row[], options: ListViewOptions): RowGroup[] {
-  const filtered = filterRows(rows, options);
-  return groupRows(sortRows(filtered, options.sort), options.group);
 }

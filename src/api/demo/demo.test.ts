@@ -145,6 +145,7 @@ describe("demo scenarios", () => {
       phase: "syncing",
       progress: { done: 12, total: 30 },
     });
+    expect((await firstSync.getInbox()).rows).toEqual([]);
 
     const offline = createDemoBackend("offline");
     expect((await offline.getSyncStatus())[0]?.problem).toBe("offline");

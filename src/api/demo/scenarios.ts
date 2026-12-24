@@ -243,7 +243,7 @@ function problemStatus(
 }
 
 const LONG_AUTHOR = "a-really-long-github-username-that-keeps-going-and-going";
-const LONG_REPO = "a-repository-name-exactly-sixty-characters-long-okay-12";
+const LONG_REPO = "a-repository-name-that-is-exactly-sixty-characters-long-0001";
 
 function manyRow(now: number, accountId: number, index: number): Row {
   const base = plainRowBase(now, accountId, index);
@@ -354,10 +354,6 @@ function quietRows(now: number): Row[] {
   return baseRows(now).filter((row) => row.section === "waiting");
 }
 
-function firstSyncRows(now: number): Row[] {
-  return baseRows(now).slice(0, 6);
-}
-
 function twoAccountRows(now: number): Row[] {
   const rows = baseRows(now);
   const shared = rows.find((row) => row.number === 482);
@@ -457,7 +453,7 @@ function buildState(scenario: ScenarioName, now: number): DemoState {
       repos = [];
       break;
     case "first-sync":
-      rows = firstSyncRows(now);
+      rows = [];
       statuses = [
         status(1, now, {
           phase: "syncing",

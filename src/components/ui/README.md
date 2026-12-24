@@ -1,8 +1,8 @@
 # UI primitives
 
-This is the **third layer** of PRism's component stack — typed Vue wrappers around the CSS primitives in [`../../assets/styles/primitives.css`](../../assets/styles/primitives.css) and Reka UI's headless behaviour primitives.
+This is the **third layer** of PRism's component stack - typed Vue wrappers around the CSS primitives in [`../../assets/styles/primitives.css`](../../assets/styles/primitives.css) and Reka UI's headless behaviour primitives.
 
-See the "Components — three-layer primitives stack" section in [`CLAUDE.md`](../../../CLAUDE.md) for the rule.
+See the "Components - three-layer primitives stack" section in [`CLAUDE.md`](../../../CLAUDE.md) for the rule.
 
 ## What lives here
 
@@ -15,9 +15,9 @@ Components named `PRism*` (e.g. `PRismButton.vue`, `PRismBadge.vue`, `PRismDialo
 
 ## What does NOT live here
 
-- App-level components (`AppShell`, `SidebarNav`, `StatusBar`) — they sit one layer up in `src/components/`.
-- View components — they live in `src/views/`.
-- One-off layout helpers used by exactly one parent — those are scoped CSS inside the parent.
+- App-level components (`AppShell`, `SidebarNav`, `StatusBar`) - they sit one layer up in `src/components/`.
+- View components - they live in `src/views/`.
+- One-off layout helpers used by exactly one parent - those are scoped CSS inside the parent.
 
 ## When to add a primitive
 

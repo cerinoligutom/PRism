@@ -6,7 +6,7 @@ type InputSize = "md" | "lg";
 interface Props {
   modelValue: string;
   size?: InputSize;
-  /** Renders the value in a monospaced face — used for hosts, tokens, IDs. */
+  /** Renders the value in a monospaced face - used for hosts, tokens, IDs. */
   mono?: boolean;
   placeholder?: string;
   type?: "text" | "password";

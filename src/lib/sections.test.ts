@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import type { Section, SectionSetting } from "@/api/types";
 import {
+  emptySectionsText,
   groupSections,
   SECTION_INFO,
   SECTION_ORDER,
   sectionExplanation,
   sectionName,
+  splitOlderRows,
   summariseInbox,
 } from "./sections";
 import { makeTestRow } from "./testFixtures";
@@ -115,5 +117,47 @@ describe("summariseInbox", () => {
 
   it("handles an empty inbox", () => {
     expect(summariseInbox([]).text).toBe("0 need you, 0 wait for others");
+  });
+});
+
+describe("splitOlderRows", () => {
+  const now = 2_000_000;
+  const day = 86_400;
+  const row = (id: string, updatedDaysAgo: number, isNew = false) =>
+    makeTestRow({
+      key: { account_id: 1, id },
+      updated_at: now - updatedDaysAgo * day,
+      is_new: isNew,
+    });
+
+  it("folds rows without an update for recent_days, unless they are new", () => {
+    const rows = [
+      row("fresh", 2),
+      row("old", 31),
+      row("old-new", 40, true),
+    ];
+    const split = splitOlderRows(rows, 30, now);
+    expect(split.recent.map((item) => item.key.id)).toEqual(["fresh", "old-new"]);
+    expect(split.older.map((item) => item.key.id)).toEqual(["old"]);
+  });
+
+  it("shows everything when recent_days is off", () => {
+    const rows = [row("fresh", 2), row("old", 400)];
+    const split = splitOlderRows(rows, 0, now);
+    expect(split.recent).toHaveLength(2);
+    expect(split.older).toEqual([]);
+  });
+});
+
+describe("emptySectionsText", () => {
+  it("names one, two or more empty sections", () => {
+    expect(emptySectionsText([])).toBe("");
+    expect(emptySectionsText(["merging"])).toBe("Nothing in Merging.");
+    expect(emptySectionsText(["merging", "team_review"])).toBe(
+      "Nothing in Merging or Needs your teams' review.",
+    );
+    expect(emptySectionsText(["drafts", "waiting", "merging"])).toBe(
+      "Nothing in Your drafts, Waiting for review or checks or Merging.",
+    );
   });
 });

@@ -1,5 +1,5 @@
 import { defineStore } from "pinia";
-import { ref, toRaw } from "vue";
+import { ref } from "vue";
 
 import { backend } from "@/api";
 import type { Settings } from "@/api/types";
@@ -27,6 +27,15 @@ function defaultSettings(): Settings {
   };
 }
 
+function cloneSettings(value: Settings): Settings {
+  return {
+    ...value,
+    sections: value.sections.map((section) => ({ ...section })),
+    signals: { ...value.signals },
+    views: value.views.map((view) => ({ ...view })),
+  };
+}
+
 export const useSettingsStore = defineStore("settings", () => {
   const settings = ref<Settings>(defaultSettings());
   const loaded = ref(false);
@@ -38,10 +47,10 @@ export const useSettingsStore = defineStore("settings", () => {
   }
 
   async function save(changes: Partial<Settings>): Promise<boolean> {
-    const previous = structuredClone(toRaw(settings.value));
+    const previous = cloneSettings(settings.value);
     settings.value = { ...settings.value, ...changes };
     try {
-      settings.value = await backend.saveSettings(settings.value);
+      settings.value = await backend.saveSettings(cloneSettings(settings.value));
       return true;
     } catch {
       settings.value = previous;

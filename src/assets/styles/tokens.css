@@ -1,7 +1,7 @@
-/* PRism — Design Tokens
+/* PRism - Design Tokens
  * Dark (default) + light + accent picker.
  *
- * WCAG AA contrast targets — measured against --bg-1 (page) AND --bg-3
+ * WCAG AA contrast targets - measured against --bg-1 (page) AND --bg-3
  * (raised cards / stat tiles / dropdown surfaces), so the floor holds on
  * the most common raised surface, not just the page bg.
  *
@@ -20,7 +20,6 @@
  * Floor: AA body text 4.5:1, large text 3:1. All four text tokens clear
  * AA on bg-3 / bg-4 in both themes.
  *
- * Source: docs/design/tokens.css (canonical reference is checked in there).
  *
  * Font imports for Geist + JetBrains Mono live at the top of main.css so
  * they precede Tailwind's generated layer rules (CSS spec: @import must
@@ -28,7 +27,7 @@
  */
 
 :root {
-  /* ────── Surface (dark — default) ────── *
+  /* ------ Surface (dark - default) ------ *
    * Each raised tier sits ~5 L* above the previous so panels, inputs and
    * cards stay perceptually distinct from the page on glossy / low-gamma
    * displays. bg-1 is fixed; only the raised tiers move. */
@@ -40,21 +39,21 @@
   --bg-5: #3a3a45;
   --bg-overlay: rgba(0, 0, 0, 0.6);
 
-  /* ────── Borders ────── *
+  /* ------ Borders ------ *
    * Sit above bg-3 so input / card outlines read against the page; border-3
    * doubles as the focus colour against bg-5 active states. */
   --border-1: #2a2a34;
   --border-2: #3d3d49;
   --border-3: #50505d;
 
-  /* ────── Text (see header for full vs bg-1 / vs bg-3 table) ────── */
+  /* ------ Text (see header for full vs bg-1 / vs bg-3 table) ------ */
   --text-strong: #f4f4f7;   /* 17.78 vs bg-1 / 14.19 vs bg-3 */
   --text:        #d4d4dc;   /* 13.25 vs bg-1 / 10.57 vs bg-3 */
   --text-mute:   #c4c4cd;   /* 11.27 vs bg-1 /  8.99 vs bg-3 */
   --text-faint:  #a0a0b0;   /*  7.58 vs bg-1 /  6.04 vs bg-3 */
   --text-disabled: #545464;
 
-  /* ────── Accent (user-pickable; default magenta) ────── */
+  /* ------ Accent (user-pickable; default magenta) ------ */
   --accent-h: 320;
   --accent-c: 0.14;
   --accent:        oklch(0.72 var(--accent-c) var(--accent-h));
@@ -63,15 +62,13 @@
   --accent-bg:     oklch(0.32 calc(var(--accent-c) * 0.4) var(--accent-h) / 0.25);
   --accent-fg:     oklch(0.18 0.04 var(--accent-h));
   --focus-ring:    oklch(0.72 var(--accent-c) var(--accent-h) / 0.5);
-  /* Row-level tint for `needs_attention = 1` PRs. The artboard's literal
-   * (oklch(0.2 0.02 320 / 0.18)) carries the brand hue at low chroma so the
-   * accent dot still reads against the row. Mirrored to OKLCH-via-token here
-   * so the light theme can override it without inlining values in the row
-   * stylesheet. See `docs/contracts/triage-ux.md` + ADR 0015. */
+  /* Row-level tint for rows that need attention. It carries the brand hue
+   * at low chroma so the accent dot still reads against the row. The light
+   * theme overrides it below. */
   --attention-tint:       oklch(0.32 0.07 var(--accent-h) / 0.4);
   --attention-tint-hover: oklch(0.36 0.09 var(--accent-h) / 0.5);
 
-  /* ────── Semantic / status ────── */
+  /* ------ Semantic / status ------ */
   --success:    oklch(0.74 0.16 145);
   --success-bg: oklch(0.74 0.16 145 / 0.14);
   --danger:     oklch(0.7  0.18 25);
@@ -85,7 +82,7 @@
   --draft:      var(--text-mute);
   --draft-bg:   rgba(255, 255, 255, 0.06);
 
-  /* ────── Type ────── */
+  /* ------ Type ------ */
   --font-sans: "Mona Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --font-mono: SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
 
@@ -111,22 +108,22 @@
   --fs-10: 0.6875rem;  /* 11px */
   --fs-11: 0.75rem;    /* 12px */
   --fs-12: 0.8125rem;  /* 13px */
-  --fs-13: 0.875rem;   /* 14px — body */
+  --fs-13: 0.875rem;   /* 14px - body */
   --fs-14: 0.9375rem;  /* 15px */
-  --fs-16: 1rem;       /* 16px — section heading */
+  --fs-16: 1rem;       /* 16px - section heading */
   --fs-20: 1.25rem;    /* 20px */
   --fs-24: 1.5rem;     /* 24px */
   --fs-32: 2rem;       /* 32px */
   --fs-48: 3rem;       /* 48px */
 
-  /* Line-height — Primer-aligned. `tight` for headings (1.25 = condensed),
+  /* Line-height - Primer-aligned. `tight` for headings (1.25 = condensed),
    * `body` for prose (1.5 = default). `snug` is a PRism-specific in-between
    * used by compact rows / settings descriptions. */
   --lh-tight: 1.25;
   --lh-snug:  1.35;
   --lh-body:  1.5;
 
-  /* ────── Radii ────── */
+  /* ------ Radii ------ */
   --r-1: 3px;
   --r-2: 5px;
   --r-3: 7px;
@@ -134,7 +131,7 @@
   --r-5: 14px;
   --r-pill: 999px;
 
-  /* ────── Spacing (4-base) ────── */
+  /* ------ Spacing (4-base) ------ */
   --s-1: 4px;
   --s-2: 8px;
   --s-3: 12px;
@@ -146,22 +143,22 @@
   --s-9: 56px;
   --s-10: 72px;
 
-  /* ────── Shadows ────── */
+  /* ------ Shadows ------ */
   --shadow-1: 0 1px 0 rgba(0, 0, 0, 0.4);
   --shadow-2: 0 4px 12px rgba(0, 0, 0, 0.35);
   --shadow-3: 0 12px 32px rgba(0, 0, 0, 0.45);
   --shadow-window: 0 24px 64px rgba(0, 0, 0, 0.55), 0 4px 12px rgba(0, 0, 0, 0.35);
 
-  /* ────── Density (rows per dashboard) ────── */
+  /* ------ Density (rows per dashboard) ------ */
   --row-h-tight: 36px;
   --row-h-comfortable: 48px;
   --row-h-roomy: 64px;
 
-  /* ────── Layout ────── */
+  /* ------ Layout ------ */
   --sidebar-width: 232px;
 }
 
-/* ────── Light theme override ────── */
+/* ------ Light theme override ------ */
 :root[data-theme="light"] {
   --bg-0: #d9d9dd;
   --bg-1: #ffffff;

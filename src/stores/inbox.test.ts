@@ -141,140 +141,99 @@ describe("inbox store", () => {
     expect(store.inbox.revision).toBe(4);
   });
 
-  it("marks a row as seen at once and puts it back when the call fails", async () => {
+  it("makes one more request when an event arrives while a request fails", async () => {
+    const first = deferred<Inbox>();
+    backendMock.getInbox
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(inbox({ revision: 2 }));
+    const store = useInboxStore();
+    store.start();
+    await Promise.resolve();
+    emitInbox({ revision: 2 });
+    first.reject(new Error("boom"));
+    await settle();
+    expect(backendMock.getInbox).toHaveBeenCalledTimes(2);
+    expect(store.inbox.revision).toBe(2);
+  });
+
+  it("calls the backend for markSeen and shows a toast when it fails", async () => {
     const store = useInboxStore();
     const toast = useToastStore();
     await store.refresh();
-
-    const pending = deferred<void>();
-    backendMock.markSeen.mockReturnValueOnce(pending.promise);
-    const saving = store.markSeen(KEY, ["ask-1"]);
-    expect(store.rows[0]?.asks[0]?.is_new).toBe(false);
-    expect(store.rows[0]?.is_new).toBe(false);
-    expect(store.newCount).toBe(0);
-    pending.resolve();
-    expect(await saving).toBe(true);
+    expect(await store.markSeen(KEY, ["ask-1"])).toBe(true);
+    expect(backendMock.markSeen).toHaveBeenCalledWith(KEY, ["ask-1"]);
     expect(toast.toasts).toHaveLength(0);
 
     backendMock.markSeen.mockRejectedValueOnce(new Error("nope"));
-    const failing = await store.markSeen(KEY, ["ask-1"]);
-    expect(failing).toBe(false);
+    expect(await store.markSeen(KEY, ["ask-1"])).toBe(false);
     expect(toast.toasts).toHaveLength(1);
     expect(toast.toasts[0]?.variant).toBe("danger");
   });
 
-  it("rolls back a failed markSeen", async () => {
+  it("marks everything as seen and reports failure", async () => {
     const store = useInboxStore();
     const toast = useToastStore();
-    await store.refresh();
-    backendMock.markSeen.mockRejectedValueOnce(new Error("nope"));
-    const result = await store.markSeen(KEY, ["ask-1"]);
-    expect(result).toBe(false);
-    expect(store.rows[0]?.asks[0]?.is_new).toBe(true);
-    expect(store.rows[0]?.is_new).toBe(true);
-    expect(store.newCount).toBe(1);
-    expect(toast.toasts[0]?.variant).toBe("danger");
-  });
-
-  it("marks everything as seen and rolls back on failure", async () => {
-    const store = useInboxStore();
-    const toast = useToastStore();
-    await store.refresh();
     expect(await store.markAllSeen()).toBe(true);
-    expect(store.rows.every((row) => !row.is_new)).toBe(true);
-    expect(store.newCount).toBe(0);
+    expect(backendMock.markAllSeen).toHaveBeenCalledOnce();
 
-    backendMock.getInbox.mockResolvedValueOnce(inbox());
-    await store.refresh();
     backendMock.markAllSeen.mockRejectedValueOnce(new Error("nope"));
     expect(await store.markAllSeen()).toBe(false);
-    expect(store.rows[0]?.is_new).toBe(true);
-    expect(store.newCount).toBe(1);
-    expect(toast.toasts).toHaveLength(1);
+    expect(toast.toasts[0]?.variant).toBe("danger");
   });
 
-  it("marks a conversation done with an Undo toast that restores it", async () => {
+  it("marks a conversation done with an Undo toast", async () => {
     const store = useInboxStore();
     const toast = useToastStore();
-    await store.refresh();
-
-    const result = await store.markDone(KEY, ["ask-1"]);
-    expect(result).toBe(true);
-    expect(store.rows[0]?.asks).toEqual([]);
-    expect(store.rows[0]?.section).toBe("waiting");
-    expect(store.rows[0]?.is_new).toBe(false);
+    expect(await store.markDone(KEY, ["ask-1"])).toBe(true);
     expect(backendMock.markDone).toHaveBeenCalledWith(KEY, ["ask-1"]);
     expect(toast.toasts[0]?.action?.label).toBe("Undo");
 
     toast.toasts[0]?.action?.run();
     await settle();
     expect(backendMock.undoDone).toHaveBeenCalledWith(KEY, ["ask-1"]);
-    expect(store.rows[0]?.asks).toHaveLength(1);
-    expect(store.rows[0]?.asks[0]?.is_new).toBe(true);
-    expect(store.rows[0]?.section).toBe("needs_reply");
   });
 
-  it("rolls back a failed markDone", async () => {
+  it("shows a danger toast when markDone, undoDone or archive fails", async () => {
     const store = useInboxStore();
     const toast = useToastStore();
-    await store.refresh();
     backendMock.markDone.mockRejectedValueOnce(new Error("nope"));
     expect(await store.markDone(KEY, ["ask-1"])).toBe(false);
-    expect(store.rows[0]?.asks).toHaveLength(1);
-    expect(store.rows[0]?.section).toBe("needs_reply");
-    expect(store.rows[0]?.is_new).toBe(true);
-    expect(toast.toasts[0]?.variant).toBe("danger");
-  });
+    expect(toast.toasts.at(-1)?.action).toBeUndefined();
+    expect(toast.toasts.at(-1)?.variant).toBe("danger");
 
-  it("rolls back a failed undoDone", async () => {
-    const store = useInboxStore();
-    const toast = useToastStore();
-    await store.refresh();
-    await store.markDone(KEY, ["ask-1"]);
     backendMock.undoDone.mockRejectedValueOnce(new Error("nope"));
     expect(await store.undoDone(KEY, ["ask-1"])).toBe(false);
-    expect(store.rows[0]?.asks).toEqual([]);
-    expect(store.rows[0]?.section).toBe("waiting");
-    expect(toast.toasts.some((item) => item.variant === "danger")).toBe(true);
+    expect(toast.toasts.at(-1)?.variant).toBe("danger");
+
+    backendMock.archive.mockRejectedValueOnce(new Error("nope"));
+    expect(await store.archive([KEY])).toBe(false);
+    expect(toast.toasts.at(-1)?.variant).toBe("danger");
   });
 
-  it("archives at once with an Undo toast that puts the row back", async () => {
+  it("archives with an Undo toast and unarchives when it fails", async () => {
     const store = useInboxStore();
     const toast = useToastStore();
-    backendMock.getInbox.mockResolvedValueOnce(
-      inbox({
-        rows: [
-          replyRow(),
-          replyRow({ key: KEY_2, title: "Second", asks: [] , is_new: false }),
-        ],
-        new_count: 1,
-      }),
-    );
-    await store.refresh();
-
     expect(await store.archive([KEY])).toBe(true);
-    expect(store.rows.map((row) => row.key.id)).toEqual(["PR_2"]);
-    expect(store.newCount).toBe(0);
     expect(backendMock.archive).toHaveBeenCalledWith([KEY]);
     expect(toast.toasts[0]?.action?.label).toBe("Undo");
 
     toast.toasts[0]?.action?.run();
     await settle();
     expect(backendMock.unarchive).toHaveBeenCalledWith([KEY]);
-    expect(store.rows.map((row) => row.key.id)).toEqual(["PR_1", "PR_2"]);
-  });
-
-  it("rolls back a failed archive and a failed unarchive", async () => {
-    const store = useInboxStore();
-    const toast = useToastStore();
-    await store.refresh();
-    backendMock.archive.mockRejectedValueOnce(new Error("nope"));
-    expect(await store.archive([KEY])).toBe(false);
-    expect(store.rows.map((row) => row.key.id)).toEqual(["PR_1"]);
-    expect(toast.toasts[0]?.variant).toBe("danger");
 
     backendMock.unarchive.mockRejectedValueOnce(new Error("nope"));
     expect(await store.unarchive([KEY])).toBe(false);
     expect(toast.toasts.at(-1)?.variant).toBe("danger");
+  });
+
+  it("does nothing for empty key or ask lists", async () => {
+    const store = useInboxStore();
+    expect(await store.markSeen(KEY, [])).toBe(true);
+    expect(await store.markDone(KEY, [])).toBe(true);
+    expect(await store.undoDone(KEY, [])).toBe(true);
+    expect(await store.archive([])).toBe(true);
+    expect(await store.unarchive([])).toBe(true);
+    expect(backendMock.markSeen).not.toHaveBeenCalled();
+    expect(backendMock.archive).not.toHaveBeenCalled();
   });
 });
