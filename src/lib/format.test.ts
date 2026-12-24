@@ -4,6 +4,8 @@ import {
   avatarSeed,
   durationParts,
   formatClock,
+  formatDay,
+  formatDayTime,
   formatDuration,
   formatExactTime,
   formatFiles,
@@ -116,6 +118,19 @@ describe("formatExactTime", () => {
     const text = formatExactTime(stamp);
     expect(text).toContain("2026");
     expect(text).toContain("3:07");
+  });
+});
+
+describe("formatDay", () => {
+  const now = new Date(2026, 11, 25, 12, 0, 0).getTime() / 1000;
+
+  it("leaves this year out and names every other", () => {
+    expect(formatDay(new Date(2026, 11, 22, 3, 12, 0).getTime() / 1000, now)).toBe("22 Dec");
+    expect(formatDay(new Date(2025, 11, 22, 3, 12, 0).getTime() / 1000, now)).toBe("22 Dec 2025");
+  });
+
+  it("puts the time behind the day", () => {
+    expect(formatDayTime(new Date(2026, 11, 22, 3, 12, 0).getTime() / 1000, now)).toBe("22 Dec, 03:12");
   });
 });
 

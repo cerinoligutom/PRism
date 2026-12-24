@@ -100,6 +100,22 @@ export function formatExactTime(unixSeconds: number): string {
   }).format(new Date(unixSeconds * 1000));
 }
 
+/** A local day, with the year when it isn't this one: "22 Dec" or "22 Dec 2025". */
+export function formatDay(unixSeconds: number, now: number = nowSeconds()): string {
+  const date = new Date(unixSeconds * 1000);
+  const thisYear = date.getFullYear() === new Date(now * 1000).getFullYear();
+  return new Intl.DateTimeFormat("en-AU", {
+    day: "numeric",
+    month: "short",
+    year: thisYear ? undefined : "numeric",
+  }).format(date);
+}
+
+/** A local day and the time, such as "22 Dec, 03:12". */
+export function formatDayTime(unixSeconds: number, now: number = nowSeconds()): string {
+  return `${formatDay(unixSeconds, now)}, ${formatClock(unixSeconds)}`;
+}
+
 /** Local wall clock as `HH:MM`. */
 export function formatClock(unixSeconds: number): string {
   const date = new Date(unixSeconds * 1000);
