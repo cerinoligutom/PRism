@@ -229,7 +229,7 @@ describe("PullRequestPane", () => {
     expect(tile("Oldest thread").get(".stat__value").text()).toBe("2d 4h");
     expect(tile("Resolved").get(".stat__value").text()).toBe("58%");
     expect(tile("Comments").get(".stat__value").text()).toBe("34");
-    expect(tile("Comments").get(".stat__note").text()).toBe("21 in threads, 13 beside");
+    expect(tile("Comments").get(".stat__note").text()).toBe("21 in threads");
     expect(tile("Reviews").get(".stat__value").text()).toBe("5");
     expect(tile("Reviews").findAll(".verdict")).toHaveLength(3);
     expect(tile("People").get(".stat__value").text()).toBe("6");
@@ -284,7 +284,7 @@ describe("PullRequestPane", () => {
       .findAll(".stat")
       .find((item) => item.get(".stat__name").text() === "First review");
     expect(first?.get(".stat__value").element.textContent).toBe("-");
-    expect(first?.get(".stat__note").text()).toBe("nobody has reviewed it");
+    expect(first?.get(".stat__note").text()).toBe("nobody yet");
   });
 
   it("counts bots nowhere except in the comments tooltip", async () => {
@@ -304,9 +304,9 @@ describe("PullRequestPane", () => {
     const find = (label: string) =>
       tiles.find((item) => item.get(".stat__name").text() === label);
     expect(find("Comments")?.get(".stat__value").text()).toBe("0");
-    expect(find("Comments")?.get(".stat__note").text()).toBe("none in threads");
+    expect(find("Comments")?.get(".stat__note").text()).toBe("");
     expect(find("People")?.get(".stat__value").text()).toBe("0");
-    expect(find("People")?.get(".stat__note").text()).toBe("last active 4d ago");
+    expect(find("People")?.get(".stat__note").text()).toBe("");
   });
 
   it("keeps a reviews tile without verdicts as a focus stop", async () => {

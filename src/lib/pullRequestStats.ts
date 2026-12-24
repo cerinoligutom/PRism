@@ -3,7 +3,6 @@ import { joinNames } from "./asks";
 import {
   durationParts,
   formatDay,
-  formatDayTime,
   formatExactTime,
   formatNumber,
   formatRelativeAgo,
@@ -43,8 +42,6 @@ export interface ReviewVerdicts {
   readonly commented: number;
 }
 
-const FIRST_REVIEW_TOOLTIP = "From ready for review until somebody else reviewed it";
-
 export function reviewVerdicts(
   stats: Pick<Stats, "reviews" | "approvals" | "change_requests">,
 ): ReviewVerdicts {
@@ -82,13 +79,14 @@ function ageStat(row: Row, now: number): PaneStat {
     label: ageLabel(row),
     value: parts.main,
     rest: parts.rest,
-    note: `opened ${formatDayTime(row.opened_at, now)}`,
+    note: `opened ${formatDay(row.opened_at, now)}`,
     tooltip: `Opened ${formatExactTime(row.opened_at)}, ${ageEndVerb(row)} ${formatExactTime(end)}`,
     old: false,
   };
 }
 
-function reviewerNote(row: Row, person: Person | null): string | null {
+/** "you", the login, or null when GitHub doesn't say who it was. */
+function reviewerName(row: Row, person: Person | null): string | null {
   if (person === null || person.login.trim() === "") return null;
   const me = row.reviewers.some(
     (state) =>
@@ -96,7 +94,7 @@ function reviewerNote(row: Row, person: Person | null): string | null {
       state.reviewer.kind === "person" &&
       state.reviewer.name === person.login,
   );
-  return `by ${me ? "you" : person.login}`;
+  return me ? "you" : person.login;
 }
 
 function firstReviewStat(row: Row, stats: Stats): PaneStat {
@@ -104,7 +102,6 @@ function firstReviewStat(row: Row, stats: Stats): PaneStat {
     id: "first_review" as const,
     tone: "review" as const,
     label: "First review",
-    tooltip: FIRST_REVIEW_TOOLTIP,
     old: false,
   };
   if (stats.first_review_seconds === null) {
@@ -112,15 +109,18 @@ function firstReviewStat(row: Row, stats: Stats): PaneStat {
       ...base,
       value: "-",
       rest: null,
-      note: "nobody has reviewed it",
+      note: "nobody yet",
+      tooltip: "Counts from ready for review until somebody else reviews it",
     };
   }
   const parts = durationParts(stats.first_review_seconds);
+  const name = reviewerName(row, stats.first_review_by);
   return {
     ...base,
     value: parts.main,
     rest: parts.rest,
-    note: reviewerNote(row, stats.first_review_by),
+    note: name === null ? null : `by ${name}`,
+    tooltip: `From ready for review until ${name ?? "somebody else"} reviewed it`,
   };
 }
 
@@ -158,25 +158,24 @@ function oldestThreadStat(stats: Stats, now: number): PaneStat | null {
 
 function resolvedStat(stats: Stats): PaneStat | null {
   if (stats.threads <= 0) return null;
-  const resolved = formatNumber(stats.threads_resolved);
-  const total = formatNumber(stats.threads);
+  const share = `${formatNumber(stats.threads_resolved)} of ${formatNumber(stats.threads)}`;
   return {
     id: "resolved",
     tone: "go",
     label: "Resolved",
     value: formatNumber(Math.floor((stats.threads_resolved / stats.threads) * 100)),
     rest: "%",
-    note: `${resolved} of ${total} threads`,
-    tooltip: `${resolved} of ${total} threads are resolved`,
+    note: stats.threads === 1 ? `${share} thread` : `${share} threads`,
+    tooltip: stats.threads === 1 ? `${share} thread is resolved` : `${share} threads are resolved`,
     old: false,
   };
 }
 
-function commentsNote(stats: Stats): string {
-  const beside = stats.general_comments + stats.review_summaries;
+function commentsNote(stats: Stats, total: number): string | null {
+  if (total === 0) return null;
   if (stats.thread_comments === 0) return "none in threads";
-  if (beside === 0) return "all in threads";
-  return `${formatNumber(stats.thread_comments)} in threads, ${formatNumber(beside)} beside`;
+  if (stats.thread_comments === total) return "all in threads";
+  return `${formatNumber(stats.thread_comments)} in threads`;
 }
 
 function commentsTooltip(stats: Stats): string {
@@ -202,7 +201,7 @@ function commentsStat(stats: Stats): PaneStat {
     label: "Comments",
     value: formatNumber(total),
     rest: null,
-    note: commentsNote(stats),
+    note: commentsNote(stats, total),
     tooltip: commentsTooltip(stats),
     old: false,
   };
@@ -251,7 +250,7 @@ function peopleStat(stats: Stats, now: number): PaneStat {
     value: formatNumber(people.length),
     rest: null,
     note:
-      stats.last_comment_at === null
+      people.length === 0 || stats.last_comment_at === null
         ? null
         : `last active ${formatRelativeAgo(stats.last_comment_at, now)}`,
     tooltip: peopleTooltip(people),

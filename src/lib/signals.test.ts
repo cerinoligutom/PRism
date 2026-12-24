@@ -17,7 +17,6 @@ import {
   reviewersLabel,
   reviewsWords,
   standing,
-  standings,
   standingText,
   stateKind,
   stateTime,
@@ -51,12 +50,12 @@ describe("standing", () => {
     [
       "merged",
       { state: "merged", status: "merged", status_since: NOW - 5 * DAY },
-      { kind: "merged", mark: "merged", word: "Merged", tone: "merged", at: NOW - 5 * DAY, label: "Merged 5d ago", gap: null },
+      { kind: "merged", word: "Merged", tone: "merged", at: NOW - 5 * DAY, label: "Merged 5d ago", gap: null },
     ],
     [
       "closed",
       { state: "closed", status: "closed", status_since: NOW - 3 * DAY },
-      { kind: "closed", mark: "closed", word: "Closed", tone: "stop", at: NOW - 3 * DAY, label: "Closed 3d ago", gap: null },
+      { kind: "closed", word: "Closed", tone: "stop", at: NOW - 3 * DAY, label: "Closed 3d ago", gap: null },
     ],
     [
       "queued",
@@ -66,24 +65,23 @@ describe("standing", () => {
         status_since: NOW - 30 * 60,
         queue: { position: 2, entered_at: NOW - 600, estimated_seconds: null },
       },
-      { kind: "queued", mark: "queued", word: "Queued, 2nd", tone: "moving", at: NOW - 1800, label: "Queued for 30m", gap: null },
+      { kind: "queued", word: "Queued, 2nd", tone: "moving", at: NOW - 1800, label: "Queued for 30m", gap: null },
     ],
     [
       "queued without a position",
       { state: "open", status: "queued", status_since: NOW - 30 * 60, queue: null },
-      { kind: "queued", mark: "queued", word: "Queued", tone: "moving", at: NOW - 1800, label: "Queued for 30m", gap: null },
+      { kind: "queued", word: "Queued", tone: "moving", at: NOW - 1800, label: "Queued for 30m", gap: null },
     ],
     [
       "draft",
       { state: "open", status: "draft", status_since: NOW - 40 * 60 },
-      { kind: "draft", mark: "draft", word: "Draft", tone: "quiet", at: NOW - 2400, label: "Draft for 40m", gap: null },
+      { kind: "draft", word: "Draft", tone: "quiet", at: NOW - 2400, label: "Draft for 40m", gap: null },
     ],
     [
       "changes requested",
       { state: "open", status: "changes_requested", status_since: NOW - 4 * HOUR },
       {
         kind: "changes_requested",
-        mark: "stop",
         word: "Changes requested",
         tone: "stop",
         at: NOW - 4 * HOUR,
@@ -99,7 +97,7 @@ describe("standing", () => {
         status_since: NOW - 5 * HOUR,
         asks: [makeTestAsk({ kind: "ready", at: NOW - 20 * 60 })],
       },
-      { kind: "ready_to_merge", mark: "go", word: "Ready to merge", tone: "go", at: NOW - 1200, label: "Ready to merge for 20m", gap: null },
+      { kind: "ready_to_merge", word: "Ready to merge", tone: "go", at: NOW - 1200, label: "Ready to merge for 20m", gap: null },
     ],
     [
       "approved with nothing missing",
@@ -109,12 +107,12 @@ describe("standing", () => {
         status_since: NOW - 2 * HOUR,
         checks: CHECKS.passed,
       },
-      { kind: "approved", mark: "go", word: "Approved", tone: "go", at: NOW - 2 * HOUR, label: "Approved for 2h", gap: null },
+      { kind: "approved", word: "Approved", tone: "go", at: NOW - 2 * HOUR, label: "Approved for 2h", gap: null },
     ],
     [
       "approved just now",
       { state: "open", status: "approved", status_since: NOW - 20, checks: CHECKS.passed },
-      { kind: "approved", mark: "go", word: "Approved", tone: "go", at: NOW - 20, label: "Approved just now", gap: null },
+      { kind: "approved", word: "Approved", tone: "go", at: NOW - 20, label: "Approved just now", gap: null },
     ],
     [
       "in review",
@@ -124,7 +122,7 @@ describe("standing", () => {
         status_since: NOW - 5 * HOUR,
         reviewers: [makeTestReviewerState("ada", "commented"), makeTestReviewerState("chi", "pending")],
       },
-      { kind: "in_review", mark: "review", word: "In review", tone: "review", at: NOW - 5 * HOUR, label: "In review for 5h", gap: null },
+      { kind: "in_review", word: "In review", tone: "review", at: NOW - 5 * HOUR, label: "In review for 5h", gap: null },
     ],
     [
       "in review once a review was dismissed",
@@ -134,7 +132,7 @@ describe("standing", () => {
         status_since: NOW - 5 * HOUR,
         reviewers: [makeTestReviewerState("ada", "dismissed")],
       },
-      { kind: "in_review", mark: "review", word: "In review", tone: "review", at: NOW - 5 * HOUR, label: "In review for 5h", gap: null },
+      { kind: "in_review", word: "In review", tone: "review", at: NOW - 5 * HOUR, label: "In review for 5h", gap: null },
     ],
     [
       "ready for review while nobody has reviewed it",
@@ -146,7 +144,6 @@ describe("standing", () => {
       },
       {
         kind: "ready_for_review",
-        mark: "review",
         word: "Ready for review",
         tone: "review",
         at: NOW - 5 * HOUR,
@@ -164,7 +161,6 @@ describe("standing", () => {
       },
       {
         kind: "ready_for_review",
-        mark: "review",
         word: "Ready for review",
         tone: "review",
         at: NOW - 5 * HOUR,
@@ -183,7 +179,7 @@ describe("standing", () => {
       has_conflicts: true,
       asks: [makeTestAsk({ kind: "conflicts", at: NOW - 2 * DAY })],
     });
-    expect(standing(draft, NOW).mark).toBe("draft");
+    expect(standing(draft, NOW).kind).toBe("draft");
 
     const approved = makeTestRow({
       status: "approved",
@@ -193,7 +189,7 @@ describe("standing", () => {
       asks: [makeTestAsk({ kind: "conflicts", at: NOW - 2 * DAY })],
     });
     expect(standing(approved, NOW)).toMatchObject({
-      mark: "conflicts",
+      kind: "conflicts",
       word: "Conflicts",
       tone: "stop",
       at: NOW - 2 * DAY,
@@ -209,7 +205,7 @@ describe("standing", () => {
       base_branch: "trunk",
     });
     expect(standing(someoneElses, NOW)).toMatchObject({
-      mark: "conflicts",
+      kind: "conflicts",
       word: "Conflicts",
       at: null,
       label: "Conflicts with trunk",
@@ -277,7 +273,7 @@ describe("standing gaps", () => {
     ],
   ] satisfies Array<[string, Partial<Row>, string]>)("adds %s", (_name, overrides, expected) => {
     const state = standing(approvedRow(overrides), NOW);
-    expect(state.mark).toBe("almost");
+    expect(state.kind).toBe("approved");
     expect(state.gap).toBe(expected);
     expect(standingText(state)).toBe(`Approved for 2h, ${expected}`);
   });
@@ -346,78 +342,7 @@ describe("standing gaps", () => {
     ["another review waiting", { checks: CHECKS.passed, waiting: [makeTestWaiting({ kind: "review" })] }],
   ] satisfies Array<[string, Partial<Row>]>)("does not count %s as a gap", (_name, overrides) => {
     const state = standing(approvedRow(overrides), NOW);
-    expect(state.mark).toBe("go");
     expect(state.gap).toBeNull();
-  });
-
-  it("reports conflicts on the approved pill when standings drops the conflicts mark", () => {
-    const row = approvedRow({
-      has_conflicts: true,
-      base_branch: "main",
-      checks: CHECKS.passed,
-      asks: [makeTestAsk({ kind: "conflicts", at: NOW - 2 * DAY })],
-    });
-    const [, own] = standings(row, NOW);
-    expect(own).toMatchObject({ mark: "almost", label: "Approved for 2h", gap: "but it conflicts with main" });
-  });
-});
-
-describe("standings", () => {
-  it("returns one pill without conflicts", () => {
-    const row = makeTestRow({ state: "open", status: "approved", status_since: NOW - 2 * HOUR });
-    expect(standings(row, NOW)).toEqual([standing(row, NOW)]);
-  });
-
-  it("puts conflicts first, then how it would stand without them", () => {
-    const row = makeTestRow({
-      state: "open",
-      status: "approved",
-      status_since: NOW - 3 * DAY,
-      has_conflicts: true,
-      base_branch: "main",
-      checks: CHECKS.passed,
-      asks: [makeTestAsk({ kind: "conflicts", at: NOW - 2 * DAY })],
-    });
-    const result = standings(row, NOW);
-    expect(result).toHaveLength(2);
-    expect(result[0]).toMatchObject({ mark: "conflicts", label: "Conflicts with main for 2d" });
-    expect(result[1]).toMatchObject({ mark: "almost", label: "Approved for 3d", gap: "but it conflicts with main" });
-  });
-
-  it.each(["draft", "queued"] as const)("keeps the status first on an open %s", (status) => {
-    const row = makeTestRow({
-      state: "open",
-      status,
-      status_since: NOW - 40 * 60,
-      has_conflicts: true,
-      base_branch: "main",
-      queue: status === "queued" ? { position: 1, entered_at: NOW - 60, estimated_seconds: null } : null,
-      asks: [makeTestAsk({ kind: "conflicts", at: NOW - 2 * DAY })],
-    });
-    const result = standings(row, NOW);
-    expect(result.map((item) => item.mark)).toEqual([status, "conflicts"]);
-  });
-
-  it.each(["merged", "closed"] as const)("returns one pill on a %s row", (status) => {
-    const row = makeTestRow({
-      state: status === "merged" ? "merged" : "closed",
-      status,
-      has_conflicts: true,
-      asks: [makeTestAsk({ kind: "conflicts" })],
-    });
-    expect(standings(row, NOW)).toEqual([standing(row, NOW)]);
-  });
-
-  it("keeps changes requested second behind conflicts", () => {
-    const row = makeTestRow({
-      state: "open",
-      status: "changes_requested",
-      status_since: NOW - 4 * HOUR,
-      has_conflicts: true,
-      base_branch: "main",
-      asks: [makeTestAsk({ kind: "conflicts" })],
-    });
-    expect(standings(row, NOW).map((item) => item.mark)).toEqual(["conflicts", "stop"]);
   });
 });
 
@@ -471,11 +396,21 @@ describe("paneStandings", () => {
     const queue = { position: 2, entered_at: NOW - 600, estimated_seconds: null };
     expect(words({ status: "queued", queue })).toEqual(["2nd in the queue"]);
     expect(words({ status: "queued", queue: null })).toEqual([]);
+    expect(words({ status: "queued", queue, ...conflicts })).toEqual(["2nd in the queue", "Conflicts"]);
   });
 
   it("puts conflicts in front of how it would stand without them", () => {
     expect(words({ status: "approved" })).toEqual(["Approved"]);
     expect(words({ status: "approved", ...conflicts })).toEqual(["Conflicts", "Approved"]);
+    expect(words({ status: "changes_requested", ...conflicts })).toEqual(["Conflicts", "Changes requested"]);
+  });
+
+  it("names the conflicts as what an approved one is missing", () => {
+    const row = makeTestRow({ status: "approved", status_since: NOW - 2 * HOUR, checks: CHECKS.passed, ...conflicts });
+    expect(paneStandings(row, NOW)[1]).toMatchObject({
+      label: "Approved for 2h",
+      gap: "but it conflicts with main",
+    });
   });
 });
 

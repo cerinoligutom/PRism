@@ -5,7 +5,6 @@ import {
   durationParts,
   formatClock,
   formatDay,
-  formatDayTime,
   formatDuration,
   formatExactTime,
   formatFiles,
@@ -128,10 +127,6 @@ describe("formatDay", () => {
   it("leaves this year out and names every other", () => {
     expect(formatDay(new Date(2026, 11, 22, 3, 12, 0).getTime() / 1000, now)).toBe("22 Dec");
     expect(formatDay(new Date(2025, 11, 22, 3, 12, 0).getTime() / 1000, now)).toBe("22 Dec 2025");
-  });
-
-  it("puts the time behind the day", () => {
-    expect(formatDayTime(new Date(2026, 11, 22, 3, 12, 0).getTime() / 1000, now)).toBe("22 Dec, 03:12");
   });
 });
 

@@ -346,12 +346,9 @@ describe("PaneStats stats", () => {
       `open since ${formatDay(NOW - 2 * DAY, NOW)}`,
     );
     expect(statByLabel(wrapper, "Resolved").get(".stat__note").text()).toBe("3 of 7 threads");
-    expect(statByLabel(wrapper, "Comments").get(".stat__note").text()).toBe(
-      "4 in threads, 3 beside",
-    );
+    expect(statByLabel(wrapper, "Comments").get(".stat__note").text()).toBe("4 in threads");
     expect(statByLabel(wrapper, "People").get(".stat__note").text()).toBe("last active 1h ago");
     expect(statByLabel(wrapper, "Comments").text()).toContain("Comments");
-    expect(statByLabel(wrapper, "Comments").text()).toContain("4 in threads, 3 beside");
     for (const tile of tiles) expect(tile.attributes("tabindex")).toBe("0");
     const tooltipTexts = wrapper.findAllComponents(PRismTooltip).map((item) => item.props("text"));
     expect(tooltipTexts).toContain("Half of the answers in threads came faster");
@@ -422,6 +419,6 @@ describe("PaneStats stats", () => {
     ]);
     const first = statByLabel(wrapper, "First review");
     expect(first.get(".stat__value").element.textContent).toBe("-");
-    expect(first.get(".stat__note").text()).toBe("nobody has reviewed it");
+    expect(first.get(".stat__note").text()).toBe("nobody yet");
   });
 });

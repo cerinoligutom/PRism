@@ -543,6 +543,11 @@ function onFocusOut(event: FocusEvent): void {
   }
 }
 
+/* Beside an opened pull request the repository says more than who owns it. */
+@container list (width < 560px) {
+  .row__owner { display: none; }
+}
+
 @container list (width < 460px) {
   .row {
     --slot-threads: clamp(34px, 100cqi - 344px, 48px);
@@ -550,8 +555,6 @@ function onFocusOut(event: FocusEvent): void {
     --slot-checks: 14px;
     --slot-gap: 10px;
   }
-
-  .row__owner { display: none; }
 
   /* The repository and the number need the room. The label's tooltip has the time too. */
   .row__standing :deep(.standing__time) { display: none; }

@@ -782,7 +782,6 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     const needsYou = find("Needs you");
     expect(needsYou?.attributes("aria-label")).toBe("Needs you, 1");
     expect(needsYou?.get(".n").classes()).toContain("n--you");
-    expect(needsYou?.find(".mark").exists()).toBe(false);
 
     const reviewers = find("Reviewers");
     expect(reviewers?.attributes("aria-label")).toBe("Reviewers, 2, changes requested");
@@ -790,7 +789,6 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
       state: "failed",
       size: 12,
     });
-    expect(reviewers?.find(".mark").exists()).toBe(false);
     expect(reviewers?.get(".n").classes()).not.toContain("n--stop");
     expect(reviewers?.get(".n").text()).toBe("2");
 
@@ -826,6 +824,5 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
       total,
       size: 12,
     });
-    expect(link.find(".mark").exists()).toBe(false);
   });
 });

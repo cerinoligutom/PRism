@@ -46,20 +46,8 @@ export const STANDING_TONE: Record<StandingKind, Tone> = {
   closed: "stop",
 };
 
-export type MarkKind =
-  | "stop"
-  | "go"
-  | "almost"
-  | "conflicts"
-  | "queued"
-  | "merged"
-  | "review"
-  | "draft"
-  | "closed";
-
 export interface Standing {
   readonly kind: StandingKind;
-  readonly mark: MarkKind;
   readonly word: string;
   readonly tone: Tone;
   readonly at: number | null;
@@ -133,7 +121,6 @@ function conflictsStanding(row: Row, now: number): Standing {
   const time = at === null ? "" : ` ${formatStatusTime(row.status, at, now)}`;
   return {
     kind: "conflicts",
-    mark: "conflicts",
     word: "Conflicts",
     tone: STANDING_TONE.conflicts,
     at,
@@ -151,36 +138,34 @@ function standingWith(row: Row, now: number, ignoreConflicts: boolean): Standing
   const time = formatStatusTime(row.status, row.status_since, now);
   const make = (
     kind: StandingKind,
-    mark: MarkKind,
     word: string,
     label: string,
     at: number = row.status_since,
     left: string | null = null,
-  ): Standing => ({ kind, mark, word, tone: STANDING_TONE[kind], at, label, gap: left });
-  if (row.status === "merged") return make("merged", "merged", "Merged", `Merged ${time}`);
-  if (row.status === "closed") return make("closed", "closed", "Closed", `Closed ${time}`);
+  ): Standing => ({ kind, word, tone: STANDING_TONE[kind], at, label, gap: left });
+  if (row.status === "merged") return make("merged", "Merged", `Merged ${time}`);
+  if (row.status === "closed") return make("closed", "Closed", `Closed ${time}`);
   if (row.status === "queued") {
     const word = row.queue === null ? "Queued" : `Queued, ${ordinal(row.queue.position)}`;
-    return make("queued", "queued", word, `Queued ${time}`);
+    return make("queued", word, `Queued ${time}`);
   }
-  if (row.status === "draft") return make("draft", "draft", "Draft", `Draft ${time}`);
+  if (row.status === "draft") return make("draft", "Draft", `Draft ${time}`);
   if (row.has_conflicts && !ignoreConflicts) return conflictsStanding(row, now);
   if (row.status === "changes_requested") {
-    return make("changes_requested", "stop", "Changes requested", `Changes requested ${time}`);
+    return make("changes_requested", "Changes requested", `Changes requested ${time}`);
   }
   const ready = row.asks.find((ask) => ask.kind === "ready");
   if (ready !== undefined) {
     const readyTime = formatStatusTime(row.status, ready.at, now);
-    return make("ready_to_merge", "go", "Ready to merge", `Ready to merge ${readyTime}`, ready.at);
+    return make("ready_to_merge", "Ready to merge", `Ready to merge ${readyTime}`, ready.at);
   }
   if (row.status === "approved") {
-    const left = gap(row);
-    return make("approved", left === null ? "go" : "almost", "Approved", `Approved ${time}`, row.status_since, left);
+    return make("approved", "Approved", `Approved ${time}`, row.status_since, gap(row));
   }
   const reviewed = peopleIn(row.reviewers).some((state) => state.progress !== "pending");
   return reviewed
-    ? make("in_review", "review", "In review", `In review ${time}`)
-    : make("ready_for_review", "review", "Ready for review", `Ready for review ${time}`);
+    ? make("in_review", "In review", `In review ${time}`)
+    : make("ready_for_review", "Ready for review", `Ready for review ${time}`);
 }
 
 /** The state on GitHub. */
@@ -199,14 +184,6 @@ export function stateTime(row: Row, now: number): string | null {
 /** The label of a row. */
 export function standing(row: Row, now: number): Standing {
   return standingWith(row, now, false);
-}
-
-/** The pills of an opened pull request: one, or two while it's open and has conflicts. */
-export function standings(row: Row, now: number): readonly Standing[] {
-  if (row.state !== "open" || !row.has_conflicts) return [standing(row, now)];
-  const own = standingWith(row, now, true);
-  const conflicts = conflictsStanding(row, now);
-  return row.status === "draft" || row.status === "queued" ? [own, conflicts] : [conflicts, own];
 }
 
 /**

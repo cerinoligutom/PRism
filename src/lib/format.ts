@@ -111,11 +111,6 @@ export function formatDay(unixSeconds: number, now: number = nowSeconds()): stri
   }).format(date);
 }
 
-/** A local day and the time, such as "22 Dec, 03:12". */
-export function formatDayTime(unixSeconds: number, now: number = nowSeconds()): string {
-  return `${formatDay(unixSeconds, now)}, ${formatClock(unixSeconds)}`;
-}
-
 /** Local wall clock as `HH:MM`. */
 export function formatClock(unixSeconds: number): string {
   const date = new Date(unixSeconds * 1000);

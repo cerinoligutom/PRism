@@ -169,10 +169,4 @@ describe("PaneIdentity", () => {
     expect(wrapper.get(".detail__size").text()).toContain("12 files");
     expect(wrapper.getComponent(PRismLabel).props("name")).toBe("performance");
   });
-
-  it("has no old pills or marks", () => {
-    const wrapper = mountIdentity();
-    expect(wrapper.find(".pill").exists()).toBe(false);
-    expect(wrapper.find(".mark").exists()).toBe(false);
-  });
 });

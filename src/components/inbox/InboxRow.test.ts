@@ -252,11 +252,6 @@ describe("InboxRow", () => {
     );
   });
 
-  it("contains no mark class", () => {
-    const wrapper = mountRow();
-    expect(wrapper.find(".mark").exists()).toBe(false);
-  });
-
   it("shows the first two asks and an N more button, or one inline when compact", async () => {
     const comfortable = mountRow();
     expect(comfortable.findAll("button.ask:not(.ask__more)")).toHaveLength(2);

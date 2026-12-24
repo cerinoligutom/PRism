@@ -274,7 +274,7 @@ function hasVerdicts(value: ReviewVerdicts): boolean {
                   <span class="sr-only">{{ stat.tooltip }}</span>
                 </template>
               </template>
-              <template v-else-if="stat.note !== null">{{ stat.note }}</template>
+              <span v-else-if="stat.note !== null" class="tiles__note">{{ stat.note }}</span>
             </template>
           </PRismStat>
         </PRismTooltip>
@@ -408,6 +408,13 @@ function hasVerdicts(value: ReviewVerdicts): boolean {
 
 .tiles :deep(.stat) {
   min-height: 78px;
+}
+
+.tiles__note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .verdicts {

@@ -91,7 +91,6 @@ describe("ChecksSignal", () => {
     expect(wrapper.get('[role="img"]').attributes("aria-label")).toBe("All 12 checks passed");
     expect(wrapper.findComponent(PRismCount).text()).toBe("12/12");
     expect(wrapper.findComponent(PRismCheckSign).props("state")).toBe("passed");
-    expect(wrapper.find(".mark").exists()).toBe(false);
   });
 
   it("enables its tooltip only when active", () => {

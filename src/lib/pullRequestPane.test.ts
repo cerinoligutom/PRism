@@ -12,7 +12,7 @@ import type {
   ThreadDetail,
 } from "@/api/types";
 import { makeTestAsk, makeTestPerson, makeTestRow } from "./testFixtures";
-import { DAY, HOUR, WEEK, formatDay, formatDayTime, formatExactTime } from "./format";
+import { DAY, HOUR, WEEK, formatDay, formatExactTime } from "./format";
 import { languageForPath } from "./highlighter";
 import { excerptFromHtml, htmlToText, truncateText } from "./htmlText";
 import { parsePullRequestUrl, unravelUrl } from "./links";
@@ -173,7 +173,7 @@ describe("pullRequestStats", () => {
       label: "Open for",
       value: "3d",
       rest: null,
-      note: `opened ${formatDayTime(NOW - 3 * DAY, NOW)}`,
+      note: `opened ${formatDay(NOW - 3 * DAY, NOW)}`,
       old: false,
     });
     expect(list[0]?.tooltip).toContain(formatExactTime(NOW - 3 * DAY));
@@ -185,7 +185,7 @@ describe("pullRequestStats", () => {
       rest: null,
       note: "by chi",
       old: false,
-      tooltip: "From ready for review until somebody else reviewed it",
+      tooltip: "From ready for review until chi reviewed it",
     });
     expect(list[2]).toMatchObject({
       tone: "talk",
@@ -218,7 +218,7 @@ describe("pullRequestStats", () => {
       label: "Comments",
       value: "34",
       rest: null,
-      note: "21 in threads, 13 beside",
+      note: "21 in threads",
       tooltip: "21 in threads, 9 in the discussion, 4 with reviews",
     });
     expect(list[6]).toMatchObject({
@@ -300,6 +300,14 @@ describe("pullRequestStats", () => {
     expect(allInThreads.find((stat) => stat.id === "comments")?.note).toBe("all in threads");
   });
 
+  it("counts a single thread in the singular", () => {
+    const groups = pullRequestStats(openRow(), stats({ threads: 1, threads_resolved: 0 }), NOW);
+    expect(groups.counts.find((stat) => stat.id === "resolved")).toMatchObject({
+      note: "0 of 1 thread",
+      tooltip: "0 of 1 thread is resolved",
+    });
+  });
+
   it("keeps the reviews and first review tiles without any reviews", () => {
     const noReviews = stats({
       reviews: 0,
@@ -312,7 +320,8 @@ describe("pullRequestStats", () => {
     expect(list.find((stat) => stat.id === "first_review")).toMatchObject({
       value: "-",
       rest: null,
-      note: "nobody has reviewed it",
+      note: "nobody yet",
+      tooltip: "Counts from ready for review until somebody else reviews it",
     });
     expect(list.find((stat) => stat.id === "reviews")).toMatchObject({
       value: "0",
@@ -373,12 +382,18 @@ describe("pullRequestStats", () => {
         NOW,
       ),
     );
-    expect(list.find((stat) => stat.id === "first_review")?.note).toBe("by you");
+    expect(list.find((stat) => stat.id === "first_review")).toMatchObject({
+      note: "by you",
+      tooltip: "From ready for review until you reviewed it",
+    });
   });
 
   it("leaves the first review unnamed without a name", () => {
     const list = all(pullRequestStats(openRow(), stats({ first_review_by: null }), NOW));
-    expect(list.find((stat) => stat.id === "first_review")?.note).toBeNull();
+    expect(list.find((stat) => stat.id === "first_review")).toMatchObject({
+      note: null,
+      tooltip: "From ready for review until somebody else reviewed it",
+    });
   });
 
   it("mentions bots only in the comments tooltip", () => {
@@ -396,7 +411,7 @@ describe("pullRequestStats", () => {
     );
     const comments = list.find((stat) => stat.id === "comments");
     expect(comments?.value).toBe("24");
-    expect(comments?.note).toBe("15 in threads, 9 beside");
+    expect(comments?.note).toBe("15 in threads");
     expect(comments?.tooltip).toBe(
       "15 in threads, 6 in the discussion, 3 with reviews and 4 by bots",
     );
