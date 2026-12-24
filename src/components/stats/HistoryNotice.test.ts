@@ -25,7 +25,11 @@ const Empty = defineComponent({ render: () => h("div") });
 
 async function mountNotice(
   statuses: HistoryStatus[],
-  options: { accountId?: number | null; suppressProblem?: boolean } = {},
+  options: {
+    accountId?: number | null;
+    hasNumbers?: boolean;
+    suppressProblem?: boolean;
+  } = {},
 ) {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -41,6 +45,7 @@ async function mountNotice(
       statuses,
       accountId: options.accountId === undefined ? null : options.accountId,
       span: SPAN,
+      hasNumbers: options.hasNumbers ?? true,
       suppressProblem: options.suppressProblem ?? false,
     },
     global: { plugins: [router] },
@@ -66,18 +71,23 @@ describe("HistoryNotice", () => {
     expect(wrapper.text()).toContain("Looking for your past pull requests");
   });
 
-  it("shows nothing for a background load once the span is covered", async () => {
-    const wrapper = await mountNotice([
-      status({ known_since: 0, progress: { done: 10, total: 50 } }),
+  it("keeps the progress until the time before is there too", async () => {
+    const covered = await mountNotice([
+      status({ known_since: SPAN.edges[0], progress: { done: 30, total: 50 } }),
     ]);
-    expect(wrapper.text()).toBe("");
+    expect(covered.text()).toContain("Loading your past pull requests: 30 of 50");
+
+    const compared = await mountNotice([
+      status({ known_since: SPAN.previous_from, progress: { done: 10, total: 50 } }),
+    ]);
+    expect(compared.text()).toBe("");
   });
 
   it("shows a failed load with Try again, unless a banner is above", async () => {
     const wrapper = await mountNotice([
       status({ problem: "offline" }),
     ]);
-    expect(wrapper.text()).toContain("You're offline, so these numbers may be out of date.");
+    expect(wrapper.text()).toContain("You're offline");
     const button = wrapper.findAll("button").find((item) => item.text() === "Try again");
     expect(button).toBeDefined();
     await button?.trigger("click");
@@ -91,31 +101,30 @@ describe("HistoryNotice", () => {
 
   it("links to the accounts settings when signed out", async () => {
     const wrapper = await mountNotice([status({ problem: "signed_out" })]);
-    expect(wrapper.text()).toContain(
-      "GitHub doesn't accept your sign-in any more, so these numbers may be out of date.",
-    );
     const link = wrapper.findAll("a").find((item) => item.text() === "Sign in again");
     expect(link?.attributes("href")).toBe("/settings/accounts");
   });
 
   it.each([
-    ["offline", "You're offline, so these numbers may be out of date."],
-    ["outage", "GitHub has a problem, so these numbers may be out of date."],
-    [
-      "rate_limited",
-      "GitHub is limiting requests, so some of your past pull requests may be missing. Try again in a while.",
-    ],
-    [
-      "signed_out",
-      "GitHub doesn't accept your sign-in any more, so these numbers may be out of date.",
-    ],
-    [
-      "keychain",
-      "PRism can't read its saved sign-ins, so these numbers may be out of date.",
-    ],
-    ["unexpected", "Something went wrong, so these numbers may be out of date."],
-  ] as const)("uses the right words for %s", async (problem, words) => {
+    ["offline", "You're offline, so"],
+    ["outage", "GitHub has a problem, so"],
+    ["rate_limited", "GitHub is limiting requests for a while, so"],
+    ["signed_out", "GitHub doesn't accept your sign-in any more, so"],
+    ["keychain", "PRism can't read its saved sign-ins, so"],
+    ["unexpected", "Something went wrong, so"],
+  ] as const)("gives the reason for %s", async (problem, words) => {
     const wrapper = await mountNotice([status({ problem })]);
+    expect(wrapper.text()).toContain(words);
+  });
+
+  it.each([
+    ["everything is known", 0, true, "so these numbers may be out of date."],
+    ["a part is known", null, true, "so some of your past pull requests are missing."],
+    ["nothing is known", null, false, "so your past pull requests couldn't be loaded."],
+  ] as const)("says what a problem means when %s", async (_, known_since, hasNumbers, words) => {
+    const wrapper = await mountNotice([status({ problem: "offline", known_since })], {
+      hasNumbers,
+    });
     expect(wrapper.text()).toContain(words);
   });
 

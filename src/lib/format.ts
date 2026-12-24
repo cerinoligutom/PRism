@@ -80,6 +80,12 @@ export function durationParts(seconds: number): DurationParts {
   return { main, rest: second !== null && second.endsWith("s") ? null : second };
 }
 
+/** Both units in one text, such as "2d 4h", and also without seconds behind minutes. */
+export function durationText(seconds: number): string {
+  const { main, rest } = durationParts(seconds);
+  return rest === null ? main : `${main} ${rest}`;
+}
+
 const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
 
 /** A whole number with commas, such as `1,290`. */

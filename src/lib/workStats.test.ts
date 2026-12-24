@@ -4,10 +4,12 @@ import type { HistoryStatus, WorkNumbers, WorkSpan, WorkStats } from "@/api/type
 import {
   chartScale,
   emptyWorkNumbers,
+  emptyWorkStats,
   historyCompared,
   historyCovered,
   historyProblem,
   historyProgress,
+  isWorkEmpty,
   knownSince,
   WORK_STAT_IDS,
   WORK_STATS,
@@ -255,6 +257,16 @@ describe("workTiles", () => {
     );
     expect(tiles[4]?.value).toBe("1h");
     expect(tiles[4]?.change).toBeNull();
+  });
+});
+
+describe("isWorkEmpty", () => {
+  it("is empty when nothing happened in that time", () => {
+    expect(isWorkEmpty(emptyWorkStats(SPAN))).toBe(true);
+  });
+
+  it.each(["opened", "closed"] as const)("isn't empty when something was %s", (kind) => {
+    expect(isWorkEmpty(stats({ [kind]: 1 }))).toBe(false);
   });
 });
 

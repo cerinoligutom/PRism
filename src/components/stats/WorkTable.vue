@@ -4,7 +4,7 @@ import { FolderGit2, Users } from "@lucide/vue";
 
 import type { Person, WorkStats } from "@/api/types";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
-import { formatDuration, formatNumber } from "@/lib/format";
+import { durationText, formatNumber } from "@/lib/format";
 
 type TableKind = "repositories" | "people";
 
@@ -62,10 +62,7 @@ const rows = computed<TableRow[]>(() => {
       person: null,
       first: repository.merged,
       second: repository.reviewed,
-      duration:
-        repository.merge_seconds === null
-          ? "-"
-          : formatDuration(repository.merge_seconds),
+      duration: repository.merge_seconds === null ? "-" : durationText(repository.merge_seconds),
     }));
   }
   return props.stats.people.map((entry) => ({

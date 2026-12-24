@@ -8,6 +8,7 @@ import PRismProgress from "@/components/ui/PRismProgress.vue";
 import { formatNumber } from "@/lib/format";
 import { SYNC_PROBLEMS } from "@/lib/syncProblems";
 import {
+  historyCompared,
   historyCovered,
   historyProblem,
   historyProgress,
@@ -19,6 +20,8 @@ const props = withDefaults(
     statuses: readonly HistoryStatus[];
     accountId: number | null;
     span: WorkSpan;
+    /** Whether there are numbers below, even if some are missing. */
+    hasNumbers: boolean;
     suppressProblem?: boolean;
   }>(),
   { suppressProblem: false },
@@ -28,23 +31,21 @@ const emit = defineEmits<{
   (event: "retry"): void;
 }>();
 
-const HISTORY_PROBLEM_TEXT: Record<SyncProblem, string> = {
-  offline: "You're offline, so these numbers may be out of date.",
-  outage: "GitHub has a problem, so these numbers may be out of date.",
-  rate_limited:
-    "GitHub is limiting requests, so some of your past pull requests may be missing. Try again in a while.",
-  signed_out:
-    "GitHub doesn't accept your sign-in any more, so these numbers may be out of date.",
-  keychain: "PRism can't read its saved sign-ins, so these numbers may be out of date.",
-  unexpected: "Something went wrong, so these numbers may be out of date.",
+const PROBLEM_REASONS: Record<SyncProblem, string> = {
+  offline: "You're offline",
+  outage: "GitHub has a problem",
+  rate_limited: "GitHub is limiting requests for a while",
+  signed_out: "GitHub doesn't accept your sign-in any more",
+  keychain: "PRism can't read its saved sign-ins",
+  unexpected: "Something went wrong",
 };
 
-const covered = computed(() =>
-  historyCovered(knownSince(props.statuses, props.accountId), props.span),
-);
+const since = computed(() => knownSince(props.statuses, props.accountId));
 const progress = computed(() => historyProgress(props.statuses, props.accountId));
 const problem = computed(() => historyProblem(props.statuses, props.accountId));
-const showLoading = computed(() => progress.value.loading && !covered.value);
+const showLoading = computed(
+  () => progress.value.loading && !historyCompared(since.value, props.span),
+);
 const showProblem = computed(
   () =>
     !progress.value.loading &&
@@ -54,6 +55,12 @@ const showProblem = computed(
 const look = computed(() =>
   problem.value === null ? null : SYNC_PROBLEMS[problem.value],
 );
+const problemEffect = computed(() => {
+  if (historyCovered(since.value, props.span)) return "these numbers may be out of date";
+  return props.hasNumbers
+    ? "some of your past pull requests are missing"
+    : "your past pull requests couldn't be loaded";
+});
 const loadingText = computed(() => {
   if (progress.value.total > 0) {
     return `Loading your past pull requests: ${formatNumber(progress.value.done)} of ${formatNumber(progress.value.total)}`;
@@ -78,7 +85,7 @@ const loadingText = computed(() => {
     :variant="look.tone"
     :icon="look.icon"
   >
-    {{ HISTORY_PROBLEM_TEXT[problem] }}
+    {{ PROBLEM_REASONS[problem] }}, so {{ problemEffect }}.
     <template #actions>
       <PRismButton v-if="problem === 'signed_out'" size="sm" to="/settings/accounts">
         Sign in again

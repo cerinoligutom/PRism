@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   avatarSeed,
   durationParts,
+  durationText,
   formatClock,
   formatDay,
   formatDuration,
@@ -94,6 +95,17 @@ describe("durationParts", () => {
     [38, { main: "38s", rest: null }],
   ])("splits %i seconds into its units", (seconds, expected) => {
     expect(durationParts(seconds)).toEqual(expected);
+  });
+});
+
+describe("durationText", () => {
+  it.each([
+    [2 * 86_400 + 4 * 3600, "2d 4h"],
+    [3600 + 11 * 60 + 40, "1h 11m"],
+    [42 * 60 + 2, "42m"],
+    [38, "38s"],
+  ])("writes %i seconds without seconds behind minutes", (seconds, expected) => {
+    expect(durationText(seconds)).toBe(expected);
   });
 });
 

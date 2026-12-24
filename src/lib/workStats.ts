@@ -5,7 +5,7 @@ import type {
   WorkSpan,
   WorkStats,
 } from "@/api/types";
-import { durationParts, formatDuration, formatNumber } from "@/lib/format";
+import { durationParts, durationText, formatNumber } from "@/lib/format";
 import type { Tone } from "@/lib/tones";
 
 export type WorkStatId =
@@ -129,6 +129,16 @@ export function emptyWorkStats(span: WorkSpan): WorkStats {
   };
 }
 
+/** Nothing was opened, merged, closed or reviewed in that time, or none of it is known yet. */
+export function isWorkEmpty(stats: WorkStats): boolean {
+  return (
+    stats.merged.length === 0 &&
+    stats.reviewed.length === 0 &&
+    stats.now.opened === 0 &&
+    stats.now.closed === 0
+  );
+}
+
 type ValueKind = "count" | "percent" | "duration";
 
 interface StatValue {
@@ -194,7 +204,7 @@ function changeAmount(
   }
   return {
     amount: durationParts(difference).main,
-    from: formatDuration(previous),
+    from: durationText(previous),
   };
 }
 

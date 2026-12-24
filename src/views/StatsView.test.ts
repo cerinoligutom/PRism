@@ -205,7 +205,7 @@ async function setup(
   options: {
     statuses?: HistoryStatus[];
     syncStatuses?: SyncStatus[];
-    stats?: (span: WorkSpan) => WorkStats;
+    stats?: (span: WorkSpan) => WorkStats | Promise<WorkStats>;
   } = {},
 ) {
   const pinia = createPinia();
@@ -340,7 +340,7 @@ describe("StatsView", () => {
       statuses: [history({ known_since: null, problem: "offline" })],
     });
     expect(failing.wrapper.text()).toContain(
-      "You're offline, so these numbers may be out of date.",
+      "You're offline, so some of your past pull requests are missing.",
     );
     const retry = failing.wrapper.findAll("button").find((b) => b.text() === "Try again");
     expect(retry).toBeDefined();
@@ -354,9 +354,7 @@ describe("StatsView", () => {
       syncStatuses: [syncStatus({ problem: "offline" })],
     });
     expect(banner.wrapper.text()).toContain("You're offline.");
-    expect(banner.wrapper.text()).not.toContain(
-      "You're offline, so these numbers may be out of date.",
-    );
+    expect(banner.wrapper.text()).not.toContain("You're offline, so");
   });
 
   it("shows the empty state with the time buttons still there", async () => {
@@ -369,6 +367,34 @@ describe("StatsView", () => {
     expect(wrapper.findAll(".stats-table")).toHaveLength(0);
     expect(wrapper.find(".work-list").exists()).toBe(false);
     expect(wrapper.findAll('[aria-label="Time"] [role="radio"]')).toHaveLength(4);
+  });
+
+  it("shows placeholders and no zeros while nothing is known yet", async () => {
+    const { wrapper } = await setup({
+      statuses: [history({ known_since: null, progress: { done: 0, total: 0 } })],
+      stats: (span) => statsFor(span, { empty: true }),
+    });
+    expect(wrapper.text()).toContain("Looking for your past pull requests");
+    expect(wrapper.findAll(".stats__placeholder")).toHaveLength(8);
+    expect(wrapper.findAllComponents(PRismStat)).toHaveLength(0);
+    expect(wrapper.text()).not.toContain("Nothing");
+  });
+
+  it("says that there are no stats yet when loading them failed", async () => {
+    const { wrapper } = await setup({
+      statuses: [history({ known_since: null, problem: "offline" })],
+      stats: (span) => statsFor(span, { empty: true }),
+    });
+    expect(wrapper.text()).toContain(
+      "You're offline, so your past pull requests couldn't be loaded.",
+    );
+    expect(wrapper.getComponent(PRismEmpty).props("title")).toBe("No stats yet");
+    expect(wrapper.findAll(".stats__placeholder")).toHaveLength(0);
+  });
+
+  it("shows no numbers before the first answer", async () => {
+    const { wrapper } = await setup({ stats: () => new Promise<never>(() => undefined) });
+    expect(wrapper.find(".stats__body").exists()).toBe(false);
   });
 
   it("shows 20 pull requests and 20 more", async () => {

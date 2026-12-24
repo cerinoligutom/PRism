@@ -22,7 +22,7 @@ import { useNowSeconds } from "@/composables/useNowSeconds";
 import { useOpenLink } from "@/composables/useOpenLink";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
 import {
-  formatDuration,
+  durationText,
   formatExactTime,
   formatNumber,
   formatRelativeAgo,
@@ -154,10 +154,6 @@ function authorOf(item: WorkItem): string {
   return item.author?.login ?? DELETED_ACCOUNT;
 }
 
-function durationText(item: WorkItem): string {
-  return item.seconds === null ? "" : formatDuration(item.seconds);
-}
-
 function rememberRow(
   url: string,
   element: Element | ComponentPublicInstance | null,
@@ -273,7 +269,7 @@ watch(current, async (next, previous) => {
             <PRismLines :added="row.item.additions" :removed="row.item.deletions" />
           </span>
           <span class="work-list__cell--right work-list__duration work-list__muted">
-            {{ durationText(row.item) }}
+            {{ row.item.seconds === null ? "" : durationText(row.item.seconds) }}
           </span>
           <span class="work-list__cell--right work-list__when work-list__muted">
             <PRismTooltip :text="formatExactTime(row.item.at)" :as-child="true">

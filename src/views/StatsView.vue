@@ -13,7 +13,14 @@ import PRismSegmented from "@/components/ui/PRismSegmented.vue";
 import PRismStat from "@/components/ui/PRismStat.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { useNowSeconds } from "@/composables/useNowSeconds";
-import { emptyWorkStats, historyCompared, workTiles } from "@/lib/workStats";
+import {
+  emptyWorkStats,
+  historyCompared,
+  historyProblem,
+  historyProgress,
+  isWorkEmpty,
+  workTiles,
+} from "@/lib/workStats";
 import {
   isWorkRange,
   RANGE_OPTIONS,
@@ -37,14 +44,11 @@ const summary = computed(() =>
   spanSummary(shownRange.value, shownSpan.value, now.value, compared.value),
 );
 const tiles = computed(() => workTiles(stats.value, compared.value));
-const empty = computed(
+const nothing = computed(() => isWorkEmpty(stats.value));
+const failed = computed(
   () =>
-    work.shown !== null &&
-    covered.value &&
-    stats.value.merged.length === 0 &&
-    stats.value.reviewed.length === 0 &&
-    stats.value.now.opened === 0 &&
-    stats.value.now.closed === 0,
+    historyProblem(work.statuses, accounts.selectedId) !== null &&
+    !historyProgress(work.statuses, accounts.selectedId).loading,
 );
 
 function onRange(value: string): void {
@@ -78,21 +82,41 @@ onBeforeUnmount(() => {
         :statuses="work.statuses"
         :account-id="accounts.selectedId"
         :span="work.span"
+        :has-numbers="!nothing"
         :suppress-problem="sync.mainProblem !== null"
         @retry="work.retryHistory"
       />
 
       <div
+        v-if="work.shown !== null"
         class="stats__body"
         :class="{ 'stats__body--waiting': !covered }"
         :aria-busy="covered ? undefined : 'true'"
       >
         <PRismEmpty
-          v-if="empty"
+          v-if="nothing && covered"
           class="stats__empty"
           title="Nothing in this time"
           text="Pull requests you open or review are counted here."
         />
+        <PRismEmpty
+          v-else-if="nothing && failed"
+          class="stats__empty"
+          title="No stats yet"
+          text="They appear once your past pull requests are loaded."
+        />
+        <div v-else-if="nothing" aria-hidden="true">
+          <div class="stats__tiles">
+            <span v-for="index in 6" :key="index" class="stats__placeholder"></span>
+          </div>
+          <div class="stats__pair stats__pair--charts">
+            <span
+              v-for="index in 2"
+              :key="index"
+              class="stats__placeholder stats__placeholder--chart"
+            ></span>
+          </div>
+        </div>
         <template v-else>
           <div class="stats__tiles">
             <PRismTooltip
@@ -226,6 +250,16 @@ onBeforeUnmount(() => {
 
 .stats__empty {
   min-height: 300px;
+}
+
+.stats__placeholder {
+  height: 94px;
+  border-radius: var(--r-3);
+  background: var(--bg-3);
+}
+
+.stats__placeholder--chart {
+  height: 281px;
 }
 
 @container stats (width < 1020px) {
