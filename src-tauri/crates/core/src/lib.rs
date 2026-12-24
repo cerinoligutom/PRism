@@ -9,6 +9,7 @@ pub mod clock;
 pub mod github;
 pub mod model;
 pub mod outlet;
+pub mod store;
 
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
