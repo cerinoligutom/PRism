@@ -1,23 +1,9 @@
-//! Startup-failure surface (issue #239).
+//! Says what's wrong when PRism can't start (issue #239): in a dialog, and in a
+//! file someone can attach to a bug report.
 //!
-//! `lib.rs::run` no longer terminates with `.expect(...)` when Tauri itself
-//! or the setup hook returns an error. Instead the error is fed through this
-//! module which:
-//!
-//! * formats the error into a human-readable body (chain walked, plain ASCII);
-//! * writes that body to a platform-specific startup log (`startup.log`) so a
-//!   non-developer user has something concrete to attach to a bug report;
-//! * shows a native `rfd::MessageDialog` titled "PRism failed to start".
-//!
-//! The dialog uses `rfd` rather than `tauri-plugin-dialog` because the plugin
-//! requires the Tauri runtime to be live (it hangs off `AppHandle`) - which is
-//! exactly the precondition we cannot assume on a startup error. `rfd`'s
-//! synchronous `MessageDialog::show()` works without any Tauri state and falls
-//! through to the host OS's native modal.
-//!
-//! On Linux this requires GTK3 (already a transitive Tauri 2 dep) and the
-//! `gtk3` rfd feature; XDG Desktop Portal has no message-dialog API so the
-//! portal backend is intentionally not used.
+//! The dialog comes from `rfd` and not from Tauri's dialog plugin, because the
+//! plugin needs a running app, which is exactly what's missing here. On Linux
+//! `rfd` uses GTK, since the desktop portal has no message dialogs.
 
 use std::error::Error;
 use std::fs;
@@ -113,11 +99,11 @@ fn resolve_log_dir() -> Option<PathBuf> {
 /// is a hand-off aid for the maintainer.
 fn write_startup_log(body: &str) -> Option<PathBuf> {
     let path = resolve_log_path()?;
-    if let Some(parent) = path.parent() {
-        if let Err(err) = fs::create_dir_all(parent) {
-            tracing::error!(path = %parent.display(), %err, "startup: create log dir failed");
-            return None;
-        }
+    if let Some(parent) = path.parent()
+        && let Err(err) = fs::create_dir_all(parent)
+    {
+        tracing::error!(path = %parent.display(), %err, "startup: create log dir failed");
+        return None;
     }
     if let Err(err) = fs::write(&path, body) {
         tracing::error!(path = %path.display(), %err, "startup: write log failed");

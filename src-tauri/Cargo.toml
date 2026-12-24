@@ -1,12 +1,35 @@
-[package]
-name = "prism"
+[workspace]
+members = [".", "crates/core"]
+# Plain `cargo test` and `cargo clippy` cover both crates.
+default-members = [".", "crates/core"]
+
+[workspace.package]
 version = "0.1.0"
-description = "Cross-platform desktop dashboard for managing GitHub pull requests."
+edition = "2024"
+rust-version = "1.92"
 authors = ["PRism contributors"]
 license = "MIT"
 repository = "https://github.com/cerinoligutom/PRism"
-edition = "2021"
-rust-version = "1.92"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio-util = { version = "0.7", default-features = false }
+tracing = "0.1"
+url = "2"
+
+[package]
+name = "prism"
+description = "Cross-platform desktop dashboard for managing GitHub pull requests."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [lib]
 name = "prism_lib"
@@ -14,69 +37,37 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
-time = { version = "0.3", default-features = false, features = ["formatting", "macros"] }
+time.workspace = true
 
 [dependencies]
+prism-core = { path = "crates/core" }
 tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
-tauri-plugin-notification = "2.6.0"
+tauri-plugin-notification = "2.8.1"
 tauri-plugin-updater = "2.10.1"
-tauri-plugin-deep-link = "2.4.9"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-reqwest = { version = "0.13", default-features = false, features = ["json", "gzip", "rustls", "http2", "charset"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
-tokio-util = { version = "0.7", default-features = false }
-thiserror = "2"
-secrecy = { version = "0.10", features = ["serde"] }
-bytes = "1"
-url = "2"
-http = "1"
-time = { version = "0.3", features = ["serde", "serde-well-known", "macros"] }
-rusqlite = { version = "0.43", features = ["bundled"] }
-rusqlite_migration = "2"
-# Shared keychain API. Each platform section below adds the store that backs it.
-keyring-core = "1"
-# Native error dialog shown when Tauri setup or `run()` fails. We use `rfd`
-# rather than `tauri-plugin-dialog` because the plugin requires the Tauri
-# runtime to be live, which is exactly what we cannot assume on a startup
-# error. Default features (`xdg-portal`, `async-std`) are disabled - the
-# portal backend has no message-dialog API and we only need the synchronous
-# `MessageDialog::show()`. GTK3 is already a transitive Tauri 2 dep on Linux.
-rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
-tracing = "0.1"
+tauri-plugin-deep-link = "2.6.3"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt"] }
+# The error dialog shown when PRism can't start. tauri-plugin-dialog needs a
+# running Tauri app, which is what is missing then. Without the default
+# features, because the portal backend has no message dialog.
+rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
 
-# Linux taskbar badge (issue #330). Emits `com.canonical.Unity.LauncherEntry.Update`
-# on the session bus; Unity, KDE Plasma, and a handful of GNOME extensions
-# consume it. Best-effort - failure to connect (no D-Bus session, unsupported
-# desktop) is silently swallowed. `default-rt` is zbus's own small runtime,
-# which `zbus::block_on` needs to send from the synchronous triage + sync paths.
-# `crc32fast` computes the per-app object path id the launcher receivers expect.
-# Both crates are already in the dependency graph transitively via tauri.
+# The number on the taskbar icon, sent over the session bus. `default-rt` is
+# zbus's own small runtime, which `zbus::block_on` needs. `crc32fast` computes
+# the object path that launchers expect.
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "6", default-features = false, features = ["default-rt"] }
 crc32fast = "1.5"
-# Keychain store: the secret service (GNOME Keyring, KWallet), through libdbus.
-dbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
 
-[target.'cfg(target_os = "macos")'.dependencies]
-apple-native-keyring-store = { version = "1", features = ["keychain"] }
-
-[target.'cfg(target_os = "windows")'.dependencies]
-windows-native-keyring-store = { version = "1", default-features = false }
-
-# Linux + Windows route inbound deep-links by spawning a new app instance with
-# the URL as a CLI argument; the single-instance plugin's `deep-link` feature
-# forwards that URL into the running app so `onOpenUrl` fires uniformly across
-# all desktop platforms (issue #339).
+# Windows and Linux open a `prism://` link by starting a second copy of PRism.
+# This hands the link to the running one instead.
 [target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
 tauri-plugin-single-instance = { version = "2.4.2", features = ["deep-link"] }
-
-[dev-dependencies]
-wiremock = "0.6"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "test-util"] }
-tempfile = "3"
 
 [profile.release]
 codegen-units = 1

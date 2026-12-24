@@ -1,0 +1,85 @@
+# The inbox
+
+The inbox shows every open pull request that involves you, in the section that says what happens next. Each pull request is in one section only, and each row lists what it asks of you: who, where and since when.
+
+## Sections
+
+A pull request is in the first section that fits. For one of yours:
+
+| Order | Section | When |
+| --- | --- | --- |
+| 1 | Merging | It's in the merge queue. |
+| 2 | Needs action | It isn't a draft, and changes were requested, a check failed, it has conflicts, or a branch rule is all that's left in the way. |
+| 3 | Needs your reply | Someone is waiting for your answer in a conversation. |
+| 4 | Your drafts | It's a draft. |
+| 5 | Ready to merge | It's approved, or needs no approval and nobody was asked. Checks passed and there are no conflicts. |
+| 6 | Waiting for review or checks | Everything else. |
+
+For someone else's:
+
+| Order | Section | When |
+| --- | --- | --- |
+| 1 | Needs your review | You were asked to review, or you started a review and haven't submitted it. |
+| 2 | Needs your reply | Someone is waiting for your answer in a conversation. |
+| 3 | Needs your teams' review | One of your teams was asked to review. |
+
+Anything else someone else wrote isn't in the inbox. You find it under "Involves me" or "Tracked".
+
+A pull request is yours when you wrote it, or when a bot wrote it and assigned it to you.
+
+These are GitHub's inbox sections with "Needs your reply" added. PRism differs from GitHub in three places:
+
+- "Ready to merge" means it can be merged now. GitHub also lists approved pull requests that have checks running or a branch rule in the way.
+- When you ask someone to review again after they requested changes, it's their turn, so the pull request moves from "Needs action" to "Waiting for review or checks".
+- In a repository where you can't merge, an approved pull request is waiting for a maintainer.
+
+The order of the sections on the page is up to you, and so is which ones are shown. Neither changes which section a pull request is in.
+
+## Conversations
+
+Each review thread is a conversation, and so is everything outside the threads: the description, the general comments and the review summaries.
+
+A conversation needs you when someone wrote something after you last took part, and one of these is true:
+
+- They mentioned you.
+- It's a review thread you're in.
+- It's on your pull request.
+
+You take part by writing a comment, submitting a review, or reacting with an emoji. A reaction is enough of an answer to "done, thanks".
+
+Three things don't count:
+
+- Resolved threads, unless someone writes in one after it was resolved.
+- Bots outside review threads, unless they mention you.
+- The summary of a review that approves or requests changes, unless it mentions you. PRism shows those as what they are.
+
+If you've joined someone else's pull request, new general comments there show up too, but only until you've seen them.
+
+## Seen and done
+
+Something new has a dot. The dot goes away when you've seen it: opening a pull request is enough for what's about the pull request itself, and a conversation has to be on screen for a moment. What it asks of you stays in the list, because looking at a question doesn't answer it.
+
+A conversation leaves the list when you reply, react, or resolve the thread on GitHub. If no answer is needed, mark it as done. It comes back when someone writes again.
+
+Everything else leaves the list when the pull request changes: you review it, push a fix, or merge it.
+
+## What gets a dot
+
+The dot, the number on the app icon and the notifications always go together. In the settings you choose what they're for:
+
+| Setting | Default |
+| --- | --- |
+| Mentions, replies and comments | On |
+| Review requests | On |
+| Review requests for your teams | Off |
+| Requested changes | On |
+| Failed checks, conflicts and blocked merges | On |
+| Ready to merge | On |
+
+What's off still shows in the inbox, without a dot.
+
+## Archive
+
+A pull request that was merged or closed leaves the lists. After 30 days without an update it moves to the archive, and 60 days later PRism deletes it. The number of days is a setting.
+
+You can archive an open pull request yourself. It stays there until you take it out.
