@@ -45,12 +45,9 @@ const label = computed<string>(() => {
   return syncedLabel(latest, now.value);
 });
 
-const busy = computed<boolean>(() => {
-  if (sync.statuses.length === 0) return false;
-  if (sync.mainProblem !== null) return false;
-  if (sync.statuses.some((status) => status.progress !== null)) return true;
-  return sync.statuses.some((status) => status.phase === "syncing");
-});
+const busy = computed<boolean>(() =>
+  sync.statuses.some((status) => status.phase === "syncing"),
+);
 
 function onClick(): void {
   if (sync.mainProblem?.problem === "signed_out") void router.push("/settings/accounts");

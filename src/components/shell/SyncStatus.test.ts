@@ -72,6 +72,15 @@ describe("SyncStatus", () => {
     expect(setup([status({ problem: "rate_limited" })]).text()).toBe("Rate limited");
   });
 
+  it("turns its icon while it syncs, also while a problem is shown", () => {
+    const busy = (overrides: Partial<SyncStatusData>): boolean =>
+      setup([status(overrides)]).get("button").classes().includes("sync--busy");
+    expect(busy({ phase: "syncing" })).toBe(true);
+    expect(busy({ phase: "syncing", problem: "offline" })).toBe(true);
+    expect(busy({ problem: "offline" })).toBe(false);
+    expect(busy({})).toBe(false);
+  });
+
   it("says when there is no account", () => {
     expect(setup([]).text()).toBe("Not signed in");
   });
