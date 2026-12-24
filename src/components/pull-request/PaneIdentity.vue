@@ -5,6 +5,7 @@ import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } f
 import type { Row, Status } from "@/api/types";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
 import PRismLabel from "@/components/ui/PRismLabel.vue";
+import PRismTitle from "@/components/ui/PRismTitle.vue";
 import { formatNumber, formatStatusTime, statusInfo } from "@/lib/format";
 
 const props = defineProps<{
@@ -31,7 +32,7 @@ const statusTime = computed<string>(() =>
 
 <template>
   <div class="identity">
-    <h2 class="detail__title">{{ row.title }}</h2>
+    <h2 class="detail__title"><PRismTitle :title="row.title" /></h2>
     <div class="detail__meta">
       <span class="pill" :class="`pill--${statusInfo(row.status).tone}`">
         <component :is="statusIcon" class="icon icon--xs" aria-hidden="true" />

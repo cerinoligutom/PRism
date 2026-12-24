@@ -27,12 +27,36 @@ describe("toast store", () => {
     });
   });
 
+  it("has no timers of its own", () => {
+    const store = useToastStore();
+    store.show("Done");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("auto-dismisses after its duration", () => {
     const store = useToastStore();
     store.show("Done", { duration: 1000 });
+    store.countDown(999);
     expect(store.toasts).toHaveLength(1);
-    vi.advanceTimersByTime(1000);
+    store.countDown(1);
     expect(store.toasts).toHaveLength(0);
+  });
+
+  it("takes the elapsed time off every toast and keeps a sticky one", () => {
+    const store = useToastStore();
+    const plain = store.show("One");
+    const short = store.show("Two", { duration: 1000 });
+    const sticky = store.show("Sticky", { duration: 0 });
+    store.countDown(500);
+    expect(store.toasts.map((toast) => toast.id)).toEqual([plain, short, sticky]);
+    store.countDown(500);
+    expect(store.toasts.map((toast) => toast.id)).toEqual([plain, sticky]);
+    store.countDown(2999);
+    expect(store.toasts.map((toast) => toast.id)).toEqual([plain, sticky]);
+    store.countDown(1);
+    expect(store.toasts.map((toast) => toast.id)).toEqual([sticky]);
+    store.countDown(60_000);
+    expect(store.toasts.map((toast) => toast.id)).toEqual([sticky]);
   });
 
   it("dismisses and clears", () => {
@@ -43,6 +67,8 @@ describe("toast store", () => {
     expect(store.toasts.map((toast) => toast.message)).toEqual(["Two"]);
     store.clear();
     expect(store.toasts).toEqual([]);
+    store.countDown(1000);
+    expect(store.toasts).toEqual([]);
   });
 
   it("stays eight seconds with an action and four without", () => {
@@ -51,46 +77,13 @@ describe("toast store", () => {
     const action = store.show("With action", { action: { label: "Undo", run: vi.fn() } });
     expect(store.toasts.find((toast) => toast.id === plain)?.duration).toBe(4000);
     expect(store.toasts.find((toast) => toast.id === action)?.duration).toBe(8000);
-    vi.advanceTimersByTime(3999);
+    store.countDown(3999);
     expect(store.toasts).toHaveLength(2);
-    vi.advanceTimersByTime(1);
+    store.countDown(1);
     expect(store.toasts.map((toast) => toast.id)).toEqual([action]);
-    vi.advanceTimersByTime(3999);
+    store.countDown(3999);
     expect(store.toasts).toHaveLength(1);
-    vi.advanceTimersByTime(1);
-    expect(store.toasts).toHaveLength(0);
-  });
-
-  it("pauses every toast and resumes with what was left", () => {
-    const store = useToastStore();
-    const first = store.show("One");
-    vi.advanceTimersByTime(1500);
-    const second = store.show("Two", { action: { label: "Undo", run: vi.fn() } });
-    vi.advanceTimersByTime(500);
-    store.pause();
-    vi.advanceTimersByTime(10_000);
-    expect(store.toasts.map((toast) => toast.id)).toEqual([first, second]);
-    store.resume();
-    vi.advanceTimersByTime(1999);
-    expect(store.toasts.map((toast) => toast.id)).toEqual([first, second]);
-    vi.advanceTimersByTime(1);
-    expect(store.toasts.map((toast) => toast.id)).toEqual([second]);
-    vi.advanceTimersByTime(5499);
-    expect(store.toasts.map((toast) => toast.id)).toEqual([second]);
-    vi.advanceTimersByTime(1);
-    expect(store.toasts).toHaveLength(0);
-  });
-
-  it("keeps a toast shown while paused paused until resumed", () => {
-    const store = useToastStore();
-    store.pause();
-    const id = store.show("Added while paused");
-    vi.advanceTimersByTime(5000);
-    expect(store.toasts.map((toast) => toast.id)).toEqual([id]);
-    store.resume();
-    vi.advanceTimersByTime(3999);
-    expect(store.toasts).toHaveLength(1);
-    vi.advanceTimersByTime(1);
+    store.countDown(1);
     expect(store.toasts).toHaveLength(0);
   });
 
@@ -112,13 +105,18 @@ describe("toast store", () => {
     expect(store.runLatestAction()).toBe(false);
   });
 
-  it("keeps at most four visible and drops the oldest", () => {
+  it("keeps at most four visible and drops the oldest with its time", () => {
     const store = useToastStore();
-    for (let index = 0; index < 5; index += 1) {
-      store.show(`Toast ${index}`, { duration: 0 });
-    }
+    const first = store.show("Toast 0", { duration: 1000 });
+    store.show("Toast 1", { duration: 0 });
+    store.show("Toast 2", { duration: 0 });
+    store.show("Toast 3", { duration: 0 });
+    store.show("Toast 4", { duration: 0 });
     expect(store.toasts).toHaveLength(4);
+    expect(store.toasts.map((toast) => toast.id)).not.toContain(first);
     expect(store.toasts[0]?.message).toBe("Toast 1");
     expect(store.toasts[3]?.message).toBe("Toast 4");
+    store.countDown(1000);
+    expect(store.toasts).toHaveLength(4);
   });
 });

@@ -18,8 +18,8 @@
  *   --text-faint   #5a5a66     6.80:1     6.03:1   captions / labels
  *
  * Floor: AA body text 4.5:1, large text 3:1. All four text tokens clear
- * AA on bg-3 / bg-4 in both themes.
- *
+ * AA on bg-3 / bg-4 in both themes. The status colours clear it on their own
+ * tint and on bg-1 to bg-4.
  *
  * Font imports for Geist + JetBrains Mono live at the top of main.css so
  * they precede Tailwind's generated layer rules (CSS spec: @import must
@@ -194,11 +194,11 @@
 
   --success:    oklch(0.5  0.16 145);
   --success-bg: oklch(0.94 0.05 145);
-  --danger:     oklch(0.55 0.2  25);
+  --danger:     oklch(0.53 0.2  25);
   --danger-bg:  oklch(0.95 0.04 25);
-  --warning:    oklch(0.55 0.15 70);
+  --warning:    oklch(0.52 0.15 70);
   --warning-bg: oklch(0.96 0.06 80);
-  --info:       oklch(0.55 0.15 240);
+  --info:       oklch(0.5  0.15 240);
   --info-bg:    oklch(0.94 0.05 240);
   --merged:     oklch(0.5  0.18 295);
   --merged-bg:  oklch(0.95 0.04 295);
@@ -212,9 +212,7 @@
 
 /* html is the rem anchor. Pinned to 16px so the rem scale is fully under
  * our control rather than tied to the user-agent's resolved "medium" value.
- * Every --fs-* token is rem-based against this. Use the Layout lab in
- * Settings -> Appearance to override the base scale live (the slider
- * writes inline style on <html>). */
+ * Every --fs-* token is rem-based against this. */
 html {
   font-size: 16px;
 }

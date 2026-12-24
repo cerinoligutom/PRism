@@ -64,6 +64,14 @@ describe("plain words", () => {
     expect(matches("", item)).toBe(true);
     expect(matches("   ", item)).toBe(true);
   });
+
+  it("matches titles with code without the backticks on either side", () => {
+    const coded = row({ title: "Fix `parseConfig` for empty files" });
+    expect(matches("parseConfig for", coded)).toBe(true);
+    expect(matches("`parseConfig`", coded)).toBe(true);
+    expect(matches("parseConfig`", coded)).toBe(true);
+    expect(matches('"parseConfig for"', coded)).toBe(true);
+  });
 });
 
 describe("search tokens", () => {

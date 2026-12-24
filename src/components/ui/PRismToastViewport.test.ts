@@ -12,18 +12,30 @@ function stackElement(): HTMLElement {
   return stack;
 }
 
+function viewportElement(): HTMLElement {
+  const viewport = document.body.querySelector<HTMLElement>(".toast-viewport");
+  if (viewport === null) throw new Error("missing toast viewport");
+  return viewport;
+}
+
 describe("PRismToastViewport", () => {
   let wrapper: ReturnType<typeof mount> | null = null;
+  let setHover: (hovered: boolean) => void = () => undefined;
 
   beforeEach(() => {
     setActivePinia(createPinia());
     vi.useFakeTimers();
     wrapper = mount(PRismToastViewport, { attachTo: document.body });
+    const matches = vi.spyOn(viewportElement(), "matches").mockReturnValue(false);
+    setHover = (hovered) => {
+      matches.mockReturnValue(hovered);
+    };
   });
 
   afterEach(() => {
     wrapper?.unmount();
     wrapper = null;
+    vi.restoreAllMocks();
     vi.useRealTimers();
     document.body.innerHTML = "";
   });
@@ -44,20 +56,38 @@ describe("PRismToastViewport", () => {
     expect(stackElement().getAttribute("aria-live")).toBe("polite");
   });
 
+  it("counts down every 250 ms and removes a toast after its duration", async () => {
+    const store = useToastStore();
+    store.show("First", { duration: 1000 });
+    await nextTick();
+    vi.advanceTimersByTime(999);
+    expect(store.toasts).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(store.toasts).toHaveLength(0);
+  });
+
+  it("does not run an interval while there are no toasts", async () => {
+    const store = useToastStore();
+    expect(vi.getTimerCount()).toBe(0);
+    store.show("First");
+    await nextTick();
+    expect(vi.getTimerCount()).toBe(1);
+    vi.advanceTimersByTime(4000);
+    await nextTick();
+    expect(store.toasts).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("pauses all toasts while the pointer is over them", async () => {
     const store = useToastStore();
     store.show("First");
     store.show("Second");
     await nextTick();
-    const stack = stackElement();
-    vi.advanceTimersByTime(1000);
-    stack.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
-    await nextTick();
+    setHover(true);
     vi.advanceTimersByTime(10_000);
     expect(store.toasts).toHaveLength(2);
-    stack.dispatchEvent(new PointerEvent("pointerleave"));
-    await nextTick();
-    vi.advanceTimersByTime(2999);
+    setHover(false);
+    vi.advanceTimersByTime(3999);
     expect(store.toasts).toHaveLength(2);
     vi.advanceTimersByTime(1);
     expect(store.toasts).toHaveLength(0);
@@ -67,36 +97,35 @@ describe("PRismToastViewport", () => {
     const store = useToastStore();
     store.show("First");
     await nextTick();
-    const stack = stackElement();
     const close = document.body.querySelector<HTMLButtonElement>(".toast-item__close");
     if (close === null) throw new Error("missing close button");
-    vi.advanceTimersByTime(1000);
-    close.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
-    await nextTick();
+    close.focus();
     vi.advanceTimersByTime(10_000);
     expect(store.toasts).toHaveLength(1);
-    close.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
-    await nextTick();
-    vi.advanceTimersByTime(2999);
+    close.blur();
+    vi.advanceTimersByTime(3999);
     expect(store.toasts).toHaveLength(1);
     vi.advanceTimersByTime(1);
     expect(store.toasts).toHaveLength(0);
-    expect(stack.isConnected).toBe(true);
+    expect(stackElement().isConnected).toBe(true);
   });
 
-  it("goes on when the toast under the pointer and focus was dismissed", async () => {
+  it("goes on when the toast under the pointer was dismissed", async () => {
     const store = useToastStore();
+    setHover(true);
     store.show("First");
     store.show("Second");
     await nextTick();
+    vi.advanceTimersByTime(2000);
     const close = document.body.querySelector<HTMLButtonElement>(".toast-item__close");
-    close?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
-    close?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
-    await nextTick();
-    close?.click();
+    if (close === null) throw new Error("missing close button");
+    close.click();
     await nextTick();
     expect(store.toasts.map((toast) => toast.message)).toEqual(["Second"]);
-    vi.advanceTimersByTime(4000);
+    setHover(false);
+    vi.advanceTimersByTime(3999);
+    expect(store.toasts.map((toast) => toast.message)).toEqual(["Second"]);
+    vi.advanceTimersByTime(1);
     expect(store.toasts).toHaveLength(0);
   });
 

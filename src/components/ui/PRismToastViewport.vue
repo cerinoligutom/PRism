@@ -1,26 +1,34 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
+import { useIntervalFn } from "@vueuse/core";
 import { X } from "@lucide/vue";
 import { useToastStore, type ToastVariant } from "@/stores/toast";
 
+const TICK_MS = 250;
+
 const store = useToastStore();
-const hovered = ref(false);
-const focused = ref(false);
+const viewportEl = ref<HTMLElement | null>(null);
 
-watch([hovered, focused], ([isHovered, isFocused]) => {
-  if (isHovered || isFocused) store.pause();
-  else store.resume();
-});
-
-// A toast that goes away under the pointer or with the focus in it may send no
-// event for leaving it, and the others would stay forever.
-watch(
-  () => store.toasts.length,
-  (count, before) => {
-    if (count >= before) return;
-    hovered.value = false;
-    focused.value = false;
+// Asks on each tick where the pointer and the focus are. A toast that goes away
+// under the pointer sends no event for leaving it, so listening can get stuck.
+const { pause, resume } = useIntervalFn(
+  () => {
+    const viewport = viewportEl.value;
+    if (viewport === null) return;
+    if (viewport.matches(":hover") || viewport.contains(document.activeElement)) return;
+    store.countDown(TICK_MS);
   },
+  TICK_MS,
+  { immediate: false },
+);
+
+watch(
+  () => store.toasts.length > 0,
+  (hasToasts) => {
+    if (hasToasts) resume();
+    else pause();
+  },
+  { immediate: true },
 );
 
 function variantClass(variant: ToastVariant): string {
@@ -30,7 +38,7 @@ function variantClass(variant: ToastVariant): string {
 
 <template>
   <Teleport to="body">
-    <div class="toast-viewport" role="region" aria-label="Notifications">
+    <div ref="viewportEl" class="toast-viewport" role="region" aria-label="Notifications">
       <TransitionGroup
         name="toast"
         tag="div"
@@ -38,10 +46,6 @@ function variantClass(variant: ToastVariant): string {
         role="status"
         aria-live="polite"
         aria-atomic="false"
-        @pointerover="hovered = true"
-        @pointerleave="hovered = false"
-        @focusin="focused = true"
-        @focusout="focused = false"
       >
         <div
           v-for="toast in store.toasts"
@@ -99,9 +103,9 @@ function variantClass(variant: ToastVariant): string {
   border-radius: var(--r-3);
   font-size: var(--fs-12);
   font-weight: 500;
-  background: var(--bg-4);
+  background: linear-gradient(var(--toast-tint), var(--toast-tint)), var(--bg-4);
   color: var(--text-strong);
-  border: 1px solid var(--border-2);
+  border: 1px solid color-mix(in oklab, var(--toast-tone) 40%, var(--border-2));
   box-shadow: 0 8px 24px oklch(0 0 0 / 0.22);
   max-width: 480px;
   font-family: inherit;
@@ -154,27 +158,23 @@ function variantClass(variant: ToastVariant): string {
 }
 
 .toast-item--success {
-  background: var(--success-bg);
-  color: var(--success);
-  border-color: color-mix(in oklch, var(--success) 30%, transparent);
+  --toast-tone: var(--success);
+  --toast-tint: var(--success-bg);
 }
 
 .toast-item--info {
-  background: var(--info-bg);
-  color: var(--info);
-  border-color: color-mix(in oklch, var(--info) 30%, transparent);
+  --toast-tone: var(--info);
+  --toast-tint: var(--info-bg);
 }
 
 .toast-item--warning {
-  background: var(--warning-bg);
-  color: var(--warning);
-  border-color: color-mix(in oklch, var(--warning) 30%, transparent);
+  --toast-tone: var(--warning);
+  --toast-tint: var(--warning-bg);
 }
 
 .toast-item--danger {
-  background: var(--danger-bg);
-  color: var(--danger);
-  border-color: color-mix(in oklch, var(--danger) 30%, transparent);
+  --toast-tone: var(--danger);
+  --toast-tint: var(--danger-bg);
 }
 
 .toast-enter-active,

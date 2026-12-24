@@ -132,6 +132,10 @@ function onOpenAutoFocus(event: Event): void {
   margin: 0;
 }
 
+.dialog__desc:not(:last-child) {
+  margin-bottom: 12px;
+}
+
 .dialog__foot {
   display: flex;
   justify-content: flex-end;

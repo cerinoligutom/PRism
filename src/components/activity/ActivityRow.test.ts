@@ -48,6 +48,21 @@ describe("ActivityRow", () => {
     expect(wrapper.classes()).not.toContain("item--run-last");
   });
 
+  it("renders code spans in the title and keeps the aria-label plain", () => {
+    const wrapper = mount(ActivityRow, {
+      props: {
+        item: item({ title: "Fix `parseConfig` for empty files" }),
+        now: 1_000_000,
+      },
+    });
+    const pullRequest = wrapper.get(".item__pr");
+    expect(pullRequest.text()).toContain("Fix parseConfig for empty files");
+    expect(pullRequest.get("code").text()).toBe("parseConfig");
+    expect(wrapper.attributes("aria-label")).toContain(
+      "Fix parseConfig for empty files",
+    );
+  });
+
   it("puts the over label on the entry's own line before the time", () => {
     const wrapper = mount(ActivityRow, {
       props: { item: item({ state: "over" }), now: 1_000_000 },

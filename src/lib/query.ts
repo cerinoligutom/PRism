@@ -1,5 +1,6 @@
 import type { Row, Sort } from "@/api/types";
 import { nowSeconds } from "./format";
+import { plainTitle } from "./title";
 
 const STALE_SECONDS = 7 * 24 * 60 * 60;
 
@@ -110,7 +111,7 @@ function asSearchKey(key: string): SearchKey | null {
 function rowFields(row: Row): string[] {
   const repository = `${row.owner}/${row.repo}`;
   return [
-    normalise(row.title),
+    normalise(plainTitle(row.title)),
     normalise(repository),
     normalise(row.author?.login ?? ""),
     normalise(row.head_branch),
@@ -119,7 +120,7 @@ function rowFields(row: Row): string[] {
 }
 
 function matchesPlain(fields: readonly string[], value: string): boolean {
-  const needle = normalise(value);
+  const needle = normalise(value).replace(/`/g, "");
   if (needle.length === 0) return true;
   return fields.some((field) => field.includes(needle));
 }

@@ -40,12 +40,12 @@ const banner = computed<Banner | null>(() => {
   if (main !== null) {
     const problem = main.problem;
     if (problem === "signed_out") {
-      const account = accounts.accounts.find((item) =>
-        main.accountIds.includes(item.id),
-      );
+      const logins = accounts.accounts
+        .filter((item) => main.accountIds.includes(item.id))
+        .map((item) => item.login);
       return {
         kind: problem,
-        text: syncProblemSentence(problem, { login: account?.login ?? null }),
+        text: syncProblemSentence(problem, { logins }),
       };
     }
     if (problem === "offline") {

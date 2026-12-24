@@ -25,7 +25,7 @@ const labelStyle = computed<Record<string, string>>(() => ({
   height: 17px;
   max-width: 100%;
   padding: 0 7px;
-  border: 1px solid color-mix(in oklab, var(--label) 30%, var(--border-1));
+  border: 1px solid color-mix(in oklab, var(--label) 30%, var(--border-2));
   border-radius: var(--r-pill);
   font-size: var(--fs-10);
   font-weight: 500;

@@ -15,6 +15,7 @@ import InboxWaiting from "@/components/inbox/InboxWaiting.vue";
 import ReviewersStat from "@/components/inbox/ReviewersStat.vue";
 import ThreadStat from "@/components/inbox/ThreadStat.vue";
 import PRismLabel from "@/components/ui/PRismLabel.vue";
+import PRismTitle from "@/components/ui/PRismTitle.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import {
   formatExactTime,
@@ -25,6 +26,7 @@ import {
 } from "@/lib/format";
 import { keyText } from "@/lib/keys";
 import { unravelUrl } from "@/lib/links";
+import { plainTitle } from "@/lib/title";
 
 const props = withDefaults(
   defineProps<{
@@ -77,9 +79,10 @@ const hasCompactStats = computed(
     props.row.checks.state !== "none",
 );
 
-const titleLabel = computed(() =>
-  props.row.is_new ? `${props.row.title}, new` : props.row.title,
-);
+const titleLabel = computed(() => {
+  const title = plainTitle(props.row.title);
+  return props.row.is_new ? `${title}, new` : title;
+});
 
 const statusTimeText = computed<string>(() => {
   if (props.archived) {
@@ -170,7 +173,7 @@ function onFocusOut(event: FocusEvent): void {
           :aria-current="props.open ? 'true' : undefined"
           @click.prevent
         >
-          {{ props.row.title }}
+          <PRismTitle :title="props.row.title" />
         </a>
         <span v-if="props.row.labels.length > 0" class="row__labels">
           <span class="row__labels__guard" aria-hidden="true"></span>

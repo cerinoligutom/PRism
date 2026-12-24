@@ -75,11 +75,16 @@ describe("accountErrorInfo", () => {
   it("leaves out the label when it is the same as the login", () => {
     expect(
       accountErrorInfo({ kind: "already_connected", login: "ada", label: "ada" }),
-    ).toEqual({ message: "ada is already connected.", retryable: true });
+    ).toEqual({
+      message:
+        "ada is already connected. Switch to the other account on GitHub and try again.",
+      retryable: true,
+    });
     expect(
       accountErrorInfo({ kind: "already_connected", login: "ada", label: "Work" }),
     ).toEqual({
-      message: "ada is already connected as Work.",
+      message:
+        "ada is already connected as Work. Switch to the other account on GitHub and try again.",
       retryable: true,
     });
   });

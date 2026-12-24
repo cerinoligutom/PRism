@@ -35,7 +35,7 @@ const statusText = computed<string>(() => {
   if (status === null) return props.account.login;
   if (status.problem !== null) {
     return syncProblemSentence(status.problem, {
-      login: props.account.login,
+      logins: [props.account.login],
       lastSyncedAt: status.last_synced_at,
       resetsAt: status.budget?.resets_at ?? null,
     });

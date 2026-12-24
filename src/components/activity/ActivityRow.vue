@@ -6,10 +6,12 @@ import type { ActivityItem } from "@/api/types";
 import AskIcon from "@/components/ui/AskIcon.vue";
 import AskText from "@/components/ui/AskText.vue";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
+import PRismTitle from "@/components/ui/PRismTitle.vue";
 import { askLine } from "@/lib/asks";
 import { formatClock } from "@/lib/format";
 import { keyText } from "@/lib/keys";
 import { pullRequestName } from "@/lib/names";
+import { plainTitle } from "@/lib/title";
 
 const props = withDefaults(
   defineProps<{
@@ -44,7 +46,7 @@ const itemLabel = computed(() => {
       : props.item.state === "new"
         ? "New"
         : "Seen";
-  return `${line.value.label}, ${pullRequestName(props.item)} ${props.item.title}, ${state}`;
+  return `${line.value.label}, ${pullRequestName(props.item)} ${plainTitle(props.item.title)}, ${state}`;
 });
 </script>
 
@@ -92,7 +94,7 @@ const itemLabel = computed(() => {
       <div v-if="props.lastInRun" class="item__pr">
         <b>{{ props.item.owner }}/{{ props.item.repo }}</b>
         <span class="mono">#{{ props.item.number }}</span>
-        <span class="item__pr-title">{{ props.item.title }}</span>
+        <PRismTitle :title="props.item.title" />
       </div>
     </div>
     <time class="item__time" :datetime="iso">{{ clock }}</time>

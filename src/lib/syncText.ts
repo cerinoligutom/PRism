@@ -4,7 +4,7 @@ import { formatClock, formatShortTime } from "@/lib/format";
 import { detectOs, keychainName, type OsName } from "@/lib/platform";
 
 export interface SyncProblemContext {
-  readonly login?: string | null;
+  readonly logins?: readonly string[];
   readonly lastSyncedAt?: number | null;
   readonly resetsAt?: number | null;
   readonly os?: OsName;
@@ -17,10 +17,16 @@ export function syncProblemSentence(
 ): string {
   switch (problem) {
     case "signed_out": {
-      const login = context.login?.trim() ?? "";
-      return login.length > 0
-        ? `GitHub doesn't accept ${login}'s sign-in any more.`
-        : "GitHub doesn't accept your sign-in any more.";
+      const logins = (context.logins ?? [])
+        .map((login) => login.trim())
+        .filter((login) => login.length > 0);
+      if (logins.length === 0) {
+        return "GitHub doesn't accept your sign-in any more.";
+      }
+      const names = joinNames(logins);
+      return logins.length === 1
+        ? `GitHub doesn't accept ${names}'s sign-in any more.`
+        : `GitHub doesn't accept the sign-ins of ${names} any more.`;
     }
     case "offline": {
       const at = context.lastSyncedAt ?? null;
@@ -71,7 +77,7 @@ export function syncNowStatusText(
 ): string {
   if (status.problem !== null) {
     return syncProblemSentence(status.problem, {
-      login,
+      logins: [login],
       lastSyncedAt: status.last_synced_at,
       resetsAt: status.budget?.resets_at ?? null,
     });

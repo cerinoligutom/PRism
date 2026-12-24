@@ -126,6 +126,16 @@ describe("InboxRow", () => {
     expect(wrapper.get(".row__meta").text()).toContain("+1,290 -1,022");
   });
 
+  it("renders code spans in the title and keeps the aria-label plain", () => {
+    const wrapper = mountRow(
+      sampleRow({ title: "Fix `parseConfig` for empty files" }),
+    );
+    const title = wrapper.get("[data-row-title]");
+    expect(title.text()).toBe("Fix parseConfig for empty files");
+    expect(title.get("code").text()).toBe("parseConfig");
+    expect(title.attributes("aria-label")).toBe("Fix parseConfig for empty files, new");
+  });
+
   it("shows the first two asks and an N more button, or one inline when compact", async () => {
     const comfortable = mountRow();
     expect(comfortable.findAll("button.ask:not(.ask__more)")).toHaveLength(2);

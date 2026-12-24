@@ -28,8 +28,17 @@ function status(overrides: Partial<SyncStatus> = {}): SyncStatus {
 
 describe("sync problem sentences", () => {
   it("matches the banner words", () => {
-    expect(syncProblemSentence("signed_out", { login: "ada" })).toBe(
+    expect(syncProblemSentence("signed_out", { logins: ["ada"] })).toBe(
       "GitHub doesn't accept ada's sign-in any more.",
+    );
+    expect(syncProblemSentence("signed_out", { logins: ["ada", "ben"] })).toBe(
+      "GitHub doesn't accept the sign-ins of ada and ben any more.",
+    );
+    expect(
+      syncProblemSentence("signed_out", { logins: ["ada", "ben", "chi"] }),
+    ).toBe("GitHub doesn't accept the sign-ins of ada, ben and chi any more.");
+    expect(syncProblemSentence("signed_out", { logins: [] })).toBe(
+      "GitHub doesn't accept your sign-in any more.",
     );
     expect(syncProblemSentence("signed_out")).toBe(
       "GitHub doesn't accept your sign-in any more.",

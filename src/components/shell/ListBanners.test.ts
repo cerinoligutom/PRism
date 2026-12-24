@@ -43,12 +43,16 @@ const ACCOUNT: Account = {
   scopes: [],
 };
 
-async function setup(statuses: SyncStatus[], unreadable: string[] = []) {
+async function setup(
+  statuses: SyncStatus[],
+  unreadable: string[] = [],
+  accountList: Account[] = [ACCOUNT],
+) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const sync = useSyncStore();
   const accounts = useAccountsStore();
-  accounts.accounts = [ACCOUNT];
+  accounts.accounts = accountList;
   sync.statuses = statuses.map((entry) => ({ ...entry, unreadable }));
   const router = createRouter({
     history: createMemoryHistory(),
@@ -80,6 +84,27 @@ describe("ListBanners", () => {
     expect(wrapper.text()).toContain("GitHub doesn't accept ada's sign-in any more.");
     const link = wrapper.findAll("a").find((item) => item.text().includes("Sign in again"));
     expect(link?.attributes("href")).toBe("/settings/accounts");
+  });
+
+  it("names every signed out account in accounts store order", async () => {
+    const ben: Account = {
+      id: 2,
+      login: "ben",
+      label: "Work",
+      avatar_url: null,
+      scopes: [],
+    };
+    const { wrapper } = await setup(
+      [
+        status({ account_id: 2, problem: "signed_out" }),
+        status({ account_id: 1, problem: "signed_out" }),
+      ],
+      [],
+      [ACCOUNT, ben],
+    );
+    expect(wrapper.text()).toContain(
+      "GitHub doesn't accept the sign-ins of ada and ben any more.",
+    );
   });
 
   it("shows when the offline copy is from", async () => {

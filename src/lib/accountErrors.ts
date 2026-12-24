@@ -72,11 +72,12 @@ export function accountErrorInfo(
     case "already_connected": {
       const login = text(error.login, "This account");
       const label = text(error.label);
+      const connected =
+        label.length === 0 || label === login
+          ? `${login} is already connected.`
+          : `${login} is already connected as ${label}.`;
       return {
-        message:
-          label.length === 0 || label === login
-            ? `${login} is already connected.`
-            : `${login} is already connected as ${label}.`,
+        message: `${connected} Switch to the other account on GitHub and try again.`,
         retryable: true,
       };
     }

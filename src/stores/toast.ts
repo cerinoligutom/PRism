@@ -29,37 +29,15 @@ const MAX_VISIBLE = 4;
 
 export const useToastStore = defineStore("toast", () => {
   const toasts = ref<readonly Toast[]>([]);
-  const timers = new Map<string, number>();
-  const deadlines = new Map<string, number>();
-  const remaining = new Map<string, number>();
-  let paused = false;
+  const leftMs = new Map<string, number>();
 
   function makeId(): string {
     return `t-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   }
 
-  function clearTimer(id: string): void {
-    const handle = timers.get(id);
-    if (handle !== undefined) {
-      window.clearTimeout(handle);
-      timers.delete(id);
-    }
-    deadlines.delete(id);
-  }
-
   function remove(id: string): void {
+    leftMs.delete(id);
     toasts.value = toasts.value.filter((toast) => toast.id !== id);
-  }
-
-  function schedule(id: string, delay: number): void {
-    remaining.delete(id);
-    const handle = window.setTimeout(() => {
-      timers.delete(id);
-      deadlines.delete(id);
-      remove(id);
-    }, delay);
-    timers.set(id, handle);
-    deadlines.set(id, Date.now() + delay);
   }
 
   function show(message: string, options: ToastOptions = {}): string {
@@ -81,51 +59,34 @@ export const useToastStore = defineStore("toast", () => {
     }
     next.push(toast);
     toasts.value = next;
-    if (toast.duration > 0) {
-      if (paused) remaining.set(id, toast.duration);
-      else schedule(id, toast.duration);
-    }
+    if (toast.duration > 0) leftMs.set(id, toast.duration);
     return id;
   }
 
   function dismiss(id: string): void {
-    clearTimer(id);
-    remaining.delete(id);
     remove(id);
   }
 
   function clear(): void {
-    for (const handle of timers.values()) window.clearTimeout(handle);
-    timers.clear();
-    deadlines.clear();
-    remaining.clear();
+    leftMs.clear();
     toasts.value = [];
   }
 
-  function pause(): void {
-    if (paused) return;
-    paused = true;
-    const now = Date.now();
-    for (const [id, handle] of timers) {
-      window.clearTimeout(handle);
-      const deadline = deadlines.get(id);
-      if (deadline !== undefined) remaining.set(id, Math.max(0, deadline - now));
-    }
-    timers.clear();
-    deadlines.clear();
-  }
-
-  function resume(): void {
-    if (!paused) return;
-    paused = false;
+  function countDown(elapsed: number): void {
+    const expired = new Set<string>();
     for (const toast of toasts.value) {
-      const left = remaining.get(toast.id);
-      if (left === undefined || toast.duration <= 0) continue;
-      if (left <= 0) {
-        dismiss(toast.id);
-        continue;
+      const left = leftMs.get(toast.id);
+      if (left === undefined) continue;
+      const next = left - elapsed;
+      if (next <= 0) {
+        leftMs.delete(toast.id);
+        expired.add(toast.id);
+      } else {
+        leftMs.set(toast.id, next);
       }
-      schedule(toast.id, left);
+    }
+    if (expired.size > 0) {
+      toasts.value = toasts.value.filter((toast) => !expired.has(toast.id));
     }
   }
 
@@ -151,8 +112,7 @@ export const useToastStore = defineStore("toast", () => {
     show,
     dismiss,
     clear,
-    pause,
-    resume,
+    countDown,
     runAction,
     runLatestAction,
   };

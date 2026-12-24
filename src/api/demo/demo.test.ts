@@ -102,7 +102,7 @@ describe("demo scenarios", () => {
       new Set(["merged", "closed"]),
     );
     expect(rows.map((row) => row.title)).toContain("Cache GraphQL answers by cursor pair");
-    expect(rows.map((row) => row.title)).toContain("Remember the column widths");
+    expect(rows.map((row) => row.title)).toContain("Remember the `columnWidths`");
     expect(inbox.new_count).toBeGreaterThan(0);
   });
 
