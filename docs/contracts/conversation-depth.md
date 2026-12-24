@@ -517,9 +517,13 @@ pub struct IssueComment {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct HydratedConversation {
     pub pull_request_id: i64,
-    /// The accounts that the PR concerns, whatever its state. Marking part of
-    /// the conversation as seen has to reach all of them.
+    /// The accounts that the PR concerns, whatever its state, or the ones that
+    /// only track its repository if there are none. Marking part of the
+    /// conversation as seen has to reach all of them.
     pub account_ids: Vec<i64>,
+    /// False until a sync has fetched the PR for the first time, so there may be
+    /// more to it than the empty lists say.
+    pub is_fetched: bool,
     pub threads: Vec<PullRequestThread>,
     pub thread_comments: Vec<ThreadComment>,
     pub issue_comments: Vec<IssueComment>,

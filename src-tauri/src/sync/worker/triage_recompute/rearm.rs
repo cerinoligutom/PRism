@@ -298,11 +298,11 @@ pub(super) fn role_dispatch(
     viewer_login: &str,
 ) -> Result<RoleDispatch, rusqlite::Error> {
     // A role obligation needs a relation row to dedup against (and to mark
-    // unread per-row later). A missing row - the Team/Tracked-view path where
-    // this account has no discovered relation to the PR - is a clean no-op,
-    // mirroring the conversation re-arm's relation-row guard. The marker UPDATE
-    // would match zero rows anyway; short-circuiting also avoids toasting an
-    // obligation the viewer has no relation surface for.
+    // unread per-row later). A missing row - this account has no relation to
+    // the PR - is a clean no-op, mirroring the conversation re-arm's
+    // relation-row guard. The marker UPDATE would match zero rows anyway;
+    // short-circuiting also avoids toasting an obligation the viewer has no
+    // relation surface for.
     let relation: Option<(Option<String>, bool)> = tx
         .query_row(
             "SELECT last_emitted_role, gone_at IS NOT NULL

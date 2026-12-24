@@ -54,12 +54,13 @@ const dashboardRow = computed(
 );
 
 /**
- * The accounts this PR concerns. The mark-seen commands take a single
- * `account_id`, so the store fans out across these (mirroring the server-side
- * `auto_mark_units_seen` fan-out). They come with the conversation, because the
- * dashboard's list doesn't have a PR that's merged or closed. Empty for an
- * archived PR that no longer concerns anybody, in which case the mark-seen
- * affordances stay hidden - there's no "you" whose watermark to advance.
+ * The accounts this PR concerns, or the ones that only track its repository if
+ * there are none. The mark-seen commands take a single `account_id`, so the
+ * store fans out across these (mirroring the server-side `auto_mark_units_seen`
+ * fan-out). They come with the conversation, because the dashboard's list
+ * doesn't have a PR that's merged or closed. Empty for an archived PR that no
+ * longer concerns anybody, in which case the mark-seen affordances stay hidden -
+ * there's no "you" whose watermark to advance.
  */
 const accountIds = computed<readonly number[]>(
   () => conversation.value?.account_ids ?? [],
@@ -294,7 +295,10 @@ watch(
 </script>
 
 <template>
-  <div class="pr-conversation">
+  <div v-if="conversation?.is_fetched === false" class="pr-conversation__placeholder">
+    PRism hasn't fetched this conversation yet. It will in one of the next syncs.
+  </div>
+  <div v-else class="pr-conversation">
     <nav class="pr-conversation__tabs" role="tablist" aria-label="Pull request conversation">
       <button
         v-for="tab in tabs"

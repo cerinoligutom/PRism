@@ -10,6 +10,7 @@ use crate::dashboard::types::{
     DashboardPullRequest, DashboardSort, DashboardView, DashboardViewCounts,
 };
 use crate::db::DbHandle;
+use crate::triage::query::CONCERNS_ACCOUNT;
 use crate::triage::types::ChipKey;
 
 /// User-facing error shape for `dashboard::*` commands. Mirrors the
@@ -32,7 +33,7 @@ pub enum DashboardCommandError {
 /// Read the dashboard PR list for the active view.
 ///
 /// `view` selects the relation (Authored / Assigned / Watching) or the
-/// repo-opt-in source (Tracked). `sort` controls ordering. `account_id = None`
+/// repo opt-in (Tracked). `sort` controls ordering. `account_id = None`
 /// returns the union across every tracked account. `active_chips = None`
 /// (or an empty `Some` vector) skips the chip filter; otherwise the chips
 /// AND-compose into the WHERE per `docs/contracts/triage-ux.md`
@@ -71,13 +72,10 @@ pub fn list_dashboard_view_counts(
 /// Row metadata the frontend needs to push onto the `pr-detail` route after a
 /// notification click (ADR 0017 decision 4, issue #201).
 ///
-/// The router's `pr-detail` path takes `:view` and `:id`; the deep-link
-/// composable derives `view` from the relation flags (Authored / Assigned /
-/// Watching) and falls back to `archive` for archived rows, then `authored`
-/// when no flag fits (e.g. a Tracked-view PR with no relation row of its own).
-/// The repo coords aren't strictly required by the existing route but are
-/// returned so future surfaces (an "Open in GitHub" deep link, a cold-load
-/// breadcrumb) don't need a second round-trip.
+/// The router's `pr-detail` path takes `:view` and `:id`, and `view` has to be
+/// one that lists the PR. The repo coords aren't strictly required by the
+/// existing route but are returned so future surfaces (an "Open in GitHub" deep
+/// link, a cold-load breadcrumb) don't need a second round-trip.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct PrRouteMetadata {
     pub pull_request_id: i64,
@@ -86,9 +84,8 @@ pub struct PrRouteMetadata {
     pub name: String,
     /// The dashboard view name (kebab-case) the route should target. Picked
     /// from the relation row's flags in this order: `archive` if the relation
-    /// is archived, then `authored`, `assigned`, `watching`. Falls back to
-    /// `authored` when no flag is set, which is harmless: the route stays
-    /// valid and the detail view's `setView` re-aligns the list on mount.
+    /// is archived, then `authored`, `assigned`, `watching`. Without any of
+    /// those the account only tracks the repo, so it's `tracked`.
     pub view: &'static str,
 }
 
@@ -170,11 +167,7 @@ fn resolve_pr_route_metadata(
     } else if row.is_involved != 0 {
         "watching"
     } else {
-        // Tracked-view PR with no relation row, or a stale notification whose
-        // relation got pruned. `authored` is a safe landing pad - the detail
-        // view's `setView` aligns the list on mount, and the route stays
-        // valid for a back-navigation.
-        "authored"
+        "tracked"
     };
     Ok(PrRouteMetadata {
         pull_request_id,
@@ -213,9 +206,10 @@ pub struct PrCoordinatesMatch {
 /// somewhere useful (issue #339 acceptance criterion 4).
 ///
 /// When the PR concerns several accounts, `account_id` says which one to open
-/// it as: a notification is for one account in particular. An account that the
-/// PR has stopped concerning (ADR 0035) only counts if it archived it, because
-/// no other view would show it.
+/// it as: a notification is for one account in particular. Without it, an
+/// account that the PR concerns goes before one that only tracks the repository.
+/// An account that the PR has stopped concerning (ADR 0035) only counts if it
+/// archived it, because no other view would show it.
 #[tauri::command]
 pub fn pr_lookup_by_coordinates(
     host: String,
@@ -257,25 +251,29 @@ fn resolve_pr_by_coordinates(
     // them, so the relations decide which account the PR concerns.
     let row = conn
         .query_row(
-            "SELECT rel.account_id,
-                    pr.id,
-                    pr.number,
-                    rel.archived_at,
-                    rel.is_authored,
-                    rel.is_review_requested,
-                    rel.is_involved
-               FROM accounts a
-               JOIN repos r ON r.account_id = a.id
-               JOIN pull_requests pr ON pr.repo_id = r.id
-               JOIN pull_request_viewer_relations rel
-                 ON rel.pull_request_id = pr.id
-              WHERE a.host = ?1
-                AND r.owner = ?2 COLLATE NOCASE
-                AND r.name  = ?3 COLLATE NOCASE
-                AND pr.number = ?4
-                AND (rel.gone_at IS NULL OR rel.archived_at IS NOT NULL)
-              ORDER BY rel.account_id = ?5 DESC, rel.account_id
-              LIMIT 1",
+            &format!(
+                "SELECT rel.account_id,
+                        pr.id,
+                        pr.number,
+                        rel.archived_at,
+                        rel.is_authored,
+                        rel.is_review_requested,
+                        rel.is_involved
+                   FROM accounts a
+                   JOIN repos r ON r.account_id = a.id
+                   JOIN pull_requests pr ON pr.repo_id = r.id
+                   JOIN pull_request_viewer_relations rel
+                     ON rel.pull_request_id = pr.id
+                  WHERE a.host = ?1
+                    AND r.owner = ?2 COLLATE NOCASE
+                    AND r.name  = ?3 COLLATE NOCASE
+                    AND pr.number = ?4
+                    AND (rel.gone_at IS NULL OR rel.archived_at IS NOT NULL)
+                  ORDER BY rel.account_id = ?5 DESC,
+                           {CONCERNS_ACCOUNT} DESC,
+                           rel.account_id
+                  LIMIT 1"
+            ),
             params![host, owner, repo, number, account_id],
             |row| {
                 Ok(CoordinatesRow {
@@ -300,8 +298,7 @@ fn resolve_pr_by_coordinates(
     } else if row.is_involved {
         "watching"
     } else {
-        // Same fallback as the notification deep-link.
-        "authored"
+        "tracked"
     };
     Ok(PrCoordinatesMatch {
         account_id: row.account_id,
@@ -419,17 +416,14 @@ mod tests {
     }
 
     #[test]
-    fn falls_back_to_authored_when_no_relation_row_exists() {
-        // Tracked-view path: the PR sits in a tracked repo but the viewer
-        // doesn't hold a personal relation row for it. The fallback keeps the
-        // route valid; the detail view's onMounted `setView` aligns the list
-        // so the breadcrumb still reads.
+    fn picks_tracked_view_when_the_pull_request_doesnt_involve_the_account() {
         let conn = fresh_db();
         seed_pr(&conn, 100, 42);
+        seed_relation(&conn, 100, 0, 0, 0, None);
 
         let meta = resolve_pr_route_metadata(&conn, 1, 100).expect("resolved");
 
-        assert_eq!(meta.view, "authored");
+        assert_eq!(meta.view, "tracked");
     }
 
     #[test]
@@ -636,43 +630,67 @@ mod tests {
         assert_eq!(m.view, "archive");
     }
 
-    /// The PR concerns both accounts, unless `gone` names the ones where it
-    /// stopped doing so.
-    fn shared_pr(gone: &str) -> Connection {
+    /// A PR in a repository that both accounts have, with a relation for each.
+    fn shared_pr(flags: [(i64, i64); 2]) -> Connection {
         let conn = fresh_db();
         seed_account(&conn, 1, "github.com", "alice");
         seed_account(&conn, 2, "github.com", "bob");
         seed_repo(&conn, 10, 1, "owner", "web");
         seed_pr_only(&conn, 100, 10, 42);
-        seed_relation_for(&conn, 1, 100, 1, 0, 0, None);
-        seed_relation_for(&conn, 2, 100, 0, 1, 0, None);
-        conn.execute_batch(&format!(
-            "UPDATE pull_request_viewer_relations SET gone_at = 1 WHERE account_id IN ({gone})"
-        ))
-        .unwrap();
+        for (account_id, (is_authored, is_review_requested)) in (1..).zip(flags) {
+            seed_relation_for(
+                &conn,
+                account_id,
+                100,
+                is_authored,
+                is_review_requested,
+                0,
+                None,
+            );
+        }
         conn
+    }
+
+    fn mark_gone(conn: &Connection, account_id: i64) {
+        conn.execute(
+            "UPDATE pull_request_viewer_relations
+                SET is_authored = 0, is_review_requested = 0, gone_at = 1
+              WHERE account_id = ?1",
+            params![account_id],
+        )
+        .unwrap();
     }
 
     #[test]
     fn pr_lookup_prefers_the_account_that_was_asked_for() {
-        for (gone, asked_for, expected) in [
-            ("", None, (1, "authored")),
-            ("", Some(2), (2, "assigned")),
-            ("2", Some(2), (1, "authored")),
+        const AUTHORED: (i64, i64) = (1, 0);
+        const ASSIGNED: (i64, i64) = (0, 1);
+        const TRACKED: (i64, i64) = (0, 0);
+        for (flags, asked_for, expected) in [
+            ([AUTHORED, ASSIGNED], None, (1, "authored")),
+            ([AUTHORED, ASSIGNED], Some(2), (2, "assigned")),
+            ([TRACKED, ASSIGNED], None, (2, "assigned")),
+            ([TRACKED, ASSIGNED], Some(1), (1, "tracked")),
         ] {
-            let conn = shared_pr(gone);
+            let conn = shared_pr(flags);
 
             let m = resolve_pr_by_coordinates(&conn, "github.com", "owner", "web", 42, asked_for)
                 .expect("resolved");
 
-            assert_eq!((m.account_id, m.view), expected, "gone for: {gone:?}");
+            assert_eq!((m.account_id, m.view), expected, "asked for {asked_for:?}");
         }
     }
 
     #[test]
-    fn pr_lookup_does_not_find_a_pull_request_that_no_view_shows() {
-        let conn = shared_pr("1, 2");
-        let look_up = || resolve_pr_by_coordinates(&conn, "github.com", "owner", "web", 42, None);
+    fn pr_lookup_only_finds_a_pull_request_that_is_gone_in_the_archive() {
+        let conn = shared_pr([(1, 0), (0, 1)]);
+        let look_up =
+            || resolve_pr_by_coordinates(&conn, "github.com", "owner", "web", 42, Some(2));
+        mark_gone(&conn, 2);
+        let m = look_up().expect("resolved");
+        assert_eq!((m.account_id, m.view), (1, "authored"));
+
+        mark_gone(&conn, 1);
         assert!(matches!(
             look_up(),
             Err(rusqlite::Error::QueryReturnedNoRows)

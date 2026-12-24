@@ -27,7 +27,7 @@ import { useTauriListener } from "@/composables/useTauriListener";
 
 export type ActivityLevel = "info" | "warn" | "error";
 
-export type SyncPhaseLabel = "discovery" | "enrichment" | "pruning";
+export type SyncPhaseLabel = "discovery" | "enrichment" | "tracked" | "pruning";
 
 export type ActivityKind =
   | { readonly kind: "cycle_started" }
@@ -52,6 +52,17 @@ export type ActivityKind =
        */
       readonly kind: "pr_failed";
       readonly number: number;
+      readonly owner: string;
+      readonly name: string;
+      readonly url: string;
+      readonly error_message: string;
+    }
+  | {
+      /**
+       * The open PRs of a tracked repository couldn't be listed (issue #489).
+       * It keeps the ones it had, and the next cycle tries again.
+       */
+      readonly kind: "repo_failed";
       readonly owner: string;
       readonly name: string;
       readonly url: string;
@@ -127,6 +138,8 @@ export function phaseLabelFor(event: ActivityEvent, login: string | null): strin
           return login ? `Discovering for ${login}` : "Discovering";
         case "enrichment":
           return "Fetching detail";
+        case "tracked":
+          return "Listing tracked repositories";
         case "pruning":
           return "Pruning";
       }
@@ -141,6 +154,7 @@ export function phaseLabelFor(event: ActivityEvent, login: string | null): strin
     case "pr_fetched":
       return `Fetching detail (#${event.number})`;
     case "pr_failed":
+    case "repo_failed":
     case "pr_detail_empty":
       // Diagnostic events - the cycle is still in flight, but the ticker
       // doesn't need to chase per-PR misses. The activity panel surfaces
@@ -168,6 +182,7 @@ export function isActiveCycleEvent(event: ActivityEvent): boolean {
     case "phase_progress":
     case "pr_fetched":
     case "pr_failed":
+    case "repo_failed":
     case "pr_detail_empty":
     case "phase_completed":
       return true;

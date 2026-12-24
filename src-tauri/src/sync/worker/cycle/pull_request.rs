@@ -47,8 +47,8 @@ pub(super) async fn sync(
     };
     let events = fetch_timeline(client, pr).await?;
 
-    // Still open, so the searches don't return it because it has nothing to do
-    // with the account any more, or because they missed it.
+    // Still open, so GitHub doesn't return it because it has nothing to do with
+    // the account any more, or because it was missed or past the limit.
     let is_gone = !pr.found && detail.state == "OPEN";
     if is_gone {
         mark_gone(&ctx.db, account.id, pr.id)?;
@@ -120,7 +120,8 @@ async fn fetch_timeline(
 
 /// The pull request doesn't concern this account any more, as far as this sync
 /// can tell. What the user has read and archived stays, because a search that
-/// missed it returns it again the next time. It's fetched again then.
+/// missed it returns it again the next time, and if the account tracks the
+/// repository, listing that does. It's fetched again then.
 fn mark_gone(db: &DbHandle, account_id: AccountId, pr_id: i64) -> rusqlite::Result<()> {
     lock_db(db)?.execute(
         "UPDATE pull_request_viewer_relations

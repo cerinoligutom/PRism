@@ -9,9 +9,9 @@ interface Props {
   counts: FilterChipCounts | null;
   /** Set of currently active chip keys. Multi-select; composes as AND. */
   active: ReadonlySet<ChipKey>;
-  /** Disable chip interaction while the dashboard / sync worker is fetching.
-   * Active chips stay visible so the user can see the current filter, but
-   * clicks are blocked to prevent toggling against stale counts. */
+  /** Disable chip interaction while the dashboard is loading its list. Active
+   * chips stay visible so the user can see the current filter, but clicks are
+   * blocked to prevent toggling against stale counts. */
   disabled?: boolean;
 }
 

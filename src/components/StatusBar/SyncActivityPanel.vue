@@ -196,9 +196,15 @@ function levelLabel(level: ActivityLevel): string {
   }
 }
 
-function prUrlFor(event: ActivityEvent): string | null {
-  if (event.kind === "pr_fetched" || event.kind === "pr_failed") return event.url;
-  return null;
+function urlFor(event: ActivityEvent): string | null {
+  switch (event.kind) {
+    case "pr_fetched":
+    case "pr_failed":
+    case "repo_failed":
+      return event.url;
+    default:
+      return null;
+  }
 }
 
 async function openExternal(url: string): Promise<void> {
@@ -372,11 +378,11 @@ function rowClass(event: ActivityEvent): string[] {
           </p>
         </div>
         <button
-          v-if="prUrlFor(event) !== null"
+          v-if="urlFor(event) !== null"
           type="button"
           class="activity-row__deeplink"
           aria-label="Open on GitHub"
-          @click="openExternal(prUrlFor(event) as string)"
+          @click="openExternal(urlFor(event) as string)"
         >
           ↗
         </button>

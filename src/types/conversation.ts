@@ -180,8 +180,12 @@ export interface IssueComment {
 
 export interface HydratedConversation {
   readonly pull_request_id: number;
-  /** The accounts that the PR concerns, whatever its state. */
+  /** The accounts that the PR concerns, whatever its state, or the ones that
+   * only track its repository if there are none. */
   readonly account_ids: readonly number[];
+  /** False until a sync has fetched the PR for the first time, so there may be
+   * more to it than the empty lists say. */
+  readonly is_fetched: boolean;
   readonly threads: readonly PullRequestThread[];
   readonly thread_comments: readonly ThreadComment[];
   readonly issue_comments: readonly IssueComment[];

@@ -2,7 +2,8 @@
 
 use crate::db::{lock_db, DbHandle};
 use crate::triage::query::{
-    archive_retention_sweep, auto_archive_sweep, delete_unrelated, forget_gone,
+    archive_retention_sweep, auto_archive_sweep, delete_unrelated, delete_untracked_relations,
+    forget_gone,
 };
 
 /// Archive what ended long enough ago and delete what's no longer needed.
@@ -25,6 +26,7 @@ fn sweep(db: &DbHandle) -> rusqlite::Result<usize> {
     )?;
     let archived = auto_archive_sweep(&tx, days)?;
     forget_gone(&tx)?;
+    delete_untracked_relations(&tx)?;
     let deleted = archive_retention_sweep(&tx, days)? + delete_unrelated(&tx)?;
     tx.commit()?;
     tracing::info!(days, archived, deleted, "sync sweeps complete");

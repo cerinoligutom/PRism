@@ -39,10 +39,8 @@ pub(super) fn recompute_attention(
 ) -> Result<Vec<NotificationTrigger>, rusqlite::Error> {
     let account_id = account_id as i64;
 
-    // Viewer (login, host). The relation row may not exist on this account
-    // (Team-view path where the active account has no discovered relation to
-    // the PR); in that case the UPDATE matches zero rows and this is a clean
-    // no-op.
+    // Viewer (login, host). The relation row may not exist on this account; in
+    // that case the UPDATE matches zero rows and this is a clean no-op.
     let viewer: Option<(String, String)> = tx
         .query_row(
             "SELECT login, host FROM accounts WHERE id = ?1",

@@ -11,6 +11,7 @@ use crate::sync::activity::{
 };
 
 use super::queue::QueuedPr;
+use super::tracked::TrackedRepo;
 use super::WorkerContext;
 
 /// User-facing phase label. Mirrors the chip ticker's wording in
@@ -21,6 +22,7 @@ fn phase_display_label(phase: SyncPhaseLabel) -> &'static str {
     match phase {
         SyncPhaseLabel::Discovery => "Discovering",
         SyncPhaseLabel::Enrichment => "Fetching detail",
+        SyncPhaseLabel::Tracked => "Listing tracked repositories",
         SyncPhaseLabel::Pruning => "Pruning",
     }
 }
@@ -30,6 +32,7 @@ fn phase_completed_label(phase: SyncPhaseLabel) -> &'static str {
     match phase {
         SyncPhaseLabel::Discovery => "Discovery",
         SyncPhaseLabel::Enrichment => "Detail fetch",
+        SyncPhaseLabel::Tracked => "Tracked repositories",
         SyncPhaseLabel::Pruning => "Pruning",
     }
 }
@@ -56,8 +59,7 @@ pub(super) fn emit_activity_phase_started(
 ) {
     let message = match phase {
         SyncPhaseLabel::Discovery => format!("Discovering for {}", account.login),
-        SyncPhaseLabel::Enrichment => "Fetching detail".to_string(),
-        SyncPhaseLabel::Pruning => "Pruning".to_string(),
+        _ => phase_display_label(phase).to_string(),
     };
     record_activity(
         &ctx.activity,
@@ -153,6 +155,40 @@ pub(super) fn emit_activity_pr_failed(
                 error_message: error_message.clone(),
             },
             format!("Couldn't sync {owner}/{name}#{number}: {error_message}"),
+        )
+        .build(),
+    );
+}
+
+/// A tracked repository couldn't be listed and the sync goes on without it.
+pub(super) fn emit_activity_repo_failed(
+    ctx: &WorkerContext,
+    account: &Account,
+    repo: &TrackedRepo,
+    error_message: &str,
+) {
+    let TrackedRepo { owner, name, .. } = repo;
+    tracing::warn!(
+        account_id = account.id,
+        %owner,
+        %name,
+        error_message,
+        "couldn't list a tracked repository"
+    );
+    let error_message = super::super::short_error_message(error_message);
+    record_activity(
+        &ctx.activity,
+        ctx.emit.as_ref(),
+        ActivityEventBuilder::new(
+            ActivityLevel::Warn,
+            Some(account.id),
+            ActivityKind::RepoFailed {
+                owner: owner.clone(),
+                name: name.clone(),
+                url: format!("https://github.com/{owner}/{name}/pulls"),
+                error_message: error_message.clone(),
+            },
+            format!("Couldn't list {owner}/{name}: {error_message}"),
         )
         .build(),
     );

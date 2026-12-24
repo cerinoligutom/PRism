@@ -8,10 +8,10 @@
 //! - Authored / Assigned / Watching read from `pull_request_viewer_relations`
 //!   gated by the matching flag column (each flag has a partial index).
 //! - Tracked reads the same table, gated by whether the relation's account
-//!   tracks the PR's repo.
+//!   tracks the PR's repo (ADR 0036).
 //!
 //! All four leave out the relations that the account archived (ADR 0018) and
-//! those of PRs that stopped concerning it (ADR 0035).
+//! those that are gone (ADR 0035).
 //!
 //! `account_id = None` returns the dedupe-and-merge union across every
 //! account (ADR 0016). The views GROUP BY `pr.id` so a PR authored by account

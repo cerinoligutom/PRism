@@ -1,6 +1,6 @@
 //! GraphQL query strings and response types.
 //!
-//! Four queries ship in v1:
+//! Five queries ship in v1:
 //!
 //! 1. `PR_DETAIL_QUERY` - full PR shape with review-thread resolution state,
 //!    comment bodies (text + HTML + diff hunk), and issue-comment bodies. Sync
@@ -13,9 +13,13 @@
 //!    PRs (ADR 0009).
 //! 4. `PR_REFRESH_QUERY` - what changes on a PR without moving its `updatedAt`,
 //!    for many PRs at once (ADR 0035).
+//! 5. `open_prs_query` - the open PRs of several repositories at once, for the
+//!    Tracked view (ADR 0036).
 //!
 //! The query strings are deliberately verbose rather than fragment-heavy to keep
 //! the request body diffable in tests and easy to inspect in fixture files.
+
+use std::fmt::Write;
 
 use serde::{de, Deserialize, Deserializer};
 
@@ -230,6 +234,57 @@ query RefreshPrs($ids: [ID!]!) {
         }
       }
       reviewThreads(first: 100) { nodes { id isResolved } }
+    }
+  }
+}
+"#;
+
+/// A page of the open pull requests of `count` repositories, most recently
+/// updated first. GraphQL can't look up several repositories by name, so each
+/// one is a field of its own: `repo0` with the variables `$owner0`, `$name0` and
+/// `$after0`, then `repo1`, and so on.
+pub fn open_prs_query(count: usize) -> String {
+    let mut variables = String::new();
+    let mut repositories = String::new();
+    for i in 0..count {
+        let _ = write!(
+            variables,
+            "$owner{i}: String!, $name{i}: String!, $after{i}: String, "
+        );
+        let _ = write!(
+            repositories,
+            "
+  repo{i}: repository(owner: $owner{i}, name: $name{i}) {{
+    pullRequests(states: OPEN, first: 50, after: $after{i}, orderBy: {{field: UPDATED_AT, direction: DESC}}) {{
+      ...OpenPrs
+    }}
+  }}"
+        );
+    }
+    format!("query ListOpenPrs({variables}) {{{repositories}\n}}\n{OPEN_PRS_FRAGMENT}")
+}
+
+const OPEN_PRS_FRAGMENT: &str = r#"
+fragment OpenPrs on PullRequestConnection {
+  pageInfo { hasNextPage endCursor }
+  nodes {
+    id
+    fullDatabaseId
+    number
+    title
+    url
+    state
+    isDraft
+    createdAt
+    updatedAt
+    author { login avatarUrl }
+    baseRefName
+    headRefName
+    repository {
+      databaseId
+      owner { login }
+      name
+      isPrivate
     }
   }
 }
@@ -766,6 +821,20 @@ pub struct DiscoveryRepository {
     pub owner: Actor,
     pub name: String,
     pub is_private: bool,
+}
+
+/// A repository in the answer to [`open_prs_query`].
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenPrsRepository {
+    pub pull_requests: OpenPrsPage,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenPrsPage {
+    pub page_info: PageInfo,
+    pub nodes: Vec<Option<DiscoveryPullRequest>>,
 }
 
 impl DiscoveryRepository {

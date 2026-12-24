@@ -5,7 +5,7 @@
 //! cache readers: synchronous DB queries that return whatever the most recent
 //! sync cycle wrote. See `docs/contracts/conversation-depth.md` for the shape.
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Runtime, State};
 use thiserror::Error;
@@ -17,6 +17,7 @@ use crate::conversation::types::{
 use crate::db::DbHandle;
 use crate::notify::refresh_from_db as refresh_badge_from_db;
 use crate::sync::DASHBOARD_REFRESH_EVENT;
+use crate::triage::query::CONCERNS_ACCOUNT;
 
 /// User-facing error shape for `conversation::*` commands. Internal failures
 /// (lock poison, rusqlite errors) fold into a single opaque variant so
@@ -312,14 +313,17 @@ fn build_hydrated(
     conn: &Connection,
     pull_request_id: i64,
 ) -> Result<Option<HydratedConversation>, rusqlite::Error> {
-    let exists: bool = conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM pull_requests WHERE id = ?1)",
-        params![pull_request_id],
-        |row| row.get(0),
-    )?;
-    if !exists {
+    // Only fetching a PR fills in how many files it changes.
+    let is_fetched = conn
+        .query_row(
+            "SELECT changed_files IS NOT NULL FROM pull_requests WHERE id = ?1",
+            params![pull_request_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(is_fetched) = is_fetched else {
         return Ok(None);
-    }
+    };
     let account_ids = accounts_concerned(conn, pull_request_id)?;
     let threads = threads_as_seen_by(conn, pull_request_id, &account_ids)?;
     let thread_comments = query::list_thread_comments(conn, pull_request_id)?;
@@ -329,6 +333,7 @@ fn build_hydrated(
     Ok(Some(HydratedConversation {
         pull_request_id,
         account_ids,
+        is_fetched,
         threads,
         thread_comments,
         issue_comments,
@@ -346,13 +351,21 @@ fn relation_owners(conn: &Connection, pull_request_id: i64) -> rusqlite::Result<
     owners.collect()
 }
 
-/// The accounts that the PR still concerns (ADR 0035).
+/// The accounts that the PR still concerns (ADR 0035), or if there are none, the
+/// ones that only track its repository (ADR 0036). Those would keep a thread
+/// unread that the others have dealt with.
 fn accounts_concerned(conn: &Connection, pull_request_id: i64) -> rusqlite::Result<Vec<i64>> {
-    let mut stmt = conn.prepare(
-        "SELECT account_id FROM pull_request_viewer_relations
-          WHERE pull_request_id = ?1 AND gone_at IS NULL
-          ORDER BY account_id",
-    )?;
+    let mut stmt = conn.prepare(&format!(
+        "SELECT rel.account_id FROM pull_request_viewer_relations rel
+          WHERE rel.pull_request_id = ?1
+            AND rel.gone_at IS NULL
+            AND {CONCERNS_ACCOUNT} = (
+                SELECT MAX({CONCERNS_ACCOUNT})
+                  FROM pull_request_viewer_relations rel
+                 WHERE rel.pull_request_id = ?1
+            )
+          ORDER BY rel.account_id"
+    ))?;
     let accounts = stmt.query_map(params![pull_request_id], |row| row.get(0))?;
     accounts.collect()
 }
@@ -379,7 +392,6 @@ fn threads_as_seen_by(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rusqlite::OptionalExtension;
     use std::sync::{Arc, Mutex};
 
     fn seed_two_unit_pr() -> DbHandle {
@@ -450,6 +462,18 @@ mod tests {
     }
 
     #[test]
+    fn a_conversation_says_whether_it_has_been_fetched() {
+        let db = seed_two_unit_pr();
+        assert!(!hydrated_response(&db, 100).unwrap().is_fetched);
+
+        db.lock()
+            .unwrap()
+            .execute_batch("UPDATE pull_requests SET changed_files = 3")
+            .unwrap();
+        assert!(hydrated_response(&db, 100).unwrap().is_fetched);
+    }
+
+    #[test]
     fn a_thread_is_unread_until_every_account_has_seen_it() {
         let db = seed_shared_pr();
         for (account_id, is_unread) in [(1, true), (2, false)] {
@@ -473,6 +497,20 @@ mod tests {
         let result = hydrated_response(&db, 999);
 
         assert!(matches!(result, Err(ConversationCommandError::NotFound)));
+    }
+
+    #[test]
+    fn an_account_that_only_tracks_the_repository_waits_for_the_ones_it_concerns() {
+        let db = seed_shared_pr();
+        assert_eq!(hydrated_response(&db, 100).unwrap().account_ids, [1, 2]);
+
+        db.lock()
+            .unwrap()
+            .execute_batch(
+                "UPDATE pull_request_viewer_relations SET is_involved = 1 WHERE account_id = 2",
+            )
+            .unwrap();
+        assert_eq!(hydrated_response(&db, 100).unwrap().account_ids, [2]);
     }
 
     fn read_thread_seen(db: &DbHandle, node_id: &str) -> Option<i64> {

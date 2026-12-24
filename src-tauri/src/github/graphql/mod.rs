@@ -7,10 +7,10 @@
 pub mod client;
 pub mod queries;
 
-pub use client::{PrCoord, TimelinePage};
+pub use client::{PrCoord, RepoPage, TimelinePage};
 pub use queries::{
     Actor, DiscoveryData, DiscoveryNode, DiscoveryPullRequest, DiscoveryRepository,
-    DiscoverySearch, IssueCommentConnection, IssueCommentNode, PageInfo, PrCommit,
+    DiscoverySearch, IssueCommentConnection, IssueCommentNode, OpenPrsPage, PageInfo, PrCommit,
     PrCommitConnection, PrCommitNode, PrDetailData, PrRefreshData, PrTimelineData,
     PullRequestDetail, PullRequestRefresh, PullRequestReviewConnection, PullRequestReviewNode,
     PullRequestTimeline, RequestedReviewer, ReviewCommentConnection, ReviewCommentNode,

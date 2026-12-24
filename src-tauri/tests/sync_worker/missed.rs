@@ -46,32 +46,42 @@ fn assert_dealt_with(world: &World, bob: &Account, numbers: &[i64]) {
 
 #[tokio::test]
 async fn losing_access_for_a_while_changes_nothing_for_the_user() {
-    let (world, bob) = dealt_with(vec![pull(42, "alice")], 42).await;
-    let mut taken_away = None;
-    world
-        .github
-        .change(42, |pull| taken_away = Some(pull.clone()));
+    for is_tracked in [false, true] {
+        let (world, bob) = dealt_with(vec![pull(42, "alice")], 42).await;
+        if is_tracked {
+            world.track(&bob, 100, "repo");
+        }
+        let mut taken_away = None;
+        world
+            .github
+            .change(42, |pull| taken_away = Some(pull.clone()));
 
-    world.github.hide(42);
-    world.sync(&bob).await;
-    world.github.open(taken_away.unwrap());
-    world.sync(&bob).await;
+        world.github.hide(42);
+        world.sync(&bob).await;
+        world.github.open(taken_away.unwrap());
+        world.sync(&bob).await;
 
-    assert_dealt_with(&world, &bob, &[42]);
+        assert_dealt_with(&world, &bob, &[42]);
+    }
 }
 
 #[tokio::test]
 async fn results_that_leave_it_out_once_change_nothing_for_the_user() {
-    let (world, bob) = dealt_with(vec![pull(42, "alice")], 42).await;
+    for is_tracked in [false, true] {
+        let (world, bob) = dealt_with(vec![pull(42, "alice")], 42).await;
+        if is_tracked {
+            world.track(&bob, 100, "repo");
+        }
 
-    world.github.change(42, |pull| pull.involved.clear());
-    world.sync(&bob).await;
-    world
-        .github
-        .change(42, |pull| pull.involved.push("bob".into()));
-    world.sync(&bob).await;
+        world.github.change(42, |pull| pull.involved.clear());
+        world.sync(&bob).await;
+        world
+            .github
+            .change(42, |pull| pull.involved.push("bob".into()));
+        world.sync(&bob).await;
 
-    assert_dealt_with(&world, &bob, &[42]);
+        assert_dealt_with(&world, &bob, &[42]);
+    }
 }
 
 /// Sixty pull requests, which makes two pages. Number 51 is the first of the
@@ -120,16 +130,13 @@ async fn a_push_between_two_pages_of_results_changes_nothing_for_the_user() {
     assert_dealt_with(&world, &bob, &everything);
 }
 
-/// Alice asked Bob for a review, in a repository he tracks.
+/// Alice asked Bob for a review.
 async fn requested_review() -> (World, Account) {
     let world = World::new().await;
     let bob = world.sign_in(2, "bob");
     world.github.open(pull(42, "alice").asks("bob"));
     world.sync(&bob).await;
-    world.execute("UPDATE repos SET is_tracked = 1");
-    for view in [Assigned, Tracked] {
-        assert_eq!(world.numbers(view, &bob), [42], "{view:?}");
-    }
+    assert_eq!(world.numbers(Assigned, &bob), [42]);
     world.github.take_calls();
     (world, bob)
 }
@@ -141,10 +148,15 @@ fn withdraw_request(world: &World) {
 
 #[tokio::test]
 async fn it_leaves_every_open_view_and_count() {
-    let ways: [fn(&World); 2] = [withdraw_request, |world| world.github.hide(42)];
-    for leave in ways {
+    for is_tracked in [false, true] {
         let (world, bob) = requested_review().await;
-        leave(&world);
+        if is_tracked {
+            // Tracked would go on listing it for as long as it's open.
+            world.track(&bob, 100, "repo");
+            world.github.hide(42);
+        } else {
+            withdraw_request(&world);
+        }
         assert_eq!(world.sync(&bob).await, CycleOutcome::Completed);
 
         let conn = world.prism.db.lock().unwrap();

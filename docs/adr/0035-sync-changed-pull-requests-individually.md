@@ -136,7 +136,7 @@ The list of requested reviewers doesn't say since when somebody has been in it, 
 - PRism now asks for `fullDatabaseId`, because GitHub is removing `databaseId` from pull requests and review comments. It's the same number.
 - Between closing and archiving, a pull request is in none of the views. That's 30 days by default (ADR 0018).
 - The per-check detail in ADR 0030 hasn't been built. When it is, the refresh has to write it too.
-- [#489](https://github.com/cerinoligutom/PRism/issues/489) lists the open pull requests of tracked repositories, which ADR 0009 describes and nothing does yet.
+- ADR [0036](0036-list-tracked-repositories-with-graphql.md) adds the open pull requests of tracked repositories, which ADR 0009 describes and nothing listed so far.
 
 ## References
 

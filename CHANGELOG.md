@@ -32,6 +32,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - Clicking a notification about a review thread, on the desktop or in the inbox, opens the PR at that thread (#437).
 - "Mark seen" on each thread, and "Mark all seen" on the Comments and Reviews tabs. Expanding a thread, staying on either tab for about a second, or arriving from a notification does the same (#437, #456).
 - Notifications when your review is requested, when changes are requested on your PR (#450), and when a review @-mentions you (#456).
+- Tracked lists every open PR in the repositories you track, including the ones that don't involve you, up to 200 per repository. You can read and archive them like any other PR, they don't notify you, and they go when they're merged or closed. Lists with hundreds of PRs open as quickly as short ones (#489).
 
 ### Changed
 
@@ -46,6 +47,8 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - The app icon badge counts PRs that need you instead of unread PRs (#432).
 - A single "Notify when a PR needs me" toggle replaces the separate attention and mention toggles (#435).
 - Opening a PR no longer clears its conversations. They stay lit until you reply, the thread is resolved, or you mark them seen. Review requests and requested changes do clear when you open the PR, and light up again on a newer one (#428, #456).
+- Filter chips, "Archive selected", and the `E` shortcut keep working while PRism syncs (#489).
+- "Open all" asks first when it would open more than 15 tabs (#489).
 - Connect accounts with "Sign in with GitHub" instead of a Personal Access Token. PRism shows a short code to enter on GitHub, then keeps itself signed in. Accounts you added with a token keep working until GitHub rejects it, and signing in again keeps their read and archive state (#476).
 - Building from source now needs Node 26 and pnpm 12 or later, and Linux builds need glibc 2.39 or later (#478).
 
