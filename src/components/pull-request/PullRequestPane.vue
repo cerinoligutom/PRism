@@ -3,10 +3,13 @@ import { computed, nextTick, onBeforeUnmount, onUpdated, ref } from "vue";
 import { ExternalLink } from "@lucide/vue";
 
 import type { Ask, PullRequestKey, Row } from "@/api/types";
+import AskIcon from "@/components/ui/AskIcon.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import { useNowSeconds } from "@/composables/useNowSeconds";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
+import { useRowActions } from "@/composables/useRowActions";
 import { waitingLine } from "@/lib/asks";
+import { keyText } from "@/lib/keys";
 import {
   askItemsForDetail,
   groupThreads,
@@ -14,7 +17,6 @@ import {
 } from "@/lib/pullRequestAsks";
 import { buildTimeline } from "@/lib/pullRequestTimeline";
 import { useInboxStore } from "@/stores/inbox";
-import AskIcon from "./AskIcon.vue";
 import ChecksBlock from "./ChecksBlock.vue";
 import DiscussionAskCard from "./DiscussionAskCard.vue";
 import DiscussionBlock from "./DiscussionBlock.vue";
@@ -42,6 +44,7 @@ const props = defineProps<{
 
 const inbox = useInboxStore();
 const open = useOpenPullRequest();
+const rowActions = useRowActions();
 const now = useNowSeconds();
 
 const doneEntries = ref<ReadonlyMap<string, DoneAskEntry>>(new Map());
@@ -187,12 +190,8 @@ async function onUndo(askKey: string): Promise<void> {
   }
 }
 
-async function toggleArchive(): Promise<void> {
-  if (archived.value) {
-    await inbox.unarchive([props.pullRequest]);
-    return;
-  }
-  if (await inbox.archive([props.pullRequest])) await open.close();
+function onArchive(): void {
+  void rowActions.archiveRow(props.pullRequest, archived.value);
 }
 
 function closePane(): void {
@@ -213,11 +212,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <aside class="detail" aria-label="Pull request">
+  <aside
+    class="detail"
+    aria-label="Pull request"
+    :data-row-key="keyText(props.pullRequest)"
+    :data-row-url="shownRow?.url ?? null"
+  >
     <PaneBar
       :row="shownRow"
       :archived="archived"
-      @archive="toggleArchive"
+      @archive="onArchive"
       @close="closePane"
     />
 
@@ -368,24 +372,9 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon--xs {
-  width: 12px;
-  height: 12px;
-  stroke-width: 2.5;
-}
 
 .detail {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -393,6 +382,18 @@ onBeforeUnmount(() => {
   border-left: 1px solid var(--border-2);
   background: var(--bg-1);
   container: detail / inline-size;
+}
+
+.detail:has(.detail__scroll:focus-visible)::after {
+  content: "";
+  position: absolute;
+  top: 52px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 4;
 }
 
 .detail__scroll {
@@ -407,8 +408,7 @@ onBeforeUnmount(() => {
 }
 
 .detail__scroll:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: -2px;
+  outline: none;
 }
 
 .pane-error {

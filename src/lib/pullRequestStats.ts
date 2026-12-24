@@ -1,5 +1,5 @@
 import type { Stats } from "@/api/types";
-import { formatRelativeAgo } from "./format";
+import { formatNumber, formatRelativeAgo } from "./format";
 
 export interface FactTile {
   readonly id: "threads" | "oldest" | "answer" | "first_review";
@@ -43,7 +43,12 @@ export function factTiles(stats: Stats, now: number): readonly FactTile[] {
   const openThreads = Math.max(0, stats.threads - stats.threads_resolved);
   const threads: FactTile =
     stats.threads > 0
-      ? { id: "threads", value: String(openThreads), note: `of ${stats.threads} open`, label: "Threads" }
+      ? {
+          id: "threads",
+          value: formatNumber(openThreads),
+          note: `of ${formatNumber(stats.threads)} open`,
+          label: "Threads",
+        }
       : { id: "threads", value: null, note: null, label: "No threads yet" };
   const oldest: FactTile =
     stats.oldest_open_thread_at !== null
@@ -82,7 +87,7 @@ export function activitySummary(stats: Stats, now: number): ActivitySummary {
   const last = formatRelativeAgo(stats.last_activity_at, now);
   const ending = last === "now" ? "the last one was just now" : `the last one ${last}`;
   const peopleWord = people === 1 ? "person" : "people";
-  const line = `${comments} ${plural(comments, "comment")} and ${stats.reviews} ${plural(stats.reviews, "review")} by ${people} ${peopleWord}, ${ending}`;
-  const tooltip = `${stats.thread_comments} in threads, ${stats.general_comments} in the discussion, ${stats.review_summaries} with reviews`;
+  const line = `${formatNumber(comments)} ${plural(comments, "comment")} and ${formatNumber(stats.reviews)} ${plural(stats.reviews, "review")} by ${formatNumber(people)} ${peopleWord}, ${ending}`;
+  const tooltip = `${formatNumber(stats.thread_comments)} in threads, ${formatNumber(stats.general_comments)} in the discussion, ${formatNumber(stats.review_summaries)} with reviews`;
   return { line, tooltip, participants: stats.participants.slice(0, 6) };
 }

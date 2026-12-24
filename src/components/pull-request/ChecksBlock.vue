@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { Check, ChevronDown, ChevronRight, LoaderCircle, X } from "@lucide/vue";
 
 import type { CheckRun } from "@/api/types";
+import { formatNumber } from "@/lib/format";
 import { groupChecks, type CheckView } from "@/lib/pullRequestAsks";
 import { openExternal } from "./openExternal";
 
@@ -61,7 +62,7 @@ function openCheck(check: CheckRun): void {
         @click="passedOpen = !passedOpen"
       >
         <Check class="icon icon--sm c-approved" aria-hidden="true" />
-        <span class="check__label">{{ groups.passed.length }} passed</span>
+        <span class="check__label">{{ formatNumber(groups.passed.length) }} passed</span>
         <ChevronDown v-if="passedOpen" class="icon icon--xs check__chevron" aria-hidden="true" />
         <ChevronRight v-else class="icon icon--xs check__chevron" aria-hidden="true" />
       </button>
@@ -84,27 +85,6 @@ function openCheck(check: CheckRun): void {
 </template>
 
 <style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon--sm {
-  width: 14px;
-  height: 14px;
-}
-
-.icon--xs {
-  width: 12px;
-  height: 12px;
-  stroke-width: 2.5;
-}
 
 .block {
   margin-top: 22px;

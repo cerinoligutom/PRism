@@ -49,22 +49,6 @@ function progressInfo(progress: ReviewerProgress): { label: string; tone: string
 </template>
 
 <style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon--xs {
-  width: 12px;
-  height: 12px;
-  stroke-width: 2.5;
-}
 
 .block {
   margin-top: 22px;

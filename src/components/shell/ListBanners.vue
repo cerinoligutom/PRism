@@ -5,7 +5,7 @@ import { CircleAlert, Clock, CloudOff, EyeOff, ShieldAlert, WifiOff } from "@luc
 import { backend } from "@/api";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismCallout from "@/components/ui/PRismCallout.vue";
-import { formatClock } from "@/lib/format";
+import { syncProblemSentence, unreadableSentence } from "@/lib/syncText";
 import { useAccountsStore } from "@/stores/accounts";
 import { useSyncStore } from "@/stores/sync";
 import { useToastStore } from "@/stores/toast";
@@ -38,61 +38,32 @@ function latestSync(statuses: readonly { last_synced_at: number | null }[]): num
 const banner = computed<Banner | null>(() => {
   const main = sync.mainProblem;
   if (main !== null) {
-    switch (main.problem) {
-      case "signed_out": {
-        const account = accounts.accounts.find((item) =>
-          main.accountIds.includes(item.id),
-        );
-        return {
-          kind: "signed_out",
-          text:
-            account === undefined
-              ? "GitHub doesn't accept your sign-in any more."
-              : `GitHub doesn't accept ${account.login}'s sign-in any more.`,
-        };
-      }
-      case "offline": {
-        const at = latestSync(main.statuses);
-        return {
-          kind: "offline",
-          text:
-            at === null
-              ? "You're offline. PRism will try again soon."
-              : `You're offline. This is how it was at ${formatClock(at)}.`,
-        };
-      }
-      case "outage":
-        return {
-          kind: "outage",
-          text: "GitHub is having a problem. PRism will try again soon.",
-        };
-      case "rate_limited":
-        return {
-          kind: "rate_limited",
-          text:
-            main.resetsAt === null
-              ? "GitHub is limiting requests. PRism will try again soon."
-              : `GitHub is limiting requests. PRism will continue at ${formatClock(main.resetsAt)}.`,
-        };
-      case "keychain":
-        return {
-          kind: "keychain",
-          text: "PRism can't read its saved sign-ins from the system keychain. Unlock it and PRism will try again.",
-        };
-      case "unexpected":
-        return {
-          kind: "unexpected",
-          text: "Something went wrong while syncing. PRism will try again soon.",
-        };
-      default:
-        return null;
+    const problem = main.problem;
+    if (problem === "signed_out") {
+      const account = accounts.accounts.find((item) =>
+        main.accountIds.includes(item.id),
+      );
+      return {
+        kind: problem,
+        text: syncProblemSentence(problem, { login: account?.login ?? null }),
+      };
     }
+    if (problem === "offline") {
+      return {
+        kind: problem,
+        text: syncProblemSentence(problem, { lastSyncedAt: latestSync(main.statuses) }),
+      };
+    }
+    if (problem === "rate_limited") {
+      return {
+        kind: problem,
+        text: syncProblemSentence(problem, { resetsAt: main.resetsAt }),
+      };
+    }
+    return { kind: problem, text: syncProblemSentence(problem) };
   }
   if (sync.unreadable.length > 0) {
-    return {
-      kind: "unreadable",
-      text: `GitHub won't let PRism read ${sync.unreadable.join(", ")}.`,
-    };
+    return { kind: "unreadable", text: unreadableSentence(sync.unreadable) };
   }
   return null;
 });

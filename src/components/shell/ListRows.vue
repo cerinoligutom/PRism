@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Row } from "@/api/types";
+import type { PullRequestKey, Row } from "@/api/types";
 import InboxRow from "@/components/inbox/InboxRow.vue";
 import { useRowActions } from "@/composables/useRowActions";
 import { keyText } from "@/lib/keys";
@@ -16,6 +16,10 @@ const props = withDefaults(
 );
 
 const actions = useRowActions();
+
+function onArchive(key: PullRequestKey): void {
+  void actions.archiveRow(key, props.archived);
+}
 </script>
 
 <template>
@@ -30,8 +34,8 @@ const actions = useRowActions();
         @open="actions.openRow"
         @open-ask="actions.openAsk"
         @open-url="actions.openUrl"
-        @archive="actions.archiveRow"
-        @take-out="actions.takeOutRow"
+        @archive="onArchive"
+        @take-out="onArchive"
       />
     </li>
   </ul>

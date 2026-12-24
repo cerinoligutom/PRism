@@ -44,16 +44,3 @@ const icon = computed<Component>(() => ICONS[props.name]);
 <template>
   <component :is="icon" class="icon" aria-hidden="true" />
 </template>
-
-<style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-</style>

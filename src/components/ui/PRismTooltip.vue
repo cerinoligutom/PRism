@@ -21,7 +21,7 @@ interface Props {
   disabled?: boolean;
 }
 
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
   side: "top",
   align: "center",
   sideOffset: 6,
@@ -32,19 +32,20 @@ withDefaults(defineProps<Props>(), {
 </script>
 
 <template>
-  <TooltipProvider :delay-duration="delayDuration" :disable-hoverable-content="false">
-    <TooltipRoot :disabled="disabled">
-      <TooltipTrigger :as-child="asChild">
+  <slot v-if="props.disabled" />
+  <TooltipProvider v-else :delay-duration="props.delayDuration" :disable-hoverable-content="false">
+    <TooltipRoot>
+      <TooltipTrigger :as-child="props.asChild">
         <slot />
       </TooltipTrigger>
       <TooltipPortal>
         <TooltipContent
           class="prism-tooltip__content"
-          :side="side"
-          :align="align"
-          :side-offset="sideOffset"
+          :side="props.side"
+          :align="props.align"
+          :side-offset="props.sideOffset"
         >
-          <slot name="content">{{ text }}</slot>
+          <slot name="content">{{ props.text }}</slot>
           <TooltipArrow class="prism-tooltip__arrow" :width="10" :height="5" />
         </TooltipContent>
       </TooltipPortal>

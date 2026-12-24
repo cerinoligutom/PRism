@@ -117,8 +117,13 @@ describe("InboxRow", () => {
     const article = wrapper.get("article");
     expect(article.attributes("data-row-key")).toBe("1:PR_1");
     expect(article.attributes("data-row-url")).toBe("https://github.com/acme/web/pull/482");
-    expect(article.attributes("data-row-unravel")).toBe(unravelUrl(sampleRow()));
-    expect(article.attributes("data-row-done-ask")).toBe("a1");
+    expect(article.attributes("data-row-unravel")).toBeUndefined();
+    expect(article.attributes("data-row-done-ask")).toBeUndefined();
+  });
+
+  it("adds commas to large change counts", () => {
+    const wrapper = mountRow(sampleRow({ additions: 1290, deletions: 1022 }));
+    expect(wrapper.get(".row__meta").text()).toContain("+1,290 -1,022");
   });
 
   it("shows the first two asks and an N more button, or one inline when compact", async () => {
@@ -163,20 +168,30 @@ describe("InboxRow", () => {
     expect(wrapper.emitted("open-url")?.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("shows two labels at most, then +N with the other names", async () => {
+  it("renders every label whole without a +N badge and uses a first-line guard", () => {
     const wrapper = mountRow(sampleRow({ labels: LABELS }));
-    expect(wrapper.findAll(".label").map((item) => item.text())).toEqual([
-      "performance",
-      "frontend",
-    ]);
-    expect(wrapper.get(".row__more--wide").text()).toBe("+5");
-    expect(wrapper.get(".row__more--narrow").text()).toBe("+6");
-    expect(wrapper.findAllComponents(PRismTooltip)).toHaveLength(0);
+    expect(wrapper.findAll(".label").map((item) => item.text())).toEqual(
+      LABELS.map((label) => label.name),
+    );
+    expect(wrapper.find(".row__labels__guard").exists()).toBe(true);
+    expect(wrapper.find(".row__more").exists()).toBe(false);
+    expect(wrapper.find(".row__labels").text()).not.toContain("+");
+  });
 
-    await wrapper.get("article").trigger("mouseenter");
-    const texts = wrapper.findAllComponents(PRismTooltip).map((item) => item.props("text"));
-    expect(texts).toContain("backend, docs, dependencies, security, tests");
-    expect(texts).toContain("frontend, backend, docs, dependencies, security, tests");
+  it("gives each metadata part its own dot and keeps whole parts in a wrapping box", () => {
+    const wrapper = mountRow();
+    const parts = wrapper.findAll(".row__meta__part");
+    expect(parts).toHaveLength(4);
+    expect(wrapper.get(".row__meta__repo").text()).toContain("acme/web");
+    expect(wrapper.get(".row__meta__repo").text()).toContain("#482");
+    expect(wrapper.get(".row__meta__author").text()).toContain("you");
+    expect(wrapper.get(".row__meta__opened").text()).toContain("opened 3d ago");
+    expect(wrapper.get(".row__meta__size").text()).toContain("+847 -203");
+    for (const selector of [".row__meta__author", ".row__meta__opened", ".row__meta__size"]) {
+      expect(wrapper.get(selector).text().trim().startsWith("\u00b7")).toBe(true);
+    }
+    expect(wrapper.get(".row__meta__repo").text().trim().startsWith("\u00b7")).toBe(false);
+    expect(wrapper.find(".row__meta__parts").exists()).toBe(true);
   });
 
   it("shows what it waits for when there are no asks", () => {
@@ -208,7 +223,9 @@ describe("InboxRow", () => {
   it("mounts row tooltips only on hover or focus and fills them with detail", async () => {
     const wrapper = mountRow();
     expect(wrapper.find('button[aria-label="Open on GitHub"]').exists()).toBe(false);
-    expect(wrapper.findAllComponents(PRismTooltip)).toHaveLength(0);
+    const inactiveTooltips = wrapper.findAllComponents(PRismTooltip);
+    expect(inactiveTooltips.length).toBeGreaterThan(0);
+    expect(inactiveTooltips.every((item) => item.props("disabled") === true)).toBe(true);
 
     await wrapper.get("article").trigger("mouseenter");
     const buttons = wrapper.findAll(".row__action");
@@ -217,7 +234,10 @@ describe("InboxRow", () => {
       "Open on GitHub",
       "Archive",
     ]);
-    const texts = wrapper.findAllComponents(PRismTooltip).map((item) => item.props("text"));
+    const texts = wrapper
+      .findAllComponents(PRismTooltip)
+      .filter((item) => item.props("disabled") === false)
+      .map((item) => item.props("text"));
     expect(texts).toContain("Open on Unravel");
     expect(texts).toContain("Open on GitHub");
     expect(texts).toContain("Archive");

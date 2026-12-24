@@ -1,31 +1,19 @@
 <script setup lang="ts">
-import { computed, type Component } from "vue";
-import {
-  ArrowDownToLine,
-  AtSign,
-  CircleCheck,
-  CircleX,
-  Eye,
-  Hand,
-  Lock,
-  MessageSquare,
-  Pencil,
-  Reply,
-  TriangleAlert,
-  Users,
-} from "@lucide/vue";
+import { computed } from "vue";
 
 import type { Ask } from "@/api/types";
+import AskIcon from "@/components/ui/AskIcon.vue";
+import AskText from "@/components/ui/AskText.vue";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
-import { askLine, type AskIcon } from "@/lib/asks";
+import { askLine } from "@/lib/asks";
 import { formatExactTime } from "@/lib/format";
 
 const props = defineProps<{
   ask: Ask;
   baseBranch: string;
   now: number;
-  /** Only the hovered or focused row mounts the path tooltip. */
+  /** Only the hovered or focused row enables the path and time tooltips. */
   active: boolean;
 }>();
 
@@ -34,26 +22,9 @@ const emit = defineEmits<{
   "open-url": [url: string];
 }>();
 
-const ASK_ICONS: Record<AskIcon, Component> = {
-  "at-sign": AtSign,
-  reply: Reply,
-  "message-square": MessageSquare,
-  eye: Eye,
-  pencil: Pencil,
-  users: Users,
-  hand: Hand,
-  "circle-x": CircleX,
-  "triangle-alert": TriangleAlert,
-  "arrow-down-to-line": ArrowDownToLine,
-  lock: Lock,
-  "circle-check": CircleCheck,
-};
-
 const line = computed(() =>
   askLine(props.ask, { baseBranch: props.baseBranch, now: props.now }),
 );
-
-const icon = computed(() => ASK_ICONS[line.value.icon]);
 
 const ariaLabel = computed<string>(() => {
   const prefix = props.ask.is_new ? "New: " : "";
@@ -90,11 +61,7 @@ function onAuxClick(event: MouseEvent): void {
     @click="onClick"
     @auxclick.middle="onAuxClick"
   >
-    <component
-      :is="icon"
-      class="icon icon--sm ask__icon"
-      aria-hidden="true"
-    />
+    <AskIcon :name="line.icon" class="icon--sm ask__icon" />
     <PRismAvatar
       v-if="line.person !== null"
       class="ask__avatar"
@@ -103,32 +70,14 @@ function onAuxClick(event: MouseEvent): void {
       size="sm"
       :tooltip="null"
     />
-    <span class="ask__text">
-      <template v-for="(segment, index) in line.segments" :key="index">
-        <template v-if="index > 0">{{ " " }}</template>
-        <b v-if="segment.kind === 'strong'">{{ segment.text }}</b>
-        <PRismTooltip
-          v-else-if="
-            segment.kind === 'code' && segment.title !== undefined && props.active
-          "
-          :text="segment.title"
-          :as-child="true"
-        >
-          <code class="ask__code">{{ segment.text }}</code>
-        </PRismTooltip>
-        <code v-else-if="segment.kind === 'code'" class="ask__code">{{ segment.text }}</code>
-        <q v-else-if="segment.kind === 'quote'" class="ask__quote">{{ segment.text }}</q>
-        <template v-else>{{ segment.text }}</template>
-      </template>
-    </span>
+    <AskText class="ask__text" :segments="line.segments" :active="props.active" />
     <PRismTooltip
-      v-if="props.active"
       :text="formatExactTime(props.ask.at)"
+      :disabled="!props.active"
       :as-child="true"
     >
       <span class="ask__time">{{ line.time }}</span>
     </PRismTooltip>
-    <span v-else class="ask__time">{{ line.time }}</span>
     <span v-if="line.countLabel !== null" class="ask__count">{{ line.countLabel }}</span>
   </button>
 </template>
@@ -184,23 +133,6 @@ function onAuxClick(event: MouseEvent): void {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-faint);
-}
-
-.ask__text b {
-  font-weight: 600;
-  color: var(--text-strong);
-}
-
-.ask__code {
-  font-family: var(--font-mono);
-  font-size: var(--fs-11);
-  color: var(--text-mute);
-}
-
-.ask__quote {
-  color: var(--text);
-  quotes: none;
-  margin-left: 0.3em;
 }
 
 .ask__time {

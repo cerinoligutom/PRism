@@ -5,8 +5,10 @@ import { ChevronDown, ChevronUp, SlidersHorizontal } from "@lucide/vue";
 import type { Section, SectionSetting } from "@/api/types";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismCheckbox from "@/components/ui/PRismCheckbox.vue";
+import PRismSegmented from "@/components/ui/PRismSegmented.vue";
 import PRismPopover from "@/components/ui/PRismPopover.vue";
 import { sectionName } from "@/lib/sections";
+import { moveSection, setSectionVisible } from "@/lib/settingsChoices";
 import { useAppearanceStore, type Density } from "@/stores/appearance";
 import { useSettingsStore } from "@/stores/settings";
 
@@ -29,23 +31,15 @@ function saveSections(next: readonly SectionSetting[]): void {
 }
 
 function setVisible(section: Section, visible: boolean): void {
-  saveSections(
-    sections.value.map((setting) =>
-      setting.section === section ? { ...setting, visible } : { ...setting },
-    ),
-  );
+  saveSections(setSectionVisible(sections.value, section, visible));
 }
 
-function move(index: number, direction: -1 | 1): void {
-  const target = index + direction;
-  if (target < 0 || target >= sections.value.length) return;
-  const next = sections.value.map((setting) => ({ ...setting }));
-  const item = next[index];
-  const other = next[target];
-  if (item === undefined || other === undefined) return;
-  next[index] = other;
-  next[target] = item;
-  saveSections(next);
+function move(section: Section, direction: -1 | 1): void {
+  saveSections(moveSection(sections.value, section, direction));
+}
+
+function onDensityChange(value: string): void {
+  if (value === "comfortable" || value === "compact") appearance.setDensity(value);
 }
 </script>
 
@@ -58,18 +52,12 @@ function move(index: number, direction: -1 | 1): void {
       <div class="view-popover">
         <div class="view-popover__group">
           <div class="view-popover__title">Density</div>
-          <div class="segmented" role="group" aria-label="Density">
-            <button
-              v-for="option in DENSITIES"
-              :key="option.value"
-              type="button"
-              :class="{ active: appearance.density === option.value }"
-              :aria-pressed="appearance.density === option.value"
-              @click="appearance.setDensity(option.value)"
-            >
-              {{ option.label }}
-            </button>
-          </div>
+          <PRismSegmented
+            :model-value="appearance.density"
+            :options="DENSITIES"
+            aria-label="Density"
+            @update:model-value="onDensityChange"
+          />
         </div>
 
         <div v-if="props.showSections" class="view-popover__group">
@@ -91,7 +79,7 @@ function move(index: number, direction: -1 | 1): void {
                 class="view-popover__move"
                 :aria-label="`Move ${sectionName(setting.section)} up`"
                 :disabled="index === 0"
-                @click="move(index, -1)"
+                @click="move(setting.section, -1)"
               >
                 <ChevronUp class="view-popover__move-icon" aria-hidden="true" />
               </button>
@@ -100,7 +88,7 @@ function move(index: number, direction: -1 | 1): void {
                 class="view-popover__move"
                 :aria-label="`Move ${sectionName(setting.section)} down`"
                 :disabled="index === sections.length - 1"
-                @click="move(index, 1)"
+                @click="move(setting.section, 1)"
               >
                 <ChevronDown class="view-popover__move-icon" aria-hidden="true" />
               </button>

@@ -4,13 +4,8 @@ import { useRoute, useRouter } from "vue-router";
 import type { Group, ListName, Sort, View } from "@/api/types";
 import { asListName, listName } from "@/lib/lists";
 import { isSort } from "@/lib/query";
+import { copyQueryExcept, queryText } from "@/lib/routing";
 import { useSettingsStore } from "@/stores/settings";
-
-function queryText(value: unknown): string | null {
-  if (typeof value === "string") return value;
-  if (Array.isArray(value) && typeof value[0] === "string") return value[0];
-  return null;
-}
 
 export function useListViewRoute() {
   const route = useRoute();
@@ -65,14 +60,7 @@ export function useListViewRoute() {
     values: { q?: string; sort?: Sort; group?: Group },
     mode: "push" | "replace",
   ): void {
-    const next: Record<string, string | string[]> = {};
-    for (const [name, value] of Object.entries(route.query)) {
-      if (name === "q" || name === "sort" || name === "group") continue;
-      if (typeof value === "string") next[name] = value;
-      else if (Array.isArray(value)) {
-        next[name] = value.filter((item): item is string => typeof item === "string");
-      }
-    }
+    const next = copyQueryExcept(route.query, ["q", "sort", "group"]);
     next.q = values.q ?? queryValue.value;
     next.sort = values.sort ?? sortValue.value;
     next.group = values.group ?? groupValue.value;

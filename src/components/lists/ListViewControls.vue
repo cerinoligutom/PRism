@@ -7,6 +7,7 @@ import FilterChips from "@/components/lists/FilterChips.vue";
 import ViewNameDialog from "@/components/lists/ViewNameDialog.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismConfirmDialog from "@/components/ui/PRismConfirmDialog.vue";
+import PRismSelect from "@/components/ui/PRismSelect.vue";
 import { GROUP_LABELS, listName, SORT_LABELS } from "@/lib/lists";
 import { isSort } from "@/lib/query";
 import { useSettingsStore } from "@/stores/settings";
@@ -36,17 +37,21 @@ const saveDialogOpen = ref(false);
 const renameDialogOpen = ref(false);
 const deleteDialogOpen = ref(false);
 
-function onSortChange(event: Event): void {
-  const target = event.target;
-  if (!(target instanceof HTMLSelectElement) || !isSort(target.value)) return;
-  emit("sort", target.value);
+const sortOptions = Object.entries(SORT_LABELS).map(([value, label]) => ({
+  value,
+  label,
+}));
+const groupOptions = Object.entries(GROUP_LABELS).map(([value, label]) => ({
+  value,
+  label,
+}));
+
+function onSortChange(value: string): void {
+  if (isSort(value)) emit("sort", value);
 }
 
-function onGroupChange(event: Event): void {
-  const target = event.target;
-  if (!(target instanceof HTMLSelectElement)) return;
-  if (target.value !== "none" && target.value !== "repository") return;
-  emit("group", target.value);
+function onGroupChange(value: string): void {
+  if (value === "none" || value === "repository") emit("group", value);
 }
 
 function makeViewId(): string {
@@ -109,29 +114,21 @@ async function deleteView(): Promise<void> {
   <div class="list__toolbar-right">
     <label class="list__control">
       <span class="list__control-label">Sort</span>
-      <select
-        class="input list__select"
+      <PRismSelect
+        :model-value="props.sort"
+        :options="sortOptions"
         aria-label="Sort pull requests"
-        :value="props.sort"
-        @change="onSortChange"
-      >
-        <option v-for="(label, value) in SORT_LABELS" :key="value" :value="value">
-          {{ label }}
-        </option>
-      </select>
+        @update:model-value="onSortChange"
+      />
     </label>
     <label class="list__control">
       <span class="list__control-label">Group</span>
-      <select
-        class="input list__select"
+      <PRismSelect
+        :model-value="props.group"
+        :options="groupOptions"
         aria-label="Group pull requests"
-        :value="props.group"
-        @change="onGroupChange"
-      >
-        <option v-for="(label, value) in GROUP_LABELS" :key="value" :value="value">
-          {{ label }}
-        </option>
-      </select>
+        @update:model-value="onGroupChange"
+      />
     </label>
     <template v-if="props.isView && props.view !== null">
       <PRismButton size="sm" @click="renameDialogOpen = true">Rename</PRismButton>
@@ -192,12 +189,5 @@ async function deleteView(): Promise<void> {
 .list__control-label {
   font-size: var(--fs-10);
   color: var(--text-faint);
-}
-
-.list__select {
-  width: auto;
-  height: 26px;
-  padding: 0 8px;
-  font-size: var(--fs-11);
 }
 </style>

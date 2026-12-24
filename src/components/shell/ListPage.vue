@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 
 import type { Row } from "@/api/types";
 import ListBanners from "@/components/shell/ListBanners.vue";
 import PageWithPane from "@/components/shell/PageWithPane.vue";
 import SearchField from "@/components/shell/SearchField.vue";
+import { useRowFocus } from "@/composables/useRowFocus";
 import ViewOptionsPopover from "@/components/shell/ViewOptionsPopover.vue";
 
 const props = withDefaults(
   defineProps<{
     title: string;
     summary?: string;
-    search: string;
+    search?: string;
     searchPlaceholder?: string;
     showSections?: boolean;
     rows?: readonly Row[];
@@ -19,6 +20,7 @@ const props = withDefaults(
   }>(),
   {
     summary: "",
+    search: "",
     searchPlaceholder: "Search or filter",
     showSections: false,
     rows: undefined,
@@ -30,6 +32,9 @@ const emit = defineEmits<{
   "update:search": [value: string];
 }>();
 
+const listEl = ref<HTMLElement | null>(null);
+useRowFocus(listEl);
+
 const searchModel = computed<string>({
   get: () => props.search,
   set: (value) => emit("update:search", value),
@@ -38,15 +43,17 @@ const searchModel = computed<string>({
 
 <template>
   <PageWithPane :rows="props.rows">
-    <main class="list">
+    <main ref="listEl" class="list">
       <header class="list__head">
         <h1 class="list__title">{{ props.title }}</h1>
         <span v-if="props.summary.length > 0" class="list__summary">
           {{ props.summary }}
         </span>
         <div class="list__tools">
-          <SearchField v-model="searchModel" :placeholder="props.searchPlaceholder" />
-          <ViewOptionsPopover :show-sections="props.showSections" />
+          <slot name="actions">
+            <SearchField v-model="searchModel" :placeholder="props.searchPlaceholder" />
+            <ViewOptionsPopover :show-sections="props.showSections" />
+          </slot>
         </div>
       </header>
 

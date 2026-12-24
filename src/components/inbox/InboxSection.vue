@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Info } from "@lucide/vue";
 import type { Row, Section } from "@/api/types";
 import ListRows from "@/components/shell/ListRows.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
+import { formatNumber } from "@/lib/format";
 import { splitOlderRows, type SectionGroup } from "@/lib/sections";
 
 const props = defineProps<{
@@ -59,7 +60,7 @@ const olderLabel = computed(
             <Info class="icon icon--sm" aria-hidden="true" />
           </button>
         </PRismTooltip>
-        <span class="section__count">{{ props.group.rows.length }}</span>
+        <span class="section__count">{{ formatNumber(props.group.rows.length) }}</span>
         <span v-if="fresh > 0" class="section__new">{{ fresh }} new</span>
       </h2>
       <span v-if="props.showColumns" class="section__columns" aria-hidden="true">

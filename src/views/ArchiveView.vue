@@ -10,6 +10,7 @@ import { useNowSeconds } from "@/composables/useNowSeconds";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
 import { keyText } from "@/lib/keys";
 import { parseQuery } from "@/lib/query";
+import { copyQueryExcept, queryText } from "@/lib/routing";
 import { useAccountsStore } from "@/stores/accounts";
 import { useAppearanceStore } from "@/stores/appearance";
 import { useArchiveStore } from "@/stores/archive";
@@ -24,23 +25,10 @@ const settings = useSettingsStore();
 const now = useNowSeconds();
 const { current } = useOpenPullRequest();
 
-function queryText(value: unknown): string | null {
-  if (typeof value === "string") return value;
-  if (Array.isArray(value) && typeof value[0] === "string") return value[0];
-  return null;
-}
-
 const queryValue = computed(() => queryText(route.query.q) ?? "");
 
 function setSearch(value: string, mode: "push" | "replace"): void {
-  const next: Record<string, string | string[]> = {};
-  for (const [name, entry] of Object.entries(route.query)) {
-    if (name === "q") continue;
-    if (typeof entry === "string") next[name] = entry;
-    else if (Array.isArray(entry)) {
-      next[name] = entry.filter((item): item is string => typeof item === "string");
-    }
-  }
+  const next = copyQueryExcept(route.query, ["q"]);
   next.q = value;
   const location = { path: route.path, query: next, hash: route.hash };
   if (mode === "push") void router.push(location);

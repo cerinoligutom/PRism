@@ -4,6 +4,7 @@ import {
   avatarSeed,
   formatClock,
   formatExactTime,
+  formatNumber,
   formatRelativeAgo,
   formatShortTime,
   initials,
@@ -40,6 +41,14 @@ describe("formatRelativeAgo", () => {
 
   it("uses a plain dash for a missing timestamp", () => {
     expect(formatRelativeAgo(null, NOW)).toBe("-");
+  });
+});
+
+describe("formatNumber", () => {
+  it("adds commas over a thousand", () => {
+    expect(formatNumber(999)).toBe("999");
+    expect(formatNumber(1290)).toBe("1,290");
+    expect(formatNumber(1234567)).toBe("1,234,567");
   });
 });
 

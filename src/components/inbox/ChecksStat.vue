@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, type Component } from "vue";
+import { computed } from "vue";
 import { Check, LoaderCircle, X } from "@lucide/vue";
 
 import type { CheckCounts } from "@/api/types";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
+import { formatNumber } from "@/lib/format";
 
 const props = withDefaults(
   defineProps<{
     checks: CheckCounts;
-    /** Tooltips mount only while the row is hovered or focused. */
+    /** Tooltips are enabled only while the row is hovered or focused. */
     active?: boolean;
   }>(),
   { active: false },
@@ -16,27 +17,14 @@ const props = withDefaults(
 
 const finished = computed(() => props.checks.passed + props.checks.failed);
 
-const icon = computed<Component | null>(() => {
-  switch (props.checks.state) {
-    case "passed":
-      return Check;
-    case "failed":
-      return X;
-    case "running":
-      return LoaderCircle;
-    default:
-      return null;
-  }
-});
-
 const text = computed<string>(() => {
   switch (props.checks.state) {
     case "passed":
-      return String(props.checks.total);
+      return formatNumber(props.checks.total);
     case "failed":
-      return `${props.checks.failed}/${props.checks.total}`;
+      return `${formatNumber(props.checks.failed)}/${formatNumber(props.checks.total)}`;
     case "running":
-      return `${finished.value}/${props.checks.total}`;
+      return `${formatNumber(finished.value)}/${formatNumber(props.checks.total)}`;
     default:
       return "-";
   }
@@ -45,11 +33,11 @@ const text = computed<string>(() => {
 const label = computed<string>(() => {
   switch (props.checks.state) {
     case "passed":
-      return `Checks passed: ${props.checks.passed} of ${props.checks.total}`;
+      return `Checks passed: ${formatNumber(props.checks.passed)} of ${formatNumber(props.checks.total)}`;
     case "failed":
-      return `${props.checks.failed} of ${props.checks.total} checks failed`;
+      return `${formatNumber(props.checks.failed)} of ${formatNumber(props.checks.total)} checks failed`;
     case "running":
-      return `Checks running: ${finished.value} of ${props.checks.total} finished`;
+      return `Checks running: ${formatNumber(finished.value)} of ${formatNumber(props.checks.total)} finished`;
     default:
       return "No checks";
   }
@@ -58,11 +46,11 @@ const label = computed<string>(() => {
 const tooltipText = computed<string>(() => {
   switch (props.checks.state) {
     case "passed":
-      return `${props.checks.passed} of ${props.checks.total} passed`;
+      return `${formatNumber(props.checks.passed)} of ${formatNumber(props.checks.total)} passed`;
     case "failed":
-      return `${props.checks.failed} of ${props.checks.total} failed`;
+      return `${formatNumber(props.checks.failed)} of ${formatNumber(props.checks.total)} failed`;
     case "running":
-      return `${finished.value} of ${props.checks.total} finished`;
+      return `${formatNumber(finished.value)} of ${formatNumber(props.checks.total)} finished`;
     default:
       return "No checks";
   }
@@ -70,24 +58,10 @@ const tooltipText = computed<string>(() => {
 </script>
 
 <template>
-  <template v-if="props.checks.state === 'none'">
-    <PRismTooltip v-if="props.active" :text="tooltipText" :as-child="true">
-      <span class="checks none" role="img" aria-label="No checks">-</span>
-    </PRismTooltip>
-    <span v-else class="checks none" role="img" aria-label="No checks">-</span>
-  </template>
-  <template v-else>
-    <PRismTooltip v-if="props.active" :text="tooltipText" :as-child="true">
-      <span
-        class="checks"
-        :class="`checks--${props.checks.state}`"
-        role="img"
-        :aria-label="label"
-      >
-        <component :is="icon" v-if="icon !== null" class="icon icon--xs" aria-hidden="true" />
-        <span>{{ text }}</span>
-      </span>
-    </PRismTooltip>
+  <PRismTooltip :text="tooltipText" :disabled="!props.active" :as-child="true">
+    <span v-if="props.checks.state === 'none'" class="checks none" role="img" aria-label="No checks">
+      -
+    </span>
     <span
       v-else
       class="checks"
@@ -95,10 +69,16 @@ const tooltipText = computed<string>(() => {
       role="img"
       :aria-label="label"
     >
-      <component :is="icon" v-if="icon !== null" class="icon icon--xs" aria-hidden="true" />
+      <Check v-if="props.checks.state === 'passed'" class="icon icon--xs" aria-hidden="true" />
+      <X v-else-if="props.checks.state === 'failed'" class="icon icon--xs" aria-hidden="true" />
+      <LoaderCircle
+        v-else-if="props.checks.state === 'running'"
+        class="icon icon--xs"
+        aria-hidden="true"
+      />
       <span>{{ text }}</span>
     </span>
-  </template>
+  </PRismTooltip>
 </template>
 
 <style scoped>

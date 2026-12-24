@@ -4,7 +4,7 @@ import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } f
 
 import type { Label, Row, Status } from "@/api/types";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
-import { formatShortTime, statusInfo } from "@/lib/format";
+import { formatNumber, formatShortTime, statusInfo } from "@/lib/format";
 
 const props = defineProps<{
   row: Row;
@@ -56,9 +56,9 @@ function labelStyle(label: Label): string {
         <span>{{ row.base_branch }}</span>
       </span>
       <span class="mono">
-        <span class="add">+{{ row.additions }}</span>{{ " " }}<span class="del">-{{ row.deletions }}</span>
+        <span class="add">+{{ formatNumber(row.additions) }}</span>{{ " " }}<span class="del">-{{ formatNumber(row.deletions) }}</span>
       </span>
-      <span>{{ row.changed_files }} {{ row.changed_files === 1 ? "file" : "files" }}</span>
+      <span>{{ formatNumber(row.changed_files) }} {{ row.changed_files === 1 ? "file" : "files" }}</span>
       <span
         v-for="label in row.labels"
         :key="label.name"
@@ -72,22 +72,6 @@ function labelStyle(label: Label): string {
 </template>
 
 <style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon--xs {
-  width: 12px;
-  height: 12px;
-  stroke-width: 2.5;
-}
 
 .detail__title {
   font-size: var(--fs-20);

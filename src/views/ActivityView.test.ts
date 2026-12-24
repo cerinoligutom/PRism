@@ -1,19 +1,23 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defineComponent, h } from "vue";
+import { defineComponent, h, nextTick } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 
 import type { Account, ActivityItem, PullRequestKey } from "@/api/types";
+import { useKeyboardShortcuts } from "@/composables/useKeyboardShortcuts";
 import { makeTestAsk } from "@/lib/testFixtures";
 import { useAccountsStore } from "@/stores/accounts";
 import { useActivityStore } from "@/stores/activity";
 import ActivityView from "./ActivityView.vue";
 
+const wrappers: Array<{ unmount: () => void }> = [];
+
 const backendMock = vi.hoisted(() => ({
   getActivity: vi.fn<() => Promise<ActivityItem[]>>(),
   markSeen: vi.fn<(key: PullRequestKey, asks: readonly string[]) => Promise<void>>(),
   markAllSeen: vi.fn<() => Promise<void>>(),
+  openUrl: vi.fn<(url: string) => Promise<void>>(),
   on: vi.fn(() => () => undefined),
 }));
 
@@ -65,10 +69,17 @@ async function setup(items: ActivityItem[]) {
   });
   await router.push("/activity");
   await router.isReady();
-  const wrapper = mount(ActivityView, {
+  const Host = defineComponent({
+    setup() {
+      useKeyboardShortcuts({ openShortcuts: () => undefined });
+      return () => h(ActivityView);
+    },
+  });
+  const wrapper = mount(Host, {
     global: { plugins: [pinia, router] },
     attachTo: document.body,
   });
+  wrappers.push(wrapper);
   await flushPromises();
   return { wrapper, router, activity: useActivityStore() };
 }
@@ -79,9 +90,11 @@ describe("ActivityView", () => {
     window.localStorage.clear();
     backendMock.markSeen.mockResolvedValue(undefined);
     backendMock.markAllSeen.mockResolvedValue(undefined);
+    backendMock.openUrl.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
+    while (wrappers.length > 0) wrappers.pop()?.unmount();
     document.body.innerHTML = "";
   });
 
@@ -97,11 +110,17 @@ describe("ActivityView", () => {
     expect(wrapper.text()).toContain("No longer needs you");
     const rows = wrapper.findAll(".item");
     expect(rows).toHaveLength(2);
+    expect(rows[0]?.attributes("data-row-key")).toBe("1:PR_a");
+    expect(rows[0]?.attributes("data-row-url")).toBe("https://github.com/acme/web/pull/1#ask");
+    expect(rows[0]?.attributes("data-row-ask")).toBe("a");
+    expect(rows[0]?.attributes("data-row-title")).toBeDefined();
     await rows[0]?.trigger("click");
     await flushPromises();
-    expect(backendMock.markSeen).toHaveBeenCalledWith({ account_id: 1, id: "PR_a" }, ["a"]);
+    expect(backendMock.markSeen).not.toHaveBeenCalled();
     expect(router.currentRoute.value.query.pr).toBe("1:PR_a");
     expect(router.currentRoute.value.query.ask).toBe("a");
+    await nextTick();
+    expect(wrapper.get(`[data-row-key="1:PR_a"]`).classes()).toContain("item--open");
   });
 
   it("filters out what is over and remembers the choice", async () => {
@@ -145,7 +164,9 @@ describe("ActivityView", () => {
     ]);
     const row = wrapper.get(".item");
     if (row.element instanceof HTMLElement) row.element.focus();
-    await row.trigger("keydown", { key: "Enter" });
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
     await flushPromises();
     expect(router.currentRoute.value.query.pr).toBe("1:PR_a");
     expect(router.currentRoute.value.query.ask).toBe("a");
@@ -162,12 +183,53 @@ describe("ActivityView", () => {
     const first = rows[0]?.element;
     if (!(first instanceof HTMLButtonElement)) throw new Error("missing row");
     first.focus();
-    await wrapper.get(".list__scroll").trigger("keydown", { key: "j" });
+    const press = (key: string) => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+    };
+    press("j");
     expect(document.activeElement).toBe(rows[1]?.element);
-    await wrapper.get(".list__scroll").trigger("keydown", { key: "ArrowDown" });
+    press("ArrowDown");
     expect(document.activeElement).toBe(rows[2]?.element);
-    await wrapper.get(".list__scroll").trigger("keydown", { key: "k" });
+    press("k");
     expect(document.activeElement).toBe(rows[1]?.element);
+  });
+
+  it("opens the line's GitHub and Unravel addresses from a focused row", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const { wrapper } = await setup([item(now - 60, "seen", "a", "reply")]);
+    const row = wrapper.get('[data-row-key="1:PR_a"]');
+    if (row.element instanceof HTMLElement) row.element.focus();
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "o", bubbles: true, cancelable: true }),
+    );
+    expect(backendMock.openUrl).toHaveBeenLastCalledWith(
+      "https://github.com/acme/web/pull/1#ask",
+    );
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "u", bubbles: true, cancelable: true }),
+    );
+    expect(backendMock.openUrl).toHaveBeenLastCalledWith(
+      "https://www.unravel.sh/acme/web/pull/1",
+    );
+  });
+
+  it("moves the open pane to the next line's ask with j", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const { wrapper, router } = await setup([
+      item(now - 60, "seen", "a", "reply"),
+      item(now - 120, "seen", "b", "mention"),
+    ]);
+    await wrapper.get('[data-row-key="1:PR_a"]').trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query.ask).toBe("a");
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "j", bubbles: true, cancelable: true }),
+    );
+    await flushPromises();
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_b");
+    expect(router.currentRoute.value.query.ask).toBe("b");
   });
 
   it("shows the empty sentence when something was over", async () => {

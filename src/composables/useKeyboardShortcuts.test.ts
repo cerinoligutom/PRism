@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Inbox, PullRequestKey, Row } from "@/api/types";
 import { makeTestAsk, makeTestRow } from "@/lib/testFixtures";
 import { keyText } from "@/lib/keys";
-import { unravelUrl } from "@/lib/links";
 
 const backendMock = vi.hoisted(() => ({
   getInbox: vi.fn<() => Promise<Inbox>>(),
@@ -26,6 +25,7 @@ const backendMock = vi.hoisted(() => ({
 
 vi.mock("@/api", () => ({ backend: backendMock }));
 
+import { useRowFocus } from "@/composables/useRowFocus";
 import { useArchiveStore } from "@/stores/archive";
 import { useInboxStore } from "@/stores/inbox";
 import { useSyncStore } from "@/stores/sync";
@@ -88,7 +88,9 @@ async function setup(
   const inbox = useInboxStore();
   inbox.inbox = { revision: 1, rows: initialRows, new_count: 0 };
   const archive = useArchiveStore();
-  archive.rows = initialRows.map((item) => ({ ...item, archived_at: 1_000 }));
+  archive.rows = initialPath.startsWith("/archive")
+    ? initialRows.map((item) => ({ ...item, archived_at: 1_000 }))
+    : [];
   const sync = useSyncStore();
   const router = createRouter({
     history: createMemoryHistory(),
@@ -104,6 +106,8 @@ async function setup(
   const Host = defineComponent({
     setup() {
       const route = useRoute();
+      const container = ref<HTMLElement | null>(null);
+      useRowFocus(container);
       useKeyboardShortcuts({
         openShortcuts: () => {
           state.shortcutsOpened += 1;
@@ -111,38 +115,49 @@ async function setup(
       });
       return () =>
         h("div", [
-          h("input", {
-            "data-search-input": "",
-            onFocus: () => {
-              state.searchFocused += 1;
-            },
-          }),
-          ...rows.value.map((item) =>
-            h(
-              "article",
-              {
-                "data-row-key": keyText(item.key),
-                "data-row-url": item.url,
-                "data-row-unravel": unravelUrl(item),
-                "data-row-done-ask": item.asks[0]?.key ?? "",
+          h("div", { ref: container }, [
+            h("input", {
+              "data-search-input": "",
+              onFocus: () => {
+                state.searchFocused += 1;
               },
-              [
-                h(
-                  "a",
-                  {
-                    "data-row-title": "",
-                    href: item.url,
-                    onClick: (event: Event) => event.preventDefault(),
-                  },
-                  item.title,
-                ),
-              ],
+            }),
+            ...rows.value.map((item) =>
+              h(
+                "article",
+                {
+                  "data-row-key": keyText(item.key),
+                  "data-row-url": item.url,
+                },
+                [
+                  h(
+                    "a",
+                    {
+                      "data-row-title": "",
+                      href: item.url,
+                      onClick: (event: Event) => event.preventDefault(),
+                    },
+                    item.title,
+                  ),
+                ],
+              ),
             ),
-          ),
+          ]),
           route.query.pr
-            ? h("aside", { class: "detail" }, [
-                h("div", { "data-pane-scroll": "", tabindex: "0" }, "pane"),
-              ])
+            ? (() => {
+                const active = rows.value.find(
+                  (item) => keyText(item.key) === route.query.pr,
+                );
+                return h(
+                  "aside",
+                  {
+                    class: "detail",
+                    "data-row-key": route.query.pr,
+                    "data-row-url": active?.url ?? null,
+                  },
+                  [h("div", { "data-pane-scroll": "", tabindex: "0" }, "pane")],
+                );
+              })()
             : null,
         ]);
     },
@@ -196,18 +211,19 @@ describe("useKeyboardShortcuts", () => {
     expect(document.activeElement).toBe(await titleOf(KEY_A));
   });
 
-  it("starts j at the top or at the open row when nothing has focus", async () => {
+  it("starts j at the open row when nothing has focus", async () => {
     const { router } = await setup("/?pr=1:PR_b");
     expect(router.currentRoute.value.query.pr).toBe("1:PR_b");
     keydown(window, "j");
     expect(document.activeElement).toBe(await titleOf(KEY_C));
     await settle();
     expect(router.currentRoute.value.query.pr).toBe("1:PR_c");
+  });
 
-    const second = await setup("/");
+  it("starts j at the top when nothing has focus", async () => {
+    await setup("/");
     keydown(window, "j");
     expect(document.activeElement).toBe(await titleOf(KEY_A));
-    void second;
   });
 
   it("shows the next pull request while the pane is open, replacing history", async () => {
@@ -304,18 +320,33 @@ describe("useKeyboardShortcuts", () => {
   });
 
   it("archives three rows with three e presses and moves focus along", async () => {
-    await setup();
+    const { rows, wrapper } = await setup();
+    const inbox = useInboxStore();
+    backendMock.archive.mockImplementation(async (keys) => {
+      const key = keys[0];
+      if (key === undefined) return;
+      rows.value = rows.value.filter((item) => item.key.id !== key.id);
+      inbox.inbox = {
+        ...inbox.inbox,
+        rows: inbox.rows.filter((item) => item.key.id !== key.id),
+      };
+      await nextTick();
+    });
     keydown(window, "j");
     keydown(window, "e");
+    await settle(60);
+    expect(document.activeElement).toBe(await titleOf(KEY_B));
     keydown(window, "e");
+    await settle(60);
+    expect(document.activeElement).toBe(await titleOf(KEY_C));
     keydown(window, "e");
-    await settle();
+    await settle(60);
     expect(backendMock.archive.mock.calls.map((call) => call[0]?.[0]?.id)).toEqual([
       "PR_a",
       "PR_b",
       "PR_c",
     ]);
-    expect(document.activeElement).toBe(await titleOf(KEY_B));
+    expect(wrapper.exists()).toBe(true);
   });
 
   it("moves focus to the next row when d removes the current row", async () => {

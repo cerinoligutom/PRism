@@ -8,6 +8,7 @@ import ListPage from "@/components/shell/ListPage.vue";
 import ListRows from "@/components/shell/ListRows.vue";
 import PageWithPane from "@/components/shell/PageWithPane.vue";
 import { useListViewRoute } from "@/composables/useListViewRoute";
+import { loadingEmptyState } from "@/lib/emptyState";
 import { useNowSeconds } from "@/composables/useNowSeconds";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
 import {
@@ -103,14 +104,8 @@ const summaryText = computed(
 const emptyState = computed<ListEmptyState | null>(() => {
   if (displayedRows.value.length > 0) return null;
   if (rows.value.length === 0) {
-    const loading = sync.statuses.find(
-      (status) => status.last_synced_at === null && status.problem === null,
-    );
-    if (loading !== undefined) {
-      const progress =
-        sync.statuses.find((status) => status.progress !== null)?.progress ?? null;
-      return { kind: "loading", progress };
-    }
+    const loading = loadingEmptyState(sync.statuses);
+    if (loading !== null) return loading;
     return { kind: "none" };
   }
   if (queryValue.value.trim().length > 0) return { kind: "search" };

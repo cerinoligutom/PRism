@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight } from "@lucide/vue";
 
 import type { ThreadDetail } from "@/api/types";
 import { formatRelativeAgo } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import ThreadCard from "./ThreadCard.vue";
 import ThreadLine from "./ThreadLine.vue";
 
@@ -45,7 +46,7 @@ function toggleResolved(id: string): void {
     <section v-if="openThreads.length > 0" class="block" aria-labelledby="open-threads-title">
       <h3 id="open-threads-title" class="block__head">
         Open threads
-        <span class="section__count">{{ openThreads.length }}</span>
+        <span class="section__count">{{ formatNumber(openThreads.length) }}</span>
         <span v-if="oldestOpenText !== null" class="right">{{ oldestOpenText }}</span>
       </h3>
       <div class="threads-list">
@@ -80,7 +81,7 @@ function toggleResolved(id: string): void {
           <ChevronDown v-if="resolvedOpen" class="icon icon--sm" aria-hidden="true" />
           <ChevronRight v-else class="icon icon--sm" aria-hidden="true" />
           Resolved threads
-          <span class="section__count">{{ resolvedThreads.length }}</span>
+          <span class="section__count">{{ formatNumber(resolvedThreads.length) }}</span>
         </button>
       </h3>
       <div v-if="resolvedOpen" class="threads-list">
@@ -107,21 +108,6 @@ function toggleResolved(id: string): void {
 </template>
 
 <style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon--sm {
-  width: 14px;
-  height: 14px;
-}
 
 .threads-part {
   min-width: 0;

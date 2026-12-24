@@ -17,6 +17,7 @@ import {
 
 import type { ListName, View } from "@/api/types";
 import SyncStatus from "@/components/shell/SyncStatus.vue";
+import PRismSelect from "@/components/ui/PRismSelect.vue";
 import { useNowSeconds } from "@/composables/useNowSeconds";
 import { filterRows, inList, listName, SIDEBAR_LISTS } from "@/lib/lists";
 import { useAccountsStore } from "@/stores/accounts";
@@ -78,10 +79,22 @@ function isPathActive(path: string): boolean {
   return route.path === path || route.path.startsWith(`${path}/`);
 }
 
-function onAccountChange(event: Event): void {
-  const target = event.target;
-  if (!(target instanceof HTMLSelectElement)) return;
-  accounts.select(target.value === "" ? null : Number(target.value));
+const accountOptions = computed(() => [
+  { value: "all", label: "All accounts" },
+  ...accounts.accounts.map((account) => ({
+    value: String(account.id),
+    label: account.label,
+  })),
+]);
+
+const accountValue = computed(() =>
+  accounts.selectedId === null ? "all" : String(accounts.selectedId),
+);
+
+function onAccountChange(value: string): void {
+  const id = value === "all" ? null : Number(value);
+  if (id !== null && (!Number.isInteger(id) || id <= 0)) return;
+  accounts.select(id);
 }
 </script>
 
@@ -151,23 +164,17 @@ function onAccountChange(event: Event): void {
       <span>PRism</span>
     </div>
 
-    <label v-if="accounts.accounts.length > 1" class="sidebar__account">
+    <div v-if="accounts.accounts.length > 1" class="sidebar__account">
       <span class="sidebar__account-label">Account</span>
-      <select
-        class="sidebar__account-select"
-        :value="accounts.selectedId === null ? '' : String(accounts.selectedId)"
-        @change="onAccountChange"
-      >
-        <option value="">All accounts</option>
-        <option
-          v-for="account in accounts.accounts"
-          :key="account.id"
-          :value="String(account.id)"
-        >
-          {{ account.label }}
-        </option>
-      </select>
-    </label>
+      <div class="sidebar__account-picker">
+        <PRismSelect
+          :model-value="accountValue"
+          :options="accountOptions"
+          aria-label="Account"
+          @update:model-value="onAccountChange"
+        />
+      </div>
+    </div>
 
     <div class="sidebar__group">
       <RouterLink
@@ -291,15 +298,8 @@ function onAccountChange(event: Event): void {
   color: var(--text-faint);
 }
 
-.sidebar__account-select {
-  height: 28px;
-  padding: 0 8px;
-  border-radius: var(--r-2);
-  border: 1px solid var(--border-2);
-  background: var(--bg-3);
-  color: var(--text);
-  font-family: var(--font-sans);
-  font-size: var(--fs-11);
+.sidebar__account-picker :deep(.select) {
+  width: 100%;
   min-width: 0;
 }
 
@@ -314,45 +314,6 @@ function onAccountChange(event: Event): void {
   font-size: var(--fs-10);
   font-weight: 600;
   color: var(--text-faint);
-}
-
-.sidebar__link {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  height: 30px;
-  padding: 0 8px;
-  border-radius: var(--r-2);
-  color: var(--text-mute);
-  font-size: var(--fs-12);
-  font-weight: 500;
-  text-decoration: none;
-  min-width: 0;
-}
-
-.sidebar__link:hover {
-  background: var(--bg-3);
-  color: var(--text);
-}
-
-.sidebar__link .icon {
-  color: var(--text-faint);
-}
-
-.sidebar__link--active {
-  background: var(--bg-4);
-  color: var(--text-strong);
-}
-
-.sidebar__link--active .icon {
-  color: var(--accent);
-}
-
-.sidebar__link > span:first-of-type {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .sidebar__view-name {

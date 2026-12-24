@@ -95,6 +95,14 @@ describe("PullRequestPane", () => {
     expect(backendMock.refreshPullRequest).toHaveBeenCalledWith(KEY);
   });
 
+  it("adds commas to large change counts", async () => {
+    const row = makeRow({ additions: 1290, deletions: 1022 });
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row));
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    expect(wrapper.get(".detail__meta").text()).toContain("+1,290 -1,022");
+  });
+
   it("uses the row from the detail once it arrives", async () => {
     const detailRow = makeRow({ title: "Title from detail" });
     backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(detailRow));
@@ -139,6 +147,14 @@ describe("PullRequestPane", () => {
     await settle();
     expect(wrapper.get(".detail__title").text()).toBe("Cache GraphQL answers by cursor pair");
     expect(wrapper.find(".facts").exists()).toBe(false);
+  });
+
+  it("marks the pane root with the row key and URL for the keyboard", async () => {
+    const { wrapper } = await mountPane();
+    await settle();
+    const root = wrapper.get("aside.detail");
+    expect(root.attributes("data-row-key")).toBe("1:PR_1");
+    expect(root.attributes("data-row-url")).toBe(makeRow().url);
   });
 
   it("shows the stats tiles, participants and activity line", async () => {
@@ -241,7 +257,7 @@ describe("PullRequestPane", () => {
     expect(router.currentRoute.value.query.pr).toBeUndefined();
   });
 
-  it("takes a pull request out of the archive and keeps the pane open", async () => {
+  it("takes a pull request out of the archive and closes the pane when there is no next row", async () => {
     const archivedRow = makeRow({ archived_at: NOW - 100 });
     backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(archivedRow));
     const { wrapper, router } = await mountPane({ row: archivedRow });
@@ -250,7 +266,7 @@ describe("PullRequestPane", () => {
     await wrapper.get('button[aria-label="Take out of the archive"]').trigger("click");
     await settle();
     expect(backendMock.unarchive).toHaveBeenCalledWith([KEY]);
-    expect(router.currentRoute.value.query.pr).toBe("1:PR_1");
+    expect(router.currentRoute.value.query.pr).toBeUndefined();
   });
 
   it("opens the pull request on GitHub from the bar", async () => {

@@ -72,7 +72,7 @@ const emit = defineEmits<{
 .row__actions {
   position: absolute;
   top: 7px;
-  right: 12px;
+  right: 16px;
   z-index: 1;
   display: flex;
   gap: 2px;
@@ -105,5 +105,15 @@ const emit = defineEmits<{
 .row__action:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
+}
+
+@container list (width < 780px) {
+  .row__actions {
+    top: 31px;
+  }
+}
+
+:root[data-density="compact"] .row__actions {
+  top: 7px;
 }
 </style>

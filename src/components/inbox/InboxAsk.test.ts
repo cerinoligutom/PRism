@@ -33,7 +33,9 @@ describe("InboxAsk", () => {
     expect(wrapper.text()).toContain("3 comments");
     expect(wrapper.get("button").classes()).toContain("ask--new");
     expect(wrapper.get("button").attributes("aria-label")).toContain("New: ");
-    expect(wrapper.findAllComponents(PRismTooltip)).toHaveLength(0);
+    const tooltips = wrapper.findAllComponents(PRismTooltip);
+    expect(tooltips.length).toBeGreaterThan(0);
+    expect(tooltips.every((tooltip) => tooltip.props("disabled") === true)).toBe(true);
   });
 
   it("mounts the path and time tooltips only when the row is active", () => {
@@ -47,12 +49,15 @@ describe("InboxAsk", () => {
     const inactive = mount(InboxAsk, {
       props: { ask, baseBranch: "main", now: NOW, active: false },
     });
-    expect(inactive.findAllComponents(PRismTooltip)).toHaveLength(0);
+    const inactiveTooltips = inactive.findAllComponents(PRismTooltip);
+    expect(inactiveTooltips).toHaveLength(2);
+    expect(inactiveTooltips.every((item) => item.props("disabled") === true)).toBe(true);
     const active = mount(InboxAsk, {
       props: { ask, baseBranch: "main", now: NOW, active: true },
     });
     const tooltips = active.findAllComponents(PRismTooltip);
     expect(tooltips).toHaveLength(2);
+    expect(tooltips.every((item) => item.props("disabled") === false)).toBe(true);
     expect(tooltips.map((item) => item.props("text"))).toContain("src/worker.rs:12");
     expect(tooltips.map((item) => item.props("text"))).toContain(
       formatExactTime(ask.at),

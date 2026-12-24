@@ -5,11 +5,12 @@ import { Check, CircleMinus, MessageSquare, Users, X } from "@lucide/vue";
 import type { ReviewerProgress, ReviewerState } from "@/api/types";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
+import { formatNumber } from "@/lib/format";
 
 const props = withDefaults(
   defineProps<{
     reviewers: readonly ReviewerState[];
-    /** Tooltips mount only while the row is hovered or focused. */
+    /** Tooltips are enabled only while the row is hovered or focused. */
     active?: boolean;
   }>(),
   { active: false },
@@ -78,50 +79,10 @@ const tooltipText = computed<string>(() => {
 </script>
 
 <template>
-  <template v-if="props.reviewers.length === 0">
-    <PRismTooltip v-if="props.active" :text="tooltipText" :as-child="true">
-      <span class="none" role="img" aria-label="No reviewers">-</span>
-    </PRismTooltip>
-    <span v-else class="none" role="img" aria-label="No reviewers">-</span>
-  </template>
-  <template v-else>
-    <PRismTooltip v-if="props.active" :text="tooltipText" :as-child="true">
-      <span class="reviewers" role="img" :aria-label="label">
-        <span
-          v-for="state in visible"
-          :key="`${state.reviewer.kind}:${state.reviewer.name}:${state.reviewer.avatar_url ?? ''}`"
-          class="reviewer"
-        >
-          <span
-            v-if="state.reviewer.kind === 'team'"
-            class="avatar reviewer__team"
-            aria-hidden="true"
-          >
-            <Users class="icon icon--xs" />
-          </span>
-          <PRismAvatar
-            v-else
-            :login="reviewerName(state)"
-            :avatar-url="state.reviewer.avatar_url"
-            size="md"
-            :tooltip="null"
-          />
-          <span
-            class="reviewer__state"
-            :class="`reviewer__state--${PROGRESS_CLASS[state.progress]}`"
-            aria-hidden="true"
-          >
-            <component
-              :is="stateIcon(state.progress)"
-              v-if="stateIcon(state.progress) !== null"
-            />
-          </span>
-        </span>
-        <span v-if="props.reviewers.length > visible.length" class="reviewers__more">
-          +{{ props.reviewers.length - visible.length }}
-        </span>
-      </span>
-    </PRismTooltip>
+  <PRismTooltip :text="tooltipText" :disabled="!props.active" :as-child="true">
+    <span v-if="props.reviewers.length === 0" class="none" role="img" aria-label="No reviewers">
+      -
+    </span>
     <span v-else class="reviewers" role="img" :aria-label="label">
       <span
         v-for="state in visible"
@@ -147,17 +108,14 @@ const tooltipText = computed<string>(() => {
           :class="`reviewer__state--${PROGRESS_CLASS[state.progress]}`"
           aria-hidden="true"
         >
-          <component
-            :is="stateIcon(state.progress)"
-            v-if="stateIcon(state.progress) !== null"
-          />
+          <component :is="stateIcon(state.progress)" v-if="stateIcon(state.progress) !== null" />
         </span>
       </span>
       <span v-if="props.reviewers.length > visible.length" class="reviewers__more">
-        +{{ props.reviewers.length - visible.length }}
+        +{{ formatNumber(props.reviewers.length - visible.length) }}
       </span>
     </span>
-  </template>
+  </PRismTooltip>
 </template>
 
 <style scoped>

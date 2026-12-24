@@ -6,6 +6,7 @@ import InboxSection from "@/components/inbox/InboxSection.vue";
 import ListEmpty, { type ListEmptyState } from "@/components/shell/ListEmpty.vue";
 import ListPage from "@/components/shell/ListPage.vue";
 import { useFoldedSections } from "@/composables/useFoldedSections";
+import { loadingEmptyState } from "@/lib/emptyState";
 import { useNowSeconds } from "@/composables/useNowSeconds";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
 import {
@@ -136,14 +137,8 @@ const summaryText = computed<string>(() => {
 const emptyState = computed<ListEmptyState | null>(() => {
   if (shownGroups.value.length > 0) return null;
   if (rows.value.length === 0) {
-    const loading = sync.statuses.find(
-      (status) => status.last_synced_at === null && status.problem === null,
-    );
-    if (loading !== undefined) {
-      const progress =
-        sync.statuses.find((status) => status.progress !== null)?.progress ?? null;
-      return { kind: "loading", progress };
-    }
+    const loading = loadingEmptyState(sync.statuses);
+    if (loading !== null) return loading;
     return { kind: "none" };
   }
   if (searching.value && filteredRows.value.length === 0) return { kind: "search" };

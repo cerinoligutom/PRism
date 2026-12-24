@@ -15,9 +15,9 @@ import InboxWaiting from "@/components/inbox/InboxWaiting.vue";
 import ReviewersStat from "@/components/inbox/ReviewersStat.vue";
 import ThreadStat from "@/components/inbox/ThreadStat.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
-import { isConversationKind } from "@/lib/asks";
 import {
   formatExactTime,
+  formatNumber,
   formatRelativeAgo,
   formatShortTime,
   statusInfo,
@@ -69,21 +69,6 @@ const stateIcon = computed<Component>(() => {
 
 const shownAsks = computed(() => props.row.asks.slice(0, props.compact ? 1 : 2));
 const moreCount = computed(() => Math.max(0, props.row.asks.length - shownAsks.value.length));
-
-const firstLabel = computed<Label | null>(() => props.row.labels[0] ?? null);
-const secondLabel = computed<Label | null>(() => props.row.labels[1] ?? null);
-const wideMoreCount = computed(() => Math.max(0, props.row.labels.length - 2));
-const narrowMoreCount = computed(() => Math.max(0, props.row.labels.length - 1));
-const wideMoreText = computed(() =>
-  props.row.labels.slice(2).map((label) => label.name).join(", "),
-);
-const narrowMoreText = computed(() =>
-  props.row.labels.slice(1).map((label) => label.name).join(", "),
-);
-
-const firstConversationAsk = computed(
-  () => props.row.asks.find((ask) => isConversationKind(ask.kind))?.key ?? "",
-);
 
 const titleLabel = computed(() =>
   props.row.is_new ? `${props.row.title}, new` : props.row.title,
@@ -155,8 +140,6 @@ function onFocusOut(event: FocusEvent): void {
     :class="{ 'row--new': props.row.is_new, 'row--open': props.open }"
     :data-row-key="keyText(props.row.key)"
     :data-row-url="props.row.url"
-    :data-row-unravel="actionsUnravel"
-    :data-row-done-ask="firstConversationAsk"
     @mouseenter="hovered = true"
     @mouseleave="hovered = false"
     @focusin="focused = true"
@@ -186,51 +169,43 @@ function onFocusOut(event: FocusEvent): void {
         >
           {{ props.row.title }}
         </a>
-        <span v-if="firstLabel !== null" class="row__labels">
-          <span class="label" :style="labelStyle(firstLabel)">{{ firstLabel.name }}</span>
+        <span v-if="props.row.labels.length > 0" class="row__labels">
+          <span class="row__labels__guard" aria-hidden="true"></span>
           <span
-            v-if="secondLabel !== null"
-            class="label row__label--second"
-            :style="labelStyle(secondLabel)"
+            v-for="(label, index) in props.row.labels"
+            :key="`${label.name}:${index}`"
+            class="label"
+            :style="labelStyle(label)"
           >
-            {{ secondLabel.name }}
+            {{ label.name }}
           </span>
-          <template v-if="wideMoreCount > 0">
-            <PRismTooltip v-if="active" :text="wideMoreText" :as-child="true">
-              <span class="row__more row__more--wide">+{{ wideMoreCount }}</span>
-            </PRismTooltip>
-            <span v-else class="row__more row__more--wide">+{{ wideMoreCount }}</span>
-          </template>
-          <template v-if="narrowMoreCount > 0">
-            <PRismTooltip v-if="active" :text="narrowMoreText" :as-child="true">
-              <span class="row__more row__more--narrow">+{{ narrowMoreCount }}</span>
-            </PRismTooltip>
-            <span v-else class="row__more row__more--narrow">+{{ narrowMoreCount }}</span>
-          </template>
         </span>
       </div>
       <div class="row__meta">
-        <b>{{ props.row.owner }}/{{ props.row.repo }}</b>
-        <span class="mono">#{{ props.row.number }}</span>
-        <span aria-hidden="true">&middot;</span>
-        <span class="row__author">{{ authorLogin }}</span>
-        <PRismTooltip
-          v-if="active"
-          :text="formatExactTime(props.row.opened_at)"
-          :as-child="true"
-        >
-          <span class="opened">
-            <span aria-hidden="true">&middot;&ensp;</span>opened
-            {{ formatRelativeAgo(props.row.opened_at, props.now) }}
+        <span class="row__meta__parts">
+          <span class="row__meta__part row__meta__repo">
+            <b>{{ props.row.owner }}/{{ props.row.repo }}</b>
+            <span class="mono">#{{ props.row.number }}</span>
           </span>
-        </PRismTooltip>
-        <span v-else class="opened">
-          <span aria-hidden="true">&middot;&ensp;</span>opened
-          {{ formatRelativeAgo(props.row.opened_at, props.now) }}
-        </span>
-        <span class="row__size mono">
-          <span aria-hidden="true">&middot;&ensp;</span>
-          <span class="add">+{{ props.row.additions }}</span>{{ " " }}<span class="del">-{{ props.row.deletions }}</span>
+          <span class="row__meta__part row__meta__author">
+            <span aria-hidden="true">&middot;&ensp;</span>{{ authorLogin }}
+          </span>
+          <span class="row__meta__part row__meta__opened">
+            <PRismTooltip
+              :text="formatExactTime(props.row.opened_at)"
+              :disabled="!active"
+              :as-child="true"
+            >
+              <span class="opened">
+                <span aria-hidden="true">&middot;&ensp;</span>opened
+                {{ formatRelativeAgo(props.row.opened_at, props.now) }}
+              </span>
+            </PRismTooltip>
+          </span>
+          <span class="row__meta__part row__meta__size mono">
+            <span aria-hidden="true">&middot;&ensp;</span>
+            <span class="add">+{{ formatNumber(props.row.additions) }}</span>{{ " " }}<span class="del">-{{ formatNumber(props.row.deletions) }}</span>
+          </span>
         </span>
         <span class="compact-stats">
           <ThreadStat :threads="props.row.threads" :active="active" mini />
@@ -246,10 +221,9 @@ function onFocusOut(event: FocusEvent): void {
       <span><ChecksStat :checks="props.row.checks" :active="active" /></span>
       <span class="status">
         <span :class="statusToneClass">{{ status.label }}</span>
-        <PRismTooltip v-if="active" :text="statusTimeTooltip" :as-child="true">
+        <PRismTooltip :text="statusTimeTooltip" :disabled="!active" :as-child="true">
           <span class="status__time">{{ statusTimeText }}</span>
         </PRismTooltip>
-        <span v-else class="status__time">{{ statusTimeText }}</span>
       </span>
     </div>
 
@@ -376,19 +350,25 @@ function onFocusOut(event: FocusEvent): void {
 }
 
 .row__labels {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
   flex: 0 1000 auto;
   min-width: 0;
-  max-width: 45%;
+  max-height: 17px;
   overflow: hidden;
+  align-self: center;
+}
+
+.row__labels__guard {
+  flex: 0 0 0;
+  width: 0;
+  height: 17px;
 }
 
 .row__meta {
   display: flex;
   align-items: center;
-  gap: 6px;
   margin-top: 1px;
   min-width: 0;
   font-size: var(--fs-11);
@@ -397,19 +377,50 @@ function onFocusOut(event: FocusEvent): void {
   overflow: hidden;
 }
 
-.row__meta b {
+.row__meta__parts {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  gap: 0 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 16px;
+  line-height: 16px;
+  overflow: hidden;
+}
+
+.row__meta__part {
+  flex: none;
+  white-space: nowrap;
+}
+
+.row__meta__repo {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.row__meta__repo b {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 500;
   color: var(--text-mute);
 }
 
-.row__meta .mono {
-  font-size: var(--fs-10);
+.row__meta__repo .mono {
+  flex: none;
 }
 
-.row__author {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.row__meta .mono {
+  font-size: var(--fs-10);
 }
 
 .row__stats {
@@ -437,9 +448,8 @@ function onFocusOut(event: FocusEvent): void {
 }
 
 .row__labels .label {
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 140px;
+  flex: none;
+  max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -454,22 +464,8 @@ function onFocusOut(event: FocusEvent): void {
   background: color-mix(in oklab, var(--label) 16%, transparent);
 }
 
-.row__more {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  height: 17px;
-  padding: 0 7px;
-  border-radius: var(--r-pill);
-  background: var(--bg-4);
-  color: var(--text-mute);
-  font-size: var(--fs-10);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.row__more--narrow {
-  display: none;
+.row__labels .label + .label {
+  margin-left: 8px;
 }
 
 .ask__more {
@@ -577,13 +573,23 @@ function onFocusOut(event: FocusEvent): void {
     display: none;
   }
 
+  .row__meta {
+    flex-wrap: wrap;
+    row-gap: 14px;
+  }
+
+  .row__meta__parts {
+    flex: 0 0 100%;
+  }
+
   .compact-stats {
     display: inline-flex;
     align-items: center;
+    justify-content: flex-end;
     gap: 10px;
-    margin-left: auto;
-    padding-left: 10px;
-    flex: none;
+    flex: 0 0 100%;
+    margin-left: 0;
+    padding-left: 0;
   }
 
   .compact-stats :deep(.checks),
@@ -613,21 +619,6 @@ function onFocusOut(event: FocusEvent): void {
     display: none;
   }
 
-  .row__size {
-    display: none;
-  }
-
-  .row__labels .row__label--second {
-    display: none;
-  }
-
-  .row__labels .row__more--wide {
-    display: none;
-  }
-
-  .row__labels .row__more--narrow {
-    display: inline-flex;
-  }
 }
 
 :root[data-density="compact"] .row {
@@ -653,21 +644,9 @@ function onFocusOut(event: FocusEvent): void {
   min-width: 120px;
 }
 
-:root[data-density="compact"] .opened,
-:root[data-density="compact"] .row__size {
+:root[data-density="compact"] .row__meta__opened,
+:root[data-density="compact"] .row__meta__size {
   display: none;
-}
-
-:root[data-density="compact"] .row__labels .row__label--second {
-  display: none;
-}
-
-:root[data-density="compact"] .row__labels .row__more--wide {
-  display: none;
-}
-
-:root[data-density="compact"] .row__labels .row__more--narrow {
-  display: inline-flex;
 }
 
 :root[data-density="compact"] .row__asks {

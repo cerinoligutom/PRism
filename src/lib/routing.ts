@@ -15,3 +15,29 @@ export function welcomeRedirect(
   if (state.accountCount === 0) return path === "/welcome" ? null : "/welcome";
   return path === "/welcome" ? "/" : null;
 }
+
+
+/** A single query value, or the first one when it repeats. */
+export function queryText(value: unknown): string | null {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value) && typeof value[0] === "string") return value[0];
+  return null;
+}
+
+/** Copy a route query, leaving out the named parameters. */
+export function copyQueryExcept(
+  query: Readonly<Record<string, unknown>>,
+  names: readonly string[],
+): Record<string, string | string[]> {
+  const omit = new Set(names);
+  const result: Record<string, string | string[]> = {};
+  for (const [name, value] of Object.entries(query)) {
+    if (omit.has(name)) continue;
+    if (typeof value === "string") {
+      result[name] = value;
+    } else if (Array.isArray(value)) {
+      result[name] = value.filter((item): item is string => typeof item === "string");
+    }
+  }
+  return result;
+}

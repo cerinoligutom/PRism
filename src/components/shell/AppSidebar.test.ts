@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Account, Inbox, Row, Settings } from "@/api/types";
+import PRismSelect from "@/components/ui/PRismSelect.vue";
 import { makeTestRow } from "@/lib/testFixtures";
 
 const backendMock = vi.hoisted(() => ({
@@ -170,16 +171,18 @@ describe("AppSidebar", () => {
 
   it("shows the account picker only with more than one account", async () => {
     const single = await setup({ accounts: [ACCOUNTS[0] as Account] });
-    expect(single.wrapper.find(".sidebar__account-select").exists()).toBe(false);
+    expect(single.wrapper.findComponent(PRismSelect).exists()).toBe(false);
 
     const { wrapper, accounts } = await setup();
-    const select = wrapper.get(".sidebar__account-select");
-    expect(select.findAll("option").map((option) => option.text())).toEqual([
-      "All accounts",
-      "Personal",
-      "Work",
+    const select = wrapper.getComponent(PRismSelect);
+    expect(select.props("ariaLabel")).toBe("Account");
+    expect(select.props("options")).toEqual([
+      { value: "all", label: "All accounts" },
+      { value: "1", label: "Personal" },
+      { value: "2", label: "Work" },
     ]);
-    await select.setValue("2");
+    expect(wrapper.get('button[aria-label="Account"]').text()).toContain("All accounts");
+    select.vm.$emit("update:modelValue", "2");
     await nextTick();
     expect(accounts.selectedId).toBe(2);
     expect(window.localStorage.getItem("prism:accounts:selected")).toBe("2");

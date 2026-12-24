@@ -171,6 +171,51 @@ describe("InboxView", () => {
     backendMock.saveSettings.mockImplementation(async (settings) => settings);
   });
 
+  it("keeps focus on the same pull request when a sync moves it to another section", async () => {
+    const { wrapper, inbox } = await setup();
+    const title = wrapper.get("[data-row-title]");
+    (title.element as HTMLElement).focus();
+    const moved = makeRows().map((row) =>
+      row.key.id === "a" ? { ...row, section: "waiting" as const } : row,
+    );
+    inbox.inbox = { revision: 2, rows: moved, new_count: 1 };
+    await nextTick();
+    await settle();
+    await nextTick();
+    const active = document.activeElement as HTMLElement | null;
+    expect(active?.textContent?.trim()).toBe("First PR");
+    expect(active?.closest("section")?.textContent).toContain("Waiting for review");
+    wrapper.unmount();
+  });
+
+  it("moves focus to the row in the same position when a sync removes the focused row", async () => {
+    const { wrapper, inbox } = await setup();
+    const title = wrapper.get("[data-row-title]");
+    (title.element as HTMLElement).focus();
+    const remaining = makeRows().filter((row) => row.key.id !== "a");
+    inbox.inbox = { revision: 2, rows: remaining, new_count: 1 };
+    await nextTick();
+    await settle();
+    await nextTick();
+    expect((document.activeElement as HTMLElement | null)?.textContent?.trim()).toBe(
+      "Second PR",
+    );
+    wrapper.unmount();
+  });
+
+  it("leaves the search field focused when a sync changes rows", async () => {
+    const { wrapper, inbox } = await setup();
+    const input = wrapper.get("[data-search-input]");
+    (input.element as HTMLElement).focus();
+    const remaining = makeRows().filter((row) => row.key.id !== "a");
+    inbox.inbox = { revision: 2, rows: remaining, new_count: 1 };
+    await nextTick();
+    await settle();
+    await nextTick();
+    expect(document.activeElement).toBe(input.element);
+    wrapper.unmount();
+  });
+
   it("shows the summary, sections, rows, asks and stats", async () => {
     const { wrapper } = await setup();
     expect(wrapper.get(".list__title").text()).toBe("Inbox");

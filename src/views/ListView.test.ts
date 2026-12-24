@@ -20,6 +20,7 @@ import { useAppearanceStore } from "@/stores/appearance";
 import { useInboxStore } from "@/stores/inbox";
 import { useSettingsStore } from "@/stores/settings";
 import { useSyncStore } from "@/stores/sync";
+import PRismSelect from "@/components/ui/PRismSelect.vue";
 import ListView from "./ListView.vue";
 
 const Empty = defineComponent({ render: () => h("div") });
@@ -170,6 +171,14 @@ async function setup(path = "/list/authored", rows = makeRows()) {
   return { wrapper, router, inbox, settingsStore };
 }
 
+function selectControl(wrapper: ReturnType<typeof mount>, label: string) {
+  const select = wrapper
+    .findAllComponents(PRismSelect)
+    .find((item) => item.props("ariaLabel") === label);
+  if (select === undefined) throw new Error(`missing select ${label}`);
+  return select;
+}
+
 describe("ListView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -190,8 +199,8 @@ describe("ListView", () => {
       "Failing web pull request",
     ]);
     expect(wrapper.findAll("button.chip")).toHaveLength(5);
-    expect(wrapper.get('select[aria-label="Sort pull requests"]').element).toBeDefined();
-    expect(wrapper.get('select[aria-label="Group pull requests"]').element).toBeDefined();
+    expect(selectControl(wrapper, "Sort pull requests").exists()).toBe(true);
+    expect(selectControl(wrapper, "Group pull requests").exists()).toBe(true);
     expect(wrapper.findAll("button").some((button) => button.text() === "Save as view")).toBe(true);
     wrapper.unmount();
   });
@@ -224,8 +233,8 @@ describe("ListView", () => {
 
   it("puts sort and group in the route query and lets Back restore them", async () => {
     const { wrapper, router } = await setup();
-    const sort = wrapper.get('select[aria-label="Sort pull requests"]');
-    await sort.setValue("newest");
+    const sort = selectControl(wrapper, "Sort pull requests");
+    sort.vm.$emit("update:modelValue", "newest");
     await settle();
     expect(router.currentRoute.value.query.sort).toBe("newest");
     expect(wrapper.findAll("[data-row-title]").map((item) => item.text())).toEqual([
@@ -233,8 +242,8 @@ describe("ListView", () => {
       "Draft pull request",
     ]);
 
-    const group = wrapper.get('select[aria-label="Group pull requests"]');
-    await group.setValue("repository");
+    const group = selectControl(wrapper, "Group pull requests");
+    group.vm.$emit("update:modelValue", "repository");
     await settle();
     expect(router.currentRoute.value.query.group).toBe("repository");
     expect(wrapper.findAll(".repo-group__head").map((item) => item.text())).toEqual([
@@ -306,7 +315,7 @@ describe("ListView", () => {
     expect(wrapper.text()).toContain("Update");
     expect(wrapper.text()).toContain("Delete");
 
-    await wrapper.get('select[aria-label="Sort pull requests"]').setValue("oldest");
+    selectControl(wrapper, "Sort pull requests").vm.$emit("update:modelValue", "oldest");
     await settle();
     await nextTick();
     const update = wrapper.findAll("button").find((button) => button.text() === "Update");

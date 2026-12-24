@@ -35,6 +35,13 @@ export function formatRelativeAgo(
   return short === "now" ? "now" : `${short} ago`;
 }
 
+const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
+
+/** A whole number with commas, such as `1,290`. */
+export function formatNumber(value: number): string {
+  return NUMBER_FORMAT.format(value);
+}
+
 /** Exact local date and time, for tooltips. */
 export function formatExactTime(unixSeconds: number): string {
   return new Intl.DateTimeFormat("en-AU", {

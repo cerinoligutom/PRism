@@ -3,20 +3,15 @@ import { useRoute, useRouter } from "vue-router";
 
 import type { PullRequestKey } from "@/api/types";
 import { keyFromText, keyText } from "@/lib/keys";
+import { copyQueryExcept, queryText } from "@/lib/routing";
 
 export interface OpenPullRequestState {
   readonly key: PullRequestKey;
   readonly ask: string | null;
 }
 
-function queryString(value: unknown): string | null {
-  if (typeof value === "string") return value;
-  if (Array.isArray(value) && typeof value[0] === "string") return value[0];
-  return null;
-}
-
 export function parsePrQuery(value: unknown): PullRequestKey | null {
-  const text = queryString(value);
+  const text = queryText(value);
   if (text === null) return null;
   return keyFromText(text);
 }
@@ -33,20 +28,12 @@ export function useOpenPullRequest() {
   const current = computed<OpenPullRequestState | null>(() => {
     const key = parsePrQuery(route.query.pr);
     if (key === null) return null;
-    const ask = queryString(route.query.ask);
+    const ask = queryText(route.query.ask);
     return { key, ask: ask === null || ask.length === 0 ? null : ask };
   });
 
   function baseQuery(): Record<string, string | string[]> {
-    const result: Record<string, string | string[]> = {};
-    for (const [name, value] of Object.entries(route.query)) {
-      if (name === "pr" || name === "ask") continue;
-      if (typeof value === "string") result[name] = value;
-      else if (Array.isArray(value)) {
-        result[name] = value.filter((item): item is string => typeof item === "string");
-      }
-    }
-    return result;
+    return copyQueryExcept(route.query, ["pr", "ask"]);
   }
 
   async function open(

@@ -6,7 +6,7 @@ import type { Ask, Row, StreamEntry } from "@/api/types";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import { askLine, type AskSegment } from "@/lib/asks";
 import { askAction, requestedChangesText } from "@/lib/pullRequestAsks";
-import AskIcon from "./AskIcon.vue";
+import AskIcon from "@/components/ui/AskIcon.vue";
 import ExpandableHtml from "./ExpandableHtml.vue";
 import { openExternal } from "./openExternal";
 
@@ -74,22 +74,6 @@ function runAction(): void {
 </template>
 
 <style scoped>
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.icon--xs {
-  width: 12px;
-  height: 12px;
-  stroke-width: 2.5;
-}
 
 .notice {
   display: grid;

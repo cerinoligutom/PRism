@@ -61,8 +61,9 @@ describe("ThreadStat", () => {
   it("only mounts its thread tooltip while the row is active", () => {
     const counts = { needs_you: 2, open: 3, resolved: 5 };
     const inactive = mount(ThreadStat, { props: { threads: counts } });
-    expect(inactive.findAllComponents(PRismTooltip)).toHaveLength(0);
+    expect(inactive.getComponent(PRismTooltip).props("disabled")).toBe(true);
     const active = mount(ThreadStat, { props: { threads: counts, active: true } });
+    expect(active.getComponent(PRismTooltip).props("disabled")).toBe(false);
     expect(active.getComponent(PRismTooltip).props("text")).toBe(
       "2 need you, 3 open, 5 resolved",
     );
@@ -112,8 +113,9 @@ describe("ReviewersStat", () => {
       reviewer("ben", "pending"),
     ];
     const inactive = mount(ReviewersStat, { props: { reviewers } });
-    expect(inactive.findAllComponents(PRismTooltip)).toHaveLength(0);
+    expect(inactive.getComponent(PRismTooltip).props("disabled")).toBe(true);
     const active = mount(ReviewersStat, { props: { reviewers, active: true } });
+    expect(active.getComponent(PRismTooltip).props("disabled")).toBe(false);
     expect(active.getComponent(PRismTooltip).props("text")).toBe(
       "ada approved\nben was asked",
     );
@@ -132,8 +134,9 @@ describe("ChecksStat", () => {
   it("only mounts its checks tooltip while the row is active", () => {
     const checks = { state: "failed" as const, total: 31, passed: 29, failed: 2, running: 0 };
     const inactive = mount(ChecksStat, { props: { checks } });
-    expect(inactive.findAllComponents(PRismTooltip)).toHaveLength(0);
+    expect(inactive.getComponent(PRismTooltip).props("disabled")).toBe(true);
     const active = mount(ChecksStat, { props: { checks, active: true } });
+    expect(active.getComponent(PRismTooltip).props("disabled")).toBe(false);
     expect(active.getComponent(PRismTooltip).props("text")).toBe("2 of 31 failed");
   });
 
