@@ -185,16 +185,24 @@ fn new_keys(
     keys
 }
 
-fn ask_from_entry(
-    entry: &Entry,
-    kind: AskKind,
-    count: usize,
+/// An ask about the last relevant entry. Its count leaves out the description,
+/// which isn't a comment.
+fn ask_about_last(
+    entries: &[Entry],
+    relevant: &[bool],
+    kind: impl FnOnce(&Entry) -> AskKind,
     context: &Context<'_>,
     marks: &Marks,
-) -> Ask {
+) -> Option<Ask> {
+    let entry = &entries[relevant.iter().rposition(|&value| value)?];
+    let comments = entries
+        .iter()
+        .zip(relevant)
+        .filter(|(entry, relevant)| **relevant && entry.comment_id.is_some())
+        .count();
     let mut ask = new_ask(
         entry.key.clone(),
-        kind,
+        kind(entry),
         entry.at,
         entry.url.clone(),
         marks,
@@ -203,8 +211,8 @@ fn ask_from_entry(
     ask.person = entry.author.clone();
     ask.comment = entry.comment_id.clone();
     ask.excerpt = excerpt_opt(&entry.excerpt);
-    ask.count = count as i64;
-    ask
+    ask.count = comments.max(1) as i64;
+    Some(ask)
 }
 
 pub(crate) fn analyse_thread(
@@ -234,21 +242,20 @@ pub(crate) fn analyse_thread(
     for (index, entry) in entries.iter().enumerate() {
         relevant[index] = unhandled[index] && (all_relevant || entry.mentions_you);
     }
-    let count = relevant.iter().filter(|&&value| value).count();
-    let ask = relevant.iter().rposition(|&value| value).map(|last| {
-        let entry = &entries[last];
-        let kind = if entry.mentions_you {
+    let kind = |entry: &Entry| {
+        if entry.mentions_you {
             AskKind::Mention
         } else if wrote_here {
             AskKind::Reply
         } else {
             AskKind::Thread
-        };
-        let mut ask = ask_from_entry(entry, kind, count, context, marks);
-        ask.thread = Some(thread.id.clone());
-        ask.path = Some(thread.path.clone());
-        ask.line = thread.line;
-        ask
+        }
+    };
+    let ask = ask_about_last(&entries, &relevant, kind, context, marks).map(|ask| Ask {
+        thread: Some(thread.id.clone()),
+        path: Some(thread.path.clone()),
+        line: thread.line,
+        ..ask
     });
     let new_entry_keys = new_keys(&entries, &relevant, marks, &ask);
     Conversation {
@@ -303,15 +310,14 @@ fn yours_stream(
         .enumerate()
         .map(|(index, entry)| unhandled[index] && (!is_bot(&entry.author) || entry.mentions_you))
         .collect();
-    let count = relevant.iter().filter(|&&value| value).count();
-    let ask = relevant.iter().rposition(|&value| value).map(|last| {
-        let kind = if entries[last].mentions_you {
+    let kind = |entry: &Entry| {
+        if entry.mentions_you {
             AskKind::Mention
         } else {
             AskKind::Comment
-        };
-        ask_from_entry(&entries[last], kind, count, context, marks)
-    });
+        }
+    };
+    let ask = ask_about_last(entries, &relevant, kind, context, marks);
     (relevant, ask)
 }
 
@@ -337,27 +343,12 @@ fn mention_stream(
     context: &Context<'_>,
     marks: &Marks,
 ) -> Option<(Vec<bool>, Option<Ask>)> {
-    let mentions: Vec<usize> = entries
+    let relevant: Vec<bool> = entries
         .iter()
-        .enumerate()
-        .filter(|(index, entry)| unhandled[*index] && entry.mentions_you)
-        .map(|(index, _)| index)
+        .zip(unhandled)
+        .map(|(entry, &unhandled)| unhandled && entry.mentions_you)
         .collect();
-    if mentions.is_empty() {
-        return None;
-    }
-    let mut relevant = vec![false; entries.len()];
-    for &index in &mentions {
-        relevant[index] = true;
-    }
-    let last = mentions[mentions.len() - 1];
-    let ask = ask_from_entry(
-        &entries[last],
-        AskKind::Mention,
-        mentions.len(),
-        context,
-        marks,
-    );
+    let ask = ask_about_last(entries, &relevant, |_| AskKind::Mention, context, marks)?;
     Some((relevant, Some(ask)))
 }
 
@@ -384,14 +375,6 @@ fn follow_up_stream(
                 && last_seen.is_none_or(|seen| index > seen)
         })
         .collect();
-    let count = relevant.iter().filter(|&&value| value).count();
-    let ask = if count > 0 {
-        relevant
-            .iter()
-            .rposition(|&value| value)
-            .map(|last| ask_from_entry(&entries[last], AskKind::FollowUp, count, context, marks))
-    } else {
-        None
-    };
+    let ask = ask_about_last(entries, &relevant, |_| AskKind::FollowUp, context, marks);
     (relevant, ask)
 }

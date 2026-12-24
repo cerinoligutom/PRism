@@ -414,6 +414,28 @@ fn the_description_mentioning_you_is_a_stream_entry() {
 }
 
 #[test]
+fn the_description_is_not_counted_as_a_comment() {
+    let mut pr = theirs("p");
+    pr.description = Description {
+        excerpt: "hi @you".into(),
+        mentions_you: true,
+        you_reacted: false,
+    };
+    let row = run_row(&pr, &Marks::new());
+    assert_eq!(ask_of(&row, AskKind::Mention).count, 1);
+
+    pr.comments.push(mention(comment("c1", "ada", 2000)));
+    let row = run_row(&pr, &Marks::new());
+    let ask = ask_of(&row, AskKind::Mention);
+    assert_eq!(ask.key, "stream:c1");
+    assert_eq!(ask.count, 1);
+
+    pr.comments.push(mention(comment("c2", "ada", 3000)));
+    let row = run_row(&pr, &Marks::new());
+    assert_eq!(ask_of(&row, AskKind::Mention).count, 2);
+}
+
+#[test]
 fn a_description_without_a_mention_or_by_you_is_not_an_ask() {
     let mut pr = theirs("p");
     pr.description = Description::default();
