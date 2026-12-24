@@ -108,9 +108,12 @@ enum Reply<T> {
     Ok(T),
 }
 
-#[derive(Deserialize)]
-struct User {
-    login: String,
+/// The GitHub user a token belongs to.
+#[derive(Debug, Deserialize)]
+pub struct User {
+    pub login: String,
+    #[serde(default)]
+    pub avatar_url: Option<String>,
 }
 
 enum Poll {
@@ -227,7 +230,7 @@ impl OAuthClient {
 
     /// The GitHub user a token belongs to. The browser decides who approves a
     /// request, so this has to be checked every time.
-    pub async fn fetch_login(&self, token: &SecretString) -> Result<String, OAuthError> {
+    pub async fn fetch_login(&self, token: &SecretString) -> Result<User, OAuthError> {
         let request = self
             .http
             .get(format!("{}/user", self.api_url))
@@ -238,7 +241,7 @@ impl OAuthClient {
         if !status.is_success() {
             return Err(OAuthError::Refused(status.to_string()));
         }
-        parse::<User>(&body).map(|user| user.login)
+        parse::<User>(&body)
     }
 
     async fn post<T: DeserializeOwned>(
@@ -519,21 +522,46 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn fetch_login_reads_the_token_owner() {
+    async fn fetch_login_reads_the_token_owner_and_picture() {
         let server = MockServer::start().await;
         Mock::given(method("GET"))
             .and(path("/user"))
             .and(header("authorization", "Bearer gho_new"))
-            .respond_with(ok(json!({ "login": "ada", "id": 1 })))
+            .respond_with(ok(json!({
+                "login": "ada",
+                "avatar_url": "https://example.test/ada.png",
+                "id": 1,
+            })))
             .mount(&server)
             .await;
 
-        let login = client(&server)
+        let user = client(&server)
             .fetch_login(&SecretString::from("gho_new"))
             .await
             .unwrap();
 
-        assert_eq!(login, "ada");
+        assert_eq!(user.login, "ada");
+        assert_eq!(
+            user.avatar_url.as_deref(),
+            Some("https://example.test/ada.png")
+        );
+    }
+
+    #[tokio::test]
+    async fn fetch_login_allows_a_user_without_a_picture() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/user"))
+            .respond_with(ok(json!({ "login": "ada" })))
+            .mount(&server)
+            .await;
+
+        let user = client(&server)
+            .fetch_login(&SecretString::from("gho_new"))
+            .await
+            .unwrap();
+
+        assert_eq!(user.avatar_url, None);
     }
 
     #[tokio::test]
