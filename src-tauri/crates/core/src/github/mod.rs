@@ -22,4 +22,4 @@ pub use check::{Check, ThreadCheck};
 pub use client::{GitHubClient, GitHubClientBuilder};
 pub use discover::{Discovered, Discovery};
 pub use error::{GitHubError, GraphqlError};
-pub use rate_limit::{RateBudget, RateResource, RateSnapshot, ResourceSnapshot};
+pub use rate_limit::RateBudget;

@@ -15,6 +15,7 @@ use secrecy::{ExposeSecret, SecretString};
 use serde::de::DeserializeOwned;
 use url::Url;
 
+use crate::clock::system_clock;
 use crate::github::auth::{AccountHandle, TokenSource};
 use crate::github::error::{GitHubError, GraphqlError};
 use crate::github::rate_limit::RateBudget;
@@ -185,7 +186,11 @@ impl GitHubClient {
     /// Send a request with the account's token, renewing the token and trying
     /// once more if GitHub rejects it.
     async fn send(&self, req: RequestBuilder) -> Result<Response, GitHubError> {
-        let token = self.token_source.token(&self.account)?;
+        let source = Arc::clone(&self.token_source);
+        let account = self.account.clone();
+        let token = tokio::task::spawn_blocking(move || source.token(&account))
+            .await
+            .map_err(|err| GitHubError::InvalidHeader(format!("token task failed: {err}")))??;
         let retry = req.try_clone();
         let mut response = authorise(req, &token)?.send().await?;
 
@@ -198,7 +203,8 @@ impl GitHubClient {
             }
         }
 
-        self.rate.update_from_headers(response.headers());
+        self.rate
+            .update_from_headers(response.headers(), system_clock()());
         Ok(response)
     }
 }
@@ -469,7 +475,7 @@ mod tests {
             .build()
             .unwrap();
         assert_eq!(client.account().id, 1);
-        assert!(!client.rate().snapshot().is_observed());
+        assert_eq!(client.rate().budget(), None);
     }
 
     #[test]

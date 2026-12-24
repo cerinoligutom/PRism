@@ -140,7 +140,7 @@ async fn forbidden_with_retry_after_maps_to_rate_limited() {
         }
         other => panic!("expected RateLimited, got {other:?}"),
     }
-    assert_eq!(client.rate().snapshot().remaining, 0);
+    assert_eq!(client.rate().budget(), None);
 }
 
 #[tokio::test]
@@ -527,9 +527,9 @@ async fn check_maps_pulse_and_updates_the_rate_budget() {
     );
     assert!(check.threads[1].is_outdated);
     assert_eq!(check.threads[1].resolved_by, None);
-    let snapshot = client.rate().snapshot();
-    assert_eq!(snapshot.remaining, 4999);
-    assert_eq!(snapshot.limit, 5000);
+    let budget = client.rate().budget().unwrap();
+    assert_eq!(budget.remaining, 4999);
+    assert_eq!(budget.limit, 5000);
 }
 
 #[tokio::test]
