@@ -32,6 +32,7 @@ fragment Detail on PullRequest {
     }
   }
   reviews(last: 100) {
+    pageInfo { hasPreviousPage startCursor }
     nodes {
       id url state submittedAt createdAt bodyHTML
       author { ...Who }
@@ -54,6 +55,7 @@ fragment Detail on PullRequest {
     }
   }
   comments(last: 100) {
+    pageInfo { hasPreviousPage startCursor }
     nodes {
       id url createdAt bodyHTML isMinimized
       author { ...Who }

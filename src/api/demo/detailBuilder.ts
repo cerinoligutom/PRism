@@ -415,6 +415,7 @@ function emptyStats(): Stats {
     thread_comments: 0,
     general_comments: 0,
     review_summaries: 0,
+    bot_comments: 0,
     participants: [],
     reviews: 0,
     threads: 0,
@@ -422,7 +423,7 @@ function emptyStats(): Stats {
     oldest_open_thread_at: null,
     response_seconds: null,
     first_review_seconds: null,
-    last_activity_at: 0,
+    last_comment_at: null,
   };
 }
 
@@ -469,15 +470,23 @@ function authorLogin(person: Person | null): string | null {
   return person === null ? null : person.login.toLowerCase();
 }
 
+function isPersonAuthor(person: Person | null): boolean {
+  return person === null || !person.is_bot;
+}
+
 function responseSeconds(parts: DetailParts): number | null {
   const samples: number[] = [];
   for (const thread of parts.threads) {
     const first = thread.comments[0];
     if (first === undefined) continue;
+    if (!isPersonAuthor(first.author)) continue;
     const firstAuthor = authorLogin(first.author);
     const reply = thread.comments
       .slice(1)
-      .find((comment) => authorLogin(comment.author) !== firstAuthor);
+      .find(
+        (comment) =>
+          isPersonAuthor(comment.author) && authorLogin(comment.author) !== firstAuthor,
+      );
     if (reply !== undefined) samples.push(reply.at - first.at);
   }
   if (samples.length === 0) return null;
@@ -509,14 +518,63 @@ function firstReviewSeconds(row: Row, parts: DetailParts): number | null {
   return first.comment.at - start;
 }
 
-function lastActivity(row: Row, parts: DetailParts): number {
-  let latest = row.opened_at;
+interface CommentTotals {
+  readonly threadComments: number;
+  readonly generalComments: number;
+  readonly reviewSummaries: number;
+  readonly botComments: number;
+  readonly reviews: number;
+}
+
+function commentTotals(parts: DetailParts): CommentTotals {
+  let threadComments = 0;
+  let generalComments = 0;
+  let reviewSummaries = 0;
+  let botComments = 0;
+  let reviews = 0;
   for (const thread of parts.threads) {
-    for (const comment of thread.comments) latest = Math.max(latest, comment.at);
+    for (const comment of thread.comments) {
+      if (isPersonAuthor(comment.author)) threadComments += 1;
+      else botComments += 1;
+    }
   }
-  for (const entry of parts.stream) latest = Math.max(latest, entry.comment.at);
-  for (const event of parts.events) latest = Math.max(latest, event.at);
-  return latest;
+  for (const entry of parts.stream) {
+    if (entry.kind === "comment") {
+      if (isPersonAuthor(entry.comment.author)) generalComments += 1;
+      else botComments += 1;
+      continue;
+    }
+    if (entry.review === "unsubmitted") continue;
+    const hasSummary = entry.comment.html.trim() !== "";
+    if (isPersonAuthor(entry.comment.author)) {
+      reviews += 1;
+      if (hasSummary) reviewSummaries += 1;
+    } else if (hasSummary) {
+      botComments += 1;
+    }
+  }
+  return { threadComments, generalComments, reviewSummaries, botComments, reviews };
+}
+
+function lastCommentTime(parts: DetailParts): number | null {
+  let person: number | null = null;
+  let bot: number | null = null;
+  const consider = (author: Person | null, at: number): void => {
+    if (author !== null && author.is_bot) {
+      bot = bot === null ? at : Math.max(bot, at);
+    } else {
+      person = person === null ? at : Math.max(person, at);
+    }
+  };
+  for (const thread of parts.threads) {
+    for (const comment of thread.comments) consider(comment.author, comment.at);
+  }
+  for (const entry of parts.stream) {
+    if (entry.kind === "comment" || entry.review !== "unsubmitted") {
+      consider(entry.comment.author, entry.comment.at);
+    }
+  }
+  return person ?? bot;
 }
 
 function oldestOpenThread(parts: DetailParts): number | null {
@@ -531,20 +589,19 @@ function oldestOpenThread(parts: DetailParts): number | null {
 }
 
 export function computeStats(row: Row, parts: DetailParts): Stats {
-  const reviewEntries = parts.stream.filter(
-    (entry) => entry.kind === "review" && entry.review !== "unsubmitted",
-  );
+  const totals = commentTotals(parts);
   return {
-    thread_comments: parts.threads.reduce((total, thread) => total + thread.comments.length, 0),
-    general_comments: parts.stream.filter((entry) => entry.kind === "comment").length,
-    review_summaries: reviewEntries.filter((entry) => entry.comment.html.trim() !== "").length,
+    thread_comments: totals.threadComments,
+    general_comments: totals.generalComments,
+    review_summaries: totals.reviewSummaries,
+    bot_comments: totals.botComments,
     participants: participantsFor(parts),
-    reviews: reviewEntries.length,
+    reviews: totals.reviews,
     threads: parts.threads.length,
     threads_resolved: parts.threads.filter((thread) => thread.state === "resolved").length,
     oldest_open_thread_at: oldestOpenThread(parts),
     response_seconds: responseSeconds(parts),
     first_review_seconds: firstReviewSeconds(row, parts),
-    last_activity_at: lastActivity(row, parts),
+    last_comment_at: lastCommentTime(parts),
   };
 }

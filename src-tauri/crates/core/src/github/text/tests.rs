@@ -74,7 +74,7 @@ fn a_longer_login_is_somebody_else() {
 fn excerpt_decodes_named_and_numeric_entities() {
     let html = "<p>Tom &amp; Jerry &#39;quoted&#39; &#x1F600; &lt;tag&gt; &nbsp; end</p>";
     assert_eq!(
-        excerpt(Some(html)),
+        excerpt(Some(html), ""),
         "Tom & Jerry 'quoted' \u{1F600} <tag> end"
     );
 }
@@ -82,34 +82,37 @@ fn excerpt_decodes_named_and_numeric_entities() {
 #[test]
 fn excerpt_keeps_emoji_text() {
     let html = "<p>Hello <g-emoji class=\"g-emoji\" alias=\"wave\">\u{1F44B}</g-emoji></p>";
-    assert_eq!(excerpt(Some(html)), "Hello \u{1F44B}");
+    assert_eq!(excerpt(Some(html), ""), "Hello \u{1F44B}");
 }
 
 #[test]
 fn excerpt_skips_nested_quotes_but_keeps_your_words() {
     let html = "<p>Mine</p><blockquote><p>theirs <blockquote>inner</blockquote></p></blockquote><p>also mine</p>";
-    assert_eq!(excerpt(Some(html)), "Mine also mine");
+    assert_eq!(excerpt(Some(html), ""), "Mine also mine");
 }
 
 #[test]
 fn excerpt_uses_the_quote_when_nothing_else_is_left() {
     let html = "<blockquote><p>quoted words</p></blockquote>";
-    assert_eq!(excerpt(Some(html)), "quoted words");
+    assert_eq!(excerpt(Some(html), ""), "quoted words");
 }
 
 #[test]
 fn excerpt_replaces_pre_with_code_and_skips_tables() {
     let html = "<p>Try <code>cargo test</code></p><table><tr><td>no</td></tr></table><pre><code>fn main() {}</code></pre>";
-    assert_eq!(excerpt(Some(html)), "Try cargo test [code]");
+    assert_eq!(excerpt(Some(html), ""), "Try cargo test [code]");
 }
 
 #[test]
 fn excerpt_leaves_out_details() {
     let html =
         "<p>I found 2 issues.</p><details><summary>Details</summary><pre>stack</pre></details>";
-    assert_eq!(excerpt(Some(html)), "I found 2 issues.");
+    assert_eq!(excerpt(Some(html), ""), "I found 2 issues.");
     assert_eq!(
-        excerpt(Some("<details><summary>Log</summary><p>boom</p></details>")),
+        excerpt(
+            Some("<details><summary>Log</summary><p>boom</p></details>"),
+            ""
+        ),
         "Log boom"
     );
 }
@@ -117,33 +120,36 @@ fn excerpt_leaves_out_details() {
 #[test]
 fn excerpt_reads_img_alt_text() {
     assert_eq!(
-        excerpt(Some("<p>See <img src=\"x\" alt=\"the diagram\"> here</p>")),
+        excerpt(
+            Some("<p>See <img src=\"x\" alt=\"the diagram\"> here</p>"),
+            ""
+        ),
         "See the diagram here"
     );
-    assert_eq!(excerpt(Some("<p><img alt=\"only\"></p>")), "only");
+    assert_eq!(excerpt(Some("<p><img alt=\"only\"></p>"), ""), "only");
 }
 
 #[test]
 fn excerpt_collapses_to_one_line() {
-    assert_eq!(excerpt(Some("<p>a\n\t b\r\n  c</p>")), "a b c");
-    assert_eq!(excerpt(Some("<p>  </p>")), "");
-    assert_eq!(excerpt(Some("")), "");
-    assert_eq!(excerpt(None), "");
+    assert_eq!(excerpt(Some("<p>a\n\t b\r\n  c</p>"), ""), "a b c");
+    assert_eq!(excerpt(Some("<p>  </p>"), ""), "");
+    assert_eq!(excerpt(Some(""), ""), "");
+    assert_eq!(excerpt(None, ""), "");
 }
 
 #[test]
 fn excerpt_never_cuts_inside_a_character() {
     let exactly = "a".repeat(EXCERPT_LENGTH);
-    assert_eq!(excerpt(Some(&exactly)), exactly);
-    assert_eq!(excerpt(Some(&exactly)).chars().count(), EXCERPT_LENGTH);
+    assert_eq!(excerpt(Some(&exactly), ""), exactly);
+    assert_eq!(excerpt(Some(&exactly), "").chars().count(), EXCERPT_LENGTH);
 
     let long = format!("{}\u{1F600}\u{1F600}", "a".repeat(EXCERPT_LENGTH - 1));
-    let cut = excerpt(Some(&format!("<p>{long}</p>")));
+    let cut = excerpt(Some(&format!("<p>{long}</p>")), "");
     assert_eq!(cut.chars().count(), EXCERPT_LENGTH);
     assert!(cut.ends_with('\u{1F600}'));
 
     let accented = "\u{00E9}".repeat(EXCERPT_LENGTH + 5);
-    assert_eq!(excerpt(Some(&accented)).chars().count(), EXCERPT_LENGTH);
+    assert_eq!(excerpt(Some(&accented), "").chars().count(), EXCERPT_LENGTH);
 }
 
 #[test]
@@ -159,9 +165,103 @@ fn broken_html_does_not_panic_or_loop() {
         "<p>text</p></p></div>",
     ];
     for html in cases {
-        let _ = excerpt(Some(html));
+        let _ = excerpt(Some(html), "");
         let _ = mentioned_logins(html);
     }
-    assert_eq!(excerpt(Some("<p>Hello <b>world")), "Hello world");
-    assert_eq!(excerpt(Some("one < two")), "one < two");
+    assert_eq!(excerpt(Some("<p>Hello <b>world"), ""), "Hello world");
+    assert_eq!(excerpt(Some("one < two"), ""), "one < two");
+}
+
+#[test]
+fn excerpt_skips_headings_unless_nothing_else_is_left() {
+    let html = "<h3>Description</h3><p>Fixes the cache. @ada please look.</p>";
+    assert_eq!(
+        excerpt(Some(html), "ada"),
+        "Fixes the cache. @ada please look."
+    );
+    assert_eq!(
+        excerpt(
+            Some("<h2>Summary</h2><p>Real words.</p><h4>Details</h4>"),
+            ""
+        ),
+        "Real words."
+    );
+    assert_eq!(
+        excerpt(Some("<h1>Only a heading</h1>"), ""),
+        "Only a heading"
+    );
+}
+
+#[test]
+fn excerpt_reanchors_to_a_mention_far_down() {
+    let ada = mention("ada");
+    let html = format!(
+        "<h3>Summary</h3><p>{}</p><p>cc {ada} for the schema</p>",
+        "x".repeat(300)
+    );
+    assert_eq!(excerpt(Some(&html), "ada"), "... cc @ada for the schema");
+}
+
+#[test]
+fn excerpt_keeps_the_start_when_the_mention_is_near_the_start() {
+    let ada = mention("ada");
+    let html = format!(
+        "<p>{ada} please look.</p><p>{}</p>",
+        "later words ".repeat(10)
+    );
+    let expected = format!("@ada please look. {}", "later words ".repeat(10))
+        .trim()
+        .to_string();
+    assert_eq!(excerpt(Some(&html), "ada"), expected);
+    assert!(!excerpt(Some(&html), "ada").starts_with("... "));
+}
+
+#[test]
+fn excerpt_starts_at_the_sentence_with_a_far_mention() {
+    let ada = mention("ada");
+    let html = format!("<p>{}Then {ada} decides. More.</p>", "Word. ".repeat(50));
+    assert_eq!(excerpt(Some(&html), "ada"), "... Then @ada decides. More.");
+}
+
+#[test]
+fn excerpt_starts_at_a_word_before_a_very_far_mention_in_a_sentence() {
+    let ada = mention("ada");
+    let html = format!("<p>{}{ada} tail</p>", "word ".repeat(30),);
+    let expected = format!("... {}@ada tail", "word ".repeat(12));
+    assert_eq!(excerpt(Some(&html), "ada"), expected);
+}
+
+#[test]
+fn excerpt_treats_br_blocks_list_items_table_cells_and_details_as_lines() {
+    let ada = mention("ada");
+    let before = "x".repeat(300);
+    let cases = [
+        format!("<p>{before}<br>cc {ada} here</p>"),
+        format!("<ul><li>{before}</li><li>cc {ada} here</li></ul>"),
+        format!("<p>{before}</p><table><tr><td>cc {ada} here</td></tr></table>"),
+        format!("<p>{before}</p><details><summary>More</summary><p>cc {ada} here</p></details>"),
+    ];
+    for html in cases {
+        assert_eq!(excerpt(Some(&html), "ada"), "... cc @ada here", "{html}");
+    }
+    let logs =
+        format!("<p>{before}</p><p>cc {ada} here</p><details><summary>Log</summary>boom</details>");
+    assert_eq!(excerpt(Some(&logs), "ada"), "... cc @ada here");
+    let quoted = format!("<p>{before}</p><blockquote><p>{ada} quoted</p></blockquote>");
+    let result = excerpt(Some(&quoted), "ada");
+    assert!(!result.starts_with("... "));
+    assert!(!result.contains("@ada"));
+}
+
+#[test]
+fn excerpt_counts_the_prefix_towards_the_limit() {
+    let ada = mention("ada");
+    let html = format!(
+        "<p>{}</p><p>{ada} {}</p>",
+        "x".repeat(300),
+        "\u{1F600}".repeat(400)
+    );
+    let result = excerpt(Some(&html), "ada");
+    assert!(result.starts_with("... @ada "));
+    assert_eq!(result.chars().count(), EXCERPT_LENGTH);
 }

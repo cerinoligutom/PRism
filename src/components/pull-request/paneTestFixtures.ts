@@ -77,6 +77,7 @@ function makeStats(overrides: Partial<Stats> = {}): Stats {
     thread_comments: 21,
     general_comments: 9,
     review_summaries: 4,
+    bot_comments: 0,
     participants: [
       makeTestPerson("ben-okafor"),
       makeTestPerson("chi"),
@@ -91,7 +92,7 @@ function makeStats(overrides: Partial<Stats> = {}): Stats {
     oldest_open_thread_at: NOW - 2 * 86_400 - 4 * 3600,
     response_seconds: 3 * 3600,
     first_review_seconds: 19 * 3600,
-    last_activity_at: NOW - 4 * 3600,
+    last_comment_at: NOW - 4 * 3600,
     ...overrides,
   };
 }

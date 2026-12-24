@@ -89,6 +89,7 @@ function stats(overrides: Partial<Stats> = {}): Stats {
     thread_comments: 21,
     general_comments: 9,
     review_summaries: 4,
+    bot_comments: 0,
     participants: [
       makeTestPerson("ben-okafor"),
       makeTestPerson("chi"),
@@ -103,7 +104,7 @@ function stats(overrides: Partial<Stats> = {}): Stats {
     oldest_open_thread_at: NOW - 2 * 86_400 - 4 * 3600,
     response_seconds: 3 * 3600,
     first_review_seconds: 19 * 3600,
-    last_activity_at: NOW - 4 * 3600,
+    last_comment_at: NOW - 4 * 3600,
     ...overrides,
   };
 }
@@ -133,6 +134,16 @@ describe("formatDuration", () => {
     [90 * 60, "1h 30m"],
     [2 * 86_400 + 4 * 3600, "2d 4h"],
     [2 * 86_400, "2d"],
+    [6 * 86_400 + 23 * 3600, "6d 23h"],
+    [7 * 86_400 + 5 * 3600, "7d"],
+    [12 * 86_400 + 3600, "12d"],
+    [59 * 86_400, "59d"],
+    [60 * 86_400, "2mo"],
+    [90 * 86_400, "3mo"],
+    [365 * 86_400, "1y"],
+    [2 * 365 * 86_400 - 86_400, "1y 11mo"],
+    [2 * 365 * 86_400 + 7 * 30 * 86_400, "2y 7mo"],
+    [5 * 365 * 86_400, "5y"],
   ])("formats %i seconds as %s", (seconds, expected) => {
     expect(formatDuration(seconds)).toBe(expected);
   });
@@ -186,13 +197,177 @@ describe("activitySummary", () => {
         review_summaries: 0,
         reviews: 1,
         participants: [makeTestPerson("ada")],
-        last_activity_at: NOW,
+        last_comment_at: NOW,
       }),
       NOW,
     );
     expect(single.line).toBe(
       "1 comment and 1 review by 1 person, the last one was just now",
     );
+  });
+
+  it.each([
+    {
+      name: "comments and reviews by people",
+      overrides: {
+        thread_comments: 20,
+        general_comments: 4,
+        review_summaries: 0,
+        reviews: 2,
+        participants: [makeTestPerson("ada"), makeTestPerson("ben")],
+        bot_comments: 0,
+        last_comment_at: NOW - 4 * 3600,
+      },
+      line: "24 comments and 2 reviews by 2 people, the last one 4h ago",
+    },
+    {
+      name: "one comment by one person",
+      overrides: {
+        thread_comments: 1,
+        general_comments: 0,
+        review_summaries: 0,
+        reviews: 0,
+        participants: [makeTestPerson("ada")],
+        bot_comments: 0,
+        last_comment_at: NOW - 7 * 86_400,
+      },
+      line: "1 comment by 1 person, the last one 1w ago",
+    },
+    {
+      name: "reviews without comments",
+      overrides: {
+        thread_comments: 0,
+        general_comments: 0,
+        review_summaries: 0,
+        reviews: 2,
+        participants: [makeTestPerson("ada")],
+        bot_comments: 0,
+        last_comment_at: NOW - 3 * 86_400,
+      },
+      line: "2 reviews by 1 person, the last one 3d ago",
+    },
+    {
+      name: "bot comments after people",
+      overrides: {
+        thread_comments: 60,
+        general_comments: 4,
+        review_summaries: 0,
+        reviews: 3,
+        participants: [makeTestPerson("ada"), makeTestPerson("ben")],
+        bot_comments: 241,
+        last_comment_at: NOW - 7 * 86_400,
+      },
+      line: "64 comments and 3 reviews by 2 people, the last one 1w ago, and 241 comments by bots",
+    },
+    {
+      name: "only bots",
+      overrides: {
+        thread_comments: 0,
+        general_comments: 0,
+        review_summaries: 0,
+        reviews: 0,
+        participants: [],
+        bot_comments: 3,
+        last_comment_at: NOW - 30 * 86_400,
+      },
+      line: "3 comments by bots, the last one 1mo ago",
+    },
+    {
+      name: "only a deleted account",
+      overrides: {
+        thread_comments: 1,
+        general_comments: 0,
+        review_summaries: 0,
+        reviews: 0,
+        participants: [],
+        bot_comments: 0,
+        last_comment_at: NOW - 2 * 365 * 86_400,
+      },
+      line: "1 comment, the last one 2y ago",
+    },
+  ])("writes the line for $name", ({ overrides, line }) => {
+    expect(activitySummary(stats(overrides), NOW).line).toBe(line);
+  });
+
+  it("leaves out the line when there is nothing to count", () => {
+    const empty = activitySummary(
+      stats({
+        thread_comments: 0,
+        general_comments: 0,
+        review_summaries: 0,
+        reviews: 0,
+        participants: [],
+        bot_comments: 0,
+        last_comment_at: null,
+      }),
+      NOW,
+    );
+    expect(empty.line).toBe("");
+    expect(empty.tooltip).toBe("");
+    expect(empty.participants).toEqual([]);
+  });
+
+  it("marks the bots phrase for fainter styling", () => {
+    const withPeople = activitySummary(
+      stats({
+        thread_comments: 60,
+        general_comments: 4,
+        review_summaries: 0,
+        reviews: 3,
+        bot_comments: 241,
+      }),
+      NOW,
+    );
+    expect(withPeople.botText).toBe(", and 241 comments by bots");
+    const onlyBots = activitySummary(
+      stats({
+        thread_comments: 0,
+        general_comments: 0,
+        review_summaries: 0,
+        reviews: 0,
+        participants: [],
+        bot_comments: 3,
+        last_comment_at: NOW - 30 * 86_400,
+      }),
+      NOW,
+    );
+    expect(onlyBots.botText).toBe("3 comments by bots");
+    expect(onlyBots.line).toBe("3 comments by bots, the last one 1mo ago");
+  });
+
+  it("leaves zeros out of the tooltip and drops it when it repeats the line", () => {
+    const mixed = activitySummary(
+      stats({
+        thread_comments: 60,
+        general_comments: 4,
+        review_summaries: 0,
+        reviews: 3,
+        bot_comments: 241,
+      }),
+      NOW,
+    );
+    expect(mixed.tooltip).toBe("60 in threads, 4 in the discussion");
+    const single = activitySummary(
+      stats({
+        thread_comments: 1,
+        general_comments: 0,
+        review_summaries: 0,
+        reviews: 0,
+      }),
+      NOW,
+    );
+    expect(single.tooltip).toBe("");
+    const onlyReviews = activitySummary(
+      stats({
+        thread_comments: 0,
+        general_comments: 0,
+        review_summaries: 2,
+        reviews: 2,
+      }),
+      NOW,
+    );
+    expect(onlyReviews.tooltip).toBe("");
+    expect(onlyReviews.line).toContain("2 comments and 2 reviews");
   });
 });
 

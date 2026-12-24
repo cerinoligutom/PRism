@@ -8,6 +8,7 @@ const REPOSITORY_FRAGMENT: &str = include_str!("queries/repositories.graphql");
 pub(super) const PULSE: &str = include_str!("queries/pulse.graphql");
 pub(super) const CONTEXTS: &str = include_str!("queries/contexts.graphql");
 pub(super) const DETAIL: &str = include_str!("queries/detail.graphql");
+pub(super) const DETAIL_HISTORY: &str = include_str!("queries/detail_history.graphql");
 pub(super) const THREADS: &str = include_str!("queries/threads.graphql");
 
 pub(super) fn repositories(count: usize) -> String {
@@ -41,6 +42,7 @@ mod tests {
             ("pulse", PULSE),
             ("contexts", CONTEXTS),
             ("detail", DETAIL),
+            ("detail history", DETAIL_HISTORY),
             ("threads", THREADS),
         ] {
             assert!(
@@ -83,5 +85,25 @@ mod tests {
         for query in [PULSE, CONTEXTS, DETAIL] {
             assert!(query.contains("workflowRun { runNumber event workflow { name } }"));
         }
+    }
+
+    #[test]
+    fn detail_queries_page_comments_and_reviews_backwards() {
+        assert!(DETAIL.contains("reviews(last: 100)"));
+        assert!(DETAIL.contains("comments(last: 100)"));
+        assert_eq!(
+            DETAIL
+                .matches("pageInfo { hasPreviousPage startCursor }")
+                .count(),
+            2
+        );
+        assert!(DETAIL_HISTORY.contains(
+            "comments(last: 100, before: $commentsBefore) @include(if: $includeComments)"
+        ));
+        assert!(
+            DETAIL_HISTORY.contains(
+                "reviews(last: 100, before: $reviewsBefore) @include(if: $includeReviews)"
+            )
+        );
     }
 }

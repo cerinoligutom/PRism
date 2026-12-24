@@ -10,11 +10,15 @@ use serde::Deserialize;
 pub(super) struct PageInfo {
     pub has_next_page: bool,
     pub end_cursor: Option<String>,
+    pub has_previous_page: bool,
+    pub start_cursor: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Connection<T> {
+    #[serde(default)]
+    pub page_info: Option<PageInfo>,
     #[serde(default)]
     pub nodes: Option<Vec<Option<T>>>,
 }
@@ -486,6 +490,19 @@ pub(super) struct ThreadPageNode {
 #[serde(rename_all = "camelCase", default)]
 pub(super) struct ThreadPageData {
     pub node: Option<ThreadPageNode>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub(super) struct HistoryNode {
+    pub comments: Option<Connection<Comment>>,
+    pub reviews: Option<Connection<Review>>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub(super) struct HistoryPageData {
+    pub node: Option<HistoryNode>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

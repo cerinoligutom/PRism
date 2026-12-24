@@ -14,7 +14,7 @@ use crate::github::queries;
 use crate::github::text;
 use crate::github::timestamps;
 use crate::github::wire::{
-    self, Actor, Comment as WireComment, CommentState, DetailNode, DetailsData,
+    self, Actor, Comment as WireComment, CommentState, DetailNode, DetailsData, HistoryPageData,
     Review as WireReview, ThreadConnection, ThreadPageData, ThreadSubjectType, TimelineConnection,
     TimelineEvent,
 };
@@ -25,6 +25,7 @@ use crate::model::{
 };
 
 const MAX_FURTHER_THREAD_PAGES: usize = 10;
+const MAX_FURTHER_HISTORY_PAGES: usize = 4;
 
 impl GitHubClient {
     /// Fetches pull requests in full. At most 10 ids.
@@ -41,6 +42,8 @@ impl GitHubClient {
                 continue;
             };
             self.load_more_threads(&id, &mut node.review_threads)
+                .await?;
+            self.load_earlier_history(&id, &mut node.comments, &mut node.reviews)
                 .await?;
             checks::fill_failed_checks(self, &id, &mut node.status_check_rollup).await?;
             fetched.push(map_fetched(node, &self.account().login));
@@ -78,6 +81,81 @@ impl GitHubClient {
         }
         Ok(())
     }
+
+    async fn load_earlier_history(
+        &self,
+        id: &str,
+        comments: &mut Option<wire::Connection<WireComment>>,
+        reviews: &mut Option<wire::Connection<WireReview>>,
+    ) -> Result<(), GitHubError> {
+        let mut comment_cursor = earlier_cursor(comments);
+        let mut review_cursor = earlier_cursor(reviews);
+        let mut comment_pages = 0usize;
+        let mut review_pages = 0usize;
+        loop {
+            let include_comments =
+                comment_cursor.is_some() && comment_pages < MAX_FURTHER_HISTORY_PAGES;
+            let include_reviews =
+                review_cursor.is_some() && review_pages < MAX_FURTHER_HISTORY_PAGES;
+            if !include_comments && !include_reviews {
+                break;
+            }
+            let data: HistoryPageData = self
+                .post_graphql(
+                    queries::DETAIL_HISTORY,
+                    json!({
+                        "id": id,
+                        "commentsBefore": if include_comments { comment_cursor.clone() } else { None },
+                        "reviewsBefore": if include_reviews { review_cursor.clone() } else { None },
+                        "includeComments": include_comments,
+                        "includeReviews": include_reviews,
+                    }),
+                )
+                .await?;
+            let Some(node) = data.node else {
+                break;
+            };
+            if include_comments {
+                comment_pages += 1;
+                comment_cursor = prepend_page(comments, node.comments);
+            }
+            if include_reviews {
+                review_pages += 1;
+                review_cursor = prepend_page(reviews, node.reviews);
+            }
+        }
+        Ok(())
+    }
+}
+
+fn earlier_cursor<T>(connection: &Option<wire::Connection<T>>) -> Option<String> {
+    let info = connection.as_ref()?.page_info.as_ref()?;
+    if !info.has_previous_page {
+        return None;
+    }
+    info.start_cursor.clone()
+}
+
+fn prepend_page<T>(
+    connection: &mut Option<wire::Connection<T>>,
+    page: Option<wire::Connection<T>>,
+) -> Option<String> {
+    let mut page = page?;
+    let cursor = page
+        .page_info
+        .as_ref()
+        .filter(|info| info.has_previous_page)
+        .and_then(|info| info.start_cursor.clone());
+    let nodes = page.nodes.take().unwrap_or_default();
+    if let Some(target) = connection.as_mut() {
+        let mut merged = nodes;
+        merged.extend(target.nodes.take().unwrap_or_default());
+        target.nodes = Some(merged);
+        if page.page_info.is_some() {
+            target.page_info = page.page_info;
+        }
+    }
+    cursor
 }
 
 fn map_fetched(node: DetailNode, viewer: &str) -> Fetched {
@@ -87,7 +165,7 @@ fn map_fetched(node: DetailNode, viewer: &str) -> Fetched {
         ..Bodies::default()
     };
     let description = Description {
-        excerpt: text::excerpt(Some(&description_html)),
+        excerpt: text::excerpt(Some(&description_html), viewer),
         mentions_you: text::mentions_you(Some(&description_html), viewer),
         you_reacted: people::you_reacted(node.reaction_groups.as_deref()),
     };
@@ -288,7 +366,7 @@ fn map_comment(
         url: comment.url.clone().unwrap_or_default(),
         author: people::optional_person(comment.author.as_ref()),
         at: timestamps::unix(comment.created_at.as_deref()),
-        excerpt: text::excerpt(comment.body_html.as_deref()),
+        excerpt: text::excerpt(comment.body_html.as_deref(), viewer),
         mentions_you: text::mentions_you(comment.body_html.as_deref(), viewer),
         you_reacted: people::you_reacted(comment.reaction_groups.as_deref()),
     }
@@ -331,7 +409,7 @@ fn map_review(review: &WireReview, viewer: &str, bodies: &mut BTreeMap<String, S
         author: people::optional_person(review.author.as_ref()),
         state: fields::review_state(review.state),
         at,
-        excerpt: text::excerpt(review.body_html.as_deref()),
+        excerpt: text::excerpt(review.body_html.as_deref(), viewer),
         mentions_you: text::mentions_you(review.body_html.as_deref(), viewer),
         you_reacted: people::you_reacted(review.reaction_groups.as_deref()),
         commit: review.commit.as_ref().and_then(|commit| commit.oid.clone()),

@@ -11,6 +11,19 @@ struct Tally {
     count: i64,
 }
 
+#[derive(Default)]
+struct CommentTotals {
+    thread_comments: i64,
+    general_comments: i64,
+    review_summaries: i64,
+    bot_comments: i64,
+    reviews: i64,
+}
+
+fn is_person(author: &Option<Person>) -> bool {
+    author.as_ref().is_none_or(|person| !person.is_bot)
+}
+
 fn add_participant(by_login: &mut HashMap<String, Tally>, person: &Person) {
     if person.is_bot {
         return;
@@ -31,24 +44,14 @@ fn add_participant(by_login: &mut HashMap<String, Tally>, person: &Person) {
 }
 
 pub(crate) fn compute(pr: &PullRequest) -> Stats {
+    let totals = comment_totals(pr);
     Stats {
-        thread_comments: pr
-            .threads
-            .iter()
-            .map(|thread| thread.comments.len() as i64)
-            .sum(),
-        general_comments: pr.comments.len() as i64,
-        review_summaries: pr
-            .reviews
-            .iter()
-            .filter(|review| is_submitted(review) && !review.excerpt.is_empty())
-            .count() as i64,
+        thread_comments: totals.thread_comments,
+        general_comments: totals.general_comments,
+        review_summaries: totals.review_summaries,
+        bot_comments: totals.bot_comments,
         participants: participants(pr),
-        reviews: pr
-            .reviews
-            .iter()
-            .filter(|review| is_submitted(review))
-            .count() as i64,
+        reviews: totals.reviews,
         threads: pr.threads.len() as i64,
         threads_resolved: pr
             .threads
@@ -63,8 +66,42 @@ pub(crate) fn compute(pr: &PullRequest) -> Stats {
             .min(),
         response_seconds: response_seconds(pr),
         first_review_seconds: first_review_seconds(pr),
-        last_activity_at: last_activity_at(pr),
+        last_comment_at: last_comment_at(pr),
     }
+}
+
+fn comment_totals(pr: &PullRequest) -> CommentTotals {
+    let mut totals = CommentTotals::default();
+    for thread in &pr.threads {
+        for comment in &thread.comments {
+            if is_person(&comment.author) {
+                totals.thread_comments += 1;
+            } else {
+                totals.bot_comments += 1;
+            }
+        }
+    }
+    for comment in &pr.comments {
+        if is_person(&comment.author) {
+            totals.general_comments += 1;
+        } else {
+            totals.bot_comments += 1;
+        }
+    }
+    for review in &pr.reviews {
+        if !is_submitted(review) {
+            continue;
+        }
+        if is_person(&review.author) {
+            totals.reviews += 1;
+            if !review.excerpt.is_empty() {
+                totals.review_summaries += 1;
+            }
+        } else if !review.excerpt.is_empty() {
+            totals.bot_comments += 1;
+        }
+    }
+    totals
 }
 
 fn participants(pr: &PullRequest) -> Vec<Person> {
@@ -123,12 +160,12 @@ fn response_seconds(pr: &PullRequest) -> Option<i64> {
         let Some(first) = thread.comments.first() else {
             continue;
         };
-        if let Some(reply) = thread
-            .comments
-            .iter()
-            .skip(1)
-            .find(|comment| !same_author(&first.author, &comment.author))
-        {
+        if !is_person(&first.author) {
+            continue;
+        }
+        if let Some(reply) = thread.comments.iter().skip(1).find(|comment| {
+            is_person(&comment.author) && !same_author(&first.author, &comment.author)
+        }) {
             samples.push(reply.at - first.at);
         }
     }
@@ -164,21 +201,29 @@ fn first_review_seconds(pr: &PullRequest) -> Option<i64> {
     Some(first.at - start)
 }
 
-fn last_activity_at(pr: &PullRequest) -> Timestamp {
-    let mut latest: Timestamp = pr.opened_at;
+fn last_comment_at(pr: &PullRequest) -> Option<Timestamp> {
+    let mut person: Option<Timestamp> = None;
+    let mut bot: Option<Timestamp> = None;
+    let mut consider = |author: &Option<Person>, at: Timestamp| {
+        let latest = if author.as_ref().is_some_and(|person| person.is_bot) {
+            &mut bot
+        } else {
+            &mut person
+        };
+        *latest = Some(latest.map_or(at, |best| best.max(at)));
+    };
     for thread in &pr.threads {
         for comment in &thread.comments {
-            latest = latest.max(comment.at);
+            consider(&comment.author, comment.at);
         }
     }
     for comment in &pr.comments {
-        latest = latest.max(comment.at);
+        consider(&comment.author, comment.at);
     }
     for review in &pr.reviews {
-        latest = latest.max(review.at);
+        if is_submitted(review) {
+            consider(&review.author, review.at);
+        }
     }
-    for event in &pr.events {
-        latest = latest.max(event.at);
-    }
-    latest
+    person.or(bot)
 }

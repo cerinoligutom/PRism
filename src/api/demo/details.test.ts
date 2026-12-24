@@ -4,6 +4,7 @@ import { isConversationKind } from "@/lib/asks";
 import { buildTimeline } from "@/lib/pullRequestTimeline";
 import type {
   CommentDetail,
+  Person,
   PullRequestDetail,
   ReviewState,
   Row,
@@ -57,10 +58,37 @@ function expectedParticipants(detail: PullRequestDetail): string[] {
 }
 
 function expectedStats(row: Row, detail: PullRequestDetail): Stats {
-  const threadComments = detail.threads.reduce((sum, t) => sum + t.comments.length, 0);
-  const reviews = detail.stream.filter((entry) => entry.kind === "review");
-  const general = detail.stream.filter((entry) => entry.kind === "comment");
-  const sorted = reviews
+  const isPerson = (person: Person | null): boolean => person === null || !person.is_bot;
+  let threadComments = 0;
+  let generalComments = 0;
+  let reviewSummaries = 0;
+  let botComments = 0;
+  let reviews = 0;
+  for (const thread of detail.threads) {
+    for (const comment of thread.comments) {
+      if (isPerson(comment.author)) threadComments += 1;
+      else botComments += 1;
+    }
+  }
+  for (const entry of detail.stream) {
+    if (entry.kind === "comment") {
+      if (isPerson(entry.comment.author)) generalComments += 1;
+      else botComments += 1;
+      continue;
+    }
+    if (entry.review === "unsubmitted") continue;
+    const hasSummary = entry.comment.html.trim() !== "";
+    if (isPerson(entry.comment.author)) {
+      reviews += 1;
+      if (hasSummary) reviewSummaries += 1;
+    } else if (hasSummary) {
+      botComments += 1;
+    }
+  }
+  const submittedReviews = detail.stream.filter(
+    (entry) => entry.kind === "review" && entry.review !== "unsubmitted",
+  );
+  const sorted = submittedReviews
     .filter((entry) => entry.comment.author !== null)
     .filter((entry) => !entry.comment.author?.is_bot)
     .filter(
@@ -89,34 +117,50 @@ function expectedStats(row: Row, detail: PullRequestDetail): Stats {
   for (const thread of detail.threads) {
     const first = thread.comments[0];
     if (first === undefined) continue;
+    if (!isPerson(first.author)) continue;
     const firstAuthor = first.author?.login.toLowerCase() ?? null;
     const reply = thread.comments
       .slice(1)
-      .find((comment) => (comment.author?.login.toLowerCase() ?? null) !== firstAuthor);
+      .find(
+        (comment) =>
+          isPerson(comment.author) &&
+          (comment.author?.login.toLowerCase() ?? null) !== firstAuthor,
+      );
     if (reply !== undefined) samples.push(reply.at - first.at);
   }
   samples.sort((a, b) => a - b);
   const responseSeconds =
     samples.length === 0 ? null : (samples[Math.floor((samples.length - 1) / 2)] ?? null);
-  let lastActivity = row.opened_at;
-  const bump = (at: number): void => {
-    if (at > lastActivity) lastActivity = at;
+  let latestPerson: number | null = null;
+  let latestBot: number | null = null;
+  const consider = (author: Person | null, at: number): void => {
+    if (author !== null && author.is_bot) {
+      latestBot = latestBot === null ? at : Math.max(latestBot, at);
+    } else {
+      latestPerson = latestPerson === null ? at : Math.max(latestPerson, at);
+    }
   };
-  for (const thread of detail.threads) for (const c of thread.comments) bump(c.at);
-  for (const entry of detail.stream) bump(entry.comment.at);
-  for (const event of detail.events) bump(event.at);
+  for (const thread of detail.threads) {
+    for (const comment of thread.comments) consider(comment.author, comment.at);
+  }
+  for (const entry of detail.stream) {
+    if (entry.kind === "comment" || entry.review !== "unsubmitted") {
+      consider(entry.comment.author, entry.comment.at);
+    }
+  }
   return {
     thread_comments: threadComments,
-    general_comments: general.length,
-    review_summaries: reviews.filter((entry) => entry.comment.html.trim() !== "").length,
+    general_comments: generalComments,
+    review_summaries: reviewSummaries,
+    bot_comments: botComments,
     participants: [],
-    reviews: reviews.length,
+    reviews,
     threads: detail.threads.length,
     threads_resolved: detail.threads.filter((thread) => thread.state === "resolved").length,
     oldest_open_thread_at: oldest,
     response_seconds: responseSeconds,
     first_review_seconds: firstReviewSeconds,
-    last_activity_at: lastActivity,
+    last_comment_at: latestPerson ?? latestBot,
   };
 }
 
@@ -218,13 +262,14 @@ describe("demo detail builder", () => {
       expect(detail.stats.thread_comments).toBe(expected.thread_comments);
       expect(detail.stats.general_comments).toBe(expected.general_comments);
       expect(detail.stats.review_summaries).toBe(expected.review_summaries);
+      expect(detail.stats.bot_comments).toBe(expected.bot_comments);
       expect(detail.stats.reviews).toBe(expected.reviews);
       expect(detail.stats.threads).toBe(expected.threads);
       expect(detail.stats.threads_resolved).toBe(expected.threads_resolved);
       expect(detail.stats.oldest_open_thread_at).toBe(expected.oldest_open_thread_at);
       expect(detail.stats.response_seconds).toBe(expected.response_seconds);
       expect(detail.stats.first_review_seconds).toBe(expected.first_review_seconds);
-      expect(detail.stats.last_activity_at).toBe(expected.last_activity_at);
+      expect(detail.stats.last_comment_at).toBe(expected.last_comment_at);
       expect(detail.stats.participants.every((person) => !person.is_bot)).toBe(true);
       expect(detail.stats.participants.map((person) => person.login)).toEqual(
         expectedParticipants(detail),

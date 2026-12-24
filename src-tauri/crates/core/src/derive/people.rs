@@ -339,8 +339,11 @@ fn submitted_reviewers(
 }
 
 fn compare_reviewer_states(a: &ReviewerState, b: &ReviewerState) -> Ordering {
-    progress_rank(a.progress)
-        .cmp(&progress_rank(b.progress))
+    let bot_a = a.reviewer.kind == ReviewerKind::Bot;
+    let bot_b = b.reviewer.kind == ReviewerKind::Bot;
+    bot_a
+        .cmp(&bot_b)
+        .then_with(|| progress_rank(a.progress).cmp(&progress_rank(b.progress)))
         .then_with(|| a.at.unwrap_or(0).cmp(&b.at.unwrap_or(0)))
         .then_with(|| {
             a.reviewer

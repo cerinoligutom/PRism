@@ -76,19 +76,27 @@ pub enum StreamKind {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct Stats {
+    /// Comments in threads by people, including deleted accounts.
     pub thread_comments: i64,
+    /// Comments in the general discussion by people, including deleted accounts.
     pub general_comments: i64,
+    /// Submitted review summaries by people, including deleted accounts.
     pub review_summaries: i64,
+    /// Comments and review summaries by bots, in those same three places.
+    pub bot_comments: i64,
     /// Everyone who commented or reviewed, without bots. The most active first.
     pub participants: Vec<Person>,
+    /// Submitted reviews by people, including deleted accounts.
     pub reviews: i64,
     pub threads: i64,
     pub threads_resolved: i64,
     /// When the oldest thread that isn't resolved was started.
     pub oldest_open_thread_at: Option<Timestamp>,
-    /// The median time until someone else answers in a thread.
+    /// The median time until another person answers in a thread a person started.
     pub response_seconds: Option<i64>,
     /// From being ready for review until the first review by someone else.
     pub first_review_seconds: Option<i64>,
-    pub last_activity_at: Timestamp,
+    /// The newest comment or submitted review by a person, or by a bot if no
+    /// person wrote anything.
+    pub last_comment_at: Option<Timestamp>,
 }

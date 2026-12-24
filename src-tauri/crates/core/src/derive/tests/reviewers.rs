@@ -122,6 +122,47 @@ fn a_bot_reviewer_is_shown_as_a_bot() {
 }
 
 #[test]
+fn bots_go_after_people_even_when_they_have_reviewed() {
+    let mut pr = theirs("p");
+    pr.review_requests.push(asked(reviewer("you")));
+    pr.reviews.push(summary(
+        review("r1", "dependabot", ReviewState::Commented, 100),
+        "bump",
+    ));
+    pr.reviews[0].author = Some(bot("dependabot"));
+    let row = run_row(&pr, &Marks::new());
+    let names: Vec<&str> = row
+        .reviewers
+        .iter()
+        .map(|state| state.reviewer.name.as_str())
+        .collect();
+    assert_eq!(names, vec!["you", "dependabot"]);
+    assert_eq!(row.reviewers[1].reviewer.kind, ReviewerKind::Bot);
+}
+
+#[test]
+fn bots_keep_their_order_among_themselves() {
+    let mut pr = theirs("p");
+    pr.reviews
+        .push(review("r1", "ben", ReviewState::ChangesRequested, 300));
+    pr.reviews.push(summary(
+        review("r2", "dependabot", ReviewState::Commented, 100),
+        "bump",
+    ));
+    pr.reviews[1].author = Some(bot("dependabot"));
+    let mut approved = review("r3", "ci-bot", ReviewState::Approved, 200);
+    approved.author = Some(bot("ci-bot"));
+    pr.reviews.push(approved);
+    let row = run_row(&pr, &Marks::new());
+    let names: Vec<&str> = row
+        .reviewers
+        .iter()
+        .map(|state| state.reviewer.name.as_str())
+        .collect();
+    assert_eq!(names, vec!["ben", "ci-bot", "dependabot"]);
+}
+
+#[test]
 fn the_pull_request_author_is_left_out_of_reviewers() {
     let mut pr = theirs("p");
     pr.reviews

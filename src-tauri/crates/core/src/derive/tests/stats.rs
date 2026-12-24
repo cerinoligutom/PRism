@@ -6,6 +6,18 @@ fn stats_of(pr: &PullRequest) -> Stats {
     run_detail(pr, &Bodies::default()).stats
 }
 
+fn bot_comment(id: &str, login: &str, at: Timestamp) -> Comment {
+    let mut comment = comment(id, login, at);
+    comment.author = Some(bot(login));
+    comment
+}
+
+fn bot_review(id: &str, login: &str, state: ReviewState, at: Timestamp) -> Review {
+    let mut review = review(id, login, state, at);
+    review.author = Some(bot(login));
+    review
+}
+
 #[test]
 fn counts_and_thread_totals() {
     let mut pr = mine("p");
@@ -44,11 +56,66 @@ fn counts_and_thread_totals() {
     assert_eq!(stats.threads, 3);
     assert_eq!(stats.threads_resolved, 1);
     assert_eq!(stats.oldest_open_thread_at, Some(100));
+    assert_eq!(stats.bot_comments, 0);
 
     pr.threads[0].is_resolved = true;
     pr.threads[1].is_resolved = true;
     let stats = stats_of(&pr);
     assert_eq!(stats.oldest_open_thread_at, None);
+}
+
+#[test]
+fn bots_are_counted_separately_and_deleted_accounts_count_as_people() {
+    let mut pr = theirs("p");
+    pr.threads.push(thread(
+        "t1",
+        vec![
+            comment("c1", "ben", 100),
+            bot_comment("c2", "dependabot", 110),
+            deleted(comment("c3", "ghost", 120)),
+        ],
+    ));
+    pr.comments.push(comment("g1", "cara", 130));
+    pr.comments.push(bot_comment("g2", "dependabot", 140));
+    pr.comments.push(deleted(comment("g3", "ghost", 150)));
+    pr.reviews.push(summary(
+        deleted_review(review("r1", "ghost", ReviewState::Approved, 200)),
+        "summary",
+    ));
+    pr.reviews.push(summary(
+        bot_review("r2", "dependabot", ReviewState::Approved, 210),
+        "bump",
+    ));
+    pr.reviews
+        .push(bot_review("r3", "dependabot", ReviewState::Approved, 220));
+    pr.reviews
+        .push(review("r4", "dan", ReviewState::Approved, 230));
+    pr.reviews.push(summary(
+        review("r5", "dan", ReviewState::Commented, 240),
+        "notes",
+    ));
+    pr.reviews
+        .push(review("r6", "dan", ReviewState::Unsubmitted, 250));
+    pr.reviews.push(summary(
+        bot_review("r7", "dependabot", ReviewState::Unsubmitted, 260),
+        "draft",
+    ));
+
+    let stats = stats_of(&pr);
+
+    assert_eq!(stats.thread_comments, 2);
+    assert_eq!(stats.general_comments, 2);
+    assert_eq!(stats.review_summaries, 2);
+    assert_eq!(stats.reviews, 3);
+    assert_eq!(stats.bot_comments, 3);
+    assert_eq!(
+        stats
+            .participants
+            .iter()
+            .map(|person| person.login.as_str())
+            .collect::<Vec<_>>(),
+        vec!["dan", "ben", "cara"]
+    );
 }
 
 #[test]
@@ -169,6 +236,31 @@ fn response_seconds_handles_odd_medians_and_no_answers() {
 }
 
 #[test]
+fn response_seconds_ignores_bots_and_threads_started_by_bots() {
+    let mut bot_started = mine("p");
+    bot_started.threads.push(thread(
+        "t1",
+        vec![
+            bot_comment("c1", "dependabot", 100),
+            comment("c2", "ben", 130),
+        ],
+    ));
+    assert_eq!(stats_of(&bot_started).response_seconds, None);
+
+    let mut mixed = mine("p");
+    mixed.threads.push(thread(
+        "t1",
+        vec![
+            comment("c1", "ben", 100),
+            bot_comment("c2", "dependabot", 110),
+            comment("c3", "ben", 120),
+            comment("c4", "cara", 150),
+        ],
+    ));
+    assert_eq!(stats_of(&mixed).response_seconds, Some(50));
+}
+
+#[test]
 fn first_review_seconds_skips_bots_the_author_and_unsubmitted_reviews() {
     let mut pr = theirs("p");
     pr.opened_at = 100;
@@ -201,27 +293,34 @@ fn first_review_seconds_skips_bots_the_author_and_unsubmitted_reviews() {
 }
 
 #[test]
-fn last_activity_at_is_the_latest_of_anything_and_at_least_opened() {
+fn last_comment_at_prefers_people_then_falls_back_to_bots() {
     let mut pr = mine("p");
     pr.opened_at = 100;
-    assert_eq!(stats_of(&pr).last_activity_at, 100);
+    assert_eq!(stats_of(&pr).last_comment_at, None);
+
+    pr.comments.push(bot_comment("g1", "dependabot", 200));
+    assert_eq!(stats_of(&pr).last_comment_at, Some(200));
 
     pr.threads
-        .push(thread("t1", vec![comment("c1", "ben", 200)]));
-    assert_eq!(stats_of(&pr).last_activity_at, 200);
+        .push(thread("t1", vec![comment("c1", "ben", 150)]));
+    assert_eq!(stats_of(&pr).last_comment_at, Some(150));
 
-    pr.comments.push(comment("g1", "ben", 250));
-    assert_eq!(stats_of(&pr).last_activity_at, 250);
+    pr.comments.push(bot_comment("g2", "dependabot", 300));
+    pr.events.push(event(EventKind::Committed, "ada", 400));
+    assert_eq!(stats_of(&pr).last_comment_at, Some(150));
+
+    pr.comments.push(deleted(comment("g3", "ghost", 250)));
+    assert_eq!(stats_of(&pr).last_comment_at, Some(250));
+
+    pr.reviews.push(summary(
+        review("r1", "ben", ReviewState::Commented, 260),
+        "ok",
+    ));
+    assert_eq!(stats_of(&pr).last_comment_at, Some(260));
 
     pr.reviews
-        .push(review("r1", "ben", ReviewState::Commented, 300));
-    assert_eq!(stats_of(&pr).last_activity_at, 300);
-
-    pr.events.push(event(EventKind::Committed, "ada", 400));
-    assert_eq!(stats_of(&pr).last_activity_at, 400);
-
-    pr.opened_at = 900;
-    assert_eq!(stats_of(&pr).last_activity_at, 900);
+        .push(review("r2", "ben", ReviewState::Unsubmitted, 900));
+    assert_eq!(stats_of(&pr).last_comment_at, Some(260));
 }
 
 #[test]

@@ -285,23 +285,48 @@ review: ReviewState | null, comment: CommentDetail, };
 
 export type StreamKind = "comment" | "review";
 
-export type Stats = { thread_comments: number, general_comments: number, review_summaries: number, 
+export type Stats = { 
+/**
+ * Comments in threads by people, including deleted accounts.
+ */
+thread_comments: number, 
+/**
+ * Comments in the general discussion by people, including deleted accounts.
+ */
+general_comments: number, 
+/**
+ * Submitted review summaries by people, including deleted accounts.
+ */
+review_summaries: number, 
+/**
+ * Comments and review summaries by bots, in those same three places.
+ */
+bot_comments: number, 
 /**
  * Everyone who commented or reviewed, without bots. The most active first.
  */
-participants: Array<Person>, reviews: number, threads: number, threads_resolved: number, 
+participants: Array<Person>, 
+/**
+ * Submitted reviews by people, including deleted accounts.
+ */
+reviews: number, threads: number, threads_resolved: number, 
 /**
  * When the oldest thread that isn't resolved was started.
  */
 oldest_open_thread_at: number | null, 
 /**
- * The median time until someone else answers in a thread.
+ * The median time until another person answers in a thread a person started.
  */
 response_seconds: number | null, 
 /**
  * From being ready for review until the first review by someone else.
  */
-first_review_seconds: number | null, last_activity_at: number, };
+first_review_seconds: number | null, 
+/**
+ * The newest comment or submitted review by a person, or by a bot if no
+ * person wrote anything.
+ */
+last_comment_at: number | null, };
 
 export type ActivityItem = { pull_request: PullRequestKey, owner: string, repo: string, number: number, title: string, 
 /**
