@@ -111,7 +111,7 @@ async function openAccess(): Promise<void> {
 
 <template>
   <div v-if="banner !== null" class="list-banners">
-    <PRismCallout :variant="variant">
+    <PRismCallout class="banner" :variant="variant">
       <template #icon>
         <component :is="icon" class="banner__icon" aria-hidden="true" />
       </template>
@@ -141,6 +141,11 @@ async function openAccess(): Promise<void> {
   padding: 10px 16px 10px 20px;
   border-bottom: 1px solid var(--border-1);
   flex: none;
+}
+
+/* A button is taller than a line of text, so the icon is centred with both. */
+.banner {
+  align-items: center;
 }
 
 .banner__icon {
