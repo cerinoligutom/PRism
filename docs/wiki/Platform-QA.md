@@ -67,6 +67,7 @@ Tested on the latest two major macOS versions. Apple silicon and Intel both coun
 - [ ] Full-screen via the green button works; the title bar layout adapts.
 - [ ] On a HiDPI display (Retina): icons, badges, and avatars render crisply at the system scale.
 - [ ] On an external display at 1x: no visible blur or sub-pixel artefacts.
+- [ ] Middle-clicking a link in a comment, and **Open Link** in its right-click menu, open the browser. PRism stays in its window.
 
 ### Theme
 
@@ -116,6 +117,7 @@ Tested on Windows 11 (and Windows 10 if the build still targets it). Requires We
 - [ ] Snap layouts (Win + arrow) reposition PRism cleanly.
 - [ ] On a HiDPI display at 1.5x or 2x scaling: icons and text render crisply.
 - [ ] On an external display at 1x while the laptop screen is 1.5x: dragging the window between displays adjusts scale without crashing or losing layout.
+- [ ] Middle-clicking a link in a comment opens the browser. PRism stays in its window.
 
 ### Theme
 
@@ -165,6 +167,7 @@ Tested on the latest Ubuntu LTS and one rolling distro (Arch / Fedora) if availa
 - [ ] Tiling shortcuts (Super + arrow on GNOME, Meta + arrow on KDE) work normally.
 - [ ] On a HiDPI display with fractional scaling (1.5x on Wayland): icons and text render crisply.
 - [ ] Dragging between displays at different scales does not corrupt the layout.
+- [ ] Middle-clicking a link in a comment, and **Open Link** in its right-click menu, open the browser. PRism stays in its window.
 
 ### Theme
 
