@@ -294,7 +294,7 @@ function onFocusOut(event: FocusEvent): void {
   border-bottom: 1px solid var(--border-1);
   content-visibility: auto;
   contain-intrinsic-size: auto 88px;
-  cursor: default;
+  cursor: pointer;
 }
 
 .row:hover {

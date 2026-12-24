@@ -166,6 +166,8 @@
 }
 .toggle.on { background: var(--accent); box-shadow: none; }
 .toggle.on::after { transform: translateX(14px); background: var(--accent-fg); }
+.toggle:hover:not(:disabled):not([data-disabled]) { background: var(--bg-4); }
+.toggle.on:hover:not(:disabled):not([data-disabled]) { background: var(--accent-strong); }
 .toggle:disabled,
 .toggle[data-disabled] {
   cursor: not-allowed;
@@ -212,7 +214,8 @@
 }
 .sidebar__link:hover { background: var(--bg-3); color: var(--text); }
 .sidebar__link .icon { color: var(--text-faint); }
-.sidebar__link--active { background: var(--bg-4); color: var(--text-strong); }
+.sidebar__link--active,
+.sidebar__link--active:hover { background: var(--bg-4); color: var(--text-strong); }
 .sidebar__link--active .icon { color: var(--accent); }
 .sidebar__link:focus-visible { outline-offset: -2px; }
 .sidebar__link > span:first-of-type {
@@ -266,6 +269,7 @@ kbd {
 }
 .segmented.segmented--sm button { height: 22px; font-size: var(--fs-11); }
 .segmented button:last-child { border-right: 0; }
+.segmented button:hover { background: var(--bg-3); color: var(--text); }
 .segmented button.active {
   color: var(--text-strong);
   background: var(--bg-4);

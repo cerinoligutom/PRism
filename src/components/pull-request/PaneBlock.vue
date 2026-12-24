@@ -100,6 +100,11 @@ const open = ref(props.defaultOpen);
   color: var(--text-faint);
 }
 
+.block__head--toggle:hover .block__chevron,
+.block__head--toggle:hover .section__count {
+  color: var(--text);
+}
+
 .section__count {
   font-family: var(--font-sans);
   font-size: var(--fs-10);

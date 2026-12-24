@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it } from "vitest";
 import { nextTick } from "vue";
 
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { useAppearanceStore } from "@/stores/appearance";
 import AppearancePanel from "./AppearancePanel.vue";
 
@@ -43,6 +44,19 @@ describe("AppearancePanel", () => {
     await blue.trigger("click");
     expect(appearance.accent).toEqual({ h: 240, c: 0.12 });
     expect(wrapper.get(".swatch--on").attributes("aria-label")).toBe("Blue accent");
+  });
+
+  it("names every preset in a tooltip", async () => {
+    const { wrapper } = await setup();
+    const tooltips = wrapper.findAllComponents(PRismTooltip);
+    expect(tooltips.map((tooltip) => tooltip.props("text"))).toEqual([
+      "Magenta",
+      "Violet",
+      "Blue",
+      "Green",
+      "Amber",
+      "Red",
+    ]);
   });
 
   it("changes theme and density through the segmented choices", async () => {

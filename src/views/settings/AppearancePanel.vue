@@ -4,6 +4,7 @@ import { Droplet, Rows3, SunMoon } from "@lucide/vue";
 import { RadioGroupItem, RadioGroupRoot, SliderRoot, SliderThumb } from "reka-ui";
 
 import PRismSegmented from "@/components/ui/PRismSegmented.vue";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import {
   ACCENT_PRESET_LIST,
   isAccentPreset,
@@ -122,15 +123,20 @@ watch(
               :model-value="presetName"
               @update:model-value="choosePreset"
             >
-              <RadioGroupItem
+              <PRismTooltip
                 v-for="preset in ACCENT_PRESET_LIST"
                 :key="preset.name"
-                :value="preset.name"
-                class="swatch"
-                :class="{ 'swatch--on': preset.name === presetName }"
-                :style="swatchStyle(preset.h, preset.c)"
-                :aria-label="`${preset.name} accent`"
-              />
+                :text="preset.name"
+                :as-child="true"
+              >
+                <RadioGroupItem
+                  :value="preset.name"
+                  class="swatch"
+                  :class="{ 'swatch--on': preset.name === presetName }"
+                  :style="swatchStyle(preset.h, preset.c)"
+                  :aria-label="`${preset.name} accent`"
+                />
+              </PRismTooltip>
             </RadioGroupRoot>
             <SliderRoot
               class="hue"
@@ -174,7 +180,14 @@ watch(
   cursor: pointer;
 }
 
-.swatch--on {
+.swatch:hover {
+  box-shadow:
+    0 0 0 2px var(--bg-2),
+    0 0 0 4px var(--border-3);
+}
+
+.swatch--on,
+.swatch--on:hover {
   box-shadow:
     0 0 0 2px var(--bg-2),
     0 0 0 4px var(--text-strong);
