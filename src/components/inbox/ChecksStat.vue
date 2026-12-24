@@ -11,8 +11,10 @@ const props = withDefaults(
     checks: CheckCounts;
     /** Tooltips are enabled only while the row is hovered or focused. */
     active?: boolean;
+    /** Hide the empty placeholder in the narrow list, where it says nothing. */
+    hideEmpty?: boolean;
   }>(),
-  { active: false },
+  { active: false, hideEmpty: false },
 );
 
 const finished = computed(() => props.checks.passed + props.checks.failed);
@@ -58,8 +60,13 @@ const tooltipText = computed<string>(() => {
 </script>
 
 <template>
-  <PRismTooltip :text="tooltipText" :disabled="!props.active" :as-child="true">
-    <span v-if="props.checks.state === 'none'" class="checks none" role="img" aria-label="No checks">
+  <PRismTooltip
+    v-if="!props.hideEmpty || props.checks.state !== 'none'"
+    :text="tooltipText"
+    :disabled="!props.active"
+    :as-child="true"
+  >
+    <span v-if="props.checks.state === 'none'" class="none" role="img" aria-label="No checks">
       -
     </span>
     <span

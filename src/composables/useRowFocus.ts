@@ -1,22 +1,12 @@
 import { onBeforeUnmount, onMounted, type Ref } from "vue";
 import { useEventListener } from "@vueuse/core";
 
+import { focusTitle, pageRowElements, titleForRow } from "@/lib/rowElements";
+
 interface FocusSnapshot {
   readonly key: string;
   readonly ask: string;
   readonly index: number;
-}
-
-function titleForRow(row: HTMLElement): HTMLElement | null {
-  if (row.matches("[data-row-title]")) return row;
-  return row.querySelector<HTMLElement>("[data-row-title]");
-}
-
-function focusTitle(element: HTMLElement): void {
-  element.focus({ preventScroll: true });
-  if (typeof element.scrollIntoView === "function") {
-    element.scrollIntoView({ block: "nearest" });
-  }
 }
 
 /**
@@ -30,10 +20,7 @@ export function useRowFocus(container: Ref<HTMLElement | null>): void {
 
   function rows(): HTMLElement[] {
     const root = container.value;
-    if (root === null) return [];
-    return Array.from(root.querySelectorAll<HTMLElement>("[data-row-key]")).filter(
-      (row) => row.closest(".detail") === null,
-    );
+    return root === null ? [] : pageRowElements(root);
   }
 
   function remember(row: HTMLElement, index: number): void {

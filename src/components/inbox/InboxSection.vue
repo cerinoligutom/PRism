@@ -87,7 +87,6 @@ const olderLabel = computed(
 </template>
 
 <style scoped>
-
 .section__head {
   position: sticky;
   top: 0;

@@ -135,7 +135,6 @@ function reply(): void {
 </template>
 
 <style scoped>
-
 .thread {
   border: 1px solid color-mix(in oklab, var(--accent) 55%, var(--border-2));
   border-radius: var(--r-3);

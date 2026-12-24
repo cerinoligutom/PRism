@@ -137,7 +137,7 @@ const summaryText = computed<string>(() => {
 const emptyState = computed<ListEmptyState | null>(() => {
   if (shownGroups.value.length > 0) return null;
   if (rows.value.length === 0) {
-    const loading = loadingEmptyState(sync.statuses);
+    const loading = loadingEmptyState(sync.statuses, inbox.current);
     if (loading !== null) return loading;
     return { kind: "none" };
   }

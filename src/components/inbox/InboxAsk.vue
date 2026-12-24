@@ -83,7 +83,6 @@ function onAuxClick(event: MouseEvent): void {
 </template>
 
 <style scoped>
-
 .ask {
   display: flex;
   align-items: center;

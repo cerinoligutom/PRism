@@ -72,7 +72,6 @@ function labelStyle(label: Label): string {
 </template>
 
 <style scoped>
-
 .detail__title {
   font-size: var(--fs-20);
   line-height: 1.3;

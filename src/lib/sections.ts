@@ -123,11 +123,10 @@ export function summariseInbox(rows: readonly Row[]): InboxSummary {
   }
   const needVerb = needYou === 1 ? "needs" : "need";
   const waitVerb = waitForOthers === 1 ? "waits" : "wait";
-  return {
-    needYou,
-    waitForOthers,
-    text: `${needYou} ${needVerb} you, ${waitForOthers} ${waitVerb} for others`,
-  };
+  const parts: string[] = [];
+  if (needYou > 0) parts.push(`${needYou} ${needVerb} you`);
+  if (waitForOthers > 0) parts.push(`${waitForOthers} ${waitVerb} for others`);
+  return { needYou, waitForOthers, text: parts.join(", ") };
 }
 
 export interface SplitRows {

@@ -97,6 +97,12 @@ async function setup(
     routes: [
       { path: "/", name: "inbox", component: defineComponent({ render: () => h("div") }) },
       { path: "/archive", name: "archive", component: defineComponent({ render: () => h("div") }) },
+      { path: "/settings", redirect: "/settings/inbox" },
+      {
+        path: "/settings/inbox",
+        name: "settings",
+        component: defineComponent({ render: () => h("div") }),
+      },
     ],
   });
   await router.push(initialPath);
@@ -392,6 +398,32 @@ describe("useKeyboardShortcuts", () => {
     (document.activeElement as HTMLElement | null)?.blur();
     keydown(window, "k", { ctrlKey: true });
     expect(state.searchFocused).toBe(3);
+  });
+
+  it("opens settings with Cmd/Ctrl+, even while typing, but not in a dialog", async () => {
+    const { router } = await setup();
+    const input = document.querySelector<HTMLElement>("[data-search-input]");
+    if (input === null) throw new Error("missing search");
+    input.focus();
+    const chord = keydown(input, ",", { metaKey: true });
+    expect(chord.defaultPrevented).toBe(true);
+    await settle();
+    expect(router.currentRoute.value.path).toBe("/settings/inbox");
+
+    await router.push("/?pr=1:PR_b");
+    await settle();
+    keydown(window, ",", { ctrlKey: true });
+    await settle();
+    expect(router.currentRoute.value.path).toBe("/settings/inbox");
+
+    await router.push("/");
+    await settle();
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.appendChild(dialog);
+    keydown(window, ",", { metaKey: true });
+    await settle();
+    expect(router.currentRoute.value.path).toBe("/");
   });
 
   it("opens the shortcuts dialog with ?", async () => {

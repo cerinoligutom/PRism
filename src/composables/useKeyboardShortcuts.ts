@@ -1,5 +1,6 @@
 import { nextTick } from "vue";
 import { useEventListener } from "@vueuse/core";
+import { useRouter } from "vue-router";
 
 import { backend } from "@/api";
 import type { PullRequestKey } from "@/api/types";
@@ -8,6 +9,7 @@ import { useRowActions } from "@/composables/useRowActions";
 import { isConversationKind } from "@/lib/asks";
 import { keyFromText, keyText, sameKey } from "@/lib/keys";
 import { parsePullRequestUrl, unravelUrl } from "@/lib/links";
+import { focusTitle, pageRowElements, titleForRow } from "@/lib/rowElements";
 import { useArchiveStore } from "@/stores/archive";
 import { useInboxStore } from "@/stores/inbox";
 import { useSyncStore } from "@/stores/sync";
@@ -37,19 +39,8 @@ function titleElements(): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>("[data-row-title]"));
 }
 
-function pageRowElements(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>("[data-row-key]")).filter(
-    (element) => element.closest(".detail") === null,
-  );
-}
-
 function paneElement(): HTMLElement | null {
   return document.querySelector<HTMLElement>(".detail[data-row-key]");
-}
-
-function titleForRow(row: HTMLElement): HTMLElement | null {
-  if (row.matches("[data-row-title]")) return row;
-  return row.querySelector<HTMLElement>("[data-row-title]");
 }
 
 function findRowElement(key: PullRequestKey, ask: string | null = null): HTMLElement | null {
@@ -71,13 +62,6 @@ function focusedRowElement(): HTMLElement | null {
 function isFocusInPane(): boolean {
   const active = document.activeElement;
   return active instanceof HTMLElement && active.closest(".detail") !== null;
-}
-
-function focusTitle(element: HTMLElement): void {
-  element.focus({ preventScroll: true });
-  if (typeof element.scrollIntoView === "function") {
-    element.scrollIntoView({ block: "nearest" });
-  }
 }
 
 function focusTitleByKey(key: PullRequestKey, ask: string | null = null): boolean {
@@ -125,6 +109,7 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
   const sync = useSyncStore();
   const toast = useToastStore();
   const actions = useRowActions();
+  const router = useRouter();
   const { current, open, close } = useOpenPullRequest();
 
   function paneKey(): PullRequestKey | null {
@@ -243,6 +228,20 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
     return false;
   }
 
+  function handleSettingsKey(event: KeyboardEvent): boolean {
+    if (
+      isPlatformChord(event) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key === ","
+    ) {
+      event.preventDefault();
+      void router.push("/settings");
+      return true;
+    }
+    return false;
+  }
+
   function handleSearchKey(event: KeyboardEvent): boolean {
     if (event.key === "/") {
       if (focusSearch()) event.preventDefault();
@@ -350,6 +349,7 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
     if (handleSyncKey(event)) return;
     if (event.defaultPrevented) return;
     if (hasOpenDialog()) return;
+    if (handleSettingsKey(event)) return;
     if (isTypingTarget(event.target)) return;
     if (handleSearchKey(event)) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;

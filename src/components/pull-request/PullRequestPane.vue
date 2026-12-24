@@ -372,7 +372,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-
 .detail {
   position: relative;
   display: flex;

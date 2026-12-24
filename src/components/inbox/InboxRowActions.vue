@@ -109,11 +109,14 @@ const emit = defineEmits<{
 
 @container list (width < 780px) {
   .row__actions {
-    top: 31px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    box-shadow: 0 0 0 1px var(--border-1), var(--shadow-1);
   }
-}
 
-:root[data-density="compact"] .row__actions {
-  top: 7px;
+  .row__action {
+    height: 24px;
+  }
 }
 </style>

@@ -19,13 +19,25 @@ interface Props {
 defineProps<Props>();
 
 const open = defineModel<boolean>("open", { required: true });
+
+/** A dialog with a form starts in its first field, not on the close button. */
+function onOpenAutoFocus(event: Event): void {
+  if (!(event.target instanceof HTMLElement)) return;
+  const field = event.target.querySelector<
+    HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+  >("input, select, textarea");
+  if (field === null) return;
+  event.preventDefault();
+  field.focus();
+  if (!(field instanceof HTMLSelectElement)) field.select();
+}
 </script>
 
 <template>
   <DialogRoot v-model:open="open">
     <DialogPortal>
       <DialogOverlay class="scrim" />
-      <DialogContent class="dialog">
+      <DialogContent class="dialog" @open-auto-focus="onOpenAutoFocus">
         <header class="dialog__head">
           <DialogTitle class="dialog__title">{{ title }}</DialogTitle>
           <DialogClose as-child>

@@ -148,6 +148,7 @@ async function setup(path = "/list/authored", rows = makeRows()) {
   const inbox = useInboxStore();
   const inboxValue: Inbox = { revision: 1, rows, new_count: 0 };
   inbox.inbox = inboxValue;
+  inbox.loaded = true;
   const settingsStore = useSettingsStore();
   settingsStore.settings = settings();
   settingsStore.loaded = true;
@@ -347,6 +348,21 @@ describe("ListView", () => {
     await nextTick();
     expect(settingsStore.settings.views).toEqual([]);
     expect(router.currentRoute.value.path).toBe("/list/all");
+    wrapper.unmount();
+  });
+
+  it("keeps loading until the inbox catches up with an announced change", async () => {
+    const { wrapper, inbox } = await setup("/list/authored", []);
+    expect(wrapper.text()).toContain("No open pull requests");
+
+    inbox.announcedRevision = 2;
+    await nextTick();
+    expect(wrapper.text()).toContain("Getting your pull requests from GitHub");
+    expect(wrapper.text()).not.toContain("No open pull requests");
+
+    inbox.inbox = { revision: 2, rows: makeRows(), new_count: 0 };
+    await nextTick();
+    expect(wrapper.findAll("[data-row-title]")).toHaveLength(2);
     wrapper.unmount();
   });
 

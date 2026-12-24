@@ -134,7 +134,6 @@ function commitText(event: Event): string {
 </template>
 
 <style scoped>
-
 .block {
   margin-top: 22px;
   min-width: 0;

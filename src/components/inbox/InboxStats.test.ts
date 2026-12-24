@@ -107,6 +107,12 @@ describe("ReviewersStat", () => {
     expect(wrapper.find(".reviewer__team").exists()).toBe(true);
     expect(wrapper.find(".reviewer__state--approved").exists()).toBe(true);
   });
+  it("can hide the empty reviewer placeholder in the narrow row", () => {
+    const wrapper = mount(ReviewersStat, { props: { reviewers: [], hideEmpty: true } });
+    expect(wrapper.find(".none").exists()).toBe(false);
+    expect(wrapper.text()).toBe("");
+  });
+
   it("only mounts its reviewer tooltip while the row is active", () => {
     const reviewers = [
       reviewer("ada", "approved"),
@@ -129,6 +135,17 @@ describe("ChecksStat", () => {
     });
     expect(wrapper.text()).toBe("-");
     expect(wrapper.get('[role="img"]').attributes("aria-label")).toBe("No checks");
+  });
+
+  it("can hide the empty checks placeholder in the narrow row", () => {
+    const wrapper = mount(ChecksStat, {
+      props: {
+        checks: { state: "none", total: 0, passed: 0, failed: 0, running: 0 },
+        hideEmpty: true,
+      },
+    });
+    expect(wrapper.find(".none").exists()).toBe(false);
+    expect(wrapper.text()).toBe("");
   });
 
   it("only mounts its checks tooltip while the row is active", () => {

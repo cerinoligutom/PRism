@@ -3,8 +3,7 @@ import { computed, ref } from "vue";
 import { ChevronDown, ChevronRight } from "@lucide/vue";
 
 import type { ThreadDetail } from "@/api/types";
-import { formatRelativeAgo } from "@/lib/format";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, formatRelativeAgo } from "@/lib/format";
 import ThreadCard from "./ThreadCard.vue";
 import ThreadLine from "./ThreadLine.vue";
 
@@ -108,7 +107,6 @@ function toggleResolved(id: string): void {
 </template>
 
 <style scoped>
-
 .threads-part {
   min-width: 0;
 }

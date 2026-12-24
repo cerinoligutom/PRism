@@ -113,6 +113,27 @@ describe("inbox store", () => {
     expect(store.rows[0]?.title).toBe("Newer pull request");
   });
 
+  it("tracks announced revisions until the inbox catches up", async () => {
+    const store = useInboxStore();
+    backendMock.getInbox.mockResolvedValueOnce(inbox({ revision: 5, rows: [], new_count: 0 }));
+    store.start();
+    await settle();
+    expect(store.current).toBe(true);
+
+    const next = deferred<Inbox>();
+    backendMock.getInbox.mockReturnValueOnce(next.promise);
+    emitInbox({ revision: 6 });
+    expect(store.announcedRevision).toBe(6);
+    expect(store.current).toBe(false);
+    emitInbox({ revision: 4 });
+    expect(store.announcedRevision).toBe(6);
+
+    next.resolve(inbox({ revision: 6, rows: [replyRow()], new_count: 1 }));
+    await settle();
+    expect(store.current).toBe(true);
+    expect(store.rows[0]?.key.id).toBe("PR_1");
+  });
+
   it("never sends two requests at once and follows events with exactly one more", async () => {
     const first = deferred<Inbox>();
     const second = deferred<Inbox>();

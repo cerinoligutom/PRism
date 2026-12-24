@@ -36,6 +36,7 @@ describe("KeyboardShortcutsDialog", () => {
       "Mark the first conversation as done",
       "Archive or take out of the archive",
       "Search or filter",
+      "Open settings",
       "Leave the search field or close the pane",
       "Sync now",
       "Show this dialog",

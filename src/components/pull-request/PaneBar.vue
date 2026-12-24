@@ -79,7 +79,6 @@ async function copyLink(): Promise<void> {
 </template>
 
 <style scoped>
-
 .detail__bar {
   display: flex;
   align-items: center;

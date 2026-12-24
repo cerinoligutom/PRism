@@ -49,7 +49,6 @@ function progressInfo(progress: ReviewerProgress): { label: string; tone: string
 </template>
 
 <style scoped>
-
 .block {
   margin-top: 22px;
   min-width: 0;

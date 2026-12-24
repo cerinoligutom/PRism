@@ -16,6 +16,7 @@ const shortcuts: readonly { readonly keys: readonly string[]; readonly label: st
   { keys: ["d"], label: "Mark the first conversation as done" },
   { keys: ["e"], label: "Archive or take out of the archive" },
   { keys: ["/", `${modifier} K`], label: "Search or filter" },
+  { keys: [`${modifier} ,`], label: "Open settings" },
   { keys: ["Esc"], label: "Leave the search field or close the pane" },
   { keys: [`${modifier} R`, "F5"], label: "Sync now" },
   { keys: ["?"], label: "Show this dialog" },

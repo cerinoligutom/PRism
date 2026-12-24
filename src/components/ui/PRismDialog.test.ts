@@ -1,0 +1,45 @@
+import { nextTick } from "vue";
+import { mount } from "@vue/test-utils";
+import { afterEach, describe, expect, it } from "vitest";
+
+import PRismDialog from "./PRismDialog.vue";
+
+const wrappers: Array<{ unmount: () => void }> = [];
+
+function settle(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+async function openDialog(slot: string) {
+  const wrapper = mount(PRismDialog, {
+    props: { open: true, title: "Rename" },
+    slots: { default: slot },
+    attachTo: document.body,
+  });
+  wrappers.push(wrapper);
+  await nextTick();
+  await settle();
+  return wrapper;
+}
+
+describe("PRismDialog", () => {
+  afterEach(() => {
+    while (wrappers.length > 0) wrappers.pop()?.unmount();
+    document.body.innerHTML = "";
+  });
+
+  it("focuses and selects the first form field when it opens", async () => {
+    await openDialog('<label>Name <input value="Old name" /></label>');
+    const input = document.body.querySelector("input");
+    if (!(input instanceof HTMLInputElement)) throw new Error("missing input");
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe("Old name".length);
+  });
+
+  it("lets Reka choose the focus when there is no form field", async () => {
+    await openDialog("<p>Are you sure?</p>");
+    const close = document.body.querySelector('button[aria-label="Close"]');
+    expect(document.activeElement).toBe(close);
+  });
+});

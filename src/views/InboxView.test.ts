@@ -116,6 +116,7 @@ async function setup(options: {
   rows?: Row[];
   statuses?: SyncStatus[];
   path?: string;
+  loaded?: boolean;
 } = {}) {
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -128,6 +129,7 @@ async function setup(options: {
     new_count: 1,
   };
   inbox.inbox = inboxValue;
+  inbox.loaded = options.loaded ?? true;
   const settings = useSettingsStore();
   settings.settings = SETTINGS;
   settings.loaded = true;
@@ -244,7 +246,7 @@ describe("InboxView", () => {
     expect(wrapper.get(".empties").text()).toBe(
       "Empty: Needs your reply, Needs your review, Needs action, Ready to merge, Needs your teams' review, Your drafts and Merging",
     );
-    expect(wrapper.get(".list__summary").text()).toBe("0 need you, 1 waits for others");
+    expect(wrapper.get(".list__summary").text()).toBe("1 waits for others");
     wrapper.unmount();
   });
 
@@ -414,6 +416,29 @@ describe("InboxView", () => {
     wrapper.unmount();
   });
 
+  it("keeps loading through an announced change and the end of sync until rows arrive", async () => {
+    const { wrapper, inbox, sync } = await setup({
+      rows: [],
+      statuses: [status({ last_synced_at: null })],
+    });
+    expect(wrapper.text()).toContain("Getting your pull requests from GitHub");
+
+    inbox.announcedRevision = 2;
+    await nextTick();
+    expect(wrapper.text()).toContain("Getting your pull requests from GitHub");
+
+    sync.statuses = [status()];
+    await nextTick();
+    expect(wrapper.text()).toContain("Getting your pull requests from GitHub");
+    expect(wrapper.text()).not.toContain("No open pull requests");
+
+    inbox.inbox = { revision: 2, rows: makeRows(), new_count: 1 };
+    await nextTick();
+    expect(wrapper.findAll("[data-row-title]")).toHaveLength(2);
+    expect(wrapper.text()).not.toContain("Getting your pull requests from GitHub");
+    wrapper.unmount();
+  });
+
   it("keeps the summary for all rows, switches to matches while searching, and hides hints", async () => {
     const waiting = makeRows()[1];
     if (waiting === undefined) return;
@@ -425,7 +450,7 @@ describe("InboxView", () => {
       is_new: false,
     });
     const { wrapper } = await setup({ rows: [waiting, secondWaiting] });
-    expect(wrapper.get(".list__summary").text()).toBe("0 need you, 2 wait for others");
+    expect(wrapper.get(".list__summary").text()).toBe("2 wait for others");
     expect(wrapper.find(".list__friendly").exists()).toBe(true);
     expect(wrapper.find(".empties").exists()).toBe(true);
 

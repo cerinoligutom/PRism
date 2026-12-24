@@ -28,7 +28,6 @@ const text = computed<string>(() => {
 </template>
 
 <style scoped>
-
 .waiting {
   display: flex;
   align-items: center;

@@ -64,7 +64,6 @@ defineExpose({ focus, blur });
 </template>
 
 <style scoped>
-
 .search {
   position: relative;
   width: 240px;

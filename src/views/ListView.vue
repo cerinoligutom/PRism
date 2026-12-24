@@ -104,7 +104,7 @@ const summaryText = computed(
 const emptyState = computed<ListEmptyState | null>(() => {
   if (displayedRows.value.length > 0) return null;
   if (rows.value.length === 0) {
-    const loading = loadingEmptyState(sync.statuses);
+    const loading = loadingEmptyState(sync.statuses, inbox.current);
     if (loading !== null) return loading;
     return { kind: "none" };
   }

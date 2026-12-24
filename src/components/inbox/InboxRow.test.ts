@@ -194,6 +194,28 @@ describe("InboxRow", () => {
     expect(wrapper.find(".row__meta__parts").exists()).toBe(true);
   });
 
+  it("hides empty reviewers and checks in compact stats but keeps them as wide columns", () => {
+    const wrapper = mountRow(
+      sampleRow({
+        threads: { needs_you: 0, open: 1, resolved: 0 },
+        reviewers: [],
+        checks: { state: "none", total: 0, passed: 0, failed: 0, running: 0 },
+      }),
+    );
+    expect(wrapper.get(".compact-stats").findAll(".none")).toHaveLength(0);
+    expect(wrapper.get(".row__stats").findAll(".none")).toHaveLength(2);
+
+    const empty = mountRow(
+      sampleRow({
+        threads: { needs_you: 0, open: 0, resolved: 0 },
+        reviewers: [],
+        checks: { state: "none", total: 0, passed: 0, failed: 0, running: 0 },
+      }),
+    );
+    expect(empty.find(".compact-stats").exists()).toBe(false);
+    expect(empty.get(".row__stats").findAll(".none")).toHaveLength(3);
+  });
+
   it("shows what it waits for when there are no asks", () => {
     const wrapper = mountRow(
       sampleRow({

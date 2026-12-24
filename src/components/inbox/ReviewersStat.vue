@@ -12,8 +12,10 @@ const props = withDefaults(
     reviewers: readonly ReviewerState[];
     /** Tooltips are enabled only while the row is hovered or focused. */
     active?: boolean;
+    /** Hide the empty placeholder in the narrow list, where it says nothing. */
+    hideEmpty?: boolean;
   }>(),
-  { active: false },
+  { active: false, hideEmpty: false },
 );
 
 const PROGRESS_LABEL: Record<ReviewerProgress, string> = {
@@ -79,7 +81,12 @@ const tooltipText = computed<string>(() => {
 </script>
 
 <template>
-  <PRismTooltip :text="tooltipText" :disabled="!props.active" :as-child="true">
+  <PRismTooltip
+    v-if="!props.hideEmpty || props.reviewers.length > 0"
+    :text="tooltipText"
+    :disabled="!props.active"
+    :as-child="true"
+  >
     <span v-if="props.reviewers.length === 0" class="none" role="img" aria-label="No reviewers">
       -
     </span>

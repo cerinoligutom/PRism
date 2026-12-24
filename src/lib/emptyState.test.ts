@@ -19,23 +19,36 @@ function status(overrides: Partial<SyncStatus> = {}): SyncStatus {
 
 describe("loadingEmptyState", () => {
   it("returns null once a sync has completed or failed", () => {
-    expect(loadingEmptyState([])).toBeNull();
-    expect(loadingEmptyState([status()])).toBeNull();
+    expect(loadingEmptyState([], true)).toBeNull();
+    expect(loadingEmptyState([status()], true)).toBeNull();
     expect(
-      loadingEmptyState([status({ last_synced_at: null, problem: "offline" })]),
+      loadingEmptyState([status({ last_synced_at: null, problem: "offline" })], true),
     ).toBeNull();
   });
 
   it("reports the loading state and first available progress", () => {
     expect(
-      loadingEmptyState([
-        status({ last_synced_at: null, progress: null }),
-        status({ last_synced_at: null, progress: { done: 12, total: 30 } }),
-      ]),
+      loadingEmptyState(
+        [
+          status({ last_synced_at: null, progress: null }),
+          status({ last_synced_at: null, progress: { done: 12, total: 30 } }),
+        ],
+        true,
+      ),
     ).toEqual({ kind: "loading", progress: { done: 12, total: 30 } });
-    expect(loadingEmptyState([status({ last_synced_at: null })])).toEqual({
+    expect(loadingEmptyState([status({ last_synced_at: null })], true)).toEqual({
       kind: "loading",
       progress: null,
     });
+  });
+
+  it("keeps loading while the inbox hasn't caught up with an announced change", () => {
+    expect(loadingEmptyState([status()], false)).toEqual({
+      kind: "loading",
+      progress: null,
+    });
+    expect(
+      loadingEmptyState([status({ progress: { done: 4, total: 10 } })], false),
+    ).toEqual({ kind: "loading", progress: { done: 4, total: 10 } });
   });
 });

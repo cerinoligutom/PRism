@@ -259,7 +259,6 @@ function onAccountChange(value: string): void {
 </template>
 
 <style scoped>
-
 .sidebar {
   display: flex;
   flex-direction: column;

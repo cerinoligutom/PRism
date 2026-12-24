@@ -116,7 +116,14 @@ describe("summariseInbox", () => {
   });
 
   it("handles an empty inbox", () => {
-    expect(summariseInbox([]).text).toBe("0 need you, 0 wait for others");
+    expect(summariseInbox([]).text).toBe("");
+  });
+
+  it("leaves out a count that is zero", () => {
+    expect(summariseInbox([row("needs_reply"), row("needs_review")]).text).toBe(
+      "2 need you",
+    );
+    expect(summariseInbox([row("waiting")]).text).toBe("1 waits for others");
   });
 });
 

@@ -60,7 +60,6 @@ const avatarLogin = computed<string>(() => info.value.author?.login ?? "unknown"
 </template>
 
 <style scoped>
-
 .c-open {
   color: var(--info);
 }

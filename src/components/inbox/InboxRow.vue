@@ -69,6 +69,12 @@ const stateIcon = computed<Component>(() => {
 
 const shownAsks = computed(() => props.row.asks.slice(0, props.compact ? 1 : 2));
 const moreCount = computed(() => Math.max(0, props.row.asks.length - shownAsks.value.length));
+const hasCompactStats = computed(
+  () =>
+    props.row.threads.needs_you + props.row.threads.open > 0 ||
+    props.row.reviewers.length > 0 ||
+    props.row.checks.state !== "none",
+);
 
 const titleLabel = computed(() =>
   props.row.is_new ? `${props.row.title}, new` : props.row.title,
@@ -207,10 +213,10 @@ function onFocusOut(event: FocusEvent): void {
             <span class="add">+{{ formatNumber(props.row.additions) }}</span>{{ " " }}<span class="del">-{{ formatNumber(props.row.deletions) }}</span>
           </span>
         </span>
-        <span class="compact-stats">
+        <span v-if="hasCompactStats" class="compact-stats">
           <ThreadStat :threads="props.row.threads" :active="active" mini />
-          <ReviewersStat :reviewers="props.row.reviewers" :active="active" />
-          <ChecksStat :checks="props.row.checks" :active="active" />
+          <ReviewersStat :reviewers="props.row.reviewers" :active="active" hide-empty />
+          <ChecksStat :checks="props.row.checks" :active="active" hide-empty />
         </span>
       </div>
     </div>
@@ -369,6 +375,7 @@ function onFocusOut(event: FocusEvent): void {
 .row__meta {
   display: flex;
   align-items: center;
+  gap: 10px;
   margin-top: 1px;
   min-width: 0;
   font-size: var(--fs-11);
@@ -573,29 +580,23 @@ function onFocusOut(event: FocusEvent): void {
     display: none;
   }
 
-  .row__meta {
-    flex-wrap: wrap;
-    row-gap: 14px;
-  }
-
-  .row__meta__parts {
-    flex: 0 0 100%;
-  }
-
   .compact-stats {
     display: inline-flex;
     align-items: center;
-    justify-content: flex-end;
     gap: 10px;
-    flex: 0 0 100%;
-    margin-left: 0;
-    padding-left: 0;
+    flex: none;
+    height: 16px;
   }
 
   .compact-stats :deep(.checks),
   .compact-stats :deep(.threads-mini) {
     font-family: var(--font-mono);
     font-size: var(--fs-10);
+    line-height: 16px;
+  }
+
+  .compact-stats :deep(.reviewers__more) {
+    line-height: 16px;
   }
 
   .compact-stats :deep(.reviewer .avatar) {
@@ -618,7 +619,6 @@ function onFocusOut(event: FocusEvent): void {
   .compact-stats :deep(.reviewer__state svg) {
     display: none;
   }
-
 }
 
 :root[data-density="compact"] .row {

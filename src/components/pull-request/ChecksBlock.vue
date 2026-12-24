@@ -85,7 +85,6 @@ function openCheck(check: CheckRun): void {
 </template>
 
 <style scoped>
-
 .block {
   margin-top: 22px;
   min-width: 0;

@@ -64,6 +64,14 @@ describe("ViewNameDialog", () => {
     expect(wrapper.emitted("update:open")?.at(-1)).toEqual([false]);
   });
 
+  it("focuses and selects the suggested name when it opens", async () => {
+    wrapper = await openDialog();
+    const input = bodyInput();
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe("Authored by me".length);
+  });
+
   it("does not submit an empty name and shows a hint", async () => {
     wrapper = await openDialog({ initialName: "" });
     bodyButton("Save").click();

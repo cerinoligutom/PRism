@@ -134,7 +134,6 @@ function reply(): void {
 </template>
 
 <style scoped>
-
 .thread {
   border: 1px solid var(--border-2);
   border-radius: var(--r-3);

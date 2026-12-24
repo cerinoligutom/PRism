@@ -11,6 +11,7 @@ function emptyInbox(): Inbox {
 
 export const useInboxStore = defineStore("inbox", () => {
   const inbox = shallowRef<Inbox>(emptyInbox());
+  const announcedRevision = ref(0);
   const loaded = ref(false);
   const loading = ref(false);
   const started = ref(false);
@@ -21,6 +22,9 @@ export const useInboxStore = defineStore("inbox", () => {
 
   const rows = computed<readonly Row[]>(() => inbox.value.rows);
   const newCount = computed<number>(() => inbox.value.new_count);
+  const current = computed<boolean>(
+    () => loaded.value && inbox.value.revision >= announcedRevision.value,
+  );
 
   async function refresh(): Promise<void> {
     if (inFlight) {
@@ -51,7 +55,8 @@ export const useInboxStore = defineStore("inbox", () => {
   function start(): Promise<void> {
     if (started.value) return Promise.resolve();
     started.value = true;
-    backend.on("inbox-changed", () => {
+    backend.on("inbox-changed", (payload) => {
+      announcedRevision.value = Math.max(announcedRevision.value, payload.revision);
       void refresh();
     });
     return refresh();
@@ -130,8 +135,10 @@ export const useInboxStore = defineStore("inbox", () => {
 
   return {
     inbox,
+    announcedRevision,
     rows,
     newCount,
+    current,
     loaded,
     loading,
     start,

@@ -10,14 +10,19 @@ export interface LoadingEmptyState {
   readonly progress: LoadingProgress | null;
 }
 
-/** The first-sync loading state shared by the inbox and the lists. */
+/**
+ * What a page without rows says while GitHub's answer is still on its way: null
+ * when there's nothing to wait for. A sync announces a new inbox before it says
+ * that it's over, so an inbox that isn't current yet counts as loading too.
+ */
 export function loadingEmptyState(
   statuses: readonly SyncStatus[],
+  inboxIsCurrent: boolean,
 ): LoadingEmptyState | null {
-  const loading = statuses.find(
+  const firstSync = statuses.some(
     (status) => status.last_synced_at === null && status.problem === null,
   );
-  if (loading === undefined) return null;
+  if (inboxIsCurrent && !firstSync) return null;
   const progress =
     statuses.find((status) => status.progress !== null)?.progress ?? null;
   return { kind: "loading", progress };

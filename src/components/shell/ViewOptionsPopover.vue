@@ -101,7 +101,6 @@ function onDensityChange(value: string): void {
 </template>
 
 <style scoped>
-
 .view-popover {
   display: flex;
   flex-direction: column;

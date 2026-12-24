@@ -74,7 +74,6 @@ function runAction(): void {
 </template>
 
 <style scoped>
-
 .notice {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr) auto;

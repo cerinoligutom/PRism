@@ -2,6 +2,7 @@ import { backend } from "@/api";
 import type { PullRequestKey } from "@/api/types";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
 import { keyFromText, keyText, sameKey } from "@/lib/keys";
+import { pageRowElements } from "@/lib/rowElements";
 import { useArchiveStore } from "@/stores/archive";
 import { useInboxStore } from "@/stores/inbox";
 import { useToastStore } from "@/stores/toast";
@@ -9,14 +10,6 @@ import { useToastStore } from "@/stores/toast";
 interface NextRow {
   readonly key: PullRequestKey;
   readonly ask: string | null;
-}
-
-function pageRowElements(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>("[data-row-key]")).filter(
-    (element) =>
-      element.closest(".detail") === null &&
-      element.closest("[data-pane-scroll]") === null,
-  );
 }
 
 function nextRowInList(key: PullRequestKey): NextRow | null {
