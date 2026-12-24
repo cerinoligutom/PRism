@@ -306,7 +306,6 @@
             "pageInfo": { "hasNextPage": false, "endCursor": null },
             "checkRunCountsByState": [
               { "state": "SUCCESS", "count": 1 },
-              { "state": "FAILURE", "count": 1 },
               { "state": "IN_PROGRESS", "count": 1 }
             ],
             "statusContextCountsByState": [

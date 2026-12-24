@@ -8,7 +8,6 @@ query Discover {
 }
 
 fragment Found on SearchResultItemConnection {
-  issueCount
   pageInfo { hasNextPage endCursor }
   nodes {
     __typename

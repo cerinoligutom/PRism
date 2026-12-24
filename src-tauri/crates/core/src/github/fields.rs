@@ -11,7 +11,8 @@ pub(super) fn state(value: Option<PullRequestState>) -> State {
     match value {
         Some(PullRequestState::Open) => State::Open,
         Some(PullRequestState::Merged) => State::Merged,
-        Some(PullRequestState::Closed | PullRequestState::Other) | None => State::Closed,
+        Some(PullRequestState::Closed) => State::Closed,
+        Some(PullRequestState::Other) | None => State::Open,
     }
 }
 
@@ -102,12 +103,12 @@ mod tests {
             ("OPEN", State::Open),
             ("MERGED", State::Merged),
             ("CLOSED", State::Closed),
-            ("SOMETHING_NEW", State::Closed),
+            ("SOMETHING_NEW", State::Open),
         ];
         for (value, expected) in cases {
             assert_eq!(state(Some(parse(value))), expected, "{value}");
         }
-        assert_eq!(state(None), State::Closed);
+        assert_eq!(state(None), State::Open);
     }
 
     #[test]

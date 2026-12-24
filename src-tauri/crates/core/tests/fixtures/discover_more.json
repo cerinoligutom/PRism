@@ -1,7 +1,6 @@
 {
   "data": {
     "authored": {
-      "issueCount": 2,
       "pageInfo": { "hasNextPage": true, "endCursor": "authored-2" },
       "nodes": [
         {
@@ -13,9 +12,9 @@
         }
       ]
     },
-    "asked": { "issueCount": 0, "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
-    "team": { "issueCount": 0, "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
-    "involved": { "issueCount": 0, "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
-    "reviewed": { "issueCount": 0, "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] }
+    "asked": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
+    "team": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
+    "involved": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
+    "reviewed": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] }
   }
 }

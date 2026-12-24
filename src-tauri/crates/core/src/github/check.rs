@@ -42,25 +42,17 @@ pub struct ThreadCheck {
 
 impl Check {
     /// Writes these facts into `pull_request`. Returns false, and changes
-    /// nothing, if the pull request has moved on (`updated_at` or `head_sha`
-    /// differ, or there's a thread it doesn't have), because it has to be
-    /// fetched in full then.
+    /// nothing, if `updated_at` or `head_sha` differ, because it has to be
+    /// fetched in full then. Threads the pull request doesn't have are ignored:
+    /// `fetch` leaves out threads with only hidden or unsubmitted comments, and a
+    /// new thread with a visible comment always comes with a new `updatedAt`, so
+    /// nothing is missed.
     pub fn apply(&self, pull_request: &mut PullRequest) -> bool {
-        if self.updated_at != pull_request.updated_at
-            || self.head_sha != pull_request.head_sha
-            || !self.threads.iter().all(|check| {
-                pull_request
-                    .threads
-                    .iter()
-                    .any(|thread| thread.id == check.id)
-            })
-        {
+        if self.updated_at != pull_request.updated_at || self.head_sha != pull_request.head_sha {
             return false;
         }
-        pull_request.updated_at = self.updated_at;
         pull_request.state = self.state;
         pull_request.is_draft = self.is_draft;
-        pull_request.head_sha = self.head_sha.clone();
         pull_request.review_decision = self.review_decision;
         pull_request.mergeable = self.mergeable;
         pull_request.merge_state = self.merge_state;
@@ -206,7 +198,13 @@ mod tests {
         let second = thread("T_2", vec![comment("C_2", "ben", 1010)]);
         pull_request.threads = vec![first.clone(), second.clone()];
         let original = pull_request.clone();
-        let check = changed_check(&pull_request);
+        let mut check = changed_check(&pull_request);
+        check.threads.push(ThreadCheck {
+            id: "T_new".into(),
+            is_resolved: false,
+            is_outdated: false,
+            resolved_by: None,
+        });
 
         assert!(check.apply(&mut pull_request));
 
@@ -224,12 +222,13 @@ mod tests {
         assert!(pull_request.threads[0].is_outdated);
         assert_eq!(pull_request.threads[0].resolved_by, Some(person("ben")));
         assert_eq!(pull_request.threads[1], second);
+        assert_eq!(pull_request.threads.len(), 2);
         assert_eq!(pull_request.observed, original.observed);
         assert_eq!(pull_request.title, original.title);
     }
 
     #[test]
-    fn apply_refuses_each_reason_without_changing_anything() {
+    fn apply_refuses_when_the_pull_request_moved_on_without_changing_anything() {
         let mut pull_request = pull_request("PR_1", "ada");
         let first = thread("T_1", vec![comment("C_1", "ada", 1000)]);
         pull_request.threads = vec![first.clone(), thread("T_2", vec![])];
@@ -245,23 +244,13 @@ mod tests {
         new_head.head_sha = "sha-2".into();
         assert!(!new_head.apply(&mut pull_request));
         assert_eq!(pull_request, original);
-
-        let mut new_thread = base;
-        new_thread.threads.push(ThreadCheck {
-            id: "T_new".into(),
-            is_resolved: false,
-            is_outdated: false,
-            resolved_by: None,
-        });
-        assert!(!new_thread.apply(&mut pull_request));
-        assert_eq!(pull_request, original);
     }
 
     #[test]
-    fn apply_accepts_a_pull_request_with_no_threads() {
+    fn apply_ignores_threads_the_pull_request_does_not_have() {
         let mut pull_request = pull_request("PR_1", "ada");
-        let mut check = changed_check(&pull_request);
-        check.threads.clear();
+        let check = changed_check(&pull_request);
+        assert!(!check.threads.is_empty());
         assert!(check.apply(&mut pull_request));
         assert_eq!(pull_request.state, State::Merged);
         assert!(pull_request.threads.is_empty());

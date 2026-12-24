@@ -1,5 +1,7 @@
 //! Mapping check runs, status contexts and the counts GitHub keeps for them.
 
+use std::collections::BTreeMap;
+
 use serde_json::json;
 
 use crate::github::client::GitHubClient;
@@ -35,13 +37,18 @@ pub(super) fn map_checks(rollup: Option<&StatusCheckRollup>) -> Checks {
     let nodes = contexts
         .and_then(|contexts| contexts.nodes.as_deref())
         .unwrap_or(&[]);
-    let tally = rollup
-        .and_then(tally_from_counts)
-        .unwrap_or_else(|| tally_from_nodes(nodes));
-    let mut runs: Vec<CheckRun> = nodes
-        .iter()
-        .filter_map(|node| node.as_ref().and_then(map_context))
-        .collect();
+    let kept = kept_contexts(nodes);
+    let has_more = contexts
+        .and_then(|contexts| contexts.page_info.as_ref())
+        .is_some_and(|page_info| page_info.has_next_page);
+    let tally = if has_more {
+        rollup
+            .and_then(tally_from_counts)
+            .unwrap_or_else(|| tally_from_kept(&kept))
+    } else {
+        tally_from_kept(&kept)
+    };
+    let mut runs: Vec<CheckRun> = kept.iter().filter_map(|node| map_context(node)).collect();
     runs.sort_by(|left, right| {
         left.outcome
             .cmp(&right.outcome)
@@ -75,22 +82,20 @@ pub(super) async fn fill_failed_checks(
     let Some(current) = rollup.as_ref() else {
         return Ok(());
     };
-    let Some(counts) = tally_from_counts(current) else {
-        return Ok(());
-    };
     let Some(contexts) = current.contexts.as_ref() else {
         return Ok(());
     };
-    let mut failed = count_listed_failed(contexts.nodes.as_deref().unwrap_or(&[]));
-    if failed >= counts.failed {
+    let nodes = contexts.nodes.as_deref().unwrap_or(&[]);
+    let failed = match tally_from_counts(current) {
+        Some(tally) => tally.failed,
+        None => count_failed(&kept_contexts(nodes)),
+    };
+    if failed <= 0 {
         return Ok(());
     }
     let mut page_info = contexts.page_info.clone().unwrap_or_default();
     let mut further_pages = 0usize;
-    while failed < counts.failed && further_pages < MAX_FURTHER_CHECK_PAGES {
-        if !page_info.has_next_page {
-            break;
-        }
+    while page_info.has_next_page && further_pages < MAX_FURTHER_CHECK_PAGES {
         let Some(after) = page_info.end_cursor.clone() else {
             break;
         };
@@ -109,8 +114,8 @@ pub(super) async fn fill_failed_checks(
         };
         let nodes = target.nodes.get_or_insert_with(Vec::new);
         nodes.extend(next.nodes.unwrap_or_default());
-        failed = count_listed_failed(nodes);
         page_info = next.page_info.unwrap_or_default();
+        target.page_info = Some(page_info.clone());
         further_pages += 1;
     }
     Ok(())
@@ -139,9 +144,9 @@ fn tally_from_counts(rollup: &StatusCheckRollup) -> Option<Tally> {
     Some(tally)
 }
 
-fn tally_from_nodes(nodes: &[Option<CheckContext>]) -> Tally {
+fn tally_from_kept(kept: &[&CheckContext]) -> Tally {
     let mut tally = Tally::default();
-    for node in nodes.iter().flatten() {
+    for node in kept.iter().copied() {
         let Some(outcome) = context_outcome(node) else {
             continue;
         };
@@ -159,13 +164,109 @@ fn add(tally: &mut Tally, count: i64, bucket: Bucket) {
     }
 }
 
-fn count_listed_failed(nodes: &[Option<CheckContext>]) -> i64 {
-    nodes
-        .iter()
-        .flatten()
+fn count_failed(kept: &[&CheckContext]) -> i64 {
+    kept.iter()
+        .copied()
         .filter_map(context_outcome)
         .filter(|outcome| bucket(*outcome) == Bucket::Failed)
         .count() as i64
+}
+
+type GroupKey = (String, Option<String>, Option<String>);
+
+#[derive(Default)]
+struct GroupStats {
+    has_non_skipped: bool,
+    highest_non_skipped: Option<i64>,
+    highest_skipped: Option<i64>,
+}
+
+struct WorkflowInfo {
+    name: String,
+    workflow: Option<String>,
+    event: Option<String>,
+    run_number: Option<i64>,
+    skipped: bool,
+}
+
+impl WorkflowInfo {
+    fn key(&self) -> GroupKey {
+        (self.name.clone(), self.workflow.clone(), self.event.clone())
+    }
+
+    fn run_number_value(&self) -> i64 {
+        self.run_number.unwrap_or(i64::MIN)
+    }
+}
+
+fn kept_contexts(nodes: &[Option<CheckContext>]) -> Vec<&CheckContext> {
+    let mut groups: BTreeMap<GroupKey, GroupStats> = BTreeMap::new();
+    for node in nodes.iter().flatten() {
+        let Some(info) = workflow_info(node) else {
+            continue;
+        };
+        let stats = groups.entry(info.key()).or_default();
+        if info.skipped {
+            stats.highest_skipped = keep_highest(stats.highest_skipped, info.run_number_value());
+        } else {
+            stats.has_non_skipped = true;
+            stats.highest_non_skipped =
+                keep_highest(stats.highest_non_skipped, info.run_number_value());
+        }
+    }
+    let mut kept = Vec::new();
+    for node in nodes.iter().flatten() {
+        if matches!(node, CheckContext::Other) {
+            continue;
+        }
+        let Some(info) = workflow_info(node) else {
+            kept.push(node);
+            continue;
+        };
+        let Some(stats) = groups.get(&info.key()) else {
+            kept.push(node);
+            continue;
+        };
+        if stats.has_non_skipped && info.skipped {
+            continue;
+        }
+        let highest = if stats.has_non_skipped {
+            stats.highest_non_skipped
+        } else {
+            stats.highest_skipped
+        };
+        if Some(info.run_number_value()) == highest {
+            kept.push(node);
+        }
+    }
+    kept
+}
+
+fn keep_highest(current: Option<i64>, value: i64) -> Option<i64> {
+    Some(current.map_or(value, |current| current.max(value)))
+}
+
+fn workflow_info(node: &CheckContext) -> Option<WorkflowInfo> {
+    let CheckContext::CheckRun {
+        name,
+        conclusion,
+        check_suite,
+        ..
+    } = node
+    else {
+        return None;
+    };
+    let run = check_suite.as_ref()?.workflow_run.as_ref()?;
+    Some(WorkflowInfo {
+        name: name.clone().unwrap_or_default(),
+        workflow: run
+            .workflow
+            .as_ref()
+            .and_then(|workflow| workflow.name.clone()),
+        event: run.event.clone(),
+        run_number: run.run_number,
+        skipped: matches!(conclusion, Some(CheckConclusionState::Skipped)),
+    })
 }
 
 fn map_context(node: &CheckContext) -> Option<CheckRun> {
@@ -298,279 +399,4 @@ fn bucket(outcome: CheckOutcome) -> Bucket {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::github::wire::{CheckRunStateCount, StatusStateCount};
-    use crate::model::{CheckOutcome, CheckState};
-
-    fn check_run_context(status: &str, conclusion: Option<&str>) -> CheckContext {
-        serde_json::from_value(json!({
-            "__typename": "CheckRun",
-            "name": "build",
-            "status": status,
-            "conclusion": conclusion,
-        }))
-        .unwrap()
-    }
-
-    fn status_context(state: &str) -> CheckContext {
-        serde_json::from_value(json!({
-            "__typename": "StatusContext",
-            "context": "ci",
-            "state": state,
-        }))
-        .unwrap()
-    }
-
-    #[test]
-    fn every_check_conclusion_maps_to_its_outcome() {
-        let cases = [
-            ("SUCCESS", CheckOutcome::Passed),
-            ("NEUTRAL", CheckOutcome::Neutral),
-            ("SKIPPED", CheckOutcome::Skipped),
-            ("ACTION_REQUIRED", CheckOutcome::ActionRequired),
-            ("CANCELLED", CheckOutcome::Cancelled),
-            ("STALE", CheckOutcome::Cancelled),
-            ("FAILURE", CheckOutcome::Failed),
-            ("TIMED_OUT", CheckOutcome::Failed),
-            ("STARTUP_FAILURE", CheckOutcome::Failed),
-            ("ERROR", CheckOutcome::Failed),
-            ("SOMETHING_NEW", CheckOutcome::Failed),
-        ];
-        for (conclusion, expected) in cases {
-            let node = check_run_context("COMPLETED", Some(conclusion));
-            assert_eq!(context_outcome(&node), Some(expected), "{conclusion}");
-        }
-        assert_eq!(
-            context_outcome(&check_run_context("COMPLETED", None)),
-            Some(CheckOutcome::Failed)
-        );
-    }
-
-    #[test]
-    fn every_check_status_maps_to_its_outcome() {
-        let cases = [
-            ("IN_PROGRESS", CheckOutcome::Running),
-            ("PENDING", CheckOutcome::Queued),
-            ("QUEUED", CheckOutcome::Queued),
-            ("REQUESTED", CheckOutcome::Queued),
-            ("WAITING", CheckOutcome::Queued),
-            ("SOMETHING_NEW", CheckOutcome::Queued),
-        ];
-        for (status, expected) in cases {
-            let node = check_run_context(status, None);
-            assert_eq!(context_outcome(&node), Some(expected), "{status}");
-        }
-    }
-
-    #[test]
-    fn every_status_context_state_maps_to_its_outcome() {
-        let cases = [
-            ("SUCCESS", CheckOutcome::Passed),
-            ("PENDING", CheckOutcome::Running),
-            ("EXPECTED", CheckOutcome::Queued),
-            ("ERROR", CheckOutcome::Failed),
-            ("FAILURE", CheckOutcome::Failed),
-            ("SOMETHING_NEW", CheckOutcome::Failed),
-        ];
-        for (state, expected) in cases {
-            assert_eq!(
-                context_outcome(&status_context(state)),
-                Some(expected),
-                "{state}"
-            );
-        }
-    }
-
-    #[test]
-    fn counts_cover_every_check_run_state() {
-        let cases = [
-            ("SUCCESS", Bucket::Passed),
-            ("NEUTRAL", Bucket::Passed),
-            ("SKIPPED", Bucket::Passed),
-            ("IN_PROGRESS", Bucket::Running),
-            ("PENDING", Bucket::Running),
-            ("QUEUED", Bucket::Running),
-            ("WAITING", Bucket::Running),
-            ("FAILURE", Bucket::Failed),
-            ("TIMED_OUT", Bucket::Failed),
-            ("STARTUP_FAILURE", Bucket::Failed),
-            ("ACTION_REQUIRED", Bucket::Failed),
-            ("CANCELLED", Bucket::Failed),
-            ("STALE", Bucket::Failed),
-            ("COMPLETED", Bucket::Failed),
-            ("SOMETHING_NEW", Bucket::Failed),
-        ];
-        for (state, expected) in cases {
-            let parsed: CheckRunState = serde_json::from_value(json!(state)).unwrap();
-            assert_eq!(check_run_state_bucket(Some(&parsed)), expected, "{state}");
-        }
-    }
-
-    #[test]
-    fn counts_cover_every_status_context_state() {
-        let cases = [
-            ("SUCCESS", Bucket::Passed),
-            ("EXPECTED", Bucket::Running),
-            ("PENDING", Bucket::Running),
-            ("ERROR", Bucket::Failed),
-            ("FAILURE", Bucket::Failed),
-            ("SOMETHING_NEW", Bucket::Failed),
-        ];
-        for (state, expected) in cases {
-            let parsed: StatusState = serde_json::from_value(json!(state)).unwrap();
-            assert_eq!(status_state_bucket(Some(&parsed)), expected, "{state}");
-        }
-    }
-
-    #[test]
-    fn counts_override_the_first_hundred_listed_checks() {
-        let rollup: StatusCheckRollup = serde_json::from_value(json!({
-            "contexts": {
-                "checkRunCountsByState": [
-                    {"state": "SUCCESS", "count": 120},
-                    {"state": "FAILURE", "count": 2},
-                ],
-                "statusContextCountsByState": [
-                    {"state": "READY", "count": 1}
-                ],
-                "nodes": []
-            }
-        }))
-        .unwrap();
-        let checks = map_checks(Some(&rollup));
-        assert_eq!(checks.state, CheckState::Failed);
-        assert_eq!(checks.total, 123);
-        assert_eq!(checks.passed, 120);
-        assert_eq!(checks.failed, 3);
-        assert_eq!(checks.running, 0);
-    }
-
-    #[test]
-    fn runs_sort_by_outcome_then_name_and_stop_at_one_hundred() {
-        let nodes = vec![
-            json!({"__typename": "CheckRun", "name": "z-ok", "status": "COMPLETED", "conclusion": "SUCCESS"}),
-            json!({"__typename": "CheckRun", "name": "a-ok", "status": "COMPLETED", "conclusion": "SUCCESS"}),
-            json!({"__typename": "CheckRun", "name": "z-neutral", "status": "COMPLETED", "conclusion": "NEUTRAL"}),
-            json!({"__typename": "CheckRun", "name": "a-neutral", "status": "COMPLETED", "conclusion": "NEUTRAL"}),
-            json!({"__typename": "CheckRun", "name": "z-run", "status": "IN_PROGRESS", "conclusion": null}),
-            json!({"__typename": "CheckRun", "name": "a-run", "status": "IN_PROGRESS", "conclusion": null}),
-            json!({"__typename": "CheckRun", "name": "z-fail", "status": "COMPLETED", "conclusion": "FAILURE"}),
-            json!({"__typename": "CheckRun", "name": "a-fail", "status": "COMPLETED", "conclusion": "FAILURE"}),
-        ];
-        let rollup: StatusCheckRollup = serde_json::from_value(json!({
-            "contexts": { "nodes": nodes }
-        }))
-        .unwrap();
-        let checks = map_checks(Some(&rollup));
-        assert_eq!(checks.state, CheckState::Failed);
-        assert_eq!(checks.runs.len(), 8);
-        let outcomes: Vec<CheckOutcome> = checks.runs.iter().map(|run| run.outcome).collect();
-        let names: Vec<&str> = checks.runs.iter().map(|run| run.name.as_str()).collect();
-        assert_eq!(
-            outcomes,
-            vec![
-                CheckOutcome::Failed,
-                CheckOutcome::Failed,
-                CheckOutcome::Running,
-                CheckOutcome::Running,
-                CheckOutcome::Passed,
-                CheckOutcome::Passed,
-                CheckOutcome::Neutral,
-                CheckOutcome::Neutral,
-            ]
-        );
-        assert_eq!(
-            names,
-            vec![
-                "a-fail",
-                "z-fail",
-                "a-run",
-                "z-run",
-                "a-ok",
-                "z-ok",
-                "a-neutral",
-                "z-neutral"
-            ]
-        );
-
-        let many: Vec<serde_json::Value> = (0..150)
-            .map(|index| {
-                json!({
-                    "__typename": "CheckRun",
-                    "name": format!("job-{index:03}"),
-                    "status": "COMPLETED",
-                    "conclusion": "SUCCESS",
-                })
-            })
-            .collect();
-        let rollup: StatusCheckRollup =
-            serde_json::from_value(json!({"contexts": {"nodes": many}})).unwrap();
-        assert_eq!(map_checks(Some(&rollup)).runs.len(), 100);
-    }
-
-    #[test]
-    fn absent_counts_fall_back_to_the_listed_nodes() {
-        let rollup: StatusCheckRollup = serde_json::from_value(json!({
-            "contexts": {
-                "checkRunCountsByState": null,
-                "statusContextCountsByState": null,
-                "nodes": [
-                    {"__typename": "CheckRun", "name": "ok", "status": "COMPLETED", "conclusion": "SUCCESS"},
-                    {"__typename": "StatusContext", "context": "wait", "state": "PENDING"}
-                ]
-            }
-        }))
-        .unwrap();
-        let checks = map_checks(Some(&rollup));
-        assert_eq!(checks.total, 2);
-        assert_eq!(checks.passed, 1);
-        assert_eq!(checks.running, 1);
-        assert_eq!(checks.state, CheckState::Running);
-    }
-
-    #[test]
-    fn missing_rollup_is_no_checks() {
-        let checks = map_checks(None);
-        assert_eq!(checks.state, CheckState::None);
-        assert_eq!(checks.total, 0);
-        assert!(checks.runs.is_empty());
-    }
-
-    #[test]
-    fn checks_that_all_passed_have_a_passed_state() {
-        let rollup: StatusCheckRollup = serde_json::from_value(json!({
-            "contexts": {
-                "checkRunCountsByState": [
-                    {"state": "SUCCESS", "count": 1},
-                    {"state": "SKIPPED", "count": 1},
-                    {"state": "NEUTRAL", "count": 1}
-                ],
-                "statusContextCountsByState": [
-                    {"state": "SUCCESS", "count": 1}
-                ],
-                "nodes": [
-                    {"__typename": "CheckRun", "name": "ok", "status": "COMPLETED", "conclusion": "SUCCESS"}
-                ]
-            }
-        }))
-        .unwrap();
-        let checks = map_checks(Some(&rollup));
-        assert_eq!(checks.state, CheckState::Passed);
-        assert_eq!(checks.total, 4);
-        assert_eq!(checks.passed, 4);
-        assert_eq!(checks.failed, 0);
-        assert_eq!(checks.running, 0);
-    }
-
-    #[test]
-    fn count_types_accept_unknown_states_and_missing_numbers() {
-        let unknown_run: CheckRunStateCount =
-            serde_json::from_value(json!({"state": "SOMETHING_NEW"})).unwrap();
-        assert_eq!(unknown_run.state, Some(CheckRunState::Other));
-        assert_eq!(unknown_run.count, None);
-        let unknown_status: StatusStateCount =
-            serde_json::from_value(json!({"state": "SOMETHING_NEW", "count": 2})).unwrap();
-        assert_eq!(unknown_status.state, Some(StatusState::Other));
-    }
-}
+mod tests;

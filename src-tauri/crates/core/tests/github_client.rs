@@ -493,8 +493,8 @@ async fn check_maps_pulse_and_updates_the_rate_budget() {
         })
     );
     assert_eq!(check.checks.state, CheckState::Failed);
-    assert_eq!(check.checks.total, 4);
-    assert_eq!(check.checks.passed, 2);
+    assert_eq!(check.checks.total, 3);
+    assert_eq!(check.checks.passed, 1);
     assert_eq!(check.checks.failed, 1);
     assert_eq!(check.checks.running, 1);
     let runs: Vec<(&str, CheckOutcome)> = check
@@ -733,7 +733,6 @@ async fn discover_marks_incomplete_beyond_five_search_pages() {
     let initial = json!({
         "data": {
             "authored": {
-                "issueCount": 600,
                 "pageInfo": { "hasNextPage": true, "endCursor": "c1" },
                 "nodes": [{
                     "__typename": "PullRequest",
@@ -743,10 +742,10 @@ async fn discover_marks_incomplete_beyond_five_search_pages() {
                     "repository": { "name": "web", "owner": { "login": "acme" } }
                 }]
             },
-            "asked": { "issueCount": 0, "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
-            "team": { "issueCount": 0, "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
-            "involved": { "issueCount": 0, "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
-            "reviewed": { "issueCount": 0, "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] }
+            "asked": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
+            "team": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
+            "involved": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] },
+            "reviewed": { "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] }
         }
     });
     Mock::given(method("POST"))
@@ -761,7 +760,6 @@ async fn discover_marks_incomplete_beyond_five_search_pages() {
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "data": {
                 "search": {
-                    "issueCount": 600,
                     "pageInfo": { "hasNextPage": true, "endCursor": "c1" },
                     "nodes": []
                 }
@@ -772,6 +770,41 @@ async fn discover_marks_incomplete_beyond_five_search_pages() {
         .await;
     let discovery = client_against(&server).discover(&[]).await.unwrap();
     assert!(!discovery.is_complete);
+    assert_eq!(discovery.pull_requests.len(), 1);
+}
+
+#[tokio::test]
+async fn discover_ignores_a_count_without_matching_results() {
+    let server = MockServer::start().await;
+    let empty = json!({ "issueCount": 0, "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [] });
+    let initial = json!({
+        "data": {
+            "viewer": { "login": "ada", "avatarUrl": null },
+            "authored": {
+                "issueCount": 999,
+                "pageInfo": { "hasNextPage": false, "endCursor": null },
+                "nodes": [{
+                    "__typename": "PullRequest",
+                    "id": "PR_1",
+                    "number": 1,
+                    "updatedAt": "2026-01-02T00:00:00Z",
+                    "repository": { "name": "web", "owner": { "login": "acme" } }
+                }]
+            },
+            "asked": empty,
+            "team": empty,
+            "involved": empty,
+            "reviewed": empty
+        }
+    });
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("query Discover"))
+        .respond_with(value_response(&initial))
+        .mount(&server)
+        .await;
+    let discovery = client_against(&server).discover(&[]).await.unwrap();
+    assert!(discovery.is_complete);
     assert_eq!(discovery.pull_requests.len(), 1);
 }
 
@@ -996,9 +1029,9 @@ async fn fetch_maps_a_pull_request_in_full() {
         })
     );
     assert_eq!(pull.checks.state, CheckState::Failed);
-    assert_eq!(pull.checks.total, 5);
+    assert_eq!(pull.checks.total, 4);
     assert_eq!(pull.checks.passed, 1);
-    assert_eq!(pull.checks.failed, 2);
+    assert_eq!(pull.checks.failed, 1);
     assert_eq!(pull.checks.running, 2);
     let runs: Vec<(&str, CheckOutcome)> = pull
         .checks
@@ -1181,7 +1214,7 @@ async fn fetch_handles_nulls_and_a_missing_node() {
     assert_eq!(pull.number, 2);
     assert_eq!(pull.url, "");
     assert_eq!(pull.title, "");
-    assert_eq!(pull.state, State::Closed);
+    assert_eq!(pull.state, State::Open);
     assert_eq!(pull.author, None);
     assert!(!pull.is_draft);
     assert_eq!(pull.head_sha, "");
@@ -1549,4 +1582,127 @@ async fn fetch_fetches_at_most_ten_further_thread_pages() {
         .await
         .unwrap();
     assert_eq!(fetched[0].pull_request.threads.len(), 11);
+}
+
+#[tokio::test]
+async fn discover_queries_only_the_repositories_it_tracks() {
+    let server = MockServer::start().await;
+    mount_query(&server, "query Discover", DISCOVER_EMPTY).await;
+    let bodies = Arc::new(Mutex::new(Vec::new()));
+    let captured = Arc::clone(&bodies);
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("query OpenPullRequests"))
+        .respond_with(move |request: &Request| {
+            captured
+                .lock()
+                .unwrap()
+                .push(String::from_utf8(request.body.clone()).unwrap());
+            json_response(REPOSITORIES)
+        })
+        .expect(1)
+        .mount(&server)
+        .await;
+    let discovery = client_against(&server)
+        .discover(&[("acme".into(), "web".into())])
+        .await
+        .unwrap();
+    assert!(discovery.unreadable.is_empty());
+    let bodies = bodies.lock().unwrap();
+    assert_eq!(bodies.len(), 1);
+    let body: Value = serde_json::from_str(&bodies[0]).unwrap();
+    let query = body["query"].as_str().unwrap();
+    assert!(query.contains("repo0:"));
+    assert!(query.contains("fragment OpenPrs on PullRequestConnection"));
+    assert!(!query.contains("repo1:"));
+    assert!(!query.contains("$owner1"));
+    assert!(!query.contains("$name1"));
+    assert!(!query.contains("$after1"));
+    assert!(!query.contains("acme"));
+    assert!(!query.contains("web"));
+    assert_eq!(body["variables"]["owner0"], json!("acme"));
+    assert_eq!(body["variables"]["name0"], json!("web"));
+    assert_eq!(body["variables"]["after0"], Value::Null);
+    assert!(body["variables"].get("owner1").is_none());
+    assert!(body["variables"].get("name1").is_none());
+    assert!(body["variables"].get("after1").is_none());
+}
+
+#[tokio::test]
+async fn check_uses_the_latest_workflow_run_from_the_second_page() {
+    let server = MockServer::start().await;
+    let mut body: Value = serde_json::from_str(PULSE).unwrap();
+    let contexts = &mut body["data"]["nodes"][0]["statusCheckRollup"]["contexts"];
+    contexts["pageInfo"] = json!({ "hasNextPage": true, "endCursor": "runs-2" });
+    contexts["checkRunCountsByState"] = json!([
+        { "state": "CANCELLED", "count": 1 },
+        { "state": "SUCCESS", "count": 1 }
+    ]);
+    contexts["statusContextCountsByState"] = json!([]);
+    contexts["nodes"] = json!([{
+        "__typename": "CheckRun",
+        "name": "build",
+        "status": "COMPLETED",
+        "conclusion": "CANCELLED",
+        "checkSuite": {
+            "workflowRun": {
+                "runNumber": 412,
+                "event": "push",
+                "workflow": { "name": "CI" }
+            }
+        }
+    }]);
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("query Pulse"))
+        .respond_with(value_response(&body))
+        .mount(&server)
+        .await;
+    let second_page = json!({
+        "data": {
+            "node": {
+                "statusCheckRollup": {
+                    "contexts": {
+                        "pageInfo": { "hasNextPage": false, "endCursor": null },
+                        "nodes": [{
+                            "__typename": "CheckRun",
+                            "name": "build",
+                            "status": "COMPLETED",
+                            "conclusion": "SUCCESS",
+                            "checkSuite": {
+                                "workflowRun": {
+                                    "runNumber": 413,
+                                    "event": "push",
+                                    "workflow": { "name": "CI" }
+                                }
+                            }
+                        }]
+                    }
+                }
+            }
+        }
+    });
+    Mock::given(method("POST"))
+        .and(path("/graphql"))
+        .and(body_string_contains("query CheckContexts"))
+        .and(body_partial_json(json!({
+            "variables": { "id": "PR_1", "after": "runs-2" }
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(second_page))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let checks = client_against(&server)
+        .check(&ids(&["PR_1"]))
+        .await
+        .unwrap();
+    let checks = &checks[0].checks;
+    assert_eq!(checks.state, CheckState::Passed);
+    assert_eq!(checks.total, 1);
+    assert_eq!(checks.passed, 1);
+    assert_eq!(checks.failed, 0);
+    assert_eq!(checks.runs.len(), 1);
+    assert_eq!(checks.runs[0].name, "build");
+    assert_eq!(checks.runs[0].outcome, CheckOutcome::Passed);
+    assert_eq!(checks.runs[0].workflow.as_deref(), Some("CI"));
 }

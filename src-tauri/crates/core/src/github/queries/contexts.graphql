@@ -6,7 +6,7 @@ query CheckContexts($id: ID!, $after: String) {
           pageInfo { hasNextPage endCursor }
           nodes {
             __typename
-            ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { workflow { name } } } }
+            ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { runNumber event workflow { name } } } }
             ... on StatusContext { context state targetUrl createdAt }
           }
         }

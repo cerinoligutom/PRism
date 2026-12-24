@@ -3,7 +3,6 @@ query SearchPage($query: String!, $after: String) {
 }
 
 fragment Found on SearchResultItemConnection {
-  issueCount
   pageInfo { hasNextPage endCursor }
   nodes {
     __typename

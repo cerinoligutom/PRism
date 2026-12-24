@@ -1,7 +1,6 @@
 {
   "data": {
     "search": {
-      "issueCount": 2,
       "pageInfo": { "hasNextPage": false, "endCursor": null },
       "nodes": [
         {

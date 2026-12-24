@@ -111,9 +111,7 @@ impl GitHubClient {
     ) -> Result<SearchOutcome, GitHubError> {
         let first = first.unwrap_or_default();
         let mut hits = Vec::new();
-        let mut seen = 0usize;
-        let mut issue_count = first.issue_count;
-        collect_search(&first, found, &mut hits, &mut seen);
+        collect_search(&first, found, &mut hits);
         let mut page_info = first.page_info.clone().unwrap_or_default();
         let mut pages = 1usize;
         while pages < MAX_SEARCH_PAGES && page_info.has_next_page {
@@ -127,18 +125,13 @@ impl GitHubClient {
                 )
                 .await?;
             let next = data.search.unwrap_or_default();
-            collect_search(&next, found, &mut hits, &mut seen);
-            if next.issue_count.is_some() {
-                issue_count = next.issue_count;
-            }
+            collect_search(&next, found, &mut hits);
             page_info = next.page_info.unwrap_or_default();
             pages += 1;
         }
-        let incomplete =
-            page_info.has_next_page || issue_count.is_some_and(|total| total > seen as i64);
         Ok(SearchOutcome {
             hits,
-            is_complete: !incomplete,
+            is_complete: !page_info.has_next_page,
         })
     }
 
@@ -189,17 +182,20 @@ impl GitHubClient {
         &self,
         entries: &[(String, String, Option<String>)],
     ) -> Result<RepositoriesData, GitHubError> {
+        if entries.is_empty() {
+            return Ok(RepositoriesData::new());
+        }
         let mut variables = serde_json::Map::new();
-        for index in 0..MAX_REPOSITORIES_PER_REQUEST {
-            let Some((owner, name, after)) = entries.get(index).or_else(|| entries.first()) else {
-                return Ok(RepositoriesData::new());
-            };
+        for (index, (owner, name, after)) in entries.iter().enumerate() {
             variables.insert(format!("owner{index}"), Value::from(owner.as_str()));
             variables.insert(format!("name{index}"), Value::from(name.as_str()));
             variables.insert(format!("after{index}"), json!(after));
         }
-        self.post_graphql(queries::REPOSITORIES, Value::Object(variables))
-            .await
+        self.post_graphql(
+            &queries::repositories(entries.len()),
+            Value::Object(variables),
+        )
+        .await
     }
 }
 
@@ -235,14 +231,8 @@ fn merge_hit(by_id: &mut BTreeMap<String, Discovered>, hit: Discovered) {
     }
 }
 
-fn collect_search(
-    page: &SearchConnection,
-    found: Found,
-    hits: &mut Vec<Discovered>,
-    seen: &mut usize,
-) {
+fn collect_search(page: &SearchConnection, found: Found, hits: &mut Vec<Discovered>) {
     let nodes = page.nodes.as_deref().unwrap_or(&[]);
-    *seen += nodes.len();
     for node in nodes {
         if let Some(hit) = search_node_hit(node.as_ref(), found) {
             hits.push(hit);

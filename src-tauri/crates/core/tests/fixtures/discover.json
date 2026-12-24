@@ -5,7 +5,6 @@
       "avatarUrl": "https://example.test/ada.png"
     },
     "authored": {
-      "issueCount": 1,
       "pageInfo": { "hasNextPage": false, "endCursor": null },
       "nodes": [
         {
@@ -18,7 +17,6 @@
       ]
     },
     "asked": {
-      "issueCount": 2,
       "pageInfo": { "hasNextPage": false, "endCursor": null },
       "nodes": [
         {
@@ -38,7 +36,6 @@
       ]
     },
     "team": {
-      "issueCount": 1,
       "pageInfo": { "hasNextPage": false, "endCursor": null },
       "nodes": [
         {
@@ -51,7 +48,6 @@
       ]
     },
     "involved": {
-      "issueCount": 2,
       "pageInfo": { "hasNextPage": false, "endCursor": null },
       "nodes": [
         {
@@ -71,7 +67,6 @@
       ]
     },
     "reviewed": {
-      "issueCount": 2,
       "pageInfo": { "hasNextPage": false, "endCursor": null },
       "nodes": [
         null,

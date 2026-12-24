@@ -67,7 +67,7 @@ fragment Detail on PullRequest {
       statusContextCountsByState { state count }
       nodes {
         __typename
-        ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { workflow { name } } } }
+        ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { runNumber event workflow { name } } } }
         ... on StatusContext { context state targetUrl createdAt }
       }
     }

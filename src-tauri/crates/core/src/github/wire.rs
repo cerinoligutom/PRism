@@ -199,6 +199,8 @@ pub(super) struct CheckSuite {
 #[derive(Debug, Clone, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub(super) struct WorkflowRun {
+    pub run_number: Option<i64>,
+    pub event: Option<String>,
     pub workflow: Option<Workflow>,
 }
 
@@ -506,7 +508,6 @@ pub(super) enum SearchNode {
 #[derive(Debug, Clone, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub(super) struct SearchConnection {
-    pub issue_count: Option<i64>,
     pub page_info: Option<PageInfo>,
     pub nodes: Option<Vec<Option<SearchNode>>>,
 }
