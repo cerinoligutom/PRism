@@ -15,7 +15,7 @@ PRism has numbers in two places: at the top of an opened pull request, about tha
 | Reviews | How many were submitted, and what they said |
 | People | Everyone who commented or reviewed |
 
-A time without a value is left out, except the first review: that nobody has reviewed it yet is worth knowing.
+A stat without a value is left out, except the first review: that nobody has reviewed it yet is worth knowing.
 
 ## Your own work
 

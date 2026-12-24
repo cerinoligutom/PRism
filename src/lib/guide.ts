@@ -461,7 +461,10 @@ export const GUIDE_PANE_STATS: Record<PaneStatId, string> = {
 };
 
 export const GUIDE_OPENED_BOXES = {
-  times: { head: "Times", foot: "A stat without a value is left out." },
+  times: {
+    head: "Times",
+    foot: "A stat without a value is left out, except the first review: a dash means nobody yet.",
+  },
   counts: { head: "Counts" },
 } as const;
 
