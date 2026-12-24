@@ -139,26 +139,16 @@ describe("guidePartLayout", () => {
     }
   });
 
-  it("moves about to the left below the label when it is close to the threads", () => {
-    const layout = guidePartLayout(
-      {
-        ...WIDE,
-        about: box(183, 68, 430, 18),
-        threads: box(640, 45, 132, 16),
-      },
-      false,
-    );
-    const standing = numberFor(layout, "standing");
-    const asks = numberFor(layout, "asks");
-    const about = numberFor(layout, "about");
-    if (standing === undefined || asks === undefined || about === undefined) {
-      throw new Error("missing number");
-    }
-    expect(threadsGap(layout)).toBeLessThan(50);
-    expect(about.left).toBe(0);
-    expect(about.top).toBeGreaterThan(standing.top);
-    expect(Math.min(Math.abs(about.top - standing.top), Math.abs(about.top - asks.top))).toBeGreaterThanOrEqual(18);
-    expect(lineFor(layout, "about")).toBeUndefined();
+  it.each([
+    { room: 60, line: 18, number: 26 },
+    { room: 40, line: 10, number: 18 },
+    { room: 30, line: null, number: 4 },
+  ])("fits about's line and number into $room px before the threads", ({ room, line, number }) => {
+    const right = 183 + 230;
+    const layout = guidePartLayout({ ...WIDE, threads: box(right + room, 45, 132, 16) }, false);
+    expect(lineFor(layout, "about")?.width ?? null).toBe(line);
+    expect(numberFor(layout, "about")?.left).toBe(right + number);
+    expect(right + number + 18).toBeLessThanOrEqual(right + room);
   });
 
   it("puts standing and about on top in compact density", () => {
@@ -188,23 +178,6 @@ describe("guidePartLayout", () => {
     }
   });
 
-  it("keeps the fallback about number clear of the asks number", () => {
-    const layout = guidePartLayout(
-      {
-        ...WIDE,
-        about: box(183, 68, 430, 18),
-        threads: box(640, 45, 132, 16),
-        asks: box(89, 70, 800, 50),
-      },
-      false,
-    );
-    const about = numberFor(layout, "about");
-    const asks = numberFor(layout, "asks");
-    if (about === undefined || asks === undefined) throw new Error("missing number");
-    expect(about.left).toBe(0);
-    expect(about.top).toBe(asks.top + 22);
-  });
-
   it("leaves out a part that isn't there", () => {
     const boxes: GuidePartBoxes = { ...WIDE };
     delete boxes.checks;
@@ -223,10 +196,3 @@ describe("guidePartLayout", () => {
     expect(guidePartLayout({}, true)).toEqual({ numbers: [], lines: [], outlines: [] });
   });
 });
-
-function threadsGap(layout: GuidePartLayout): number {
-  const about = layout.outlines.find((outline) => outline.id === "about");
-  const threads = layout.outlines.find((outline) => outline.id === "threads");
-  if (about === undefined || threads === undefined) throw new Error("missing outline");
-  return threads.left - (about.left + about.width);
-}

@@ -8,6 +8,7 @@ import GuideLine from "@/components/guide/GuideLine.vue";
 import GuideRow from "@/components/guide/GuideRow.vue";
 import PageHead from "@/components/shell/PageHead.vue";
 import WaitingSign from "@/components/signals/WaitingSign.vue";
+import { WORK_STAT_ICONS } from "@/components/stats/workStatIcons";
 import AskMark from "@/components/ui/AskMark.vue";
 import PRismCheckSign from "@/components/ui/PRismCheckSign.vue";
 import PRismCount from "@/components/ui/PRismCount.vue";
@@ -47,6 +48,8 @@ import {
   GUIDE_TONES,
   GUIDE_TONE_ORDER,
   GUIDE_WAITING_BOX,
+  GUIDE_WORK_BOXES,
+  GUIDE_WORK_STATS,
   guideAskEntry,
   guideReviewerEntry,
   type GuideSection,
@@ -73,6 +76,7 @@ import {
   type Count,
   type Standing,
 } from "@/lib/signals";
+import { WORK_STATS } from "@/lib/workStats";
 import { statIcon } from "@/components/pull-request/paneStatIcons";
 
 interface CheckSample {
@@ -420,6 +424,27 @@ onMounted(() => {
               </GuideBox>
             </div>
           </template>
+
+          <template v-else-if="section.id === 'stats'">
+            <div class="guide__cards">
+              <GuideBox
+                v-for="box in GUIDE_WORK_BOXES"
+                :key="box.head"
+                :head="box.head"
+                :foot="box.foot"
+              >
+                <GuideLine v-for="id in box.stats" :key="id" :text="GUIDE_WORK_STATS[id]">
+                  <component
+                    :is="WORK_STAT_ICONS[id]"
+                    class="guide__stat-icon"
+                    :class="`tone--${WORK_STATS[id].tone}`"
+                    aria-hidden="true"
+                  />
+                  <b>{{ WORK_STATS[id].label }}</b>
+                </GuideLine>
+              </GuideBox>
+            </div>
+          </template>
         </section>
       </div>
     </div>
@@ -562,6 +587,7 @@ onMounted(() => {
 }
 
 .guide__colour b {
+  display: block;
   font-weight: 600;
   color: var(--text-strong);
 }

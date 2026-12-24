@@ -27,9 +27,9 @@ const props = defineProps<{
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 18px;
+  /* As high as one line of the text beside it, so that every sign stands level with its first line. */
+  height: 30px;
   margin: 0;
-  padding: 6px 0;
   font-size: var(--fs-12);
   line-height: 18px;
   color: var(--text-strong);

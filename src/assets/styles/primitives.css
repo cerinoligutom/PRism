@@ -368,6 +368,7 @@ kbd {
   .key,
   .swatch,
   .hue,
+  .number,
   .item__dot,
   .group-head__dot,
   .group-head__block,
@@ -402,6 +403,9 @@ kbd {
 
   .chip.active { background: Highlight; }
   .progress { outline: 1px solid; }
+
+  /* A reviewer without a picture loses the disc behind the initials. */
+  .face .avatar { outline: 1px solid; outline-offset: -1px; }
 
   /* Text has a plate behind it there. It covers the edge of a label, and the ring
    * around the line above. */

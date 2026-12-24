@@ -25,6 +25,8 @@ import {
   GUIDE_THREADS_TOTAL,
   GUIDE_TONES,
   GUIDE_WAITING_BOX,
+  GUIDE_WORK_BOXES,
+  GUIDE_WORK_STATS,
   guideAskEntry,
   guideReviewerEntry,
 } from "@/lib/guide";
@@ -32,6 +34,7 @@ import { sampleStandingRow } from "@/lib/guideSample";
 import { SECTION_INFO, SECTION_ORDER } from "@/lib/sections";
 import type { AskKind, ReviewerProgress } from "@/api/types";
 import { standing } from "@/lib/signals";
+import { WORK_STATS } from "@/lib/workStats";
 import GuideView from "./GuideView.vue";
 
 function plain(text: string): string {
@@ -143,6 +146,14 @@ describe("GuideView", () => {
     expect(page).toContain(GUIDE_OPENED_BOXES.times.head);
     expect(page).toContain(GUIDE_OPENED_BOXES.times.foot);
     expect(page).toContain(GUIDE_OPENED_BOXES.counts.head);
+    for (const box of GUIDE_WORK_BOXES) {
+      expect(page).toContain(box.head);
+      expect(page).toContain(box.foot);
+      for (const id of box.stats) {
+        expect(page).toContain(WORK_STATS[id].label);
+        expect(page).toContain(GUIDE_WORK_STATS[id]);
+      }
+    }
     wrapper.unmount();
   });
 

@@ -2,6 +2,7 @@ import type { AskKind, CheckState, ReviewerProgress } from "@/api/types";
 import type { PaneStatId } from "./pullRequestStats";
 import type { StateKind, StandingKind } from "./signals";
 import type { Tone } from "./tones";
+import type { WorkStatId } from "./workStats";
 
 export type GuidePartId =
   | "new"
@@ -124,6 +125,13 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
     intro:
       "A click on a row opens it next to the list. On top are its state and its label, then threads, reviewers and checks, and its stats. Below, what needs you comes first.",
   },
+  {
+    id: "stats",
+    jump: "Stats",
+    heading: "Stats about your work",
+    intro:
+      "The page Stats shows how you're doing over the time you choose, compared with the same time before. The last bar of a chart is pale because its day, week or month isn't over yet. Bots never count.",
+  },
 ];
 
 export const GUIDE_PART_ORDER: readonly GuidePartId[] = [
@@ -141,7 +149,7 @@ export const GUIDE_PART_ORDER: readonly GuidePartId[] = [
 export const GUIDE_PARTS: Record<GuidePartId, { readonly name: string; readonly text: string }> = {
   new: {
     name: "Something new",
-    text: "The dot is there until you've seen what's new. The title is bold as long.",
+    text: "The dot stays until you've seen what's new, and so does the bold title.",
   },
   state: {
     name: "Its state on GitHub",
@@ -323,7 +331,7 @@ export const GUIDE_NEW_SEEN: readonly GuideNewSeenLine[] = [
   {
     id: "new",
     short: "New",
-    text: "**The dot** is there while something is new, and the title is bold as long.",
+    text: "**The dot** and a bold title are there while something is new.",
   },
   {
     id: "number",
@@ -346,9 +354,9 @@ export const GUIDE_NEW_SEEN_FOOT = {
 export const GUIDE_THREAD_ORDER = ["you", "open", "resolved"] as const;
 
 export const GUIDE_THREADS: Record<"you" | "open" | "resolved", GuideEntry> = {
-  you: { short: "Needs you", text: "The **tall** part waits for your answer." },
-  open: { short: "Open", text: "The **blue** part is open, and waits for someone else." },
-  resolved: { short: "Resolved", text: "The **thin green** part is resolved." },
+  you: { short: "Needs you", text: "**Needs you**: it waits for your answer." },
+  open: { short: "Open", text: "**Open**: it waits for someone else." },
+  resolved: { short: "Resolved", text: "**Resolved**." },
 };
 
 export const GUIDE_THREADS_TOTAL = {
@@ -435,7 +443,7 @@ export const GUIDE_TONES: Record<Tone, { readonly name: string; readonly text: s
   },
   moving: {
     name: "Amber",
-    text: "Under way, such as running checks, or waiting for a week.",
+    text: "Under way, such as running checks, or waiting for a week or more.",
   },
   merged: { name: "Purple", text: "Merged." },
   quiet: { name: "Grey", text: "A draft, or nothing to do." },
@@ -456,3 +464,32 @@ export const GUIDE_OPENED_BOXES = {
   times: { head: "Times", foot: "A stat without a value is left out." },
   counts: { head: "Counts" },
 } as const;
+
+export const GUIDE_WORK_STATS: Record<WorkStatId, string> = {
+  merged: "Your pull requests that were merged.",
+  reviewed: "Other people's pull requests you reviewed. Each counts once.",
+  first_try:
+    "The share of your merged ones where nobody requested changes, out of those someone else reviewed.",
+  merge_time: "From being ready for review until it's merged.",
+  first_review: "From being ready for review until someone else's first review.",
+  answer: "From being asked by name until you review.",
+};
+
+export interface GuideWorkBox {
+  readonly head: string;
+  readonly stats: readonly WorkStatId[];
+  readonly foot: string;
+}
+
+export const GUIDE_WORK_BOXES: readonly GuideWorkBox[] = [
+  {
+    head: "How much",
+    stats: ["merged", "reviewed", "first_try"],
+    foot: "Below each number is the change from the time before. Green is better, amber is worse. Fewer merged or reviewed is neither, so it's grey.",
+  },
+  {
+    head: "How long it takes",
+    stats: ["merge_time", "first_review", "answer"],
+    foot: "Each is the median: half took longer, half didn't. One slow pull request changes little.",
+  },
+];

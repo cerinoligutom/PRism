@@ -37,15 +37,12 @@ export const GUIDE_NUMBER_SIZE = 18;
 const NUMBER_TOP = 4;
 const LINE_TOP = NUMBER_TOP + GUIDE_NUMBER_SIZE + 2;
 const MIN_NUMBER_GAP = 20;
-const ABOUT_THREADS_GAP = 50;
 const OUTLINE_PAD = 3;
 const LEFT_EDGE_NUMBER = 0;
 const LEFT_LINE_START = GUIDE_NUMBER_SIZE + 2;
 const ASK_MIDDLE = 12;
 const ABOUT_LINE_LENGTH = 18;
-const ABOUT_NUMBER_OFFSET = 26;
-const ABOUT_LINE_GAP = 4;
-const NUMBER_STACK_GAP = 4;
+const ABOUT_GAP = 4;
 
 function topPartIds(compact: boolean): readonly GuidePartId[] {
   if (compact) return GUIDE_PART_ORDER.filter((id) => id !== "asks");
@@ -122,7 +119,7 @@ function placeLeftEdge(
   if (asks !== undefined) at("asks", asks.top + ASK_MIDDLE);
 }
 
-function placedAbout(
+function placeAbout(
   boxes: GuidePartBoxes,
   numbers: Map<GuidePartId, GuideNumber>,
   lines: Map<GuidePartId, GuideLine>,
@@ -130,31 +127,22 @@ function placedAbout(
   const about = boxes.about;
   if (about === undefined) return;
   const right = about.left + about.width;
-  const threads = boxes.threads;
-  if (threads !== undefined && threads.left - right < ABOUT_THREADS_GAP) {
-    const standing = numbers.get("standing");
-    const asks = numbers.get("asks");
-    let top = (standing === undefined ? NUMBER_TOP : standing.top) + NUMBER_STACK_GAP + GUIDE_NUMBER_SIZE;
-    for (const number of [standing, asks]) {
-      if (number === undefined) continue;
-      if (top < number.top + GUIDE_NUMBER_SIZE + 2 && top + GUIDE_NUMBER_SIZE + 2 > number.top) {
-        top = number.top + NUMBER_STACK_GAP + GUIDE_NUMBER_SIZE;
-      }
-    }
-    numbers.set("about", { id: "about", left: LEFT_EDGE_NUMBER, top });
-    return;
-  }
   const centerY = about.top + about.height / 2;
-  lines.set("about", {
-    id: "about",
-    left: right + ABOUT_LINE_GAP,
-    top: centerY - 0.5,
-    width: ABOUT_LINE_LENGTH,
-    height: 1,
-  });
+  // A narrow row has little room before the threads, so the line gets shorter there.
+  const room = boxes.threads === undefined ? Infinity : boxes.threads.left - right;
+  const length = Math.min(ABOUT_LINE_LENGTH, room - GUIDE_NUMBER_SIZE - 3 * ABOUT_GAP);
+  if (length > 0) {
+    lines.set("about", {
+      id: "about",
+      left: right + ABOUT_GAP,
+      top: centerY - 0.5,
+      width: length,
+      height: 1,
+    });
+  }
   numbers.set("about", {
     id: "about",
-    left: right + ABOUT_NUMBER_OFFSET,
+    left: right + (length > 0 ? length + 2 * ABOUT_GAP : ABOUT_GAP),
     top: centerY - GUIDE_NUMBER_SIZE / 2,
   });
 }
@@ -185,7 +173,7 @@ export function guidePartLayout(
   placeTopNumbers(boxes, compact, numberMap, lineMap);
   if (!compact) {
     placeLeftEdge(boxes, numberMap, lineMap);
-    placedAbout(boxes, numberMap, lineMap);
+    placeAbout(boxes, numberMap, lineMap);
   } else {
     const asks = boxes.asks;
     if (asks !== undefined) {

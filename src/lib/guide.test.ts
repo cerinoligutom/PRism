@@ -21,10 +21,13 @@ import {
   GUIDE_THREAD_ORDER,
   GUIDE_TONES,
   GUIDE_TONE_ORDER,
+  GUIDE_WORK_BOXES,
+  GUIDE_WORK_STATS,
   guideAskEntry,
   guideReviewerEntry,
   splitGuideText,
 } from "./guide";
+import { WORK_STAT_IDS } from "./workStats";
 import type { AskKind } from "@/api/types";
 
 describe("splitGuideText", () => {
@@ -111,6 +114,7 @@ describe("guide maps", () => {
       "Sections",
       "Colours",
       "Opened",
+      "Stats",
     ]);
     expect(GUIDE_SECTIONS.map((section) => section.heading)).toEqual([
       "A row, part by part",
@@ -121,7 +125,13 @@ describe("guide maps", () => {
       "Sections of the inbox",
       "Colours",
       "An opened pull request",
+      "Stats about your work",
     ]);
+  });
+
+  it("explains every stat of the Stats page once, in the page's order", () => {
+    expect(GUIDE_WORK_BOXES.flatMap((box) => box.stats)).toEqual([...WORK_STAT_IDS]);
+    expect(Object.keys(GUIDE_WORK_STATS)).toEqual([...WORK_STAT_IDS]);
   });
 
   it("has every new and seen line and every pane stat", () => {
