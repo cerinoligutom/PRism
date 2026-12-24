@@ -12,9 +12,11 @@ defineProps<{
       <div class="skeleton__gates">
         <span v-for="index in 3" :key="index" class="skeleton__gate"></span>
       </div>
+      <span class="skeleton__stats-head"></span>
+      <div class="skeleton__stats">
+        <span v-for="index in 4" :key="index" class="skeleton__stat"></span>
+      </div>
     </template>
-    <span class="skeleton__durations"></span>
-    <span class="skeleton__activity"></span>
     <div class="skeleton__jump">
       <span v-for="index in 4" :key="index" class="skeleton__jump-block"></span>
     </div>
@@ -45,25 +47,31 @@ defineProps<{
 
 .skeleton__gate {
   display: block;
-  height: 61px;
+  height: 85px;
   border-radius: var(--r-3);
   background: var(--bg-3);
 }
 
-.skeleton__durations,
-.skeleton__activity {
+.skeleton__stats-head {
   display: block;
-  margin-top: 12px;
+  width: 34px;
+  height: 16px;
+  margin: 14px 0 7px;
   border-radius: var(--r-2);
   background: var(--bg-3);
 }
 
-.skeleton__durations {
-  height: 17px;
+.skeleton__stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
 
-.skeleton__activity {
-  height: 18px;
+.skeleton__stat {
+  display: block;
+  height: 78px;
+  border-radius: var(--r-3);
+  background: var(--bg-3);
 }
 
 .skeleton__jump {
@@ -130,6 +138,10 @@ defineProps<{
 
   .skeleton__gates > :first-child {
     grid-column: 1 / -1;
+  }
+
+  .skeleton__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>

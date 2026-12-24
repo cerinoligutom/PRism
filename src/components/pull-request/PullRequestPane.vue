@@ -4,9 +4,8 @@ import { ExternalLink } from "@lucide/vue";
 
 import type { Ask, PullRequestKey, Row } from "@/api/types";
 import PRismButton from "@/components/ui/PRismButton.vue";
+import PRismCheckSign from "@/components/ui/PRismCheckSign.vue";
 import PRismEmpty from "@/components/ui/PRismEmpty.vue";
-import PRismMark from "@/components/ui/PRismMark.vue";
-import PRismRing from "@/components/ui/PRismRing.vue";
 import { useNowSeconds } from "@/composables/useNowSeconds";
 import { useOpenLink } from "@/composables/useOpenLink";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
@@ -275,9 +274,10 @@ onBeforeUnmount(() => {
             @click.prevent="scrollToSection(link.id)"
           >
             {{ link.label }}
-            <PRismMark v-if="link.mark === 'stop'" kind="stop" :size="12" />
-            <PRismRing
+            <PRismCheckSign v-if="link.mark === 'stop'" state="failed" :size="12" />
+            <PRismCheckSign
               v-else-if="link.mark === 'running'"
+              state="running"
               :done="detail.row.checks.passed + detail.row.checks.failed"
               :total="detail.row.checks.total"
               :size="12"

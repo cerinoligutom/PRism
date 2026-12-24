@@ -1,25 +1,47 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { Clock } from "@lucide/vue";
+import { computed, type Component } from "vue";
+import {
+  Check,
+  ClipboardCheck,
+  Eye,
+  GitMerge,
+  GitPullRequest,
+  GitPullRequestClosed,
+  MessageSquare,
+  MessagesSquare,
+  Reply,
+  Users,
+  X,
+} from "@lucide/vue";
 
 import type { Row, Stats } from "@/api/types";
 import AskText from "@/components/ui/AskText.vue";
-import PRismAvatar from "@/components/ui/PRismAvatar.vue";
+import PRismCount from "@/components/ui/PRismCount.vue";
 import PRismMeter from "@/components/ui/PRismMeter.vue";
+import PRismStat from "@/components/ui/PRismStat.vue";
 import PRismTipText from "@/components/ui/PRismTipText.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import ReviewersSignal from "@/components/signals/ReviewersSignal.vue";
 import ReviewersTip from "@/components/signals/ReviewersTip.vue";
 import ThreadsTip from "@/components/signals/ThreadsTip.vue";
 import { formatNumber } from "@/lib/format";
-import { activitySummary, durationCells } from "@/lib/pullRequestStats";
 import {
+  pullRequestStats,
+  reviewVerdicts,
+  type PaneStat,
+  type PaneStatId,
+  type ReviewVerdicts,
+} from "@/lib/pullRequestStats";
+import {
+  approvalsCount,
   checkParts,
+  checksCount,
   checksLabel,
   checksStarting,
   checksWords,
   reviewsWords,
   threadParts,
+  threadsCount,
   threadsLabel,
 } from "@/lib/signals";
 
@@ -37,10 +59,28 @@ interface ThreadKey {
   readonly color: string;
 }
 
+const ICONS: Record<PaneStatId, Component> = {
+  age: GitPullRequest,
+  first_review: Eye,
+  answers: Reply,
+  oldest_thread: MessageSquare,
+  resolved: Check,
+  comments: MessagesSquare,
+  reviews: ClipboardCheck,
+  people: Users,
+};
+
+const STATE_ICONS: Record<Row["state"], Component> = {
+  open: GitPullRequest,
+  merged: GitMerge,
+  closed: GitPullRequestClosed,
+};
+
 const threads = computed(() => props.row.threads);
 const threadsTotal = computed(
   () => props.row.threads.needs_you + props.row.threads.open + props.row.threads.resolved,
 );
+const threadCount = computed(() => threadsCount(props.row.threads));
 const threadKeys = computed<readonly ThreadKey[]>(() => {
   const keys: ThreadKey[] = [];
   const { needs_you: you, open, resolved } = props.row.threads;
@@ -69,24 +109,27 @@ const threadKeys = computed<readonly ThreadKey[]>(() => {
 });
 
 const hasReviewers = computed(() => props.row.reviewers.length > 0);
+const reviewerCount = computed(() => approvalsCount(props.row.reviewers));
 const reviews = computed(() => reviewsWords(props.row.reviewers));
 
 const checks = computed(() => props.row.checks);
+const checkCount = computed(() => checksCount(props.row.checks));
 const starting = computed(() => checksStarting(props.row));
 const checkWords = computed(() => checksWords(props.row.checks, starting.value));
 
-const durations = computed(() =>
-  props.stats === null ? [] : durationCells(props.stats, props.now),
+const paneStats = computed(() => pullRequestStats(props.row, props.stats, props.now));
+const verdicts = computed<ReviewVerdicts | null>(() =>
+  props.stats === null ? null : reviewVerdicts(props.stats),
 );
 
-const activity = computed(() =>
-  props.stats === null ? null : activitySummary(props.stats, props.now),
-);
-const activityPeopleText = computed(() => {
-  const value = activity.value;
-  if (value === null) return "";
-  return value.line.slice(0, value.line.length - value.botText.length);
-});
+function statIcon(stat: PaneStat): Component {
+  if (stat.id === "age") return STATE_ICONS[props.row.state];
+  return ICONS[stat.id];
+}
+
+function hasVerdicts(value: ReviewVerdicts): boolean {
+  return value.approved + value.changesRequested + value.commented > 0;
+}
 </script>
 
 <template>
@@ -94,6 +137,10 @@ const activityPeopleText = computed(() => {
     <div class="gates">
       <PRismTooltip v-if="threadsTotal > 0" :as-child="true">
         <div class="gate">
+          <span class="gate__head">
+            <span>Threads</span>
+            <PRismCount v-if="threadCount !== null" :count="threadCount" />
+          </span>
           <div class="gate__sign">
             <span class="gate__meter" role="img" :aria-label="threadsLabel(threads)">
               <PRismMeter :parts="threadParts(threads)" size="pane" />
@@ -116,14 +163,24 @@ const activityPeopleText = computed(() => {
         </template>
       </PRismTooltip>
       <div v-else class="gate gate--none">
+        <span class="gate__head"><span>Threads</span></span>
         <div class="gate__sign"></div>
         <div class="gate__text"><span>No threads</span></div>
       </div>
 
       <PRismTooltip v-if="hasReviewers" :as-child="true">
         <div class="gate">
+          <span class="gate__head">
+            <span>Reviewers</span>
+            <PRismCount v-if="reviewerCount !== null" :count="reviewerCount" />
+          </span>
           <div class="gate__sign">
-            <ReviewersSignal :reviewers="row.reviewers" :now="now" :places="4" />
+            <ReviewersSignal
+              :reviewers="row.reviewers"
+              :now="now"
+              :places="4"
+              :counted="false"
+            />
           </div>
           <div class="gate__text" aria-hidden="true">
             <AskText :segments="reviews" />
@@ -134,12 +191,17 @@ const activityPeopleText = computed(() => {
         </template>
       </PRismTooltip>
       <div v-else class="gate gate--none">
+        <span class="gate__head"><span>Reviewers</span></span>
         <div class="gate__sign"></div>
         <div class="gate__text"><span>Nobody was asked</span></div>
       </div>
 
       <PRismTooltip v-if="checks.state !== 'none'" :as-child="true">
         <div class="gate">
+          <span class="gate__head">
+            <span>Checks</span>
+            <PRismCount v-if="checkCount !== null" :count="checkCount" />
+          </span>
           <div class="gate__sign">
             <span class="gate__meter" role="img" :aria-label="checksLabel(checks)">
               <PRismMeter :parts="checkParts(checks)" size="pane" />
@@ -154,49 +216,51 @@ const activityPeopleText = computed(() => {
         </template>
       </PRismTooltip>
       <div v-else class="gate gate--none">
+        <span class="gate__head"><span>Checks</span></span>
         <div class="gate__sign"></div>
         <div class="gate__text"><AskText :segments="checkWords" /></div>
       </div>
     </div>
 
-    <div v-if="durations.length > 0" class="paces">
+    <h3 class="stats__heading">Stats</h3>
+    <div class="tiles">
       <PRismTooltip
-        v-for="cell in durations"
-        :key="cell.id"
-        :text="cell.tooltip"
+        v-for="stat in paneStats"
+        :key="stat.id"
+        :text="stat.tooltip"
+        :disabled="stat.tooltip === ''"
         :as-child="true"
       >
-        <div class="pace" tabindex="0">
-          <div class="pace__line">
-            <b class="pace__value" :class="{ 'pace__value--old': cell.old }">
-              <Clock v-if="cell.old" class="pace__clock" aria-hidden="true" />
-              {{ cell.value }}
-            </b>{{ " " }}<span class="pace__words">{{ cell.words }}</span>
-          </div>
-        </div>
-      </PRismTooltip>
-    </div>
-
-    <div v-if="activity !== null && activity.line !== ''" class="activity">
-      <span v-if="activity.participants.length > 0" class="activity__people">
-        <PRismAvatar
-          v-for="person in activity.participants"
-          :key="person.login"
-          :login="person.login"
-          :avatar-url="person.avatar_url"
-          size="sm"
-          :tooltip="person.login"
-        />
-      </span>
-      <PRismTooltip
-        :text="activity.tooltip"
-        :disabled="activity.tooltip === ''"
-        :as-child="true"
-      >
-        <span class="activity__line" :tabindex="activity.tooltip === '' ? undefined : 0">{{ activityPeopleText }}<span
-            v-if="activity.botText !== ''"
-            class="activity__bots"
-          >{{ activity.botText }}</span></span>
+        <PRismStat
+          :icon="statIcon(stat)"
+          :tone="stat.tone"
+          :label="stat.label"
+          :value="stat.value"
+          :rest="stat.rest"
+          size="md"
+          :old="stat.old"
+          tabindex="0"
+        >
+          <template #default>
+            <template v-if="stat.id === 'reviews'">
+              <template v-if="verdicts !== null && hasVerdicts(verdicts)">
+                <span class="verdicts" aria-hidden="true">
+                  <span v-if="verdicts.approved > 0" class="verdict verdict--approved">
+                    <Check aria-hidden="true" />{{ formatNumber(verdicts.approved) }}
+                  </span>
+                  <span v-if="verdicts.changesRequested > 0" class="verdict verdict--changes">
+                    <X aria-hidden="true" />{{ formatNumber(verdicts.changesRequested) }}
+                  </span>
+                  <span v-if="verdicts.commented > 0" class="verdict verdict--commented">
+                    <MessageSquare aria-hidden="true" />{{ formatNumber(verdicts.commented) }}
+                  </span>
+                </span>
+                <span class="sr-only">{{ stat.tooltip }}</span>
+              </template>
+            </template>
+            <template v-else-if="stat.note !== null">{{ stat.note }}</template>
+          </template>
+        </PRismStat>
       </PRismTooltip>
     </div>
   </div>
@@ -213,13 +277,29 @@ const activityPeopleText = computed(() => {
 .gate {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
-  padding: 9px 11px;
+  padding: 9px 11px 10px;
   border: 1px solid var(--border-1);
   border-radius: var(--r-3);
   background: var(--bg-2);
   --surface: var(--bg-2);
+}
+
+.gate__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--fs-11);
+  line-height: 16px;
+  color: var(--text-faint);
+}
+
+.gate__head :deep(.count) {
+  margin-left: auto;
+  font-size: var(--fs-12);
+  font-weight: 600;
 }
 
 .gate__sign {
@@ -283,84 +363,58 @@ const activityPeopleText = computed(() => {
   height: 10px;
 }
 
-/* Equal parts as long as every one of them fits its words, else a second line. */
-.paces {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 20px;
-  margin-top: 12px;
-}
-
-.pace {
-  flex: 1 1 0;
-  min-width: max-content;
-}
-
-.pace__line {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
+.stats__heading {
+  margin: 14px 0 7px;
   font-size: var(--fs-11);
+  font-weight: 600;
   line-height: 16px;
   color: var(--text-faint);
-  white-space: nowrap;
 }
 
-.pace__value {
-  font-size: var(--fs-12);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-strong);
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
 
-.pace__value--old {
+.tiles :deep(.stat) {
+  min-height: 78px;
+}
+
+.tiles :deep(.stat__note) {
+  white-space: normal;
+}
+
+.verdicts {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  color: var(--warning);
+  gap: 8px;
 }
 
-.pace__clock {
+.verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.verdict svg {
+  display: block;
   flex: none;
   width: 11px;
   height: 11px;
-  stroke-width: 3;
-  color: var(--warning-mark);
+  stroke-width: 2.5;
 }
 
-.activity {
-  display: flex;
-  font-variant-numeric: tabular-nums;
-  align-items: center;
-  gap: 9px;
-  flex-wrap: wrap;
-  margin-top: 12px;
-  min-width: 0;
-  font-size: var(--fs-11);
-  color: var(--text-faint);
+.verdict--approved {
+  color: var(--success);
 }
 
-.activity__people {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
+.verdict--changes {
+  color: var(--danger);
 }
 
-.activity__line {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--text-mute);
-}
-
-.activity__bots {
-  color: var(--text-faint);
-}
-
-@container detail (width < 639px) {
-  .activity__people {
-    display: none;
-  }
+.verdict--commented {
+  color: var(--info);
 }
 
 @container detail (width < 569px) {
@@ -370,6 +424,10 @@ const activityPeopleText = computed(() => {
 
   .gates > :first-child {
     grid-column: 1 / -1;
+  }
+
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>

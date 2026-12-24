@@ -4,12 +4,15 @@ import type {
   CheckRun,
   CommentDetail,
   Event,
+  EventKind,
   PullRequestDetail,
+  ReviewState,
   Stats,
   StreamEntry,
   ThreadDetail,
 } from "@/api/types";
 import { makeTestAsk, makeTestPerson, makeTestRow } from "./testFixtures";
+import { DAY, HOUR, WEEK, formatDayTime, formatExactTime } from "./format";
 import { languageForPath } from "./highlighter";
 import { excerptFromHtml, htmlToText, truncateText } from "./htmlText";
 import { parsePullRequestUrl, unravelUrl } from "./links";
@@ -28,8 +31,13 @@ import {
   threadLineInfo,
   threadStateText,
 } from "./pullRequestAsks";
-import { activitySummary, durationCells } from "./pullRequestStats";
-import { buildTimeline, clipTimeline } from "./pullRequestTimeline";
+import { pullRequestStats, reviewVerdicts } from "./pullRequestStats";
+import {
+  buildTimeline,
+  clipTimeline,
+  type TimelineIconName,
+} from "./pullRequestTimeline";
+import type { Tone } from "./tones";
 
 const NOW = 1_000_000;
 
@@ -127,238 +135,279 @@ function detail(overrides: Partial<PullRequestDetail> = {}): PullRequestDetail {
   };
 }
 
-describe("durationCells", () => {
-  const empty = stats({
-    oldest_open_thread_at: null,
-    response_seconds: null,
-    first_review_seconds: null,
-  });
+describe("pullRequestStats", () => {
+  function openRow(overrides: Parameters<typeof makeTestRow>[0] = {}) {
+    return makeTestRow({
+      state: "open",
+      status: "in_review",
+      opened_at: NOW - 3 * DAY,
+      ...overrides,
+    });
+  }
 
-  it("has no cells when none of the three has a value", () => {
-    expect(durationCells(empty, NOW)).toEqual([]);
-  });
-
-  it("lists only the cells that have a value", () => {
-    const oldestOnly = durationCells(
-      stats({ response_seconds: null, first_review_seconds: null }),
-      NOW,
-    );
-    expect(oldestOnly.map((cell) => [cell.value, cell.words])).toEqual([
-      ["2d 4h", "oldest open thread"],
+  it("lists every stat with its tone, value, note and tooltip for an open pull request", () => {
+    const list = pullRequestStats(openRow(), stats(), NOW);
+    expect(list.map((stat) => stat.id)).toEqual([
+      "age",
+      "first_review",
+      "answers",
+      "oldest_thread",
+      "resolved",
+      "comments",
+      "reviews",
+      "people",
     ]);
-    const two = durationCells(stats({ first_review_seconds: null }), NOW);
-    expect(two.map((cell) => cell.value)).toEqual(["2d 4h", "3h"]);
-    const all = durationCells(stats(), NOW);
-    expect(all.map((cell) => [cell.value, cell.words, cell.tooltip])).toEqual([
-      ["2d 4h", "oldest open thread", expect.stringMatching(/^Started /)],
-      ["3h", "to an answer, median", "Half of the answers in threads came faster"],
-      [
-        "19h",
-        "to the first review",
-        "From ready for review until somebody else reviewed it",
-      ],
-    ]);
+    expect(list[0]).toMatchObject({
+      tone: "go",
+      label: "Open for",
+      value: "3d",
+      rest: null,
+      note: `opened ${formatDayTime(NOW - 3 * DAY, NOW)}`,
+      old: false,
+    });
+    expect(list[0]?.tooltip).toContain(formatExactTime(NOW - 3 * DAY));
+    expect(list[0]?.tooltip).toContain(formatExactTime(NOW));
+    expect(list[1]).toMatchObject({
+      tone: "review",
+      label: "First review after",
+      value: "19h",
+      rest: null,
+      note: "by chi",
+      old: false,
+      tooltip: "From ready for review until somebody else reviewed it",
+    });
+    expect(list[2]).toMatchObject({
+      tone: "talk",
+      label: "Answers take",
+      value: "3h",
+      rest: null,
+      note: "median, in threads",
+      tooltip: "Half of the answers in threads came faster",
+    });
+    const oldest = NOW - 2 * DAY - 4 * HOUR;
+    expect(list[3]).toMatchObject({
+      tone: "review",
+      label: "Oldest open thread",
+      value: "2d",
+      rest: "4h",
+      note: `started ${formatDayTime(oldest, NOW)}`,
+      tooltip: `Started ${formatExactTime(oldest)}`,
+      old: false,
+    });
+    expect(list[4]).toMatchObject({
+      tone: "go",
+      label: "Resolved",
+      value: "58",
+      rest: "%",
+      note: "7 of 12 threads",
+      tooltip: "7 of 12 threads are resolved",
+    });
+    expect(list[5]).toMatchObject({
+      tone: "talk",
+      label: "Comments",
+      value: "34",
+      rest: null,
+      note: "21 in threads, 13 beside",
+      tooltip: "21 in threads, 9 in the discussion, 4 with reviews",
+    });
+    expect(list[6]).toMatchObject({
+      tone: "review",
+      label: "Reviews",
+      value: "5",
+      rest: null,
+      note: null,
+      tooltip: "2 approved, 1 requested changes, 2 commented",
+    });
+    expect(list[7]).toMatchObject({
+      tone: "quiet",
+      label: "People",
+      value: "6",
+      rest: null,
+      note: "last active 4h ago",
+      tooltip: "ben-okafor, chi, you, ada, dana-k and emeka",
+    });
   });
 
-  it("turns the oldest open thread old only at a week", () => {
-    const before = stats({ oldest_open_thread_at: NOW - 7 * 86_400 + 1 });
-    const at = stats({ oldest_open_thread_at: NOW - 7 * 86_400 });
-    expect(durationCells(before, NOW)[0]?.old).toBe(false);
-    expect(durationCells(at, NOW)[0]?.old).toBe(true);
-  });
-});
-
-describe("activitySummary", () => {
-  it("counts comments, reviews and people and splits the tooltip", () => {
-    const summary = activitySummary(stats(), NOW);
-    expect(summary.line).toBe(
-      "34 comments and 5 reviews by 6 people, the last one 4h ago",
-    );
-    expect(summary.tooltip).toBe(
-      "21 in threads, 9 in the discussion, 4 with reviews",
-    );
-    expect(summary.participants).toHaveLength(6);
-  });
-
-  it("uses singulars and keeps the last activity wording", () => {
-    const single = activitySummary(
-      stats({
-        thread_comments: 1,
-        general_comments: 0,
-        review_summaries: 0,
-        reviews: 1,
-        participants: [makeTestPerson("ada")],
-        last_comment_at: NOW,
+  it("counts a merged pull request until it was merged and a closed one until it closed", () => {
+    const merged = pullRequestStats(
+      makeTestRow({
+        state: "merged",
+        status: "merged",
+        opened_at: NOW - 10 * DAY,
+        status_since: NOW - 5 * DAY,
       }),
+      stats(),
       NOW,
     );
-    expect(single.line).toBe(
-      "1 comment and 1 review by 1 person, the last one just now",
+    expect(merged[0]).toMatchObject({
+      tone: "merged",
+      label: "Merged after",
+      value: "5d",
+      rest: null,
+    });
+    expect(merged[0]?.tooltip).toContain(formatExactTime(NOW - 10 * DAY));
+    expect(merged[0]?.tooltip).toContain(formatExactTime(NOW - 5 * DAY));
+
+    const closed = pullRequestStats(
+      makeTestRow({
+        state: "closed",
+        status: "closed",
+        opened_at: NOW - 3 * DAY,
+        status_since: NOW - DAY,
+      }),
+      stats(),
+      NOW,
     );
+    expect(closed[0]).toMatchObject({
+      tone: "stop",
+      label: "Closed after",
+      value: "2d",
+      rest: null,
+    });
+  });
+
+  it("leaves resolved out without threads and says where the comments are", () => {
+    const noThreads = stats({
+      threads: 0,
+      threads_resolved: 0,
+      thread_comments: 0,
+      general_comments: 2,
+      review_summaries: 1,
+    });
+    const list = pullRequestStats(openRow(), noThreads, NOW);
+    expect(list.map((stat) => stat.id)).not.toContain("resolved");
+    const comments = list.find((stat) => stat.id === "comments");
+    expect(comments).toMatchObject({ value: "3", note: "none in threads" });
+
+    const allInThreads = pullRequestStats(
+      openRow(),
+      stats({ thread_comments: 4, general_comments: 0, review_summaries: 0 }),
+      NOW,
+    );
+    expect(allInThreads.find((stat) => stat.id === "comments")?.note).toBe("all in threads");
+  });
+
+  it("keeps the reviews and first review tiles without any reviews", () => {
+    const noReviews = stats({
+      reviews: 0,
+      approvals: 0,
+      change_requests: 0,
+      first_review_seconds: null,
+      first_review_by: null,
+    });
+    const list = pullRequestStats(openRow(), noReviews, NOW);
+    expect(list.find((stat) => stat.id === "first_review")).toMatchObject({
+      value: "-",
+      rest: null,
+      note: "nobody has reviewed it",
+    });
+    expect(list.find((stat) => stat.id === "reviews")).toMatchObject({
+      value: "0",
+      note: null,
+      tooltip: "",
+    });
+  });
+
+  it("marks the oldest open thread old only from a week on", () => {
+    const before = pullRequestStats(
+      openRow(),
+      stats({ oldest_open_thread_at: NOW - WEEK + 1 }),
+      NOW,
+    );
+    expect(before.find((stat) => stat.id === "oldest_thread")?.old).toBe(false);
+    const at = pullRequestStats(
+      openRow(),
+      stats({ oldest_open_thread_at: NOW - WEEK }),
+      NOW,
+    );
+    expect(at.find((stat) => stat.id === "oldest_thread")?.old).toBe(true);
+  });
+
+  it("leaves answers and oldest thread out without a value and keeps age alone before stats load", () => {
+    expect(pullRequestStats(openRow(), null, NOW).map((stat) => stat.id)).toEqual(["age"]);
+    const sparse = pullRequestStats(
+      openRow(),
+      stats({ response_seconds: null, oldest_open_thread_at: null }),
+      NOW,
+    );
+    expect(sparse.map((stat) => stat.id)).not.toContain("answers");
+    expect(sparse.map((stat) => stat.id)).not.toContain("oldest_thread");
   });
 
   it.each([
-    {
-      name: "comments and reviews by people",
-      overrides: {
-        thread_comments: 20,
-        general_comments: 4,
-        review_summaries: 0,
-        reviews: 2,
-        participants: [makeTestPerson("ada"), makeTestPerson("ben")],
-        bot_comments: 0,
-        last_comment_at: NOW - 4 * 3600,
-      },
-      line: "24 comments and 2 reviews by 2 people, the last one 4h ago",
-    },
-    {
-      name: "one comment by one person",
-      overrides: {
-        thread_comments: 1,
-        general_comments: 0,
-        review_summaries: 0,
-        reviews: 0,
-        participants: [makeTestPerson("ada")],
-        bot_comments: 0,
-        last_comment_at: NOW - 7 * 86_400,
-      },
-      line: "1 comment by 1 person, 1w ago",
-    },
-    {
-      name: "reviews without comments",
-      overrides: {
-        thread_comments: 0,
-        general_comments: 0,
-        review_summaries: 0,
-        reviews: 2,
-        participants: [makeTestPerson("ada")],
-        bot_comments: 0,
-        last_comment_at: NOW - 3 * 86_400,
-      },
-      line: "2 reviews by 1 person, the last one 3d ago",
-    },
-    {
-      name: "bot comments after people",
-      overrides: {
-        thread_comments: 60,
-        general_comments: 4,
-        review_summaries: 0,
-        reviews: 3,
-        participants: [makeTestPerson("ada"), makeTestPerson("ben")],
-        bot_comments: 241,
-        last_comment_at: NOW - 7 * 86_400,
-      },
-      line: "64 comments and 3 reviews by 2 people, the last one 1w ago, and 241 comments by bots",
-    },
-    {
-      name: "only bots",
-      overrides: {
-        thread_comments: 0,
-        general_comments: 0,
-        review_summaries: 0,
-        reviews: 0,
-        participants: [],
-        bot_comments: 3,
-        last_comment_at: NOW - 30 * 86_400,
-      },
-      line: "3 comments by bots, the last one 1mo ago",
-    },
-    {
-      name: "only a deleted account",
-      overrides: {
-        thread_comments: 1,
-        general_comments: 0,
-        review_summaries: 0,
-        reviews: 0,
-        participants: [],
-        bot_comments: 0,
-        last_comment_at: NOW - 2 * 365 * 86_400,
-      },
-      line: "1 comment, 2y ago",
-    },
-  ])("writes the line for $name", ({ overrides, line }) => {
-    expect(activitySummary(stats(overrides), NOW).line).toBe(line);
+    ["you as the reviewer", "you", []],
+    ["a reviewer marked as you", "ada", [{ name: "ada", isYou: true }]],
+  ])("names %s as you", (_name, login, reviewers) => {
+    const list = pullRequestStats(
+      openRow({
+        reviewers: reviewers.map((item) => ({
+          reviewer: { kind: "person" as const, name: item.name, avatar_url: null },
+          is_you: item.isYou,
+          progress: "approved" as const,
+          at: NOW - HOUR,
+        })),
+      }),
+      stats({ first_review_by: makeTestPerson(login) }),
+      NOW,
+    );
+    expect(list.find((stat) => stat.id === "first_review")?.note).toBe("by you");
   });
 
-  it("leaves out the line when there is nothing to count", () => {
-    const empty = activitySummary(
-      stats({
-        thread_comments: 0,
-        general_comments: 0,
-        review_summaries: 0,
-        reviews: 0,
-        participants: [],
-        bot_comments: 0,
-        last_comment_at: null,
-      }),
-      NOW,
-    );
-    expect(empty.line).toBe("");
-    expect(empty.tooltip).toBe("");
-    expect(empty.participants).toEqual([]);
+  it("leaves the first review unnamed without a name", () => {
+    const list = pullRequestStats(openRow(), stats({ first_review_by: null }), NOW);
+    expect(list.find((stat) => stat.id === "first_review")?.note).toBeNull();
   });
 
-  it("marks the bots phrase for fainter styling", () => {
-    const withPeople = activitySummary(
+  it("mentions bots only in the comments tooltip", () => {
+    const list = pullRequestStats(
+      openRow(),
       stats({
-        thread_comments: 60,
-        general_comments: 4,
-        review_summaries: 0,
-        reviews: 3,
-        bot_comments: 241,
+        thread_comments: 15,
+        general_comments: 6,
+        review_summaries: 3,
+        bot_comments: 4,
       }),
       NOW,
     );
-    expect(withPeople.botText).toBe(", and 241 comments by bots");
-    const onlyBots = activitySummary(
-      stats({
-        thread_comments: 0,
-        general_comments: 0,
-        review_summaries: 0,
-        reviews: 0,
-        participants: [],
-        bot_comments: 3,
-        last_comment_at: NOW - 30 * 86_400,
-      }),
-      NOW,
+    const comments = list.find((stat) => stat.id === "comments");
+    expect(comments?.value).toBe("24");
+    expect(comments?.note).toBe("15 in threads, 9 beside");
+    expect(comments?.tooltip).toBe(
+      "15 in threads, 6 in the discussion, 3 with reviews and 4 by bots",
     );
-    expect(onlyBots.botText).toBe("3 comments by bots, the last one 1mo ago");
-    expect(onlyBots.line).toBe(onlyBots.botText);
   });
 
-  it("leaves zeros out of the tooltip and drops it when it repeats the line", () => {
-    const mixed = activitySummary(
-      stats({
-        thread_comments: 60,
-        general_comments: 4,
-        review_summaries: 0,
-        reviews: 3,
-        bot_comments: 241,
-      }),
-      NOW,
+  it("lists at most twelve people and counts the rest", () => {
+    const participants = Array.from({ length: 15 }, (_, index) =>
+      makeTestPerson(`person-${index + 1}`),
     );
-    expect(mixed.tooltip).toBe("60 in threads, 4 in the discussion");
-    const single = activitySummary(
-      stats({
-        thread_comments: 1,
-        general_comments: 0,
-        review_summaries: 0,
-        reviews: 0,
-      }),
-      NOW,
+    const list = pullRequestStats(openRow(), stats({ participants }), NOW);
+    const people = list.find((stat) => stat.id === "people");
+    expect(people?.value).toBe("15");
+    expect(people?.tooltip).toBe(
+      "person-1, person-2, person-3, person-4, person-5, person-6, person-7, person-8, person-9, person-10, person-11 and person-12 and 3 more",
     );
-    expect(single.tooltip).toBe("");
-    const onlyReviews = activitySummary(
-      stats({
-        thread_comments: 0,
-        general_comments: 0,
-        review_summaries: 2,
-        reviews: 2,
-      }),
-      NOW,
-    );
-    expect(onlyReviews.tooltip).toBe("");
-    expect(onlyReviews.line).toContain("2 comments and 2 reviews");
+  });
+});
+
+describe("reviewVerdicts", () => {
+  it("splits the reviews into approvals, change requests and the rest", () => {
+    expect(reviewVerdicts({ reviews: 5, approvals: 2, change_requests: 1 })).toEqual({
+      approved: 2,
+      changesRequested: 1,
+      commented: 2,
+    });
+    expect(reviewVerdicts({ reviews: 1, approvals: 0, change_requests: 0 })).toEqual({
+      approved: 0,
+      changesRequested: 0,
+      commented: 1,
+    });
+    expect(reviewVerdicts({ reviews: 0, approvals: 0, change_requests: 0 })).toEqual({
+      approved: 0,
+      changesRequested: 0,
+      commented: 0,
+    });
+    expect(reviewVerdicts({ reviews: 1, approvals: 2, change_requests: 0 }).commented).toBe(0);
   });
 });
 
@@ -620,7 +669,73 @@ describe("timeline", () => {
     ]);
     expect(lines[1]?.commits?.map((item) => item.text)).toEqual(["One", "Two", "Three"]);
     expect(lines[4]?.review).toBe("approved");
-    expect(lines[4]?.parts[1]?.tone).toBe("approved");
+    expect(lines[4]?.parts[1]?.tone).toBe("go");
+    expect(lines[0]?.tone).toBe("go");
+    expect(lines[0]?.icon).toBe("git-pull-request");
+  });
+
+  it.each<[EventKind, Tone, TimelineIconName]>([
+    ["committed", "quiet", "git-commit-horizontal"],
+    ["force_pushed", "quiet", "git-commit-horizontal"],
+    ["marked_ready", "go", "git-pull-request"],
+    ["marked_draft", "quiet", "git-pull-request-draft"],
+    ["review_requested", "review", "eye"],
+    ["review_request_removed", "review", "eye"],
+    ["review_dismissed", "quiet", "circle-slash"],
+    ["auto_merge_enabled", "moving", "git-merge"],
+    ["auto_merge_disabled", "moving", "git-merge"],
+    ["queued", "moving", "git-merge"],
+    ["dequeued", "moving", "git-merge"],
+    ["merged", "merged", "git-merge"],
+    ["closed", "stop", "git-pull-request-closed"],
+    ["reopened", "go", "refresh"],
+  ])("colours and icons the %s event", (kind, tone, icon) => {
+    const lines = buildTimeline(
+      detail({
+        row: makeTestRow({ opened_at: NOW - 10_000, author: makeTestPerson("you") }),
+        events: [
+          event({
+            kind,
+            at: NOW - 5000,
+            reviewer: { kind: "person", name: "chi", avatar_url: null },
+          }),
+        ],
+      }),
+    );
+    const line = lines.at(-1);
+    expect(line?.kind).toBe("event");
+    expect(line?.tone).toBe(tone);
+    expect(line?.icon).toBe(icon);
+  });
+
+  it.each<[ReviewState, Tone, TimelineIconName]>([
+    ["approved", "go", "circle-check"],
+    ["changes_requested", "stop", "hand"],
+    ["commented", "review", "message-square"],
+    ["dismissed", "quiet", "circle-slash"],
+    ["unsubmitted", "quiet", "pencil"],
+  ])("colours and icons a %s review", (review, tone, icon) => {
+    const lines = buildTimeline(
+      detail({
+        row: makeTestRow({ opened_at: NOW - 10_000, author: makeTestPerson("you") }),
+        stream: [
+          {
+            kind: "review",
+            review,
+            comment: comment({
+              id: "r1",
+              author: makeTestPerson("chi"),
+              at: NOW - 4000,
+              html: "",
+            }),
+          },
+        ],
+      }),
+    );
+    const line = lines.find((item) => item.kind === "review");
+    expect(line?.tone).toBe(tone);
+    expect(line?.icon).toBe(icon);
+    expect(line?.parts[1]?.tone).toBe(tone);
   });
 
   it("keeps one commit as its message and describes other events", () => {

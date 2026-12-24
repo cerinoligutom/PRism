@@ -30,6 +30,19 @@ function reviewerName(state: Row["reviewers"][number]): string {
   if (state.is_you) return "you";
   return state.reviewer.name || HIDDEN_REVIEWER;
 }
+
+function verdictTone(progress: ReviewerProgress): string | null {
+  switch (progress) {
+    case "approved":
+      return "tone--go";
+    case "changes_requested":
+      return "tone--stop";
+    case "commented":
+      return "tone--review";
+    default:
+      return null;
+  }
+}
 </script>
 
 <template>
@@ -49,7 +62,7 @@ function reviewerName(state: Row["reviewers"][number]): string {
         <PRismFace :state="entry" />
         <span class="people__name">{{ reviewerName(entry) }}</span>
         <span class="people__state">
-          <span>{{ PROGRESS[entry.progress] }}</span>
+          <span class="people__word" :class="verdictTone(entry.progress)">{{ PROGRESS[entry.progress] }}</span>
           <PRismAge
             v-if="entry.progress === 'pending' && entry.at !== null"
             class="people__time"
@@ -112,5 +125,9 @@ function reviewerName(state: Row["reviewers"][number]): string {
 
 .people__time--plain {
   color: var(--text-faint);
+}
+
+.people__word {
+  color: var(--tone-text, inherit);
 }
 </style>

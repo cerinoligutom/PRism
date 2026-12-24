@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { Check, ExternalLink, LoaderCircle, Minus } from "@lucide/vue";
+import { ExternalLink, Minus } from "@lucide/vue";
 
 import type { CheckCounts, CheckRun } from "@/api/types";
-import PRismMark from "@/components/ui/PRismMark.vue";
+import PRismCheckSign from "@/components/ui/PRismCheckSign.vue";
 import PRismMeter from "@/components/ui/PRismMeter.vue";
 import { useOpenLink } from "@/composables/useOpenLink";
 import { formatNumber } from "@/lib/format";
@@ -66,7 +66,7 @@ function openCheck(check: CheckRun): void {
       :disabled="view.check.url === null"
       @click="openCheck(view.check)"
     >
-      <PRismMark kind="stop" :size="14" />
+      <PRismCheckSign state="failed" :size="14" />
       <span class="check__text">
         <span class="check__label">{{ view.label }}</span>
         <ExternalLink
@@ -86,7 +86,7 @@ function openCheck(check: CheckRun): void {
       :disabled="view.check.url === null"
       @click="openCheck(view.check)"
     >
-      <LoaderCircle class="check__icon check__icon--running" aria-hidden="true" />
+      <PRismCheckSign state="running" :size="14" />
       <span class="check__text">
         <span class="check__label">{{ view.label }}</span>
         <ExternalLink
@@ -105,7 +105,7 @@ function openCheck(check: CheckRun): void {
         :aria-expanded="passedOpen"
         @click="passedOpen = !passedOpen"
       >
-        <Check class="check__icon check__icon--passed" aria-hidden="true" />
+        <PRismCheckSign state="passed" :size="14" />
         <span class="check__text">
           <span class="check__label">{{ passedText }}</span>
           <LineChevron :open="passedOpen" />
@@ -120,10 +120,10 @@ function openCheck(check: CheckRun): void {
           :disabled="view.check.url === null"
           @click="openCheck(view.check)"
         >
-          <Check
+          <PRismCheckSign
             v-if="view.check.outcome === 'passed'"
-            class="check__icon check__icon--passed"
-            aria-hidden="true"
+            state="passed"
+            :size="14"
           />
           <Minus v-else class="check__icon check__icon--neutral" aria-hidden="true" />
           <span class="check__text">
@@ -212,16 +212,8 @@ function openCheck(check: CheckRun): void {
   stroke-width: 2.5;
 }
 
-.check__icon--passed {
-  color: var(--success);
-}
-
 .check__icon--neutral {
   color: var(--neutral);
-}
-
-.check__icon--running {
-  color: var(--warning-mark);
 }
 
 .check time {
