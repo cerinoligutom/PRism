@@ -27,8 +27,8 @@ body:
       label: Acceptance criteria
       description: Checklist of conditions for "done".
       placeholder: |
-        - [ ] The dashboard groups PRs by reviewer
-        - [ ] Grouping toggle persists across sessions
+        - [ ] A conversation marked as done stays hidden until someone writes again
+        - [ ] The saved view appears in the sidebar
     validations:
       required: true
   - type: textarea
@@ -42,6 +42,6 @@ body:
     id: refs
     attributes:
       label: References
-      description: Links to PRD sections, ADRs, related issues, screenshots.
+      description: Links to wiki pages, related issues, screenshots.
     validations:
       required: false

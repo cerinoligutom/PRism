@@ -15,7 +15,7 @@ The agentic-coding rules and assets under `.claude/` and portions of `CLAUDE.md`
 ## Modifications
 
 - User-specific paths and tooling references (`/Users/samm/…`, `run_silent`, custom statusline) removed.
-- Project-specific guidance, Conventional Commits / ADR / wiki workflows, and stack-specific (Tauri / Vue / TS / Rust) rules added.
+- Project-specific guidance, Conventional Commits / wiki workflows, and stack-specific (Tauri / Vue / TS / Rust) rules added.
 - `.claude/settings.json` rewritten from scratch, retaining the permission-list shape and the safety denylist patterns.
 
 ## Upstream licence

@@ -1,38 +1,50 @@
 # FAQ
 
-This page grows with the project. Open a [chore-template issue](https://github.com/cerinoligutom/PRism/issues/new/choose) to suggest additions.
+This page grows with the project. Open an [issue](https://github.com/cerinoligutom/PRism/issues/new/choose) to suggest additions.
 
 ## Is PRism read-only?
 
-V1, yes. PRism observes and surfaces state; all write actions (approve, comment, merge, request changes, resolve threads) happen on GitHub via the "Open in browser" jump on every PR row. See [Architecture](Architecture) and PRD §5.8.
+Yes. PRism only reads from GitHub. Commenting, reviewing and merging happen on GitHub, one click away. It doesn't show diffs beyond the lines a thread is about, and it works with github.com only. See [Architecture](Architecture).
 
 ## Why polling and not webhooks?
 
-V1 has no hosted backend, which a webhook callback needs. PRism asks GitHub what changed and only fetches that, which keeps it inside the rate-limit budget. See ADR [0004](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0004-sync-polling-with-etag.md) and ADR [0035](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0035-sync-changed-pull-requests-individually.md).
+PRism has no hosted backend, which a webhook callback needs. It asks GitHub what changed and fetches only the pull requests whose details changed, which keeps it inside the rate-limit budget. Sync runs every minute by default and when you come back to the window; see [Architecture](Architecture#sync).
 
 ## Why does GitHub ask me to approve write access?
 
-Reading pull requests in private repositories takes the `repo` scope, and GitHub has no read-only version of it for OAuth apps. PRism never writes to GitHub. See ADR [0034](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0034-sign-in-with-github-device-flow.md).
+Reading pull requests in private repositories takes the `repo` scope, and GitHub has no read-only version of it for OAuth apps. PRism also asks for `read:org` to resolve teams and `offline_access` to renew the sign-in without asking you again. PRism never writes to GitHub. [README](https://github.com/cerinoligutom/PRism#first-launch) covers the scopes.
 
 ## Why are some of my organisation's pull requests missing?
 
 Two GitHub settings can hide an organisation's private repositories from PRism. Its public ones still show up.
 
-- **App restrictions** are on by default for new organisations, and an owner has to approve PRism. In PRism, open **Settings -> Accounts -> Review access on GitHub**, then click **Request access** next to the organisation.
+- **App restrictions** are on by default for new organisations, and an owner has to approve PRism. Open **Settings -> Accounts -> Review access on GitHub** and ask for access there.
 - **Single sign-on** has to be active in your browser when you approve PRism. Sign in to the organisation there, then use **Sign in again** in **Settings -> Accounts**. If its pull requests are still missing, revoke PRism on GitHub and sign in once more.
 
 ## Where does my token live?
 
-Exclusively in the OS keychain — macOS Keychain, Windows Credential Manager, or libsecret on Linux. Never in plaintext files, logs, or telemetry. See ADR 0034 and PRD §7.4, §8.4.
+Only in the OS keychain: macOS Keychain, Windows Credential Manager, or libsecret on Linux. PRism keeps one entry per account under the service `com.zeferinix.prism`, and never writes tokens to files, logs, or telemetry.
 
 ## How do I take away PRism's access?
 
-Open **Settings -> Accounts -> Review access on GitHub** and revoke it there. **Remove** deletes the account and its token from your computer, but only GitHub can cancel the access itself.
+Open **Settings -> Accounts -> Review access on GitHub** and revoke it there. **Remove** deletes the account, its pull requests, what you've seen, done and archived, and the sign-in in the keychain. Nothing changes on GitHub.
 
 ## Does PRism work with GitHub Enterprise?
 
-Enterprise Cloud organisations on github.com work like any other. Enterprise Server and ghe.com don't, because PRism can only sign in to github.com. See ADR 0034.
+PRism works with github.com only. Enterprise Cloud organisations on github.com work like any other. Enterprise Server and ghe.com don't, because PRism only signs in to github.com.
 
 ## How fresh is the data I see?
 
-Default sync interval is 5 minutes, configurable from 30 seconds up to 1 hour, plus a Manual option that disables auto-sync entirely (Cmd+R or the Refresh button still trigger a cycle on demand). The app shows a "last synced N ago" indicator at all times — if sync is failing, you'll see it. See PRD §8.3 and ADR 0004.
+PRism looks for changes every minute by default, and also when you come back to the window. In **Settings -> Sync** you can choose another interval between 30 seconds and 1 hour, or Manual, where PRism only syncs when you press Cmd+R (Ctrl+R on Windows and Linux) or choose **Sync now**. The line at the bottom of the sidebar says how long ago PRism last synced, or what went wrong.
+
+## Why is a pull request in another section than on GitHub?
+
+PRism has its own rules for what happens next, including a "Needs your reply" section and different handling of ready to merge, new review requests, checks and merge permissions. [The inbox](Inbox#sections) lists the differences.
+
+## How do I get rid of a conversation that needs no answer?
+
+Open the pull request and choose **Done** on that conversation. It leaves the list and comes back when someone writes again.
+
+## What happens to the data of version 1?
+
+On first start, PRism takes over version 1's accounts, settings and tracked repositories once. The old `prism.sqlite` file stays where it is; everything else is fetched again. [Getting Started](Getting-Started#your-data) has the database locations.

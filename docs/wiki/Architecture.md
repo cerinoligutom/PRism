@@ -5,10 +5,11 @@ PRism copies what GitHub knows about your pull requests to your computer, works 
 ## One direction
 
 ```
-GitHub ──> github ──> store ──> derive ──> board ──> window
-           fetch      keep      decide     publish    show
-                                             ├──────> number on the app icon
-                                             └──────> notifications
+GitHub -> github -> store -> derive -> board -> window
+          fetch     keep     decide    publish  show
+                                         |
+                                         |-> number on the app icon
+                                         '-> notifications
 ```
 
 Data flows one way, and each step does one thing:

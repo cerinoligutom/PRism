@@ -1,183 +1,240 @@
 # Platform QA
 
-Release-gate checklist for tagging a PRism v1 build. Walk one platform start to finish before merging the release tag. Each section is independent - tick the boxes during the pass, file an issue for anything that fails.
+Checklist for a release of PRism 2. Walk it before cutting the release tag, and file an issue for anything that fails.
 
-The checklist covers macOS, Windows, and Linux. Some items only apply to one OS; those are called out per-section. CLAUDE.md is explicit that Windows in particular needs hands-on testing, so don't sign off on a release without a full Windows run.
+The first part is the same on every platform and needs one platform only. The second part lists what each system does differently; run each platform's section on that system, and don't sign off without a full Windows run.
 
 ## Before you start
 
-- [ ] Latest `main` builds locally (`pnpm tauri:build`).
-- [ ] Your default browser is signed in to a throwaway GitHub account that hasn't approved PRism yet.
-- [ ] A second GitHub account is available, for signing in as the wrong person.
-- [ ] At least one repo with open PRs the test account participates in.
-- [ ] An organisation that restricts OAuth apps, with an open PR in a private repo that the test account participates in.
+- [ ] Build the latest `main` with `pnpm tauri:build`; it finishes and leaves installers under `src-tauri/target/release/bundle/`.
+- [ ] Run `pnpm check-version`, `pnpm typecheck` and `pnpm test`; all pass.
+- [ ] Sign the default browser in to a throwaway GitHub account that hasn't approved PRism yet; the account is ready to use.
+- [ ] Have a second GitHub account available for signing in as the wrong person.
+- [ ] Have a repository with open pull requests the test account takes part in, including review threads, failed checks, conflicts and more than one reviewer.
+- [ ] Have an organisation that restricts OAuth apps, with an open private pull request the test account takes part in.
+- [ ] Have a copy of a version 1 database (`prism.sqlite`) and its app data folder ready for the version 1 check at the end.
 
-## Signing in
+## Same everywhere (one platform)
 
-These checks behave the same everywhere, so any one platform will do.
+### Signing in
 
-- [ ] Declining on GitHub shows that the request was declined, and **Try again** gets a new code.
-- [ ] **Cancel** goes back to the label you typed. Approving the old code afterwards doesn't connect an account.
-- [ ] A code left alone for 15 minutes shows as expired, and **Try again** gets a new one.
-- [ ] With the network off, starting a sign-in says GitHub can't be reached. Losing the network while a code is on screen doesn't end the sign-in; approving it works once you're back online.
-- [ ] Connecting an account that's already connected is refused and names it.
-- [ ] **Sign in again** with the browser signed in to the second account is refused and names both accounts. The account keeps syncing.
-- [ ] PRism keeps syncing past 8 hours, including after the computer has been asleep, without asking anyone to sign in.
-- [ ] Revoking PRism on GitHub (**Settings -> Accounts -> Review access on GitHub**) brings up "Sign in again" at the next sync, and signing in again resumes it.
-- [ ] The restricted organisation's private PR stays hidden while everything else syncs. It appears after an owner approves PRism.
+- [ ] On first start, choose **Sign in with GitHub**. PRism shows a code, and **Copy the code and open GitHub** copies it and opens the approval page in the default browser.
+- [ ] Approve on GitHub. PRism signs in by itself and the account appears under **Settings -> Accounts**.
+- [ ] Decline on GitHub. PRism says the request was declined and **Try again** gets a new code.
+- [ ] Start again and choose **Cancel**. PRism returns to the start, and approving the old code afterwards doesn't connect an account.
+- [ ] Leave a code alone for 15 minutes. PRism says the code expired and **Try again** gets a new code.
+- [ ] Start a sign-in with the network off. PRism says GitHub can't be reached. Lose the network while a code is on screen; approving it once you're back online still connects the account.
+- [ ] Connect an account that's already connected. PRism refuses and names the account.
+- [ ] Choose **Sign in again** with the browser signed in to the second account. PRism refuses and names both accounts, and the account keeps syncing.
+- [ ] Leave PRism syncing past 8 hours, including after the computer has been asleep. It keeps syncing without asking anyone to sign in.
+- [ ] Revoke PRism on GitHub (**Settings -> Accounts -> Review access on GitHub**). The next sync shows **Sign in again**; signing in again resumes sync.
+- [ ] With the restricted organisation's app approval missing, its private pull request stays hidden while everything else syncs. After an owner approves PRism, the pull request appears.
+- [ ] Under **Settings -> Accounts**, choose **Add an account**, leave the name empty and continue. The account shows its login as its name. Repeat with a name, and choose **Rename**; the new name shows. Choose **Remove**; the dialog names the account and says it forgets its pull requests, what you've seen, done and archived, and the sign-in in the keychain, and that nothing changes on GitHub. Confirm, and the account disappears.
+
+### Sync and its problems
+
+- [ ] After the first sync, the line at the bottom of the sidebar says **Synced** and how long ago, and keeps counting.
+- [ ] Choose **Sync now** or press Cmd+R (Ctrl+R on Windows and Linux). A sync runs at once and the time since the last sync resets.
+- [ ] In **Settings -> Sync**, change **Look for changes on GitHub** to another interval, then to Manual. The interval applies without a restart, and Manual only syncs when you refresh.
+- [ ] While a first sync loads pull requests, the inbox says **Getting your pull requests from GitHub** and shows progress such as **12 of 30**.
+- [ ] Turn the network off and sync. PRism keeps showing the last copy and says it's offline with the time that copy is from; it tries again with growing pauses. Turn the network back on; the next sync clears the message.
+- [ ] Let GitHub be unreachable because of a GitHub problem (**outage**). PRism says GitHub is having a problem and keeps the last copy.
+- [ ] Use up GitHub's rate limit, or use the `limited` demo state. PRism says GitHub is limiting requests and waits until the reset time; **Settings -> Sync** shows each account's points left and reset time.
+- [ ] Revoke the sign-in on GitHub. The line at the bottom of the sidebar says **Sign in again**, the banner names the account, and other accounts carry on syncing.
+- [ ] Lock or break the system keychain, or use the `keychain` demo state. PRism says it can't read its saved sign-ins and resumes once the keychain is unlocked.
+- [ ] Use the `unexpected` demo state. PRism says something went wrong while syncing and tries again soon.
+- [ ] Make a pull request unreadable to the account, or use the `unreadable` demo state. PRism names the pull request it can't read, shows the rest, and offers **Review access on GitHub**.
+- [ ] Remove an account while it syncs. The sync stops for that account, and the line at the bottom of the sidebar doesn't stay on **Sync failed**.
+- [ ] Under **Settings -> Sync**, check **Now**: each account shows when it last synced and when it syncs again, unless it has a sign-in problem.
+
+### Seen and done
+
+- [ ] Open a pull request with a new dot. Its dot goes away, and the pull request stays in its section.
+- [ ] Open a conversation that needs you and look at it for a moment. The dot on that conversation goes away; the conversation stays in the list.
+- [ ] Reply to a conversation, react on GitHub, or have someone resolve the thread. After sync it leaves the list.
+- [ ] Mark a conversation as done. It leaves the list, and comes back when someone writes again.
+- [ ] Open a pull request you started a review on and haven't submitted. It has no dot, because you started it yourself.
+- [ ] Review your own pull request, push a fix, or merge it. What it asked for leaves the list when the pull request changes.
+- [ ] Archive an open pull request. It leaves the inbox and appears in **Archive**; take it out again and it returns.
+- [ ] Under **Activity**, check **Everything** and **Still needs you**, and choose **Mark all as seen**. The page lists what needed you, day by day; marking all as seen clears the dots and the number on the app icon for what was listed.
+- [ ] Let a merged or closed pull request stay untouched past the archive period in **Settings -> Sync**. It moves to **Archive**; with the period set to 0 it stays in the list.
+
+### Notifications for each kind of event
+
+- [ ] Under **Settings -> Inbox and notifications**, turn on each of **Conversations**, **Reviews**, **Team reviews**, **Changes requested**, **Problems** and **Ready to merge**.
+- [ ] Trigger each kind while PRism isn't the focused window: a mention, reply or comment; a review request and a new review request; a team review request; changes requested on your pull request; a failed check, conflict or blocking branch rule; and your pull request becoming ready to merge. Each one shows a desktop notification, puts a dot on the pull request, and adds to the number on the app icon.
+- [ ] Turn one switch off and trigger that kind again. It still shows in the inbox, without a dot, without a notification, and without changing the number on the app icon.
+- [ ] Turn **Desktop notifications** off and trigger a kind that is on. The dot and the number on the app icon still update, and no notification appears.
+- [ ] Choose a notification. PRism focuses and opens that pull request at the place the notification was about, and the dot goes away.
+- [ ] Switch to PRism without choosing a notification. No pull request opens.
+- [ ] Check that the number on the app icon matches the number of pull requests with something new, updates as soon as you mark something seen or done, and disappears at zero.
+
+### Settings
+
+- [ ] Under **Settings -> Inbox and notifications**, change a section's visibility and order, then choose **Back to the usual order**. The inbox follows the order, and hidden sections' pull requests still appear in the lists on the left.
+- [ ] Change **Fold away pull requests without an update** to a shorter period. Older pull requests fold away under their section with a count, and **Show** opens them.
+- [ ] Under **Settings -> Accounts**, look at an account whose sign-in GitHub rejected. The card and the banner say that GitHub doesn't accept it any more. **Sign in again** opens a dialog with a new code, and approving it resumes the sync.
+- [ ] Under **Settings -> Repositories**, search for a repository and switch it on. Every open pull request in it appears under **Tracked**; switch it off and its pull requests leave **Tracked** at once. Choose refresh and the list updates.
+- [ ] Under **Settings -> Appearance**, change **Theme**, **Density** and **Accent colour**. Each applies at once and is kept when PRism restarts.
+- [ ] Under **Settings -> About and updates**, check the version, commit, build date and platform, and choose **Check now**. PRism says it's up to date, or offers an update. With **Check for updates automatically** off, nothing is checked shortly after start; turn it on and restart, and a check runs shortly after start.
+- [ ] With an update offered, choose **What's new**. The changelog opens. Choose **Install and restart**; PRism installs the update and restarts.
+- [ ] Under **Settings -> About and updates**, choose **Report a problem** and **Source code**. They open GitHub in the default browser, not in PRism.
 
 ## macOS
 
-Tested on the latest two major macOS versions. Apple silicon and Intel both count if you have access to both.
+Tested on the latest two major macOS versions. Test both Apple Silicon and Intel if you can.
 
-### Fresh install
+### Installing and the warning
 
-- [ ] Bundled `.dmg` mounts and the app drags into `/Applications` without Gatekeeper blocking it (signed build only - unsigned local builds will warn, that's expected).
-- [ ] First launch: the dashboard shows "Connect a GitHub account to get started", and **Connect GitHub** opens onboarding.
-- [ ] **Copy code and open GitHub** copies the code and opens the page to enter it in the default browser.
-- [ ] Approving the first account triggers the macOS Keychain prompt to allow access; granting access connects the account.
-- [ ] First sync completes within ~30 seconds for an account with under 100 PRs. The activity feed shows the phases in order (discovering, fetching detail, pruning).
+- [ ] Mount the `.dmg` and drag PRism into Applications. It copies into Applications without an error.
+- [ ] Launch the fresh copy. macOS doesn't open it, because PRism isn't signed with an Apple Developer ID. Choose **Open Anyway** in **System Settings -> Privacy & Security** and confirm. The window opens.
+- [ ] Run `xattr -d com.apple.quarantine /Applications/PRism.app` on a fresh copy and launch it. The warning doesn't appear.
+- [ ] Install an update with **Install and restart**. PRism restarts in the new version. Write down whether macOS warned again.
 
-### Reauth flow
+### Keychain
 
-- [ ] Open Keychain Access and delete (or rename) the PRism entry for the account.
-- [ ] Reopen PRism: after the first sync attempt, the status bar shows "Sign in again".
-- [ ] Settings -> Accounts says the account is signed out, on a banner and on its card. **Sign in again** opens a dialog with a new code.
-- [ ] Approving the code closes the dialog and resumes sync.
+- [ ] Sign in and approve the account. macOS asks for Keychain access; allowing it connects the account.
+- [ ] Deny the Keychain prompt. PRism says it doesn't have keychain access and doesn't crash.
+- [ ] Open Keychain Access, delete the PRism entry for an account, and sync. PRism shows **Sign in again** for that account; signing in again with a new code resumes sync.
+- [ ] Lock the login keychain and sync. PRism says the keychain is unavailable; unlocking it and syncing resumes.
 
-### Notifications
+### Notifications and clicks
 
-- [ ] "Enable desktop notifications" and "Notify when a PR needs me" under Settings -> Notifications are both ON on first launch.
-- [ ] Nothing asks for notification permission at launch or when a toggle changes. The macOS prompt appears when the first toast fires.
-- [ ] With both toggles ON, a PR that newly needs you fires a toast, adds a row to the Notifications inbox, and increments the dock badge.
-- [ ] Turning either toggle OFF stops toasts and new inbox rows. The attention dots and the dock badge keep updating.
-- [ ] Dock badge updates within a sync cycle when the underlying count changes. Badge clears when the count drops to zero.
-- [ ] Clicking a notification focuses the window and deep-links to the relevant PR. Switching to PRism without clicking one opens nothing.
+- [ ] Start with notifications not yet allowed. Nothing asks for permission at launch or when a switch changes; the macOS prompt appears when the first notification fires.
+- [ ] Deny notifications, then trigger an event. The dot and the number still appear. **Settings -> Inbox and notifications** says where to allow them, and after allowing them there the next event shows one.
+- [ ] Allow notifications and trigger an event. The notification appears and choosing it opens the pull request at the right place.
 
-### Sync behaviour
+### Number on the app icon
 
-- [ ] After the first sync, the status bar always shows "Synced N ago".
-- [ ] Manual refresh (`Cmd+R`, or the refresh button in the dashboard header) bumps the timestamp and runs a full pass.
-- [ ] The rate-limit guard pauses sync when GitHub returns under 20% remaining; the status bar surfaces the throttle state.
-- [ ] Activity feed shows each phase (discovering, fetching detail, pruning) with how long ago it ran.
+- [ ] Trigger new activity. The Dock icon shows the number of pull requests with something new.
+- [ ] Mark everything seen or done. The number updates at once and the badge disappears at zero.
 
-### Window chrome
+### Links `prism://`
 
-- [ ] Traffic-light buttons (red / yellow / green) sit in the expected macOS position and behave normally.
-- [ ] Full-screen via the green button works; the title bar layout adapts.
-- [ ] On a HiDPI display (Retina): icons, badges, and avatars render crisply at the system scale.
-- [ ] On an external display at 1x: no visible blur or sub-pixel artefacts.
-- [ ] Middle-clicking a link in a comment, and **Open Link** in its right-click menu, open the browser. PRism stays in its window.
+- [ ] With PRism running, open `prism://pr/<owner>/<repo>/<number>` in a browser. PRism focuses and opens that pull request.
+- [ ] Quit PRism, then open the same link. PRism starts and opens that pull request once the window is ready.
+- [ ] Open a link to a pull request PRism doesn't have. It opens on GitHub in the default browser.
+
+### Window size and position
+
+- [ ] Resize and move the window, quit PRism and open it again. It returns at the same size and position.
+- [ ] Try to shrink the window below 980 by 640 pixels. It doesn't get smaller.
+- [ ] Use the traffic-light buttons and full screen. They sit where macOS puts them, and green enters and leaves full screen cleanly.
 
 ### Theme
 
-- [ ] First launch matches the system appearance (dark mode if the system is dark; light otherwise).
-- [ ] Toggling the system appearance while PRism is running flips the UI live, no restart.
+- [ ] With **Theme** set to **System**, change the macOS appearance between light and dark. PRism changes with it without a restart.
+- [ ] Set **Theme** to **Light** and then **Dark**. Each overrides the system appearance and is kept after a restart.
 
----
+### Scaling
+
+- [ ] On a Retina display, check icons, text and the accent colour. They render crisply at the system scale.
+- [ ] On an external display at 1x, check the same. There's no visible blur or layout change.
+- [ ] Drag the window between displays at different scales. The layout stays intact.
 
 ## Windows
 
-Tested on Windows 11 (and Windows 10 if the build still targets it). Requires WebView2 runtime - note any prompt to install it.
+Tested on Windows 10 and Windows 11. Requires the WebView2 runtime; install it if Windows shows a prompt.
 
-### Fresh install
+### Installing and the warning
 
-- [ ] The `.msi` (or `.exe`) installer runs without SmartScreen blocking (signed build only; unsigned will warn).
-- [ ] First launch: WebView2 loads cleanly; the dashboard shows "Connect a GitHub account to get started", and **Connect GitHub** opens onboarding.
-- [ ] **Copy code and open GitHub** copies the code and opens the page to enter it in the default browser.
-- [ ] Approving the first account stores its sign-in in Windows Credential Manager - verify via `control /name Microsoft.CredentialManager` that an entry exists under PRism.
-- [ ] First sync completes within ~30 seconds for a small account.
+- [ ] Run the `.msi`. Windows SmartScreen shows "Windows protected your PC"; choose **More info** then **Run anyway**, and the installer completes.
+- [ ] Launch the installed app. WebView2 loads it cleanly and the window opens.
+- [ ] Install an update with **Install and restart**. PRism restarts in the new version. Write down whether SmartScreen warned again.
 
-### Reauth flow
+### Keychain
 
-- [ ] Open Credential Manager and remove the PRism credential.
-- [ ] Reopen PRism: after the first sync attempt, the status bar shows "Sign in again".
-- [ ] Settings -> Accounts says the account is signed out, on a banner and on its card. **Sign in again** opens a dialog with a new code.
-- [ ] Approving the code closes the dialog and resumes sync.
+- [ ] Sign in and approve the account. Open `control /name Microsoft.CredentialManager` and confirm an entry exists under PRism for the account.
+- [ ] Delete the PRism credential in Credential Manager and sync. PRism shows **Sign in again** for that account; signing in again with a new code resumes sync and puts the entry back.
 
-### Notifications
+### Notifications and clicks
 
-- [ ] "Enable desktop notifications" and "Notify when a PR needs me" under Settings -> Notifications are both ON on first launch.
-- [ ] The first toast fires without a permission prompt.
-- [ ] Toast appears in the Action Center and respects Focus Assist (silent if Focus Assist is on; queued for review).
-- [ ] Turning either toggle OFF stops toasts and new inbox rows. The attention dots and the taskbar badge keep updating.
-- [ ] The taskbar icon overlays the number of PRs that need you, and clears at zero. Counts of 100 or more show as "99+".
-- [ ] Clicking a toast while it's on screen focuses the window and deep-links to the relevant PR. Clicks in the Action Center don't reach PRism (ADR [0017](https://github.com/cerinoligutom/PRism/blob/main/docs/adr/0017-desktop-notifications.md)). Switching to PRism without clicking one opens nothing.
+- [ ] Trigger an event with notifications allowed. The notification appears in the Action Center without a permission prompt.
+- [ ] Turn Focus Assist on and trigger an event. The notification honours it, and PRism keeps the dot and the number on the app icon.
+- [ ] Choose a notification while it's on screen. PRism focuses and opens the pull request at the right place.
 
-### Sync behaviour
+### Number on the app icon
 
-- [ ] After the first sync, the status bar always shows "Synced N ago".
-- [ ] Manual refresh works from `Ctrl+R` and from the refresh button in the dashboard header.
-- [ ] Rate-limit guard pauses sync at 20% remaining; throttle state visible in the status bar.
-- [ ] Activity feed shows phase progression.
+- [ ] Trigger new activity. The taskbar icon shows an overlay with the number of pull requests with something new.
+- [ ] Have 100 or more pull requests with something new. The overlay shows "99+".
+- [ ] Mark everything seen or done. The overlay updates at once and disappears at zero.
 
-### Window chrome
+### Links `prism://`
 
-- [ ] Minimise, maximise, close behave as native Windows controls.
-- [ ] Snap layouts (Win + arrow) reposition PRism cleanly.
-- [ ] On a HiDPI display at 1.5x or 2x scaling: icons and text render crisply.
-- [ ] On an external display at 1x while the laptop screen is 1.5x: dragging the window between displays adjusts scale without crashing or losing layout.
-- [ ] Middle-clicking a link in a comment opens the browser. PRism stays in its window.
+- [ ] With PRism running, open `prism://pr/<owner>/<repo>/<number>` in a browser. The running copy focuses and opens that pull request.
+- [ ] Quit PRism, then open the same link. PRism starts and opens that pull request once the window is ready.
+- [ ] Open a link to a pull request PRism doesn't have. It opens on GitHub in the default browser.
+
+### Window size and position
+
+- [ ] Resize and move the window, quit PRism and open it again. It returns at the same size and position.
+- [ ] Try to shrink the window below 980 by 640 pixels. It doesn't get smaller.
+- [ ] Minimise, maximise, close and snap the window with Win + arrows. They behave like native Windows controls and PRism keeps its layout.
 
 ### Theme
 
-- [ ] First launch matches the Windows app mode (Settings -> Personalisation -> Colours -> "Choose your default app mode").
-- [ ] Flipping the system app mode while PRism is running flips the UI live.
+- [ ] With **Theme** set to **System**, change the Windows app mode in Settings -> Personalisation -> Colours. PRism changes with it without a restart.
+- [ ] Set **Theme** to **Light** and then **Dark**. Each overrides the system app mode and is kept after a restart.
 
----
+### Scaling
+
+- [ ] At 1.5x and 2x display scaling, check icons, text and the accent colour. They render crisply.
+- [ ] Drag the window from a 1.5x laptop screen to a 1x external display and back. The scale adjusts without a crash or a lost layout.
 
 ## Linux
 
-Tested on the latest Ubuntu LTS and one rolling distro (Arch / Fedora) if available. Requires WebKitGTK; the supported display servers are X11 and Wayland.
+Tested on the latest Ubuntu LTS and one rolling distribution such as Arch or Fedora, on X11 and Wayland. Requires WebKitGTK 2.40 or later and glibc 2.39 or later.
 
-### Fresh install
+### Installing
 
-- [ ] The `.AppImage` (or `.deb`) runs without complaint after `chmod +x` on AppImage, or `dpkg -i` for `.deb`.
-- [ ] First launch: the dashboard shows "Connect a GitHub account to get started", and **Connect GitHub** opens onboarding.
-- [ ] **Copy code and open GitHub** copies the code and opens the page to enter it in the default browser (verify on both X11 and Wayland).
-- [ ] Approving the first account prompts for libsecret access (GNOME Keyring or KWallet, depending on desktop); granting access connects the account.
-- [ ] First sync completes within ~30 seconds for a small account.
+- [ ] Run the `.AppImage` after `chmod +x`, or install the `.deb` with `sudo dpkg -i`. It starts without an OS-level warning.
+- [ ] Launch the installed app. The window opens and WebKitGTK loads the UI.
 
-### Reauth flow
+### Keychain
 
-- [ ] Remove the PRism entry from the keyring (`seahorse` on GNOME, KWalletManager on KDE).
-- [ ] Reopen PRism: after the first sync attempt, the status bar shows "Sign in again".
-- [ ] Settings -> Accounts says the account is signed out, on a banner and on its card. **Sign in again** opens a dialog with a new code.
-- [ ] Approving the code closes the dialog and resumes sync.
+- [ ] Sign in and approve the account. The desktop's secret service (GNOME Keyring or KWallet) prompts for access; allowing it connects the account.
+- [ ] Stop the secret service or lock it, then sync. PRism says the keychain is unavailable and names the fix; starting or unlocking it lets the next sync work.
+- [ ] Remove the PRism entry from the keyring (`seahorse` on GNOME, KWalletManager on KDE) and sync. PRism shows **Sign in again**; signing in again resumes sync.
 
-### Notifications
+### Notifications and clicks
 
-- [ ] "Enable desktop notifications" and "Notify when a PR needs me" under Settings -> Notifications are both ON on first launch.
-- [ ] The first toast arrives through the desktop's notification service (org.freedesktop.Notifications via D-Bus), without a permission prompt.
-- [ ] Toast appears in the notification tray and respects the desktop's do-not-disturb mode.
-- [ ] Turning either toggle OFF stops toasts and new inbox rows. The attention dots and the launcher badge keep updating.
-- [ ] On a desktop that listens for the Unity launcher signal (KDE Plasma's task manager, some GNOME Shell extensions), the app icon shows the number of PRs that need you, and clears at zero. Other desktops show no badge.
-- [ ] Clicking a toast focuses the window and deep-links to the relevant PR (verify on both X11 and Wayland - Wayland focus behaviour can differ). Switching to PRism without clicking one opens nothing.
+- [ ] Trigger an event. A notification arrives through the desktop's notification service (org.freedesktop.Notifications over D-Bus) without a permission prompt and respects do-not-disturb.
+- [ ] Choose a notification on X11 and on Wayland. PRism focuses and opens the pull request at the right place.
 
-### Sync behaviour
+### Number on the app icon
 
-- [ ] After the first sync, the status bar always shows "Synced N ago".
-- [ ] Manual refresh works from `Ctrl+R` and from the refresh button in the dashboard header.
-- [ ] Rate-limit guard pauses sync at 20% remaining; throttle state visible in the status bar.
-- [ ] Activity feed shows phase progression.
+- [ ] On a desktop that listens for the Unity launcher signal (KDE Plasma's task manager and some GNOME Shell extensions), trigger new activity. The app icon shows the number of pull requests with something new and disappears at zero.
+- [ ] On a desktop that doesn't listen for it, check the app. No badge appears and nothing else changes.
 
-### Window chrome
+### Links `prism://`
 
-- [ ] Window controls (minimise / maximise / close) appear on the side the desktop environment expects (left on GNOME, right on KDE / XFCE).
-- [ ] Tiling shortcuts (Super + arrow on GNOME, Meta + arrow on KDE) work normally.
-- [ ] On a HiDPI display with fractional scaling (1.5x on Wayland): icons and text render crisply.
-- [ ] Dragging between displays at different scales does not corrupt the layout.
-- [ ] Middle-clicking a link in a comment, and **Open Link** in its right-click menu, open the browser. PRism stays in its window.
+- [ ] With PRism running, open `prism://pr/<owner>/<repo>/<number>` in a browser. The running copy focuses and opens that pull request on X11 and on Wayland.
+- [ ] Quit PRism, then open the same link. PRism starts and opens that pull request once the window is ready.
+- [ ] Open a link to a pull request PRism doesn't have. It opens on GitHub in the default browser.
+
+### Window size and position
+
+- [ ] Resize and move the window, quit PRism and open it again. It returns at the same size and position.
+- [ ] Try to shrink the window below 980 by 640 pixels. It doesn't get smaller.
+- [ ] Check the window controls and tiling shortcuts. Controls sit where GNOME or KDE expects them, and Super + arrows or Meta + arrows tile the window normally.
 
 ### Theme
 
-- [ ] First launch matches the desktop's colour scheme (GNOME `prefers-color-scheme`, KDE colour scheme).
-- [ ] Flipping the system theme while PRism is running flips the UI live.
+- [ ] With **Theme** set to **System**, change the desktop colour scheme. PRism changes with it without a restart on GNOME (`prefers-color-scheme`) and KDE.
+- [ ] Set **Theme** to **Light** and then **Dark**. Each overrides the desktop scheme and is kept after a restart.
 
----
+### Scaling
 
-## Sign-off
+- [ ] On a HiDPI display with fractional scaling (1.5x on Wayland), check icons, text and the accent colour. They render crisply.
+- [ ] Drag the window between displays at different scales. The layout stays intact.
 
-- [ ] All three platforms passed.
-- [ ] Failures filed as GitHub issues with the platform and step in the title.
-- [ ] Release tag is safe to cut.
+## Updating from version 1
+
+Use a copy of a version 1 database, not the only copy of a real one. The database is `prism.sqlite` in the app data directory from [Getting Started](Getting-Started#your-data); version 2 creates `prism-v2.sqlite` beside it.
+
+- [ ] Put the copied `prism.sqlite` in the app data folder with no `prism-v2.sqlite` there, then start PRism 2. PRism starts without an error, creates `prism-v2.sqlite`, and imports the github.com accounts, settings and tracked repositories from version 1.
+- [ ] Check the accounts and tracked repositories in **Settings -> Accounts** and **Settings -> Repositories**. They match version 1, and the accounts sync using the existing keychain entries, or show **Sign in again** if GitHub rejects an old token.
+- [ ] Check the settings that were carried over, such as notifications, archive period and update checks. They match version 1; a version 1 sync interval that was left at its default of five minutes becomes version 2's one minute, while a custom interval is kept.
+- [ ] Compare the original `prism.sqlite` with its copy. It is unchanged, and still there.
+- [ ] Quit PRism, change the copied `prism.sqlite` (for example add an account or track a repository), and start PRism again. Version 2 doesn't import it a second time; the accounts, settings and tracked repositories from the first import stay as they are.
+- [ ] Check that everything else was fetched again. The inbox fills from GitHub, and what you'd seen, done or archived in version 1 isn't carried over.
