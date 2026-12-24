@@ -22,6 +22,11 @@ A cross-platform desktop dashboard for managing GitHub pull requests.
 
 </div>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/design/inbox-dark.webp">
+  <img src="docs/design/inbox-light.webp" alt="PRism's inbox. Pull requests are grouped by what they need from you, each with who asked, where and since when. The selected one is open next to the list, with its numbers and the conversations that need an answer.">
+</picture>
+
 ---
 
 ## What it does
