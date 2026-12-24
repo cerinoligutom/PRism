@@ -5,8 +5,10 @@
 //! `derive` decides anything again.
 
 pub mod auth;
+pub mod clock;
 pub mod github;
 pub mod model;
+pub mod outlet;
 
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;

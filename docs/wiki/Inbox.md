@@ -76,7 +76,7 @@ The dot, the number on the app icon and the notifications always go together. In
 | Failed checks, conflicts and blocked merges | On |
 | Ready to merge | On |
 
-What's off still shows in the inbox, without a dot.
+What's off still shows in the inbox, without a dot. So does a review you haven't submitted, because you started it yourself.
 
 ## Archive
 

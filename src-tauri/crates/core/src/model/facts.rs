@@ -323,6 +323,10 @@ pub struct Found {
     pub team_review: bool,
     /// It's in a repository you track.
     pub tracked: bool,
+    /// Since when no search returns it, although it's open as far as PRism
+    /// knows.
+    #[serde(default)]
+    pub missing_since: Option<Timestamp>,
 }
 
 /// The long texts of a pull request, as HTML that GitHub rendered.

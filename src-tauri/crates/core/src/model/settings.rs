@@ -137,9 +137,9 @@ impl Signals {
             | AskKind::Thread
             | AskKind::Comment
             | AskKind::FollowUp => self.conversations,
-            AskKind::ReviewRequested | AskKind::ReviewAgain | AskKind::UnsubmittedReview => {
-                self.reviews
-            }
+            AskKind::ReviewRequested | AskKind::ReviewAgain => self.reviews,
+            // You started it yourself.
+            AskKind::UnsubmittedReview => false,
             AskKind::TeamReview => self.team_reviews,
             AskKind::ChangesRequested => self.changes_requested,
             AskKind::ChecksFailed | AskKind::Conflicts | AskKind::Behind | AskKind::Blocked => {
