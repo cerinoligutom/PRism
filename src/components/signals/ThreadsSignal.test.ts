@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 
+import PRismCount from "@/components/ui/PRismCount.vue";
 import PRismMeter from "@/components/ui/PRismMeter.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import ThreadsSignal from "./ThreadsSignal.vue";
@@ -17,12 +18,11 @@ describe("ThreadsSignal", () => {
     expect(wrapper.findComponent(PRismMeter).exists()).toBe(false);
   });
 
-  it("draws the count, bar and a tooltip disabled unless active", () => {
+  it("draws the bar, the count and a tooltip disabled unless active", () => {
     const wrapper = mount(ThreadsSignal, { props: { threads: threads(3, 2, 7) } });
     const signal = wrapper.get('[role="img"]');
     expect(signal.attributes("aria-label")).toBe("Threads: 3 need you, 2 open, 7 resolved");
-    expect(wrapper.get(".threads__count").text()).toBe("3");
-    expect(signal.classes()).toContain("threads--you");
+    expect(wrapper.findComponent(PRismCount).text()).toBe("7/12");
     const meter = wrapper.findComponent(PRismMeter);
     expect(meter.props("length")).toBe(1);
     expect(meter.props("parts")).toEqual([
@@ -36,15 +36,22 @@ describe("ThreadsSignal", () => {
     expect(active.findComponent(PRismTooltip).props("disabled")).toBe(false);
   });
 
-  it("counts needs you, then open, then nothing", () => {
+  it("shows resolved out of all", () => {
     expect(
-      mount(ThreadsSignal, { props: { threads: threads(0, 2, 1) } }).get(".threads__count").text(),
-    ).toBe("2");
-    const openOnly = mount(ThreadsSignal, { props: { threads: threads(0, 2, 1) } });
-    expect(openOnly.get('[role="img"]').classes()).not.toContain("threads--you");
-    const resolvedOnly = mount(ThreadsSignal, { props: { threads: threads(0, 0, 9) } });
-    expect(resolvedOnly.text()).toBe("");
-    expect(resolvedOnly.get(".threads__count").text()).toBe("");
+      mount(ThreadsSignal, { props: { threads: threads(0, 2, 1) } })
+        .findComponent(PRismCount)
+        .text(),
+    ).toBe("1/3");
+    expect(
+      mount(ThreadsSignal, { props: { threads: threads(3, 0, 0) } })
+        .findComponent(PRismCount)
+        .text(),
+    ).toBe("0/3");
+    expect(
+      mount(ThreadsSignal, { props: { threads: threads(0, 0, 9) } })
+        .findComponent(PRismCount)
+        .text(),
+    ).toBe("9/9");
   });
 
   it("passes the bar length from the thread total", () => {

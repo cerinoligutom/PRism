@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, useId } from "vue";
 
-import type { Row } from "@/api/types";
+import type { Row, Section } from "@/api/types";
 import GroupHead from "@/components/shell/GroupHead.vue";
 import ListRows from "@/components/shell/ListRows.vue";
 import OpenAll from "@/components/shell/OpenAll.vue";
@@ -19,6 +19,7 @@ const props = withDefaults(
     folded?: boolean;
     archived?: boolean;
     sums?: boolean;
+    section?: Section;
   }>(),
   {
     title: "Pull requests",
@@ -28,6 +29,7 @@ const props = withDefaults(
     folded: undefined,
     archived: false,
     sums: true,
+    section: undefined,
   },
 );
 
@@ -64,6 +66,7 @@ const failing = computed(() =>
       :need-you="needYou"
       :failing="failing"
       :explanation="props.explanation"
+      :section="props.section"
       @toggle="emit('toggle')"
     >
       <OpenAll :rows="props.rows" />

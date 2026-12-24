@@ -183,7 +183,7 @@ describe("ArchiveView", () => {
       "Old merged work",
     ]);
     expect(wrapper.find(".row__asks").exists()).toBe(false);
-    expect(wrapper.get(".status__time").text()).toBe("archived 1d ago");
+    expect(wrapper.get(".row__meta__opened").text()).toContain("archived 1d ago");
     expect(wrapper.find('select[aria-label="Sort pull requests"]').exists()).toBe(false);
     expect(wrapper.text()).not.toContain("Save as view");
     expect(wrapper.find(".filter-chips").exists()).toBe(false);

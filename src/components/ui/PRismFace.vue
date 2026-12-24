@@ -108,7 +108,7 @@ const waiting = computed(
   border-radius: 50%;
   background: var(--surface, var(--bg-1));
   box-shadow: 0 0 0 1px var(--surface, var(--bg-1));
-  color: var(--neutral);
+  color: var(--info);
 }
 
 .face__mark svg {
@@ -119,13 +119,14 @@ const waiting = computed(
 }
 
 .face__mark--go {
-  color: var(--success);
+  background: var(--success);
+  color: var(--bg-1);
 }
 
 .face__mark--go svg {
-  width: 11px;
-  height: 11px;
-  stroke-width: 4.5;
+  width: 8px;
+  height: 8px;
+  stroke-width: 5;
 }
 
 .face__mark--stop {

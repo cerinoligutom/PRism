@@ -93,6 +93,10 @@ const slimMore = computed(() => (ordered.value.length > 2 ? ordered.value.length
   .faces__more {
     line-height: 18px;
   }
+
+  .faces__count {
+    display: none;
+  }
 }
 
 @container list (width > 0px) {

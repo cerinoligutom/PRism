@@ -1,7 +1,8 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 
-import PRismMark from "@/components/ui/PRismMark.vue";
+import PRismCheckSign from "@/components/ui/PRismCheckSign.vue";
+import SectionIcon from "@/components/ui/SectionIcon.vue";
 import GroupHead from "./GroupHead.vue";
 
 describe("GroupHead", () => {
@@ -26,6 +27,23 @@ describe("GroupHead", () => {
     expect(wrapper.get(".group-head__toggle").attributes("aria-expanded")).toBe("false");
   });
 
+  it("puts the section icon between the chevron and the name when given a section", () => {
+    const wrapper = mount(GroupHead, {
+      props: { title: "Needs your review", folded: false, section: "needs_review" },
+    });
+    const toggle = wrapper.get(".group-head__toggle");
+    const children = Array.from(toggle.element.children);
+    expect(children[0]?.tagName.toLowerCase()).toBe("svg");
+    expect(children[1]?.classList.contains("section-icon")).toBe(true);
+    expect(children[1]?.classList.contains("tone--review")).toBe(true);
+    expect(children[2]?.classList.contains("group-head__name")).toBe(true);
+    expect(wrapper.findComponent(SectionIcon).props("section")).toBe("needs_review");
+
+    const bare = mount(GroupHead, { props: { title: "acme/web", folded: false } });
+    expect(bare.findComponent(SectionIcon).exists()).toBe(false);
+    expect(bare.get(".group-head__toggle").element.children).toHaveLength(2);
+  });
+
   it("renders the explanation, count, sums and right slot", async () => {
     const wrapper = mount(GroupHead, {
       props: {
@@ -43,7 +61,9 @@ describe("GroupHead", () => {
     expect(wrapper.get(".group-head__new").text()).toBe("2 new");
     expect(wrapper.get(".group-head__you").text()).toBe("1 needs you");
     expect(wrapper.get(".group-head__failing").text()).toBe("3 failing");
-    expect(wrapper.get(".group-head__failing").findComponent(PRismMark).props("size")).toBe(12);
+    const sign = wrapper.get(".group-head__failing").findComponent(PRismCheckSign);
+    expect(sign.props("state")).toBe("failed");
+    expect(sign.props("size")).toBe(12);
     expect(wrapper.find('button[aria-label="About acme/web"]').exists()).toBe(true);
     expect(wrapper.get(".group-head__end .slot-button").text()).toBe("Open all");
     await wrapper.get('button[aria-label="About acme/web"]').trigger("click");

@@ -43,6 +43,7 @@ const olderLabel = computed(() => {
     :explanation="props.group.explanation"
     :folded="props.folded"
     :sums="false"
+    :section="props.group.section"
     @toggle="emit('toggle', props.group.section)"
   >
     <div v-if="split.older.length > 0" class="inbox-section__older">

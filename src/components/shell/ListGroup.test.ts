@@ -4,8 +4,9 @@ import { createPinia, setActivePinia } from "pinia";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Row } from "@/api/types";
-import PRismMark from "@/components/ui/PRismMark.vue";
+import type { Row, Section } from "@/api/types";
+import PRismCheckSign from "@/components/ui/PRismCheckSign.vue";
+import SectionIcon from "@/components/ui/SectionIcon.vue";
 import { makeTestAsk, makeTestRow } from "@/lib/testFixtures";
 import { backendMock } from "@/testing/backendMock";
 
@@ -43,6 +44,7 @@ async function mountGroup(props: {
   folded?: boolean;
   archived?: boolean;
   sums?: boolean;
+  section?: Section;
   slot?: string;
 }) {
   const pinia = createPinia();
@@ -66,6 +68,7 @@ async function mountGroup(props: {
       ...(props.folded === undefined ? {} : { folded: props.folded }),
       ...(props.archived === undefined ? {} : { archived: props.archived }),
       ...(props.sums === undefined ? {} : { sums: props.sums }),
+      ...(props.section === undefined ? {} : { section: props.section }),
     },
     slots: props.slot === undefined ? {} : { default: props.slot },
     global: { plugins: [pinia, router] },
@@ -139,6 +142,17 @@ describe("ListGroup", () => {
     expect(wrapper.findAll("[data-row-key]")).toHaveLength(2);
   });
 
+  it("shows a section icon only when it has a section", async () => {
+    const withSection = await mountGroup({
+      title: "Waiting",
+      folded: false,
+      section: "waiting",
+    });
+    expect(withSection.findComponent(SectionIcon).props("section")).toBe("waiting");
+    const withoutSection = await mountGroup({ title: "acme/web" });
+    expect(withoutSection.findComponent(SectionIcon).exists()).toBe(false);
+  });
+
   it("shows the need you and failing sums only when they are not zero", async () => {
     const rows = [
       makeRow("one", {
@@ -157,9 +171,9 @@ describe("ListGroup", () => {
     expect(wrapper.get(".group-head__you").text()).toBe("2 need you");
     expect(wrapper.get(".group-head__you").find(".group-head__block").exists()).toBe(true);
     expect(wrapper.get(".group-head__failing").text()).toBe("2 failing");
-    const disc = wrapper.get(".group-head__failing").findComponent(PRismMark);
-    expect(disc.props("kind")).toBe("stop");
-    expect(disc.props("size")).toBe(12);
+    const sign = wrapper.get(".group-head__failing").findComponent(PRismCheckSign);
+    expect(sign.props("state")).toBe("failed");
+    expect(sign.props("size")).toBe(12);
 
     const singular = await mountGroup({
       title: "acme/web",

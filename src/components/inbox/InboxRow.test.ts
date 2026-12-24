@@ -4,10 +4,14 @@ import { nextTick } from "vue";
 
 import type { Row } from "@/api/types";
 import PRismAge from "@/components/ui/PRismAge.vue";
+import PRismLines from "@/components/ui/PRismLines.vue";
+import PRismStanding from "@/components/ui/PRismStanding.vue";
+import PRismState from "@/components/ui/PRismState.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { formatExactTime } from "@/lib/format";
 import { unravelUrl } from "@/lib/links";
 import { DELETED_ACCOUNT } from "@/lib/names";
+import type { StateKind } from "@/lib/signals";
 import { makeTestAsk, makeTestPerson, makeTestRow, makeTestWaiting } from "@/lib/testFixtures";
 import InboxRow from "./InboxRow.vue";
 
@@ -55,6 +59,7 @@ function sampleRow(overrides: Partial<Row> = {}): Row {
     url: "https://github.com/acme/web/pull/482",
     additions: 847,
     deletions: 203,
+    changed_files: 12,
     head_branch: "perf/cache-pairs",
     base_branch: "main",
     labels: [LABELS[0] ?? { name: "performance", color: "a371f7" }],
@@ -96,7 +101,7 @@ function mountRow(
 }
 
 describe("InboxRow", () => {
-  it("shows the title, labels, meta, mark and four signal slots", () => {
+  it("shows the title, labels, state, standing and three signal slots", () => {
     const wrapper = mountRow();
     const title = wrapper.get("[data-row-title]");
     expect(title.text()).toBe("Cache GraphQL answers by cursor pair");
@@ -109,10 +114,16 @@ describe("InboxRow", () => {
     expect(meta).toContain("acme/web");
     expect(meta).toContain("#482");
     expect(meta).toContain("you");
-    expect(meta).toContain("+847 -203");
+    expect(meta).toContain("opened 3d ago");
+    expect(wrapper.get(".row__meta__size").text()).toContain("+847");
+    expect(wrapper.get(".row__meta__size").text()).toContain("-203");
+    expect(wrapper.get(".row__meta__size").text()).toContain("12 files");
     expect(wrapper.find(".mono").exists()).toBe(false);
-    expect(wrapper.findAll(".row__signals > *")).toHaveLength(4);
-    expect(wrapper.get(".row__signals").text()).toContain("Changes requested");
+    expect(wrapper.get(".row__state").attributes("aria-label")).toBe("Open");
+    expect(wrapper.findComponent(PRismState).props("kind")).toBe("open");
+    expect(wrapper.get(".row__standing span[aria-hidden]").text()).toBe("Changes requested");
+    expect(wrapper.findComponent(PRismStanding).exists()).toBe(true);
+    expect(wrapper.findAll(".row__signals > *")).toHaveLength(3);
     const labels = wrapper
       .findAll('.row__signals [role="img"]')
       .map((item) => item.attributes("aria-label"));
@@ -128,12 +139,21 @@ describe("InboxRow", () => {
 
   it("adds commas to large change counts", () => {
     const wrapper = mountRow(sampleRow({ additions: 1290, deletions: 1022 }));
-    expect(wrapper.get(".row__meta").text()).toContain("+1,290 -1,022");
+    expect(wrapper.findComponent(PRismLines).props("added")).toBe(1290);
+    expect(wrapper.findComponent(PRismLines).props("removed")).toBe(1022);
+    expect(wrapper.get(".row__meta__size").text()).toContain("+1,290");
+    expect(wrapper.get(".row__meta__size").text()).toContain("-1,022");
   });
 
   it("names a missing author as the deleted account", () => {
     const wrapper = mountRow(sampleRow({ author: null }));
     expect(wrapper.get(".row__meta__author").text()).toContain(DELETED_ACCOUNT);
+  });
+
+  it("says you for your own row", () => {
+    const wrapper = mountRow(sampleRow({ is_yours: true, author: makeTestPerson("ada") }));
+    expect(wrapper.get(".row__meta__author").text()).toContain("you");
+    expect(wrapper.get(".row__meta__author").text()).not.toContain("ada");
   });
 
   it("renders code spans in the title and keeps the aria-label plain", () => {
@@ -146,7 +166,7 @@ describe("InboxRow", () => {
     expect(title.attributes("aria-label")).toBe("Fix parseConfig for empty files, new");
   });
 
-  it("keeps the four slots in order, empty and labelled when there is nothing to show", () => {
+  it("keeps the three slots in order, empty and labelled when there is nothing to show", () => {
     const wrapper = mountRow(
       sampleRow({
         threads: { needs_you: 0, open: 0, resolved: 0 },
@@ -155,11 +175,10 @@ describe("InboxRow", () => {
       }),
     );
     const slots = Array.from(wrapper.get(".row__signals").element.children);
-    expect(slots).toHaveLength(4);
+    expect(slots).toHaveLength(3);
     expect(slots[0]?.querySelector(".threads--empty")).not.toBeNull();
     expect(slots[1]?.querySelector(".faces--empty")).not.toBeNull();
     expect(slots[2]?.querySelector(".checks--empty")).not.toBeNull();
-    expect(slots[3]?.classList.contains("status")).toBe(true);
     expect(slots[0]?.textContent).toBe("");
     expect(slots[1]?.textContent).toBe("");
     expect(slots[2]?.textContent).toBe("");
@@ -169,53 +188,73 @@ describe("InboxRow", () => {
     expect(labels).toEqual(["No threads", "No reviewers", "No checks"]);
   });
 
-  it.each([
-    ["draft", "draft", "Draft"],
-    ["in_review", "review", "In review"],
-    ["changes_requested", "stop", "Changes requested"],
-    ["approved", "go", "Approved"],
-    ["merged", "merged", "Merged"],
-  ] as const)("agrees the mark and the word for %s", (status, kind, word) => {
-    const wrapper = mountRow(sampleRow({ status, checks: { state: "passed", total: 12, passed: 12, failed: 0, running: 0 } }));
-    expect(wrapper.get(".row__mark").classes()).toContain(`mark--${kind}`);
-    expect(wrapper.get(".status b").text()).toBe(word);
-  });
-
-  it("agrees on almost, conflicts and ready to merge", () => {
-    const almost = mountRow(
-      sampleRow({ status: "approved", checks: { state: "running", total: 14, passed: 8, failed: 0, running: 6 } }),
-    );
-    expect(almost.get(".row__mark").classes()).toContain("mark--almost");
-    expect(almost.get(".status b").text()).toBe("Approved");
-
-    const conflicts = mountRow(
-      sampleRow({
+  const STANDINGS: readonly (readonly [
+    string,
+    StateKind,
+    string,
+    string,
+    Partial<Row>,
+  ])[] = [
+    ["draft", "draft", "Draft", "Draft", { status: "draft", reviewers: [] }],
+    [
+      "ready for review",
+      "open",
+      "Open",
+      "Ready for review",
+      { status: "in_review", reviewers: [] },
+    ],
+    ["in review", "open", "Open", "In review", { status: "in_review" }],
+    ["changes requested", "open", "Open", "Changes requested", { status: "changes_requested" }],
+    [
+      "conflicts",
+      "open",
+      "Open",
+      "Conflicts",
+      {
         status: "approved",
         has_conflicts: true,
         asks: [makeTestAsk({ kind: "conflicts", at: NOW - 2 * DAY, person: null })],
-      }),
-    );
-    expect(conflicts.get(".row__mark").classes()).toContain("mark--conflicts");
-    expect(conflicts.get(".status b").text()).toBe("Conflicts");
-
-    const ready = mountRow(
-      sampleRow({
+      },
+    ],
+    ["approved", "open", "Open", "Approved", { status: "approved" }],
+    [
+      "ready to merge",
+      "open",
+      "Open",
+      "Ready to merge",
+      {
         status: "in_review",
         asks: [makeTestAsk({ kind: "ready", at: NOW - 1200, person: null })],
-      }),
+      },
+    ],
+    ["queued", "queued", "Queued", "Queued", { status: "queued", queue: null }],
+    ["merged", "merged", "Merged", "Merged", { state: "merged", status: "merged" }],
+    ["closed", "closed", "Closed", "Closed", { state: "closed", status: "closed" }],
+  ];
+
+  it.each(STANDINGS)(
+    "shows the state icon and standing word for %s",
+    (_name, kind, stateWord, standingWord, overrides) => {
+      const wrapper = mountRow(sampleRow(overrides));
+      expect(wrapper.findComponent(PRismState).props("kind")).toBe(kind);
+      expect(wrapper.get(".row__state").attributes("aria-label")).toBe(stateWord);
+      expect(wrapper.get(".row__standing span[aria-hidden]").text()).toBe(standingWord);
+    },
+  );
+
+  it("keeps the state icon and the standing text for screen readers", () => {
+    const wrapper = mountRow();
+    const state = wrapper.get(".row__state");
+    expect(state.attributes("role")).toBe("img");
+    expect(state.attributes("aria-label")).toBe("Open");
+    expect(wrapper.get(".row__standing .sr-only").text()).toBe(
+      "Changes requested for 4h",
     );
-    expect(ready.get(".row__mark").classes()).toContain("mark--go");
-    expect(ready.get(".status b").text()).toBe("Ready to merge");
   });
 
-  it("shows the status word to sighted users only and keeps the mark for screen readers", () => {
+  it("contains no mark class", () => {
     const wrapper = mountRow();
-    expect(wrapper.get(".status").attributes("aria-hidden")).toBe("true");
-    const mark = wrapper.get(".row__mark");
-    expect(mark.attributes("role")).toBe("img");
-    expect(mark.attributes("aria-hidden")).toBeUndefined();
-    expect(mark.attributes("aria-label")).toBe("Changes requested for 4h");
-    expect(wrapper.get(".row__mark").classes()).toContain("mark--stop");
+    expect(wrapper.find(".mark").exists()).toBe(false);
   });
 
   it("shows the first two asks and an N more button, or one inline when compact", async () => {
@@ -279,11 +318,22 @@ describe("InboxRow", () => {
     const wrapper = mountRow();
     const parts = wrapper.findAll(".row__meta__part");
     expect(parts).toHaveLength(4);
+    expect(parts.map((part) => part.classes()[1])).toEqual([
+      "row__meta__repo",
+      "row__meta__author",
+      "row__meta__opened",
+      "row__meta__size",
+    ]);
+    const meta = wrapper.get(".row__meta");
+    expect(meta.element.firstElementChild?.classList.contains("row__standing")).toBe(true);
+    expect(meta.element.lastElementChild?.classList.contains("row__meta__parts")).toBe(true);
     expect(wrapper.get(".row__meta__repo").text()).toContain("acme/web");
     expect(wrapper.get(".row__meta__repo").text()).toContain("#482");
     expect(wrapper.get(".row__meta__author").text()).toContain("you");
     expect(wrapper.get(".row__meta__opened").text()).toContain("opened 3d ago");
-    expect(wrapper.get(".row__meta__size").text()).toContain("+847 -203");
+    expect(wrapper.get(".row__meta__size").text()).toContain("+847");
+    expect(wrapper.get(".row__meta__size").text()).toContain("-203");
+    expect(wrapper.get(".row__meta__size").text()).toContain("12 files");
     for (const selector of [".row__meta__author", ".row__meta__opened", ".row__meta__size"]) {
       expect(wrapper.get(selector).text().trim().startsWith("\u00b7")).toBe(true);
     }
@@ -360,8 +410,9 @@ describe("InboxRow", () => {
     expect(activeTooltips.map((item) => item.props("text"))).toContain(
       formatExactTime(NOW - 3 * DAY),
     );
+    expect(activeTooltips.map((item) => item.props("text"))).toContain("Open");
     expect(wrapper.findComponent(PRismAge).props("active")).toBe(true);
-    expect(wrapper.get(".row__mark").attributes("aria-label")).toBe("Changes requested for 4h");
+    expect(wrapper.get(".row__state").attributes("aria-label")).toBe("Open");
 
     await wrapper.get('button[aria-label="Open on Unravel"]').trigger("click");
     expect(wrapper.emitted("open-url")?.[0]).toEqual([unravelUrl(sampleRow())]);
@@ -391,12 +442,13 @@ describe("InboxRow", () => {
     });
     const wrapper = mountRow(archivedRow, { archived: true });
     expect(wrapper.find(".row__asks").exists()).toBe(false);
-    expect(wrapper.get(".status").text()).toContain("Merged");
-    expect(wrapper.get(".status").classes()).toContain("status--archived");
-    expect(wrapper.get(".status__time").text()).toBe("archived 2d ago");
-    expect(wrapper.get(".row__opened-narrow").text()).toContain("archived 2d ago");
-    expect(wrapper.get(".status").attributes("aria-hidden")).toBeUndefined();
-    expect(wrapper.get(".row__mark").attributes("role")).toBe("img");
+    expect(wrapper.get(".row__standing span[aria-hidden]").text()).toBe("Merged");
+    const opened = wrapper.get(".row__meta__opened");
+    expect(opened.text()).toContain("archived 2d ago");
+    expect(opened.text()).not.toContain("opened");
+    const state = wrapper.get(".row__state");
+    expect(state.attributes("role")).toBe("img");
+    expect(state.attributes("aria-label")).toBe("Merged");
     await wrapper.get("article").trigger("mouseenter");
     const archiveTooltips = wrapper
       .findAllComponents(PRismTooltip)
