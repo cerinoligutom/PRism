@@ -105,9 +105,11 @@ chmod +x PRism_X.Y.Z_amd64.AppImage
 sudo dpkg -i PRism_X.Y.Z_amd64.deb
 ```
 
+You can also open the file in Ubuntu's App Center. It calls the package "Potentially unsafe", as it does with every package from outside its store.
+
 To remove it, use its package name: `sudo apt remove p-rism`.
 
-No OS-level warning on either path.
+Neither command shows a warning.
 
 ## First launch
 
