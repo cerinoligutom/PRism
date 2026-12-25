@@ -2,7 +2,7 @@
 // the macOS disk image, and the pages of the two Windows installers.
 //
 // Usage:
-//   pnpm installer-art
+//   pnpm artwork
 //
 // Run it after changing the logo, a colour or a text, and commit what it
 // writes. Run directly by Node, which strips the types (see the pnpm script).
@@ -13,42 +13,44 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32, inflateSync } from "node:zlib";
 import { Resvg } from "@resvg/resvg-js";
+import { LOGO } from "../src/lib/logo.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = resolve(ROOT, "src-tauri/installer");
 const FONT = resolve(ROOT, "node_modules/@fontsource/mona-sans/files");
 
-// The colours of the design tokens, in the notation the renderer knows.
-const RAYS = ["#ff6f69", "#e9ab2b", "#61c568", "#cb86db"];
 const SPECTRUM = ["#ff6f69", "#f08a4a", "#e9ab2b", "#a8bb48", "#61c568", "#58b9b0", "#6f9fe8", "#a08ae8", "#cb86db"];
 const NIGHT = ["#2d2340", "#16131e", "#0c0c10"];
-
-type Point = readonly [x: number, y: number];
 
 interface Spot {
   x: number;
   y: number;
 }
 
+/** An upright line that light leaves or falls on. */
+interface Edge {
+  x: number;
+  top: number;
+  bottom: number;
+}
+
 /** Where Finder puts the two icons, and how large the window is. */
 const DMG: { windowSize: { width: number; height: number }; appPosition: Spot; applicationFolderPosition: Spot } =
   JSON.parse(readFileSync(resolve(ROOT, "src-tauri/tauri.conf.json"), "utf8")).bundle.macOS.dmg;
 
-const between = (a: number, b: number, share: number) => a + (b - a) * share;
+/** The point that divides an edge, from 0 at its top to 1 at its bottom. */
+const on = ({ x, top, bottom }: Edge, share: number) => `${x} ${top + (bottom - top) * share}`;
 
-/** Light leaving `source` and falling on the line from `top` to `bottom`. */
-function fan(source: Point, top: Point, bottom: Point): string {
-  const at = (share: number) => `${between(top[0], bottom[0], share)} ${between(top[1], bottom[1], share)}`;
-  return SPECTRUM.map((colour, i) => `<path d="M${source.join(" ")}L${at(i / SPECTRUM.length)}L${at((i + 1) / SPECTRUM.length)}Z" fill="${colour}"/>`).join("");
-}
-
-/** The four rays of the logo, spread over the same line. */
-function rays(source: Point, top: Point, bottom: Point): string {
-  return RAYS.map((colour, i) => {
-    const share = (i + 0.5) / RAYS.length;
-    return `<path d="M${source.join(" ")}L${between(top[0], bottom[0], share)} ${between(top[1], bottom[1], share)}" stroke="${colour}"/>`;
+/** Light in all its colours, spreading from one edge to another. */
+const spectrum = (from: Edge, to: Edge) =>
+  SPECTRUM.map((colour, i) => {
+    const [a, b] = [i / SPECTRUM.length, (i + 1) / SPECTRUM.length];
+    return `<path d="M${on(from, a)}L${on(to, a)}L${on(to, b)}L${on(from, b)}Z" fill="${colour}"/>`;
   }).join("");
-}
+
+/** The four rays of the logo in the middle of their quarters of the same light. */
+const rays = (from: Edge, to: Edge) =>
+  LOGO.rays.map(({ stroke }, i) => `<path d="M${on(from, (i + 0.5) / 4)}L${on(to, (i + 0.5) / 4)}" stroke="${stroke}"/>`).join("");
 
 const night = (x: number, y: number, radius: number) =>
   `<radialGradient id="night" cx="${x}" cy="${y}" r="${radius}" gradientUnits="userSpaceOnUse">${NIGHT.map((colour, i) => `<stop offset="${i / 2}" stop-color="${colour}"/>`).join("")}</radialGradient>`;
@@ -62,28 +64,30 @@ const fade = (id: string, from: number, to: number, stops: readonly (readonly [n
 const picture = (width: number, height: number, body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${body}</svg>`;
 
-/** The window of the disk image. The app icon that Finder lays over it is the prism. */
+/**
+ * The window of the disk image. Finder lays the app icon over it, and the light
+ * goes on where the icon's own rays point.
+ */
 function diskImage(): string {
   const { width, height } = DMG.windowSize;
   const { x, y } = DMG.appPosition;
   const folder = DMG.applicationFolderPosition;
-  const from: Point = [x + 30, y];
-  const top: Point = [folder.x - 56, folder.y - 52];
-  const bottom: Point = [folder.x - 56, folder.y + 52];
+  const from: Edge = { x: x + 48, top: y - 33, bottom: y + 30 };
+  const to: Edge = { x: folder.x - 56, top: folder.y - 60, bottom: folder.y + 60 };
   const middle = width / 2;
   const box = `x="0" y="0" width="${width}" height="${height}"`;
   // Finder writes the names in black over a picture, in dark mode too.
   const name = (icon: Spot) => `<rect x="${icon.x - 60}" y="${icon.y + 70}" width="120" height="27" rx="13.5" fill="#efedf3"/>`;
   return picture(width, height, `<defs>${night(middle, y, 400)}${blur("wide", 16)}${blur("near", 1.4)}${blur("glow", 5)}
-${fade("in", 0, x - 44, [[0, 0], [1, 1]])}${fade("out", x + 52, top[0], [[0, 0.25], [0.2, 1], [0.72, 1], [1, 0]])}
+${fade("in", 0, x - 44, [[0, 0], [1, 1]])}${fade("out", x + 52, to.x, [[0, 1], [0.65, 0.85], [0.92, 0.15], [1, 0]])}
 <mask id="path" maskUnits="userSpaceOnUse" ${box}><rect ${box} fill="url(#out)"/></mask></defs>
 <rect ${box} fill="url(#night)"/>
 <rect x="0" y="${y - 4}" width="${x}" height="8" fill="url(#in)" opacity="0.5" filter="url(#glow)"/>
 <rect x="0" y="${y - 1.25}" width="${x}" height="2.5" fill="url(#in)"/>
 <g mask="url(#path)">
-<g filter="url(#wide)" opacity="0.5">${fan(from, top, bottom)}</g>
-<g filter="url(#near)" opacity="0.3">${fan(from, top, bottom)}</g>
-<g stroke-width="2.25">${rays(from, top, bottom)}</g>
+<g filter="url(#wide)" opacity="0.42">${spectrum(from, to)}</g>
+<g filter="url(#near)" opacity="0.16">${spectrum(from, to)}</g>
+<g stroke-width="2.25">${rays(from, to)}</g>
 </g>
 ${name(DMG.appPosition)}${name(folder)}
 <g text-anchor="middle">
@@ -96,20 +100,29 @@ ${name(DMG.appPosition)}${name(folder)}
 // into steps. Slightly soft ones stay smooth.
 const soft = (body: string) => `<defs>${blur("soft", 0.45)}</defs><g filter="url(#soft)">${body}</g>`;
 
-/** The left side of the first and last page on Windows, 164 wide and drawn past its edges. */
+/**
+ * The left side of the first and last page on Windows, 164 wide: the logo, so
+ * large that its light comes in and leaves past the edges.
+ */
 function side(height: number): string {
-  const y = height / 2;
-  const exit: Point = [88, y + 2];
-  const top: Point = [176, y - 62];
-  const bottom: Point = [176, y + 74];
-  return `<defs>${night(92, y, 210)}${blur("wide", 10)}${blur("near", 1)}${blur("glow", 3.5)}${fade("in", 0, 44, [[0, 0.15], [1, 1]])}</defs>
+  const scale = 2.55;
+  const x = (at: number) => at * scale - 3;
+  const y = (at: number) => (at - 31) * scale + height / 2;
+  const place = `transform="translate(${x(0)} ${y(0)}) scale(${scale})"`;
+  // The light where it enters the prism, and as wide as the logo's rays have it once it's past the edge.
+  const entry: Edge = { x: x(18.4), top: y(32), bottom: y(32) };
+  const edge: Edge = { x: x(70), top: y(1), bottom: y(60.5) };
+  return `<defs>${night(92, height / 2, 210)}${blur("wide", 10)}${blur("near", 1)}${blur("glow", 3.5)}${fade("in", 0, entry.x, [[0, 0.15], [1, 1]])}
+<clipPath id="outside"><path ${place} clip-rule="evenodd" d="M-9 -99H99V199H-9Z${LOGO.prism}"/></clipPath></defs>
 <rect x="-10" y="-10" width="184" height="${height + 20}" fill="url(#night)"/>
-<g filter="url(#wide)" opacity="0.55">${fan(exit, top, bottom)}</g>
-<g filter="url(#near)" opacity="0.32">${fan(exit, top, bottom)}</g>
-<g stroke-width="3.5" stroke-linecap="round">${rays(exit, top, bottom)}</g>
-<rect x="-4" y="${y - 5}" width="50" height="10" fill="url(#in)" opacity="0.55" filter="url(#glow)"/>
-<rect x="-4" y="${y - 1.75}" width="50" height="3.5" fill="url(#in)"/>
-<path d="M70 ${y - 56}L122 ${y + 40}H18Z" fill="#fff" fill-opacity="0.05" stroke="#fff" stroke-width="6" stroke-linejoin="round"/>`;
+<g clip-path="url(#outside)">
+<g filter="url(#wide)" opacity="0.55">${spectrum(entry, edge)}</g>
+<g filter="url(#near)" opacity="0.32">${spectrum(entry, edge)}</g>
+<g stroke-width="8">${rays(entry, edge)}</g>
+<rect x="-4" y="${entry.top - 6}" width="${entry.x}" height="12" fill="url(#in)" opacity="0.55" filter="url(#glow)"/>
+<rect x="-4" y="${entry.top - 2.5}" width="${entry.x + 4}" height="5" fill="url(#in)"/>
+</g>
+<path ${place} d="${LOGO.prism}" fill="#fff" fill-opacity="0.05" stroke="#fff" stroke-width="3.6" stroke-linejoin="round"/>`;
 }
 
 /** The logo as it is on a white page, `size` wide at `x`, `y`. */
@@ -204,7 +217,7 @@ try {
   bitmap("setup-side.bmp", picture(164, 334, soft(side(334))), 2);
   // The last page of the .msi has a box in the grey of Windows, so all of it is.
   bitmap("msi-side.bmp", picture(493, 312, `<rect width="493" height="312" fill="#f0f0f0"/><svg width="164" height="312">${side(312)}</svg>`), 2);
-  bitmap("msi-header.bmp", picture(493, 58, logo(443, 12, 34)), 2);
+  bitmap("msi-header.bmp", picture(493, 58, logo(437, 9, 40)), 2);
 } finally {
   rmSync(fonts, { recursive: true });
 }

@@ -272,8 +272,8 @@ function onAccountChange(value: string): void {
 }
 
 .sidebar__logo {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   flex: none;
 }
 

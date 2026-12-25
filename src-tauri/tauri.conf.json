@@ -70,11 +70,15 @@
     "linux": {
       "deb": {
         "files": {
+          "usr/share/icons/hicolor/48x48/apps/prism.png": "icons/48x48.png",
+          "usr/share/icons/hicolor/64x64/apps/prism.png": "icons/64x64.png",
           "usr/share/metainfo/com.zeferinix.prism.metainfo.xml": "installer/com.zeferinix.prism.metainfo.xml"
         }
       },
       "rpm": {
         "files": {
+          "/usr/share/icons/hicolor/48x48/apps/prism.png": "icons/48x48.png",
+          "/usr/share/icons/hicolor/64x64/apps/prism.png": "icons/64x64.png",
           "/usr/share/metainfo/com.zeferinix.prism.metainfo.xml": "installer/com.zeferinix.prism.metainfo.xml"
         }
       }
