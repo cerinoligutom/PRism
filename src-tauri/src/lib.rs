@@ -50,6 +50,8 @@ mod links;
 mod logging;
 mod navigation;
 mod notifications;
+#[cfg(target_os = "linux")]
+mod rpm;
 mod startup;
 mod updates;
 mod window;
@@ -135,6 +137,9 @@ fn set_up(
     }
 
     let prism = open_prism(app, Arc::clone(&desktop))?;
+    if is_first_start_of_an_update(&prism) {
+        initial_show.in_front();
+    }
     desktop.set_on_focus({
         let prism = Arc::clone(&prism);
         move || prism.window_focused()
@@ -166,6 +171,15 @@ fn open_prism(
         runtime,
         github: GitHubAddresses::github(),
     })?)
+}
+
+/// The page saves the version once "What's new" was closed, so until then the
+/// last one is still there.
+fn is_first_start_of_an_update(prism: &Prism) -> bool {
+    tauri::async_runtime::block_on(prism.get_settings())
+        .ok()
+        .and_then(|settings| settings.last_seen_version)
+        .is_some_and(|version| version != env!("CARGO_PKG_VERSION"))
 }
 
 fn start_links(

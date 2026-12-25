@@ -159,7 +159,7 @@ Tested on Windows 10 and Windows 11. Requires the WebView2 runtime; install it i
 - [ ] Look at the pages of the `.msi` and of the setup `.exe` at 100% and 150% display scaling. Both show PRism's picture with smooth edges, and no text is cut off.
 - [ ] Look at PRism's icon in the title bar, on the taskbar, in the Start menu and on the desktop, in light and dark mode. It's sharp at every size.
 - [ ] Launch the installed app. WebView2 loads it cleanly and the window opens.
-- [ ] Install an update with **Install and restart**, once over the `.msi` and once over the setup `.exe`. PRism restarts in the new version, and Windows lists it once under **Installed apps**. Write down whether SmartScreen warned again.
+- [ ] Move the window, then install an update with **Install and restart**, once over the `.msi` and once over the setup `.exe`. PRism restarts in the new version, in the same place and in front of the other windows, and Windows lists it once under **Installed apps**. Write down whether SmartScreen warned again.
 
 ### Keychain
 

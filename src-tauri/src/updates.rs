@@ -14,6 +14,8 @@ use tauri_plugin_updater::UpdaterExt;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::time::{Instant, sleep};
 
+use crate::window;
+
 pub(crate) const UPDATE_AVAILABLE: &str = "update-available";
 
 const WARMUP: Duration = Duration::from_secs(60);
@@ -53,22 +55,43 @@ impl<R: Runtime> UpdateService for PluginUpdates<R> {
     fn install(&self) -> InstallFuture<'_> {
         let app = self.app.clone();
         Box::pin(async move {
-            let updater = app.updater().map_err(|err| err.to_string())?;
+            // This only runs on Windows, where the installer ends PRism.
+            let closing = app.clone();
+            let updater = app
+                .updater_builder()
+                .on_before_exit(move || {
+                    window::save_state(&closing);
+                    closing.cleanup_before_exit();
+                })
+                .build()
+                .map_err(|err| err.to_string())?;
             let update = updater
                 .check()
                 .await
                 .map_err(|err| err.to_string())?
                 .ok_or_else(|| "no update is available".to_string())?;
-            update
-                .download_and_install(|_, _| {}, || {})
+            let package = update
+                .download(|_, _| {}, || {})
                 .await
-                .map_err(|err| err.to_string())
+                .map_err(|err| err.to_string())?;
+            // On Linux this waits for a password.
+            tauri::async_runtime::spawn_blocking(move || install_package(&update, &package))
+                .await
+                .map_err(|err| err.to_string())?
         })
     }
 
     fn restart(&self) {
         self.app.restart();
     }
+}
+
+fn install_package(update: &tauri_plugin_updater::Update, package: &[u8]) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    if crate::rpm::is_how_prism_was_installed() {
+        return crate::rpm::install(package);
+    }
+    update.install(package).map_err(|err| err.to_string())
 }
 
 pub struct Updates<R: Runtime> {

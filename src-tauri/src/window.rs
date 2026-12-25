@@ -10,6 +10,7 @@ use serde::Deserialize;
 use tauri::plugin::TauriPlugin;
 use tauri::window::Color;
 use tauri::{AppHandle, Manager, Runtime, Theme, WebviewWindow};
+use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 pub(crate) const MAIN_WINDOW: &str = "main";
 
@@ -19,13 +20,21 @@ const SHOW_DEADLINE: Duration = Duration::from_secs(3);
 /// arrives first.
 pub struct InitialShow {
     shown: AtomicBool,
+    in_front: AtomicBool,
 }
 
 impl InitialShow {
     pub fn new() -> Self {
         Self {
             shown: AtomicBool::new(false),
+            in_front: AtomicBool::new(false),
         }
+    }
+
+    /// Shows the window in front of the others. Windows leaves it behind them
+    /// when an installer starts PRism, as it does after an update.
+    pub fn in_front(&self) {
+        self.in_front.store(true, Ordering::SeqCst);
     }
 
     pub fn is_shown(&self) -> bool {
@@ -41,6 +50,11 @@ impl InitialShow {
         }
         if let Err(err) = window.show() {
             tracing::warn!(%err, "couldn't show the main window");
+        }
+        if self.in_front.load(Ordering::SeqCst)
+            && let Err(err) = window.set_focus()
+        {
+            tracing::warn!(%err, "couldn't focus the main window");
         }
     }
 }
@@ -137,8 +151,7 @@ pub fn set_theme<R: Runtime>(
 
 /// The window-state plugin saves size, position and maximised state. It must
 /// not restore visibility, because the window is shown once the page is ready.
-pub fn state_flags() -> tauri_plugin_window_state::StateFlags {
-    use tauri_plugin_window_state::StateFlags;
+pub fn state_flags() -> StateFlags {
     StateFlags::all() & !StateFlags::VISIBLE
 }
 
@@ -148,13 +161,31 @@ pub fn state_plugin<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
+/// Saves the window's size and place now. The plugin does that when PRism
+/// exits, but the updater ends the process on Windows without such an exit.
+///
+/// It runs on the main thread, because the plugin holds a lock while it asks
+/// the window for its place, and takes the same lock there on every move.
+pub fn save_state<R: Runtime>(app: &AppHandle<R>) {
+    let (done, saved) = std::sync::mpsc::channel();
+    let handle = app.clone();
+    let asked = app.run_on_main_thread(move || {
+        if let Err(err) = handle.save_window_state(state_flags()) {
+            tracing::warn!(%err, "couldn't save the window's place");
+        }
+        let _ = done.send(());
+    });
+    if asked.is_ok() {
+        let _ = saved.recv();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
     use serde_json::json;
     use tauri::test::mock_app;
-    use tauri_plugin_window_state::StateFlags;
 
     use super::*;
 

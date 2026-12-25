@@ -119,7 +119,7 @@ To remove it, use its package name: `sudo apt remove p-rism`.
 sudo dnf install ./PRism-X.Y.Z-1.x86_64.rpm
 ```
 
-None of these commands shows a warning.
+`dnf` warns that it skipped its OpenPGP check, because PRism's package has no such signature.
 
 ## First launch
 
