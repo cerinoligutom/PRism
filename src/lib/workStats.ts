@@ -205,7 +205,7 @@ function changeAmount(
     return { amount, from: `${formatNumber(previous)}%` };
   }
   return {
-    amount: durationParts(difference).main,
+    amount: durationText(difference),
     from: durationText(previous),
   };
 }

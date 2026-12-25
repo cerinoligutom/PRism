@@ -197,6 +197,17 @@ describe("workTiles", () => {
     expect(tiles[2]?.change?.label).toBe("down 1 point from 51%");
   });
 
+  it("gives the change of a time in both units, so that it adds up", () => {
+    const tiles = workTiles(
+      stats(
+        { first_review_seconds: 4 * 3600 + 17 * 60 },
+        { first_review_seconds: 1 * 3600 + 21 * 60 },
+      ),
+      true,
+    );
+    expect(tiles[4]?.change?.label).toBe("up 2h 56m from 1h 21m");
+  });
+
   it("keeps fewer merged or reviewed out of the warning colour", () => {
     const tiles = workTiles(
       stats({ merged: 10, reviewed: 41 }, { merged: 18, reviewed: 44 }),
