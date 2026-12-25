@@ -82,8 +82,51 @@ impl<R: Runtime> UpdateService for PluginUpdates<R> {
     }
 
     fn restart(&self) {
+        #[cfg(target_os = "macos")]
+        restart_in_front(&self.app);
         self.app.restart();
     }
+}
+
+/// Starts the installed version and ends this one. Tauri's own restart does that
+/// in the background, and macOS then leaves the window behind the others.
+///
+/// Returns only when it couldn't, so that Tauri's restart can take over.
+#[cfg(target_os = "macos")]
+fn restart_in_front<R: Runtime>(app: &AppHandle<R>) {
+    use tauri::Manager;
+
+    let Ok(program) = tauri::process::current_binary(&app.env()) else {
+        return;
+    };
+    let Some(bundle) = bundle_of(&program) else {
+        return;
+    };
+    window::save_state(app);
+    let started = std::process::Command::new("/usr/bin/open")
+        .arg("-n")
+        .arg(bundle)
+        .output();
+    match started {
+        Ok(output) if output.status.success() => {
+            app.cleanup_before_exit();
+            std::process::exit(0);
+        }
+        Ok(output) => {
+            let reason = String::from_utf8_lossy(&output.stderr);
+            tracing::warn!(reason = reason.trim(), "couldn't start the new version");
+        }
+        Err(err) => tracing::warn!(%err, "couldn't start the new version"),
+    }
+}
+
+/// `PRism.app` for `PRism.app/Contents/MacOS/prism`.
+#[cfg(target_os = "macos")]
+fn bundle_of(program: &std::path::Path) -> Option<&std::path::Path> {
+    program
+        .ancestors()
+        .nth(3)
+        .filter(|path| path.extension().is_some_and(|extension| extension == "app"))
 }
 
 fn install_package(update: &tauri_plugin_updater::Update, package: &[u8]) -> Result<(), String> {
@@ -495,5 +538,24 @@ mod tests {
         ));
 
         assert_eq!(updates.install().await.unwrap_err(), CommandError::Internal);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_bundle_is_found_only_for_an_installed_app() {
+        for (program, bundle) in [
+            (
+                "/Applications/PRism.app/Contents/MacOS/prism",
+                Some("/Applications/PRism.app"),
+            ),
+            ("/code/PRism/src-tauri/target/debug/prism", None),
+            ("/prism", None),
+        ] {
+            assert_eq!(
+                bundle_of(std::path::Path::new(program)),
+                bundle.map(std::path::Path::new),
+                "{program}"
+            );
+        }
     }
 }

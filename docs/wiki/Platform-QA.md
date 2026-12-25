@@ -106,7 +106,7 @@ Tested on the latest two major macOS versions. Test both Apple Silicon and Intel
 - [ ] Drag PRism into Applications. It copies into Applications without an error.
 - [ ] Launch the fresh copy. macOS doesn't open it, because PRism isn't signed with an Apple Developer ID. Choose **Open Anyway** in **System Settings -> Privacy & Security** and confirm. The window opens.
 - [ ] Run `xattr -d com.apple.quarantine /Applications/PRism.app` on a fresh copy and launch it. The warning doesn't appear.
-- [ ] Install an update with **Install and restart**. PRism restarts in the new version. Write down whether macOS warned again.
+- [ ] Move the window, open one of another app, then install an update with **Install and restart**. PRism restarts in the new version, in the same place and in front of the other windows. Write down whether macOS warned again.
 
 ### Keychain
 
