@@ -50,6 +50,8 @@ mod links;
 mod logging;
 mod navigation;
 mod notifications;
+#[cfg(target_os = "macos")]
+mod relaunch;
 #[cfg(target_os = "linux")]
 mod rpm;
 mod startup;
