@@ -109,7 +109,10 @@ const write = (path: string, data: string | Buffer) => writeFileSync(resolve(ROO
 
 write("src-tauri/icons/icon.icns", icns());
 write("src-tauri/icons/icon.ico", ico());
-// For Linux, as large as Ubuntu's own square icons. Its dock takes 48, its app grid 64.
+// For Linux, as large as Ubuntu's own square icons. Its dock takes 48 and its app
+// grid 64. Only the .deb and the .rpm have those two, through their "files" in
+// tauri.conf.json: an AppImage would take one of them as its own picture, which
+// is what file managers show, and not the sharper 128.
 for (const [name, size] of [["32x32", 32], ["48x48", 48], ["64x64", 64], ["128x128", 128], ["128x128@2x", 256], ["icon", 512]] as const) {
   write(`src-tauri/icons/${name}.png`, png(icon(size, size / 16)));
 }
