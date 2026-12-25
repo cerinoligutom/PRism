@@ -63,6 +63,7 @@
         "installerHooks": "installer/setup.nsh"
       },
       "wix": {
+        "version": "2.0.0",
         "bannerPath": "installer/msi-header.bmp",
         "dialogImagePath": "installer/msi-side.bmp"
       }
