@@ -4,6 +4,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { describe, expect, it } from "vitest";
 
 import type { HistoryStatus, WorkSpan } from "@/api/types";
+import { DAY, formatDay, nowSeconds } from "@/lib/format";
 import { workSpan } from "@/lib/workSpan";
 import HistoryNotice from "./HistoryNotice.vue";
 
@@ -93,10 +94,32 @@ describe("HistoryNotice", () => {
     await button?.trigger("click");
     expect(wrapper.emitted("retry")).toHaveLength(1);
 
-    const suppressed = await mountNotice([status({ problem: "offline" })], {
+    const suppressed = await mountNotice([status({ problem: "offline", known_since: 0 })], {
       suppressProblem: true,
     });
     expect(suppressed.text()).toBe("");
+  });
+
+  it("still says that some are missing with a banner above", async () => {
+    const wrapper = await mountNotice([status({ problem: "signed_out" })], {
+      suppressProblem: true,
+    });
+    expect(wrapper.text()).toBe("Some of your past pull requests are missing.");
+    expect(wrapper.findAll("a, button")).toHaveLength(0);
+
+    const nothing = await mountNotice([status({ problem: "signed_out" })], {
+      suppressProblem: true,
+      hasNumbers: false,
+    });
+    expect(nothing.text()).toBe("");
+  });
+
+  it("says from when on none are missing", async () => {
+    const known_since = nowSeconds() - DAY;
+    const wrapper = await mountNotice([status({ problem: "offline", known_since })]);
+    expect(wrapper.text()).toContain(
+      `You're offline, so some of your pull requests from before ${formatDay(known_since)} are missing.`,
+    );
   });
 
   it("links to the accounts settings when signed out", async () => {

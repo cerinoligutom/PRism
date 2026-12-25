@@ -47,6 +47,8 @@ const failed = computed(
     historyProblem(work.statuses, accounts.selectedId) !== null &&
     !historyProgress(work.statuses, accounts.selectedId).loading,
 );
+/** Something is missing in this time and on its way. */
+const waiting = computed(() => !work.covered && !failed.value);
 
 function onRange(value: string): void {
   if (isWorkRange(value)) work.setRange(value);
@@ -87,8 +89,8 @@ onBeforeUnmount(() => {
       <div
         v-if="work.shown !== null"
         class="stats__body"
-        :class="{ 'stats__body--waiting': !work.covered }"
-        :aria-busy="work.covered ? undefined : 'true'"
+        :class="{ 'stats__body--waiting': waiting }"
+        :aria-busy="waiting ? 'true' : undefined"
       >
         <PRismEmpty
           v-if="nothing && work.covered"

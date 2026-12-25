@@ -5,7 +5,7 @@ import type { HistoryStatus, SyncProblem, WorkSpan } from "@/api/types";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismCallout from "@/components/ui/PRismCallout.vue";
 import PRismProgress from "@/components/ui/PRismProgress.vue";
-import { formatNumber } from "@/lib/format";
+import { formatDay, formatNumber } from "@/lib/format";
 import { SYNC_PROBLEMS } from "@/lib/syncProblems";
 import {
   historyCompared,
@@ -46,20 +46,29 @@ const problem = computed(() => historyProblem(props.statuses, props.accountId));
 const showLoading = computed(
   () => progress.value.loading && !historyCompared(since.value, props.span),
 );
+const covered = computed(() => historyCovered(since.value, props.span));
+/** The banner above has the reason, but not that numbers are missing here. */
 const showProblem = computed(
   () =>
     !progress.value.loading &&
     problem.value !== null &&
-    !props.suppressProblem,
+    (!props.suppressProblem || (props.hasNumbers && !covered.value)),
 );
 const look = computed(() =>
   problem.value === null ? null : SYNC_PROBLEMS[problem.value],
 );
-const problemEffect = computed(() => {
-  if (historyCovered(since.value, props.span)) return "these numbers may be out of date";
-  return props.hasNumbers
-    ? "some of your past pull requests are missing"
-    : "your past pull requests couldn't be loaded";
+const missing = computed(() =>
+  since.value === null
+    ? "of your past pull requests are missing"
+    : `of your pull requests from before ${formatDay(since.value)} are missing`,
+);
+const problemText = computed(() => {
+  if (problem.value === null) return "";
+  if (props.suppressProblem) return `Some ${missing.value}.`;
+  const reason = PROBLEM_REASONS[problem.value];
+  if (covered.value) return `${reason}, so these numbers may be out of date.`;
+  if (props.hasNumbers) return `${reason}, so some ${missing.value}.`;
+  return `${reason}, so your past pull requests couldn't be loaded.`;
 });
 const loadingText = computed(() => {
   if (progress.value.total > 0) {
@@ -82,11 +91,11 @@ const loadingText = computed(() => {
   <PRismCallout
     v-else-if="showProblem && problem !== null && look !== null"
     class="history-notice"
-    :variant="look.tone"
-    :icon="look.icon"
+    :variant="props.suppressProblem ? 'info' : look.tone"
+    :icon="props.suppressProblem ? undefined : look.icon"
   >
-    {{ PROBLEM_REASONS[problem] }}, so {{ problemEffect }}.
-    <template #actions>
+    {{ problemText }}
+    <template v-if="!props.suppressProblem" #actions>
       <PRismButton v-if="problem === 'signed_out'" size="sm" to="/settings/accounts">
         Sign in again
       </PRismButton>

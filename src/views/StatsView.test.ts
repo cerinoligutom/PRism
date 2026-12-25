@@ -356,6 +356,16 @@ describe("StatsView", () => {
     });
     expect(banner.wrapper.text()).toContain("You're offline.");
     expect(banner.wrapper.text()).not.toContain("You're offline, so");
+    expect(banner.wrapper.text()).toContain("Some of your past pull requests are missing.");
+  });
+
+  it("does not dim what it has when loading the rest failed", async () => {
+    const { wrapper } = await setup({
+      statuses: [history({ known_since: null, problem: "offline" })],
+    });
+    const body = wrapper.get(".stats__body");
+    expect(body.classes()).not.toContain("stats__body--waiting");
+    expect(body.attributes("aria-busy")).toBeUndefined();
   });
 
   it("shows the empty state with the time buttons still there", async () => {
