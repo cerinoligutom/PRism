@@ -45,11 +45,10 @@ describe("versions", () => {
   });
 
   it.each(PLACES)("changes nothing else in $file for $name", (place) => {
+    const current = readPlace(text("package.json"), PLACES[0]!);
     const before = text(place.file);
     const there = writePlace(before, place, "3.4.5-alpha.6");
-    const line = (all: string): string[] => all.split("\n");
-    const changed = line(there).filter((each, index) => each !== line(before)[index]);
-    expect(changed).toHaveLength(1);
+    expect(writePlace(there, place, current)).toBe(before);
   });
 
   it("says which place is missing", () => {
