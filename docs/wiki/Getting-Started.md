@@ -103,7 +103,7 @@ The installers land under `src-tauri/target/release/bundle/`. The files for the 
 
 On macOS, Finder arranges the window of the disk image, so macOS asks the first time whether your terminal may control Finder. `CI=true pnpm tauri:build` leaves that step out, for when nobody is there to answer. The disk image then opens as a plain folder.
 
-The logo is in `src/lib/logo.ts`. The window draws it from there, and `pnpm artwork` draws everything else that shows it: the app icons in `src-tauri/icons/`, the pictures of the installers in `src-tauri/installer/`, and the README's logo in `docs/design/`. Run it after changing the logo, or a colour or a text in those pictures, and commit what it writes.
+The logo is in `src/lib/logo.ts`. The window draws it from there, and `pnpm artwork` draws everything else that shows it: the app icons in `src-tauri/icons/`, the pictures of the installers in `src-tauri/installer/`, and the logo by itself in `docs/design/`, as SVG for the README and as PNG for places that don't take an SVG. Run it after changing the logo, or a colour or a text in those pictures, and commit what it writes.
 
 ## Your data
 
