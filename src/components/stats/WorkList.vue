@@ -268,7 +268,7 @@ watch(
           @click="onClick(row.item, $event)"
           @auxclick="onAuxClick(row.item, $event)"
         >
-          <PRismTooltip v-bind="stateTip(stateKind(row.item))" side="left" :as-child="true">
+          <PRismTooltip v-bind="stateTip(stateKind(row.item))" :as-child="true">
             <PRismState :kind="stateKind(row.item)" />
           </PRismTooltip>
           <span class="work-list__title">

@@ -76,7 +76,6 @@ const itemLabel = computed(() => {
   >
     <PRismTooltip
       v-bind="DOT_TIP"
-      side="left"
       :disabled="!hovered || props.item.state !== 'new'"
       :as-child="true"
     >
@@ -88,7 +87,6 @@ const itemLabel = computed(() => {
     </PRismTooltip>
     <PRismTooltip
       v-bind="askTip(props.item.ask.kind, props.item.state)"
-      side="left"
       :disabled="!hovered"
       :as-child="true"
     >

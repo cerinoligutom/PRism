@@ -146,7 +146,6 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     await open.trigger("mouseenter");
     expect(tooltipOf(open, ".thread-line__icon")).toMatchObject({
       text: "Open: it waits for someone else.",
-      side: "left",
       disabled: false,
     });
     expect(tooltipOf(open, ".thread-line__count")).toMatchObject({ text: "2 comments", disabled: false });
@@ -459,7 +458,6 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     for (const outcome of outcomes) {
       expect(tooltipOf(line(outcome), ".check-sign")).toMatchObject({
         ...checkTip(outcome),
-        side: "left",
         disabled: false,
       });
     }

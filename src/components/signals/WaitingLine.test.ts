@@ -59,7 +59,6 @@ describe("WaitingLine", () => {
     const wrapper = mount(WaitingLine, { props: { row, now: NOW, active } });
     expect(tooltipOf(wrapper, ".waiting__hourglass")).toMatchObject({
       ...WAITING_TIP,
-      side: "left",
       disabled: !active,
     });
   });

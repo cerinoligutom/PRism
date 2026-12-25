@@ -19,7 +19,7 @@ const SIGNS: Record<CheckOutcome, CheckState | "skipped"> = {
 </script>
 
 <template>
-  <PRismTooltip v-bind="checkTip(props.outcome)" side="left" :as-child="true">
+  <PRismTooltip v-bind="checkTip(props.outcome)" :as-child="true">
     <PRismCheckSign :state="SIGNS[props.outcome]" :size="14" />
   </PRismTooltip>
 </template>

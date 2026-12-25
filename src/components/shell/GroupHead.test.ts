@@ -81,10 +81,7 @@ describe("GroupHead", () => {
         explanation: "You were asked to review.",
       },
     });
-    expect(tooltipOf(wrapper, ".section-icon")).toMatchObject({
-      text: "You were asked to review.",
-      side: "left",
-    });
+    expect(tooltipOf(wrapper, ".section-icon")).toMatchObject({ text: "You were asked to review." });
     await wrapper.get(".section-icon").trigger("click");
     expect(wrapper.emitted("toggle")).toEqual([[]]);
   });

@@ -68,12 +68,7 @@ const failingText = computed(() => `${formatNumber(props.failing)} failing`);
       >
         <ChevronRight v-if="isFolded" class="icon icon--sm" aria-hidden="true" />
         <ChevronDown v-else class="icon icon--sm" aria-hidden="true" />
-        <PRismTooltip
-          v-if="props.section !== undefined"
-          :text="props.explanation"
-          side="left"
-          :as-child="true"
-        >
+        <PRismTooltip v-if="props.section !== undefined" :text="props.explanation" :as-child="true">
           <SectionIcon :section="props.section" />
         </PRismTooltip>
         <span class="group-head__name">{{ props.title }}</span>

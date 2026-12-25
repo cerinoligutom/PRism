@@ -11,7 +11,7 @@ import PRismStanding from "./PRismStanding.vue";
 
 const NOW = 1_000_000;
 
-function mountStanding(row: Parameters<typeof makeTestRow>[0], props: { size?: "row" | "pane"; active?: boolean; tipSide?: "top" | "left" } = {}) {
+function mountStanding(row: Parameters<typeof makeTestRow>[0], props: { size?: "row" | "pane"; active?: boolean } = {}) {
   return mount(PRismStanding, { props: { standing: standing(makeTestRow(row), NOW), now: NOW, ...props } });
 }
 
@@ -51,14 +51,6 @@ describe("PRismStanding", () => {
       props: { standing: standing(row, NOW), now: NOW, active: true },
     });
     expect(tooltipOf(wrapper, ".standing")).toMatchObject({ ...standingTip(standing(row, NOW)) });
-  });
-
-  it.each([
-    { tipSide: undefined, side: "top" },
-    { tipSide: "left" as const, side: "left" },
-  ])("puts its tooltip to the $side", ({ tipSide, side }) => {
-    const wrapper = mountStanding({}, { active: true, tipSide });
-    expect(tooltipOf(wrapper, ".standing").side).toBe(side);
   });
 
   it("has its tooltip only when active", () => {

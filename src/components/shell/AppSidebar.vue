@@ -158,7 +158,7 @@ function onAccountChange(value: string): void {
         >
           <Inbox class="icon" aria-hidden="true" />
           <span>Inbox</span>
-          <PRismTooltip v-if="newCount > 0" v-bind="newCountTip(newCount)" side="right" :as-child="true">
+          <PRismTooltip v-if="newCount > 0" v-bind="newCountTip(newCount)" :as-child="true">
             <span class="new-count sidebar__new">{{ formatNumber(newCount) }}</span>
           </PRismTooltip>
         </RouterLink>

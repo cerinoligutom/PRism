@@ -213,7 +213,6 @@ describe("WorkList", () => {
     expect(rows[3]?.get(".state").attributes("aria-label")).toBe("Draft");
     expect(tooltipOf(wrapper, ".work-list__row .state")).toMatchObject({
       ...stateTip("merged"),
-      side: "left",
     });
     expect(tooltipOf(wrapper, ".work-list__row .lines")).toMatchObject({
       text: "20 lines added, 10 removed",

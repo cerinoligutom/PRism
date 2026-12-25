@@ -800,7 +800,6 @@ describe("PullRequestPane conversations", () => {
     expect(text).toContain("emeka asked you to review");
     expect(tooltipOf(wrapper, ".ask-card .ask-mark")).toMatchObject({
       ...askTip("review_requested", asks[0]?.is_new === true ? "new" : "seen"),
-      side: "left",
       disabled: false,
     });
     expect(text).toContain("You haven't submitted your review");

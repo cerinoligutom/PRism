@@ -23,7 +23,7 @@ const text = computed(() => waitingText(props.row));
 
 <template>
   <div v-if="text !== null" class="waiting" :class="{ 'waiting--wrap': props.wrap }">
-    <PRismTooltip v-bind="WAITING_TIP" side="left" :disabled="!props.active" :as-child="true">
+    <PRismTooltip v-bind="WAITING_TIP" :disabled="!props.active" :as-child="true">
       <WaitingSign class="waiting__hourglass" />
     </PRismTooltip>
     <div class="waiting__body">

@@ -245,6 +245,7 @@ PRism's UI is layered, lowest to highest:
 
 - **Every icon explains itself.** An icon, a bar or a face has a tooltip that says what it means, unless its words are right beside it, as in the navigation. What it says comes from `src/lib/tips.ts`, which takes it from the guide.
 - **Always use `PRismTooltip`** for tooltip affordances. Don't use the browser-native `:title` HTML attribute — scoped CSS doesn't propagate across the tooltip portal, browser styling is OS-dependent, and `:title` double-renders alongside any sibling `PRismTooltip` (the OS tooltip appears after ~2s in addition to the styled chip). The `:title` attribute is acceptable only when a screen reader needs the cue AND no visual tooltip is desired; no surface in PRism falls into that bucket.
+- **A tooltip opens above what it explains**, below it where there's no room, and stays inside the window. `PRismTooltip` sees to that, so don't give one a side of its own. It lies over other things, such as the title of the row, so the mouse goes through it and it closes as soon as the mouse leaves its icon.
 - **Don't use `cursor: help`** (the question-mark cursor) to advertise a tooltip. It promises an interaction that doesn't exist (no click target). The tooltip itself is the hover affordance.
 
 ### CSS and styling

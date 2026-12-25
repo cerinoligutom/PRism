@@ -145,15 +145,10 @@ function onFocusOut(event: FocusEvent): void {
     @click="onRowClick"
     @auxclick.middle="onRowAuxClick"
   >
-    <PRismTooltip
-      v-bind="DOT_TIP"
-      side="left"
-      :disabled="!active || !props.row.is_new"
-      :as-child="true"
-    >
+    <PRismTooltip v-bind="DOT_TIP" :disabled="!active || !props.row.is_new" :as-child="true">
       <span class="row__dot" :class="{ 'new-dot': props.row.is_new }" aria-hidden="true"></span>
     </PRismTooltip>
-    <PRismTooltip v-bind="stateTip(kind)" side="left" :disabled="!active" :as-child="true">
+    <PRismTooltip v-bind="stateTip(kind)" :disabled="!active" :as-child="true">
       <PRismState class="row__state" :kind="kind" />
     </PRismTooltip>
 
@@ -189,12 +184,7 @@ function onFocusOut(event: FocusEvent): void {
       </div>
       <div class="row__meta">
         <span class="row__standing">
-          <PRismStanding
-            :standing="state"
-            :now="props.now"
-            :active="active"
-            :tip-side="props.compact ? 'top' : 'left'"
-          />
+          <PRismStanding :standing="state" :now="props.now" :active="active" />
         </span>
         <span class="row__meta__parts">
           <span class="row__meta__part row__meta__repo">

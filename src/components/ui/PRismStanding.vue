@@ -13,10 +13,8 @@ const props = withDefaults(
     size?: "row" | "pane";
     /** Has its tooltip. Rows turn it on under the pointer only. */
     active?: boolean;
-    /** To the left it leaves a title above the label uncovered. */
-    tipSide?: "top" | "left";
   }>(),
-  { size: "row", active: false, tipSide: "top" },
+  { size: "row", active: false },
 );
 
 const label = computed(() => standingText(props.standing));
@@ -26,12 +24,7 @@ const time = computed<string | null>(() =>
 </script>
 
 <template>
-  <PRismTooltip
-    v-bind="standingTip(props.standing)"
-    :side="props.tipSide"
-    :disabled="!props.active"
-    :as-child="true"
-  >
+  <PRismTooltip v-bind="standingTip(props.standing)" :disabled="!props.active" :as-child="true">
     <span
       class="standing"
       :class="[

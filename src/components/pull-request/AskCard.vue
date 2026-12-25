@@ -41,7 +41,6 @@ const props = withDefaults(
       <PRismTooltip
         v-if="props.kind !== undefined"
         v-bind="askTip(props.kind, props.look)"
-        side="left"
         :as-child="true"
       >
         <AskMark :kind="props.kind" :look="props.look" :size="22" />

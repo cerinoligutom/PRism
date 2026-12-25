@@ -44,7 +44,7 @@ const lastAt = computed<number | null>(
     @mouseleave="onMouseleave"
     @click="emit('toggle')"
   >
-    <PRismTooltip v-bind="threadTip(thread)" side="left" :disabled="!hovered" :as-child="true">
+    <PRismTooltip v-bind="threadTip(thread)" :disabled="!hovered" :as-child="true">
       <CircleDot v-if="isOpen" class="thread-line__icon thread-line__icon--open" aria-hidden="true" />
       <Check v-else class="thread-line__icon thread-line__icon--done" aria-hidden="true" />
     </PRismTooltip>

@@ -10,7 +10,6 @@ import {
 
 import PRismTipText from "@/components/ui/PRismTipText.vue";
 
-type TooltipSide = "top" | "right" | "bottom" | "left";
 type TooltipAlign = "start" | "center" | "end";
 
 interface Props {
@@ -19,19 +18,18 @@ interface Props {
   title?: string;
   /** Below the text, and smaller. */
   note?: string;
-  side?: TooltipSide;
   align?: TooltipAlign;
-  sideOffset?: number;
-  delayDuration?: number;
   asChild?: boolean;
   disabled?: boolean;
 }
 
+const DELAY_MS = 200;
+/** How far it is from its icon, and at least from the edges of the window. */
+const GAP = 6;
+const EDGE = 8;
+
 const props = withDefaults(defineProps<Props>(), {
-  side: "top",
   align: "center",
-  sideOffset: 6,
-  delayDuration: 200,
   asChild: false,
   disabled: false,
 });
@@ -41,8 +39,8 @@ const props = withDefaults(defineProps<Props>(), {
   <slot v-if="props.disabled" />
   <TooltipProvider
     v-else
-    :delay-duration="props.delayDuration"
-    :disable-hoverable-content="false"
+    :delay-duration="DELAY_MS"
+    disable-hoverable-content
     ignore-non-keyboard-focus
   >
     <TooltipRoot>
@@ -52,10 +50,10 @@ const props = withDefaults(defineProps<Props>(), {
       <TooltipPortal>
         <TooltipContent
           class="prism-tooltip__content"
-          :class="{ 'prism-tooltip__content--left': props.side === 'left' }"
-          :side="props.side"
+          side="top"
           :align="props.align"
-          :side-offset="props.sideOffset"
+          :side-offset="GAP"
+          :collision-padding="EDGE"
         >
           <slot name="content">
             <PRismTipText
@@ -81,6 +79,15 @@ const props = withDefaults(defineProps<Props>(), {
   to need scoping.
 -->
 <style>
+/*
+  It lies over what's above its icon, often something to click, so the mouse
+  goes through it. Reka switches that back on inline in an open popover.
+*/
+[data-reka-popper-content-wrapper]:has(> .prism-tooltip__content),
+.prism-tooltip__content {
+  pointer-events: none !important;
+}
+
 .prism-tooltip__content {
   background: var(--bg-3);
   color: var(--text);
@@ -93,11 +100,6 @@ const props = withDefaults(defineProps<Props>(), {
   max-width: 260px;
   box-shadow: var(--shadow-2);
   z-index: 80;
-}
-
-/* Fits between the icons at the start of a row and the edge of the window. */
-.prism-tooltip__content--left {
-  max-width: 220px;
 }
 
 .prism-tooltip__arrow {

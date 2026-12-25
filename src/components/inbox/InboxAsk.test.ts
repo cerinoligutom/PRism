@@ -68,11 +68,7 @@ describe("InboxAsk", () => {
         active: true,
       },
     });
-    expect(tooltipOf(wrapper, ".ask-mark")).toMatchObject({
-      ...askTip("mention", look),
-      side: "left",
-      disabled: false,
-    });
+    expect(tooltipOf(wrapper, ".ask-mark")).toMatchObject({ ...askTip("mention", look), disabled: false });
   });
 
   it("mounts the tooltips of the icon, the path and the time only when the row is active", () => {

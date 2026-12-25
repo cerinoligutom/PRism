@@ -104,12 +104,10 @@ describe("ActivityRow", () => {
     await wrapper.trigger("mouseenter");
     expect(tooltipOf(wrapper, ".item__mark")).toMatchObject({
       ...askTip("mention", state),
-      side: "left",
       disabled: false,
     });
     expect(tooltipOf(wrapper, ".item__dot")).toMatchObject({
       ...DOT_TIP,
-      side: "left",
       disabled: state !== "new",
     });
     await wrapper.trigger("mouseleave");

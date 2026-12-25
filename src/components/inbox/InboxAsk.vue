@@ -62,12 +62,7 @@ function onAuxClick(event: MouseEvent): void {
     @click="onClick"
     @auxclick.middle="onAuxClick"
   >
-    <PRismTooltip
-      v-bind="askTip(props.ask.kind, look)"
-      side="left"
-      :disabled="!props.active"
-      :as-child="true"
-    >
+    <PRismTooltip v-bind="askTip(props.ask.kind, look)" :disabled="!props.active" :as-child="true">
       <AskMark class="ask__mark" :kind="props.ask.kind" :look="look" />
     </PRismTooltip>
     <PRismAvatar

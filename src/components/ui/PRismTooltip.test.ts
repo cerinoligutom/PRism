@@ -55,13 +55,15 @@ describe("PRismTooltip", () => {
       expect(content.textContent).toContain("Help");
     });
 
-    it.each([
-      { side: "left", isNarrow: true },
-      { side: "right", isNarrow: false },
-      { side: "top", isNarrow: false },
-    ])("is narrower only to the left of a row's icons (side: $side)", async ({ side, isNarrow }) => {
-      const content = await open({ text: "Help", side });
-      expect(content.classList.contains("prism-tooltip__content--left")).toBe(isNarrow);
+    it("opens above what it explains", async () => {
+      const content = await open({ text: "Help" });
+      expect(content.getAttribute("data-side")).toBe("top");
+    });
+
+    it("closes as soon as the pointer leaves, because it lies over the line above", async () => {
+      await open({ text: "Help" });
+      await wrapper.get("i").trigger("pointerleave");
+      expect(document.body.querySelector(".prism-tooltip__content")).toBeNull();
     });
 
     it("shows a title and a note around the text", async () => {

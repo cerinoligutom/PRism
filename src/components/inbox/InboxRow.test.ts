@@ -432,25 +432,12 @@ describe("InboxRow", () => {
   it("explains the dot, the state and the lines on hover", async () => {
     const wrapper = mountRow(sampleRow({ is_new: true, additions: 847, deletions: 203 }));
     await wrapper.get("article").trigger("mouseenter");
-    expect(tooltipOf(wrapper, ".row__dot")).toMatchObject({ ...DOT_TIP, side: "left", disabled: false });
-    expect(tooltipOf(wrapper, ".row__state")).toMatchObject({
-      ...stateTip("open"),
-      side: "left",
-      disabled: false,
-    });
+    expect(tooltipOf(wrapper, ".row__dot")).toMatchObject({ ...DOT_TIP, disabled: false });
+    expect(tooltipOf(wrapper, ".row__state")).toMatchObject({ ...stateTip("open"), disabled: false });
     expect(tooltipOf(wrapper, ".lines")).toMatchObject({
       text: "847 lines added, 203 removed",
       disabled: false,
     });
-  });
-
-  it.each([
-    { compact: false, side: "left" },
-    { compact: true, side: "top" },
-  ])("keeps the title readable beside the label's tooltip (compact: $compact)", async ({ compact, side }) => {
-    const wrapper = mountRow(sampleRow(), { compact });
-    await wrapper.get("article").trigger("mouseenter");
-    expect(tooltipOf(wrapper, ".standing")).toMatchObject({ side, disabled: false });
   });
 
   it("has no tooltip where the dot would be when nothing is new", async () => {

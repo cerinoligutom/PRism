@@ -160,10 +160,7 @@ describe("AppSidebar", () => {
     const inboxLink = wrapper.get('a[href="/"]');
     expect(inboxLink.text()).toContain("Inbox");
     expect(inboxLink.get(".sidebar__new").text()).toBe("1");
-    expect(tooltipOf(inboxLink, ".sidebar__new")).toMatchObject({
-      text: "1 pull request has something new",
-      side: "right",
-    });
+    expect(tooltipOf(inboxLink, ".sidebar__new")).toMatchObject({ text: "1 pull request has something new" });
     expect(inboxLink.classes()).toContain("sidebar__link--active");
 
     const authored = wrapper.get('a[href="/list/authored"]');
