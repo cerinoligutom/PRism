@@ -118,6 +118,6 @@ describe("keyId", () => {
   });
 
   it("refuses what is no key", () => {
-    expect(() => keyId("REPLACE_WITH_GENERATED_PUBLIC_KEY")).toThrow("not a key or a signature");
+    expect(() => keyId("REPLACE_WITH_GENERATED_PUBLIC_KEY")).toThrow("is no key and no signature");
   });
 });

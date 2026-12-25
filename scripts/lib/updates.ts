@@ -85,6 +85,6 @@ export function offer(release: Release, signatures: ReadonlyMap<string, string>)
 export function keyId(text: string): string {
   const line = Buffer.from(text, "base64").toString("utf8").split("\n")[1] ?? "";
   const id = Buffer.from(line, "base64").subarray(2, 10);
-  if (id.length !== 8) throw new Error("not a key or a signature");
+  if (id.length !== 8) throw new Error(`"${text.slice(0, 40)}" is no key and no signature`);
   return id.toString("hex");
 }
