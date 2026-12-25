@@ -79,7 +79,7 @@
         }
       }
     },
-    "shortDescription": "Cross-platform desktop dashboard for managing GitHub pull requests.",
+    "shortDescription": "See which GitHub pull requests need you, why, and where.",
     "longDescription": "PRism watches every pull request you care about, across repositories, organisations and GitHub accounts, and shows where you are needed. It only reads: everything you change, you change on GitHub."
   },
   "plugins": {

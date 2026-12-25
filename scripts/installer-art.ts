@@ -54,7 +54,7 @@ const night = (x: number, y: number, radius: number) =>
   `<radialGradient id="night" cx="${x}" cy="${y}" r="${radius}" gradientUnits="userSpaceOnUse">${NIGHT.map((colour, i) => `<stop offset="${i / 2}" stop-color="${colour}"/>`).join("")}</radialGradient>`;
 
 const blur = (id: string, amount: number) =>
-  `<filter id="${id}" filterUnits="userSpaceOnUse" x="-100" y="-100" width="860" height="600"><feGaussianBlur stdDeviation="${amount}"/></filter>`;
+  `<filter id="${id}" filterUnits="userSpaceOnUse" x="-100" y="-100" width="860" height="600" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${amount}"/></filter>`;
 
 const fade = (id: string, from: number, to: number, stops: readonly (readonly [number, number])[]) =>
   `<linearGradient id="${id}" x1="${from}" x2="${to}" y1="0" y2="0" gradientUnits="userSpaceOnUse">${stops.map(([offset, opacity]) => `<stop offset="${offset}" stop-color="#fff" stop-opacity="${opacity}"/>`).join("")}</linearGradient>`;
@@ -92,23 +92,24 @@ ${name(DMG.appPosition)}${name(folder)}
 </g>`);
 }
 
-/** The left side of the first and last page on Windows. */
+// setup.exe drops pixels to make a picture smaller, which turns sharp edges
+// into steps. Slightly soft ones stay smooth.
+const soft = (body: string) => `<defs>${blur("soft", 0.45)}</defs><g filter="url(#soft)">${body}</g>`;
+
+/** The left side of the first and last page on Windows, 164 wide and drawn past its edges. */
 function side(height: number): string {
   const y = height / 2;
   const exit: Point = [88, y + 2];
   const top: Point = [176, y - 62];
   const bottom: Point = [176, y + 74];
-  return `<defs>${night(92, y, 210)}${blur("wide", 10)}${blur("near", 1)}${blur("glow", 3.5)}${fade("in", 0, 44, [[0, 0.15], [1, 1]])}
-<clipPath id="side"><rect width="164" height="${height}"/></clipPath></defs>
-<g clip-path="url(#side)">
-<rect width="164" height="${height}" fill="url(#night)"/>
+  return `<defs>${night(92, y, 210)}${blur("wide", 10)}${blur("near", 1)}${blur("glow", 3.5)}${fade("in", 0, 44, [[0, 0.15], [1, 1]])}</defs>
+<rect x="-10" y="-10" width="184" height="${height + 20}" fill="url(#night)"/>
 <g filter="url(#wide)" opacity="0.55">${fan(exit, top, bottom)}</g>
 <g filter="url(#near)" opacity="0.32">${fan(exit, top, bottom)}</g>
 <g stroke-width="3.5" stroke-linecap="round">${rays(exit, top, bottom)}</g>
 <rect x="-4" y="${y - 5}" width="50" height="10" fill="url(#in)" opacity="0.55" filter="url(#glow)"/>
 <rect x="-4" y="${y - 1.75}" width="50" height="3.5" fill="url(#in)"/>
-<path d="M70 ${y - 56}L122 ${y + 40}H18Z" fill="#fff" fill-opacity="0.05" stroke="#fff" stroke-width="6" stroke-linejoin="round"/>
-</g>`;
+<path d="M70 ${y - 56}L122 ${y + 40}H18Z" fill="#fff" fill-opacity="0.05" stroke="#fff" stroke-width="6" stroke-linejoin="round"/>`;
 }
 
 /** The logo as it is on a white page, `size` wide at `x`, `y`. */
@@ -198,9 +199,11 @@ try {
   };
 
   save("disk-image.png", withDensity(render(diskImage(), 2).asPng(), 2));
-  bitmap("setup-side.bmp", picture(164, 314, side(314)), 2);
+  // setup.exe stretches it to 191x362 at 100% and to 272x603 at 150%. This is
+  // halfway between the two shapes.
+  bitmap("setup-side.bmp", picture(164, 334, soft(side(334))), 2);
   // The last page of the .msi has a box in the grey of Windows, so all of it is.
-  bitmap("msi-side.bmp", picture(493, 312, `<rect width="493" height="312" fill="#f0f0f0"/>${side(312)}`), 2);
+  bitmap("msi-side.bmp", picture(493, 312, `<rect width="493" height="312" fill="#f0f0f0"/><svg width="164" height="312">${side(312)}</svg>`), 2);
   bitmap("msi-header.bmp", picture(493, 58, logo(443, 12, 34)), 2);
 } finally {
   rmSync(fonts, { recursive: true });
