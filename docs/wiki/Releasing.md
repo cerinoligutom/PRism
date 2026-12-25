@@ -1,45 +1,35 @@
 # Releasing
 
-How a PRism release gets cut. The first release is 2.0.0: run `prepare-release.yml` with `version` set to `2.0.0`.
+How a PRism release gets cut, from the version number to the update that people are offered. A pre-release such as `2.0.0-alpha.1` takes the same way and is how a version gets tried first; see [Pre-releases](#pre-releases).
 
 ## One-time setup (before the first release)
 
 These steps happen once per repository. Do them before cutting the first release.
 
-### 1. Generate the Tauri updater keypair
+### 1. Make the signing key
 
-The updater key signs every installer so the auto-update plugin can verify downloads. It is separate from OS code signing, which PRism doesn't use.
+Every update is signed with PRism's own key, and an installed PRism takes no other. That's separate from OS code signing, which PRism doesn't use. The owner makes the key:
 
 ```bash
 pnpm tauri signer generate -w ~/.tauri/prism-updater.key
+gh secret set TAURI_SIGNING_PRIVATE_KEY --repo cerinoligutom/PRism < ~/.tauri/prism-updater.key
+gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo cerinoligutom/PRism
 ```
 
-Capture both halves:
+The first command asks for a new password, and the last one for the same password. The public half is in `~/.tauri/prism-updater.key.pub`. It goes into `src-tauri/tauri.conf.json` as `plugins.updater.pubkey`, in a pull request with a title such as `chore(tauri): updater pubkey`. A release needs no other secrets.
 
-- **Private key** -> GitHub repository secret `TAURI_SIGNING_PRIVATE_KEY`.
-- **Password** -> GitHub repository secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
-- **Public key** -> commit into `src-tauri/tauri.conf.json` under `plugins.updater.pubkey`, replacing the `"REPLACE_WITH_GENERATED_PUBLIC_KEY"` placeholder. Open a small PR for this; a Conventional Commit title such as `chore(tauri): updater pubkey` fits.
+Keep `~/.tauri/prism-updater.key` and the password in a password manager. Without them, nobody's PRism can be updated any more, and everyone has to install it by hand again.
 
-Keep the local copy of the private key safe. Losing it means cutting a new keypair, which invalidates auto-update for anyone already on the old key; they'll need to reinstall from a fresh download. Rotating it means running `pnpm tauri signer generate` again, updating both secrets, and shipping a release whose `pubkey` matches the new private key.
+To replace the key while you still have the old one, release one version that holds the new public key and is signed with the old one, and change the two secrets after that. The last job of `release.yml` complains about that one version, because its files are signed with another key than the one it holds. Publish it all the same.
 
-### 2. Configure GitHub Pages
+### 2. Change two settings on GitHub
 
-The updater manifest (`latest.json`) ships from the `gh-pages` branch via `.github/workflows/update-manifest.yml`.
+Both are set for the official repository, so this is for a fork:
 
-- Repo Settings -> Pages -> **Source: Deploy from a branch**, **Branch: `gh-pages`**, **Root (`/`)**.
+- **Settings -> Actions -> General -> Allow GitHub Actions to create and approve pull requests**: on. `prepare-release.yml` opens the release PR.
+- **Settings -> Pages -> Source**: **GitHub Actions**. PRism looks for updates there. GitHub then creates the environment `github-pages`, where only `main` may publish. Add the tag rule `v*` under **Settings -> Environments -> github-pages -> Deployment branches and tags**, because `update-lists.yml` runs at the tag of the release.
 
-The workflow creates the `gh-pages` branch on its first run. If the branch doesn't exist yet, run the workflow once after the first release, set Pages to serve it, and confirm <https://cerinoligutom.github.io/PRism/latest.json> is reachable before announcing the release. That URL is the updater's endpoint in `src-tauri/tauri.conf.json`.
-
-### 3. Confirm the required secrets
-
-Repo Settings -> Secrets and variables -> Actions. Confirm:
-
-- `TAURI_SIGNING_PRIVATE_KEY`
-- `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
-
-No other secrets are needed for the release build. The installers are unsigned at the OS level on macOS and Windows.
-
-### 4. Register the OAuth app
+### 3. Register the OAuth app
 
 People sign in to GitHub through an OAuth app that belongs to the project. The official one is registered to `cerinoligutom` and its client ID is in the code, so follow these steps only for a fork, or to replace the app if it's ever deleted:
 
@@ -61,42 +51,40 @@ Walk [Platform-QA](Platform-QA) on macOS, Windows, and Linux before tagging.
 
 GitHub Actions UI -> `Prepare release` workflow -> **Run workflow**:
 
-- `bump`: `patch`, `minor` or `major`. Ignored when `version` is set.
-- `version`: override `X.Y.Z` without a leading `v`. For the first release, set `2.0.0`.
+- `bump`: `patch`, `minor` or `major`, counted from the last release. Pre-releases don't count. Ignored when `version` is set.
+- `version`: override `X.Y.Z`, or `X.Y.Z-alpha.N` for a pre-release, without a leading `v`. The first release needs it, because there's nothing to count from: set `2.0.0`.
 - `dry_run`: preview the composed notes in the workflow summary without opening a PR.
 
-The workflow runs `pnpm bump-version` to sync `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and the `prism` and `prism-core` entries in `src-tauri/Cargo.lock`. It then runs `pnpm stamp-changelog` to promote `[Unreleased]` to `[vX.Y.Z] - YYYY-MM-DD`, with a fresh empty `[Unreleased]` above. If the version files already have the target version, `bump-version` changes nothing; the changelog still changes, so the PR still has a commit.
+The workflow runs `pnpm bump-version` to write the version into `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and the `prism` and `prism-core` entries in `src-tauri/Cargo.lock`. Two more values in `tauri.conf.json` follow from it: the version of the `.msi`, because Windows Installer only takes numbers and `2.0.0-alpha.1` has to be `2.0.0.1` there, and the list where this PRism looks for updates. It then runs `pnpm stamp-changelog` to promote `[Unreleased]` to `[vX.Y.Z] - YYYY-MM-DD`, with a fresh empty `[Unreleased]` above. For a pre-release, the changelog stays as it is.
 
-The workflow opens a PR titled `chore(release): vX.Y.Z` on `release/vX.Y.Z` with:
-
-- The version files and `src-tauri/Cargo.lock` bumped when they don't already have the version, and `CHANGELOG.md` promoted.
-- The PR body holding the composed notes from squashed PR titles since the last `v*` tag, grouped by Conventional Commit type: Breaking, Added, Fixed, Changed, Documentation and Misc.
+The workflow opens a PR titled `chore(release): vX.Y.Z` on `release/vX.Y.Z` with those changes. Its body holds the composed notes from squashed PR titles since the last `v*` tag, grouped by Conventional Commit type: Breaking, Added, Fixed, Changed, Documentation and Misc. The notes of a release go back to the release before it, over the pre-releases in between.
 
 It refuses to run if the `vX.Y.Z` tag or the `release/vX.Y.Z` branch already exists.
 
 ### 3. Review the release PR
 
+Choose **Approve workflows to run** in the box at the end of the PR. Until then no check starts, because GitHub asks for that when a workflow opened the PR.
+
 Check:
 
 - The correct version in `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.lock` (run `pnpm check-version`).
-- The changelog reads as you want users to see it. Edit the file directly in the PR if needed; the workflow only seeded the first draft.
+- The changelog reads as you want users to see it. Its section becomes the notes of the release on GitHub, and what PRism shows under "What's new". Edit the file directly in the PR if needed; the workflow only seeded the first draft.
 - No surprises in the diff.
 
-Squash-merge to `main`. Then `tag-on-release-merge.yml` runs on the push:
+Squash-merge to `main` and leave the title as it is. Then `tag-on-release-merge.yml` runs on the push:
 
-- It matches when the head commit's subject is `chore(release): vX.Y.Z` (optionally with GitHub's `(#NNN)` squash-merge suffix), `CHANGELOG.md` changed, and the version in `package.json` is that `X.Y.Z`.
-- It pushes an annotated `vX.Y.Z` tag at the merge commit. If the tag already exists, the run fails.
-- If the subject and `CHANGELOG.md` match but `package.json` has a different version, the run fails with an error naming both versions. Fix the version in the release PR before merging.
+- It checks that the commit is called `chore(release): vX.Y.Z`, with the version in `package.json`, and fails with both in the error otherwise. GitHub's `(#NNN)` behind the title doesn't matter.
+- It pushes an annotated `vX.Y.Z` tag at the merge commit and starts `release.yml` for it. It has to start it, because GitHub doesn't start workflows for a tag that a workflow pushed.
 
 ### 4. Wait for `release.yml` to produce the draft release
 
-The tag push triggers `release.yml`, which builds a four-platform matrix:
+`release.yml` creates a **draft** GitHub Release at the new tag, with the changelog's section as its notes, and builds for four platforms at once:
 
-- `macos-latest`, twice: once for Intel and once for Apple Silicon -> `.dmg` + `.app`.
-- `windows-latest` -> `.msi`.
-- `ubuntu-24.04` -> `.AppImage` + `.deb`.
+- `macos-latest`, twice: once for Intel and once for Apple Silicon -> `.dmg`, and `.app.tar.gz` for updates.
+- `windows-latest` -> the setup `.exe` and the `.msi`.
+- `ubuntu-24.04` -> `.AppImage`, `.deb` and `.rpm`.
 
-All artefacts are signed by the Tauri updater key and uploaded to a **draft** GitHub Release at the new tag. Wait for the workflow to complete.
+Next to each file is its signature, `.sig`. The last job, **Check the updates**, makes sure that every kind of installation has its file, and that all of them are signed with the key in `tauri.conf.json`. Wait for it.
 
 ### 5. Review the draft release
 
@@ -109,42 +97,66 @@ Open the draft in the GitHub UI and:
 
 ### 6. Click Publish
 
-Publishing the draft fires the `release: published` event, which triggers `update-manifest.yml`. That workflow:
+Publishing the draft starts `update-lists.yml`. It reads all published releases, writes the lists where PRism looks for updates, and puts them on GitHub Pages:
 
-- Downloads the `.sig` files from the release and copies the signatures into the manifest verbatim. It signs nothing of its own and needs no new secrets.
-- Composes `latest.json` with `version`, `pub_date`, and `platforms.{darwin-aarch64, darwin-x86_64, windows-x86_64, linux-x86_64}` entries pointing at the release asset URLs.
-- Pushes the manifest to the `gh-pages` branch root.
+- <https://cerinoligutom.github.io/PRism/latest.json> offers the newest release. Releases look here.
+- <https://cerinoligutom.github.io/PRism/prerelease.json> offers the newest version of any kind. Pre-releases look here.
 
-Once that workflow finishes, `https://cerinoligutom.github.io/PRism/latest.json` reflects the new release. Users who turn on **Check for updates automatically** in **Settings -> About and updates** pick it up shortly after start and every 6 hours. Nothing is installed until they choose **Install and restart**.
+A list has an entry for every kind of installation: `darwin-aarch64-app`, `darwin-x86_64-app`, `windows-x86_64-nsis`, `windows-x86_64-msi`, `linux-x86_64-appimage`, `linux-x86_64-deb` and `linux-x86_64-rpm`. So an update is always the same kind of file that was installed. There are no entries for a system alone, such as `linux-x86_64`, because those would give a `.deb` installation an AppImage.
+
+GitHub Pages can take ten minutes to show a new list. People who turn on **Check for updates automatically** in **Settings -> About and updates** are offered it shortly after start and every 6 hours. Nothing is installed until they choose **Install and restart**.
+
+## Pre-releases
+
+A pre-release is a version to try before everyone gets it. Run `prepare-release.yml` with `version` set to `X.Y.Z-alpha.N`; everything after that is the same. What's different:
+
+- GitHub marks it as a pre-release, and its notes are what's under `[Unreleased]` at that moment.
+- People who run a release are never offered it. People who run a pre-release are offered the next one, and then the release.
+- The first one has to be installed by hand.
 
 ## Smoke-testing the updater end-to-end
 
-Once a real release has shipped, verify the update path works:
+Two pre-releases are enough to see the whole way:
 
-1. Install the published binary on a fresh machine (or move the local app data folder aside).
-2. Open PRism, sign in, then go to **Settings -> About and updates** and turn **Check for updates automatically** on.
-3. Cut a small follow-up release (for example `vX.Y.(Z+1)` with a one-line CHANGELOG entry).
-4. Choose **Check now** in **Settings -> About and updates**. The update callout appears with "PRism X.Y.Z is available. Installing it restarts PRism."
-5. Choose **Install and restart**. PRism restarts into the new version. The About section shows the new version and the build it was made from.
+1. Publish a pre-release and install it from the releases page on each system. Try the setup `.exe` and the `.msi` on Windows, and the `.deb`, the `.rpm` and the AppImage on Linux: each is updated in its own way.
+2. Open PRism, sign in, and publish the next pre-release.
+3. Choose **Check now** in **Settings -> About and updates**. It says "PRism X.Y.Z is available. Installing it restarts PRism."
+4. Choose **Install and restart**. PRism restarts into the new version and shows what's new in it. **About and updates** shows the new version and the build it was made from. For a `.deb` or `.rpm`, the system asks for your password first.
 
-If the check fails, the panel shows the reason. The most likely causes are a signature mismatch (a rotated keypair without rebuilding) or a manifest 404 (Pages not pointing at `gh-pages` yet).
+If the check or the update fails, the reason is in [PRism's log](Getting-Started#troubleshooting). The most likely ones are a list that isn't on GitHub Pages yet, or a signature by another key.
 
 ## When things go wrong
+
+### The build didn't start after the merge
+
+`tag-on-release-merge.yml` failed in that case. Run it again with "Re-run failed jobs"; it doesn't mind if the tag is there already. Or start the build yourself:
+
+```bash
+gh workflow run release.yml --ref vX.Y.Z
+```
 
 ### A platform leg failed in `release.yml`
 
 The matrix uses `fail-fast: false`, so the other platforms still upload. Investigate the failed job, push a fix to `main`, then either:
 
-- **Re-run the failed leg only**: Actions UI -> the failed workflow run -> "Re-run failed jobs". The fix needs to be a no-op for the already-uploaded artefacts (for example the failed leg's local toolchain issue, not a code bug).
-- **Delete the draft and re-tag**: `gh release delete vX.Y.Z`, then `git tag -d vX.Y.Z && git push origin :refs/tags/vX.Y.Z`, then trigger `prepare-release.yml` again. Cleaner when the failure was a real code bug that needed a follow-up commit.
+- **Re-run the failed leg only**: Actions UI -> the failed workflow run -> "Re-run failed jobs". It uploads to the same draft. The fix needs to be a no-op for the already-uploaded artefacts (for example the failed leg's local toolchain issue, not a code bug).
+- **Release the next version instead**: delete the draft with `gh release delete vX.Y.Z --cleanup-tag` and trigger `prepare-release.yml` with a higher version. Cleaner when the failure was a real code bug that needed a follow-up commit.
 
-### Manifest workflow failed after publish
+### The last job of `release.yml` failed
 
-`update-manifest.yml` runs after Publish. If it fails (most commonly a missing `.sig` file because `bundle.createUpdaterArtifacts: true` was accidentally removed from `tauri.conf.json`), the published release is fine but the updater manifest is stale. Fix the underlying issue, then re-run the workflow: Actions UI -> `Update manifest` -> the failed run -> "Re-run all jobs".
+It names what's missing, or which files another key signed. Don't publish the draft. A missing file means that a leg didn't upload everything: run the failed leg again. Another key means that the secrets and `pubkey` in `tauri.conf.json` don't belong together: fix that and release the next version.
+
+### The lists are wrong after publishing
+
+The release itself is fine, but PRism doesn't offer it. See what `update-lists.yml` says in the Actions UI, fix it, and run it again. It always writes both lists from the releases as they are:
+
+```bash
+gh workflow run update-lists.yml
+```
 
 ### Need to pull a release
 
-`gh release delete vX.Y.Z --cleanup-tag` removes both the release and the tag. Users already on that version stay on it (the updater won't downgrade them); the manifest at `gh-pages` continues serving whatever was last published.
+`gh release delete vX.Y.Z --cleanup-tag` removes both the release and the tag. Run `update-lists.yml` afterwards, and the lists offer the newest version that's left. People who have the pulled version already stay on it until a higher one is out, because PRism never goes back.
 
 ## Outstanding follow-ups
 

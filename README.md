@@ -63,6 +63,8 @@ PRism works with github.com only.
 
 Grab the installer for your OS from the [Releases page](https://github.com/cerinoligutom/PRism/releases/latest). PRism is unsigned at the OS level: the binaries are signed with Tauri's updater key so updates can be verified, but there's no Apple Developer ID and no Windows code-signing certificate. Expect a one-time click-through per release on macOS and Windows. Linux launches without a warning.
 
+You only need this page once. PRism updates itself, and keeps the kind of installation you picked: **Settings -> About and updates -> Check now**.
+
 ### macOS (Intel and Apple Silicon)
 
 1. Download the matching `.dmg` from the latest release:
@@ -82,15 +84,17 @@ macOS asks again for each version you download.
 
 ### Windows x64
 
-1. Download `PRism_X.Y.Z_x64_en-US.msi` from the latest release.
-2. Double-click the `.msi`. Windows SmartScreen shows **"Windows protected your PC"**.
-3. Click **More info**, then **Run anyway**. The installer then walks you through the standard MSI flow.
+1. Download one of the two installers from the latest release:
+   - **For you alone:** `PRism_X.Y.Z_x64-setup.exe`. It doesn't need an administrator.
+   - **For everyone on the computer:** `PRism_X.Y.Z_x64_en-US.msi`.
+2. Double-click it. Windows SmartScreen shows **"Windows protected your PC"**.
+3. Click **More info**, then **Run anyway**, and follow the installer.
 
 SmartScreen asks again for each version you download.
 
 ### Linux x64
 
-Pick whichever format suits your distro. Both come from the latest release page and need glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40, or later).
+Pick whichever format suits your distro. All of them come from the latest release page and need glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40, or later).
 
 **AppImage** (portable):
 
@@ -109,7 +113,13 @@ You can also open the file in Ubuntu's App Center. It calls the package "Potenti
 
 To remove it, use its package name: `sudo apt remove p-rism`.
 
-Neither command shows a warning.
+**Fedora and others** (`.rpm`):
+
+```bash
+sudo dnf install ./PRism-X.Y.Z-1.x86_64.rpm
+```
+
+`dnf` warns that it skipped its OpenPGP check, because PRism's package has no such signature.
 
 ## First launch
 

@@ -1,203 +1,64 @@
-// Sync the SemVer across package.json, src-tauri/Cargo.toml,
-// src-tauri/tauri.conf.json, and the prism and prism-core packages in
-// src-tauri/Cargo.lock. Each toolchain reads its own file, and CI and
-// orca.yaml use the lock file as it is.
+// Writes PRism's version into every file that holds it, or checks that they
+// agree. Each toolchain reads its own file, and CI and orca.yaml use the lock
+// file as it is. scripts/lib/versions.ts lists the places.
 //
 // Usage:
-//   pnpm bump-version 2.0.0     -> writes 2.0.0 into all five
-//   pnpm check-version          -> CI guard; non-zero exit on drift
+//   pnpm bump-version 2.1.0           -> a release
+//   pnpm bump-version 2.1.0-alpha.1   -> a pre-release, to try it first
+//   pnpm check-version                -> CI guard; non-zero exit on drift
 //
 // Run directly by Node, which strips the types (see the pnpm scripts).
 
-import { readFile, writeFile } from "node:fs/promises";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(HERE, "..");
+import { isVersion, PLACES, readPlace, writePlace } from "./lib/versions.ts";
 
-const PACKAGE_JSON = resolve(ROOT, "package.json");
-const CARGO_TOML = resolve(ROOT, "src-tauri/Cargo.toml");
-const TAURI_CONF = resolve(ROOT, "src-tauri/tauri.conf.json");
-const CARGO_LOCK = resolve(ROOT, "src-tauri/Cargo.lock");
-const LOCK_PACKAGES = ["prism", "prism-core"] as const;
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const FILES = [...new Set(PLACES.map((place) => place.file))];
 
-// Bare SemVer. Pre-release / build metadata stay out until a real rc.N tag
-// forces the conversation; revise SEMVER_RE then.
-const SEMVER_RE = /^\d+\.\d+\.\d+$/;
+const texts = new Map(FILES.map((file) => [file, readFileSync(resolve(ROOT, file), "utf8")]));
 
-interface CliArgs {
-  readonly target: string;
-  readonly check: boolean;
-}
+const textOf = (file: string): string => texts.get(file) ?? "";
 
-function fail(msg: string): never {
-  console.error(`bump-version: ${msg}`);
-  process.exit(2);
-}
-
-function parseArgs(argv: readonly string[]): CliArgs {
-  const tokens = argv.slice(2);
-  const positional = tokens.filter((a) => !a.startsWith("--"));
-  const flags = new Set(tokens.filter((a) => a.startsWith("--")));
-  const check = flags.has("--check");
-  const target = positional[0] ?? "";
-
-  if (check && target !== "") {
-    fail("--check takes no version argument");
+function check(): void {
+  const found = PLACES.map((place) => ({ ...place, there: readPlace(textOf(place.file), place) }));
+  const version = found[0]?.there ?? "";
+  const wrong = found.filter((place) => place.there !== place.value(version));
+  if (wrong.length === 0) {
+    console.log(`bump-version: every file is at ${version}`);
+    return;
   }
-  if (!check && !SEMVER_RE.test(target)) {
-    fail("usage: bump-version.ts <X.Y.Z>  |  bump-version.ts --check");
+  console.error(`bump-version: package.json is at ${version}, but`);
+  for (const place of wrong) {
+    console.error(`  ${place.name} has ${place.there} instead of ${place.value(version)}`);
   }
-  return { target, check };
+  process.exitCode = 1;
 }
 
-async function readPackageJsonVersion(): Promise<string> {
-  const txt = await readFile(PACKAGE_JSON, "utf8");
-  const json = JSON.parse(txt) as { version?: unknown };
-  if (typeof json.version !== "string") {
-    fail("package.json: version not a string");
-  }
-  return json.version;
-}
-
-async function writePackageJsonVersion(version: string): Promise<boolean> {
-  // String-replace so key order + trailing newline + formatting stay
-  // byte-stable. JSON.stringify would re-flow the whole file.
-  const txt = await readFile(PACKAGE_JSON, "utf8");
-  const replaced = txt.replace(
-    /(^\s*"version"\s*:\s*")[^"]+(")/m,
-    (_match, p1: string, p2: string) => `${p1}${version}${p2}`,
-  );
-  if (replaced === txt) return false;
-  await writeFile(PACKAGE_JSON, replaced, "utf8");
-  return true;
-}
-
-async function readCargoVersion(): Promise<string> {
-  const txt = await readFile(CARGO_TOML, "utf8");
-  // Anchored to a line start so the [package] version doesn't pick up
-  // dependency `version = "..."` lines.
-  const match = txt.match(/^version\s*=\s*"([^"]+)"\s*$/m);
-  if (match === null) fail("Cargo.toml: no top-level version key");
-  return match[1];
-}
-
-async function writeCargoVersion(version: string): Promise<boolean> {
-  const txt = await readFile(CARGO_TOML, "utf8");
-  const replaced = txt.replace(
-    /^(version\s*=\s*")[^"]+(")/m,
-    (_match, p1: string, p2: string) => `${p1}${version}${p2}`,
-  );
-  if (replaced === txt) return false;
-  await writeFile(CARGO_TOML, replaced, "utf8");
-  return true;
-}
-
-async function readTauriConfVersion(): Promise<string> {
-  const txt = await readFile(TAURI_CONF, "utf8");
-  const json = JSON.parse(txt) as { version?: unknown };
-  if (typeof json.version !== "string") {
-    fail("tauri.conf.json: version not a string");
-  }
-  return json.version;
-}
-
-async function writeTauriConfVersion(version: string): Promise<boolean> {
-  const txt = await readFile(TAURI_CONF, "utf8");
-  const replaced = txt.replace(
-    /(^\s*"version"\s*:\s*")[^"]+(")/m,
-    (_match, p1: string, p2: string) => `${p1}${version}${p2}`,
-  );
-  if (replaced === txt) return false;
-  await writeFile(TAURI_CONF, replaced, "utf8");
-  return true;
-}
-
-function lockPackageRe(name: string): RegExp {
-  // The package name is fixed in LOCK_PACKAGES, but escape it anyway.
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(
-    `(\\[\\[package\\]\\]\\nname = "${escaped}"\\nversion = ")([^"]+)(")`,
-    "m",
-  );
-}
-
-function readLockPackageVersion(txt: string, name: string): string {
-  const match = txt.match(lockPackageRe(name));
-  if (match === null) fail(`Cargo.lock: no package ${name}`);
-  return match[2];
-}
-
-async function readCargoLockVersions(): Promise<readonly [string, string]> {
-  const txt = await readFile(CARGO_LOCK, "utf8");
-  return [
-    readLockPackageVersion(txt, LOCK_PACKAGES[0]),
-    readLockPackageVersion(txt, LOCK_PACKAGES[1]),
-  ];
-}
-
-async function writeCargoLockVersions(version: string): Promise<boolean> {
-  const txt = await readFile(CARGO_LOCK, "utf8");
-  let replaced = txt;
-  for (const name of LOCK_PACKAGES) {
-    const re = lockPackageRe(name);
-    if (!re.test(replaced)) fail(`Cargo.lock: no package ${name}`);
-    replaced = replaced.replace(
-      re,
-      (_match, p1: string, _old: string, p2: string) => `${p1}${version}${p2}`,
+function set(version: string): void {
+  const changed = FILES.filter((file) => {
+    const before = textOf(file);
+    const after = PLACES.filter((place) => place.file === file).reduce(
+      (text, place) => writePlace(text, place, version),
+      before,
     );
-  }
-  if (replaced === txt) return false;
-  await writeFile(CARGO_LOCK, replaced, "utf8");
-  return true;
+    if (after === before) return false;
+    writeFileSync(resolve(ROOT, file), after);
+    return true;
+  });
+  const what = changed.length === 0 ? "was there already" : `written to ${changed.join(", ")}`;
+  console.log(`bump-version: ${version} ${what}`);
 }
 
-async function runCheck(): Promise<never> {
-  const [pkg, cargo, tauri, lock] = await Promise.all([
-    readPackageJsonVersion(),
-    readCargoVersion(),
-    readTauriConfVersion(),
-    readCargoLockVersions(),
-  ]);
-  if (pkg === cargo && cargo === tauri && tauri === lock[0] && lock[0] === lock[1]) {
-    console.log(`bump-version: all five at v${pkg}`);
-    process.exit(0);
-  }
-  console.error("bump-version: version drift detected");
-  console.error(`  package.json:                 v${pkg}`);
-  console.error(`  src-tauri/Cargo.toml:         v${cargo}`);
-  console.error(`  src-tauri/tauri.conf.json:    v${tauri}`);
-  console.error(`  src-tauri/Cargo.lock prism:   v${lock[0]}`);
-  console.error(`  src-tauri/Cargo.lock core:    v${lock[1]}`);
-  process.exit(1);
-}
-
-async function runSet(target: string): Promise<never> {
-  const [pkgChanged, cargoChanged, tauriChanged, lockChanged] = await Promise.all([
-    writePackageJsonVersion(target),
-    writeCargoVersion(target),
-    writeTauriConfVersion(target),
-    writeCargoLockVersions(target),
-  ]);
-
-  const changes: string[] = [];
-  if (pkgChanged) changes.push("package.json");
-  if (cargoChanged) changes.push("src-tauri/Cargo.toml");
-  if (tauriChanged) changes.push("src-tauri/tauri.conf.json");
-  if (lockChanged) changes.push("src-tauri/Cargo.lock");
-
-  if (changes.length === 0) {
-    console.log(`bump-version: already at v${target}`);
-    process.exit(0);
-  }
-  console.log(`bump-version: wrote v${target} -> ${changes.join(", ")}`);
-  process.exit(0);
-}
-
-const { target, check } = parseArgs(process.argv);
-if (check) {
-  await runCheck();
+const args = process.argv.slice(2);
+const [version = ""] = args;
+if (args.length === 1 && version === "--check") {
+  check();
+} else if (args.length === 1 && isVersion(version)) {
+  set(version);
 } else {
-  await runSet(target);
+  console.error("usage: bump-version.ts <X.Y.Z | X.Y.Z-alpha.N>  |  bump-version.ts --check");
+  process.exitCode = 2;
 }

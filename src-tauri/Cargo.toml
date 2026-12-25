@@ -60,10 +60,12 @@ rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
 
 # The number on the taskbar icon, sent over the session bus. `default-rt` is
 # zbus's own small runtime, which `zbus::block_on` needs. `crc32fast` computes
-# the object path that launchers expect.
+# the object path that launchers expect. `tempfile` holds an `.rpm` while it's
+# installed.
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "6", default-features = false, features = ["default-rt"] }
 crc32fast = "1.5"
+tempfile = "3"
 
 # Windows and Linux open a `prism://` link by starting a second copy of PRism.
 # This hands the link to the running one instead.

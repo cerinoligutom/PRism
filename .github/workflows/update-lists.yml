@@ -1,0 +1,59 @@
+name: Update lists
+
+run-name: Update lists ${{ github.event.release && format('({0} {1})', github.event.release.tag_name, github.event.action) }}
+
+# Writes the lists where PRism looks for updates, latest.json and
+# prerelease.json, and puts them on GitHub Pages. They always follow from the
+# releases that are published at that moment, so this can run at any time:
+#
+#   gh workflow run update-lists.yml
+#
+# A draft is in no list, so nothing is offered before the maintainer publishes
+# it. scripts/update-lists.ts has the rules.
+
+on:
+  release:
+    types: [published, edited, unpublished, deleted]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-lists
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Write and publish the lists
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pages: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A release event runs at the release's tag, which can have an older script.
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Install Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+
+      - name: Write the lists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/update-lists.ts --out site
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+      - name: Publish them on GitHub Pages
+        id: pages
+        uses: actions/deploy-pages@v5

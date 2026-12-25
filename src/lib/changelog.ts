@@ -2,6 +2,7 @@
 
 import changelogRaw from "../../CHANGELOG.md?raw";
 import { renderMarkdown } from "./markdown";
+import { compareVersions } from "./semver";
 
 export const UNRELEASED_VERSION = "Unreleased";
 
@@ -125,12 +126,12 @@ export function sectionsSince(
   current: string,
 ): ChangelogEntry[] {
   if (lastSeen === null) return [];
-  if (compareSemver(lastSeen, current) >= 0) return [];
+  if (compareVersions(lastSeen, current) >= 0) return [];
 
   const hasCurrent = entries.some(
     (entry) =>
       entry.version !== UNRELEASED_VERSION &&
-      compareSemver(entry.version, current) === 0,
+      compareVersions(entry.version, current) === 0,
   );
   const result: ChangelogEntry[] = [];
   for (const entry of entries) {
@@ -139,8 +140,8 @@ export function sectionsSince(
       continue;
     }
     if (
-      compareSemver(entry.version, lastSeen) > 0 &&
-      compareSemver(entry.version, current) <= 0
+      compareVersions(entry.version, lastSeen) > 0 &&
+      compareVersions(entry.version, current) <= 0
     ) {
       result.push(entry);
     }
@@ -194,24 +195,4 @@ function stripEmptySubsections(body: string): string {
   }
   flushPending();
   return out.join("\n").trim();
-}
-
-/** Compare major.minor.patch; pre-release suffixes are ignored. */
-function compareSemver(a: string, b: string): number {
-  const pa = parseSegments(a);
-  const pb = parseSegments(b);
-  for (let i = 0; i < 3; i += 1) {
-    const av = pa[i] ?? 0;
-    const bv = pb[i] ?? 0;
-    if (av !== bv) return av - bv;
-  }
-  return 0;
-}
-
-function parseSegments(version: string): readonly number[] {
-  const core = version.split(/[-+]/)[0] ?? version;
-  return core.split(".").map((seg) => {
-    const n = Number.parseInt(seg, 10);
-    return Number.isFinite(n) ? n : 0;
-  });
 }

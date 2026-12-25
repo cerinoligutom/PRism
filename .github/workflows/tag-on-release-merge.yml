@@ -1,24 +1,18 @@
 name: Tag on release merge
 
-# Watches pushes to main for a release commit from prepare-release.yml:
-#
-#   - the head commit's subject matches `chore(release): v<X.Y.Z>`, with an
-#     optional ` (#NNN)` squash-merge suffix;
-#   - CHANGELOG.md changed;
-#   - the version in package.json is that X.Y.Z.
-#
-# If the first two hold and package.json has a different version, the run
-# fails with an error. When all three hold, it pushes the vX.Y.Z tag at the
-# merge commit; that tag push starts release.yml.
+# When the pull request of prepare-release.yml is merged, this puts the tag on
+# that commit and starts release.yml, which builds it.
 
 on:
   push:
     branches: [main]
     paths:
-      - 'CHANGELOG.md'
+      # A release changes at least one of these.
+      - CHANGELOG.md
+      - package.json
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: tag-on-release-merge
@@ -26,82 +20,60 @@ concurrency:
 
 jobs:
   tag:
-    name: Detect release merge and push tag
+    name: Push the tag and start the build
+    if: startsWith(github.event.head_commit.message, 'chore(release):')
     runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
     steps:
-      - name: Checkout main with full history
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
+          # With every tag.
           fetch-depth: 0
-          persist-credentials: true
 
-      - name: Detect release commit
-        id: detect
+      - name: Read the version
+        id: version
         run: |
           set -euo pipefail
-
-          SUBJECT="$(git log -1 --pretty=format:'%s' HEAD)"
-          FILES="$(git show --pretty=format: --name-only HEAD | sed '/^$/d')"
-
-          echo "Head subject: ${SUBJECT}"
-          echo "Files touched:"
-          printf '%s\n' "$FILES" | sed '/^$/d;s/^/  - /'
-
-          if ! printf '%s' "$SUBJECT" | grep -Eq '^chore\(release\): v[0-9]+\.[0-9]+\.[0-9]+( \(#[0-9]+\))?$'; then
-            echo 'Head commit subject does not match the release shape; nothing to do.'
-            echo 'match=false' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          EXPECTED="$(printf '%s' "$SUBJECT" | sed -E 's/^chore\(release\): v([0-9]+\.[0-9]+\.[0-9]+)( \(#[0-9]+\))?$/\1/')"
-
-          if ! printf '%s\n' "$FILES" | grep -qx 'CHANGELOG.md'; then
-            echo "::warning::Release commit did not touch CHANGELOG.md. Skipping tag push."
-            echo 'match=false' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          VERSION="$(node -e "process.stdout.write(require('./package.json').version)")"
-          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::package.json version '${VERSION}' is not bare SemVer. Expected ${EXPECTED}."
+          version="$(node -p "require('./package.json').version")"
+          subject="$(git log -1 --format=%s)"
+          # GitHub puts the number of the pull request behind the title.
+          if [ "${subject% (#*)}" != "chore(release): v${version}" ]; then
+            echo "::error::The commit is called '${subject}', but package.json is at ${version}. Nothing was tagged."
             exit 1
           fi
-          if [ "$VERSION" != "$EXPECTED" ]; then
-            echo "::error::Release commit says v${EXPECTED}, but package.json is at v${VERSION}. Update package.json to ${EXPECTED} and merge again."
-            exit 1
-          fi
+          echo "tag=v${version}" >> "$GITHUB_OUTPUT"
 
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
-          echo 'match=true' >> "$GITHUB_OUTPUT"
-
-      - name: Refuse to re-tag an existing version
-        if: ${{ steps.detect.outputs.match == 'true' }}
+      - name: Push the tag
         env:
-          NEXT_TAG: ${{ steps.detect.outputs.tag }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
-          if git rev-parse -q --verify "refs/tags/${NEXT_TAG}" >/dev/null; then
-            echo "::error::tag ${NEXT_TAG} already exists; aborting"
+          # It's there already when this job is run again.
+          tagged="$(git rev-parse -q --verify "refs/tags/${TAG}^{commit}" || true)"
+          if [ -z "$tagged" ]; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git tag -a "$TAG" -m "Release ${TAG}"
+            git push origin "$TAG"
+          elif [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::${TAG} is the tag of another commit, ${tagged}."
             exit 1
           fi
 
-      - name: Configure git author
-        if: ${{ steps.detect.outputs.match == 'true' }}
-        run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-
-      - name: Create and push tag
-        if: ${{ steps.detect.outputs.match == 'true' }}
+      - name: Start the build
         env:
-          NEXT_TAG: ${{ steps.detect.outputs.tag }}
-          NEXT_VERSION: ${{ steps.detect.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
-          set -euo pipefail
-          git tag -a "$NEXT_TAG" -m "Release ${NEXT_TAG}" "$GITHUB_SHA"
-          git push origin "$NEXT_TAG"
-          {
-            echo "Pushed tag **${NEXT_TAG}** at \`${GITHUB_SHA}\`."
-            echo ''
-            echo "Downstream \`release.yml\` will pick this tag up and run the cross-platform build matrix."
-          } >> "$GITHUB_STEP_SUMMARY"
+          # GitHub may need a moment to know the new tag.
+          for pause in 0 5 15 30; do
+            sleep "$pause"
+            if gh workflow run release.yml --ref "$TAG"; then
+              echo "Tagged as **${TAG}**. The Release workflow builds it now." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+          echo "::error::The build didn't start. Start it with: gh workflow run release.yml --ref ${TAG}"
+          exit 1
