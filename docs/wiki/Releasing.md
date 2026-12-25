@@ -123,7 +123,7 @@ Two pre-releases are enough to see the whole way:
 3. Choose **Check now** in **Settings -> About and updates**. It says "PRism X.Y.Z is available. Installing it restarts PRism."
 4. Choose **Install and restart**. PRism restarts into the new version and shows what's new in it. **About and updates** shows the new version and the build it was made from. For a `.deb` or `.rpm`, the system asks for your password first.
 
-If the check fails, the panel shows the reason. The most likely ones are a signature by another key, or a list that isn't on GitHub Pages yet.
+If the check or the update fails, the reason is in [PRism's log](Getting-Started#troubleshooting). The most likely ones are a list that isn't on GitHub Pages yet, or a signature by another key.
 
 ## When things go wrong
 

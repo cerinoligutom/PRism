@@ -24,6 +24,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - `?` lists the keyboard shortcuts.
 - "Open all" is on every group: the sections of the inbox, the repositories of a list, a list without groups, and the archive. The new keys Shift+O and Shift+U do the same for the group you're in.
 - The window comes back where it was, and in the same size.
+- Versions to try early, such as 2.0.0-alpha.1. They offer the next one as an update, and then the release.
 
 ### Changed
 
