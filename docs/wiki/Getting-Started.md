@@ -101,7 +101,9 @@ pnpm tauri:build
 
 The installers land under `src-tauri/target/release/bundle/`. The files for the updater are left out, because they have to be signed with the release key. For the frontend bundle alone, run `pnpm build`; it writes to `dist/`.
 
-On macOS, Finder arranges the window of the disk image, so macOS asks the first time whether your terminal may control Finder. `CI=true pnpm tauri:build` leaves that step out, for when nobody is there to answer.
+On macOS, Finder arranges the window of the disk image, so macOS asks the first time whether your terminal may control Finder. `CI=true pnpm tauri:build` leaves that step out, for when nobody is there to answer. The disk image then opens as a plain folder.
+
+The pictures in the installers are in `src-tauri/installer/`. `scripts/installer-art.ts` draws them, with the logo from `docs/design/`. After changing the logo, a colour or a text in them, run `pnpm installer-art` and commit the pictures.
 
 ## Your data
 

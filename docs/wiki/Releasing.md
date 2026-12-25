@@ -103,6 +103,7 @@ All artefacts are signed by the Tauri updater key and uploaded to a **draft** Gi
 Open the draft in the GitHub UI and:
 
 - Confirm each platform's artefacts are present and named correctly.
+- Open a `.dmg`. The window has PRism's picture, with the app on the left and Applications on the right. If it opens as a plain folder, Finder's part was left out: check `TAURI_BUNDLER_DMG_IGNORE_CI` in `release.yml`.
 - Download at least one artefact per platform and smoke-test that it launches. The [README](https://github.com/cerinoligutom/PRism#install) says how to get past the warnings on macOS and Windows.
 - Edit the release notes body if the composed text needs polish.
 
