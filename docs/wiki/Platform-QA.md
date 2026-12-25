@@ -101,7 +101,8 @@ Tested on the latest two major macOS versions. Test both Apple Silicon and Intel
 
 ### Installing and the warning
 
-- [ ] Mount the `.dmg` and drag PRism into Applications. It copies into Applications without an error.
+- [ ] Mount the `.dmg`. The window shows where to drag the app and what to do at the first start, and both names under the icons can be read in light and dark mode.
+- [ ] Drag PRism into Applications. It copies into Applications without an error.
 - [ ] Launch the fresh copy. macOS doesn't open it, because PRism isn't signed with an Apple Developer ID. Choose **Open Anyway** in **System Settings -> Privacy & Security** and confirm. The window opens.
 - [ ] Run `xattr -d com.apple.quarantine /Applications/PRism.app` on a fresh copy and launch it. The warning doesn't appear.
 - [ ] Install an update with **Install and restart**. PRism restarts in the new version. Write down whether macOS warned again.
@@ -154,6 +155,7 @@ Tested on Windows 10 and Windows 11. Requires the WebView2 runtime; install it i
 ### Installing and the warning
 
 - [ ] Run the `.msi`. Windows SmartScreen shows "Windows protected your PC"; choose **More info** then **Run anyway**, and the installer completes.
+- [ ] Look at the pages of the `.msi` and of the setup `.exe` at 100% and 150% display scaling. Both show PRism's picture with smooth edges, and no text is cut off.
 - [ ] Launch the installed app. WebView2 loads it cleanly and the window opens.
 - [ ] Install an update with **Install and restart**. PRism restarts in the new version. Write down whether SmartScreen warned again.
 
@@ -204,6 +206,7 @@ Tested on the latest Ubuntu LTS and one rolling distribution such as Arch or Fed
 ### Installing
 
 - [ ] Run the `.AppImage` after `chmod +x`, or install the `.deb` with `sudo dpkg -i`. It starts without an OS-level warning.
+- [ ] Open the `.deb` in the App Center or GNOME Software. It says what PRism does. After installing, GNOME Software shows PRism among the installed apps, with its name and icon.
 - [ ] Launch the installed app. The window opens and WebKitGTK loads the UI.
 
 ### Keychain

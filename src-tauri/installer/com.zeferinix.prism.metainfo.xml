@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What the software centres of Linux show about PRism: its name, a description and pictures. -->
+<component type="desktop-application">
+  <id>com.zeferinix.prism</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>PRism</name>
+  <summary>See which GitHub pull requests need you</summary>
+  <developer id="com.zeferinix">
+    <name>Cerino Ligutom III</name>
+  </developer>
+  <description>
+    <p>PRism shows every GitHub pull request you're involved in, and tells you which ones need you, why, and where.</p>
+    <p>It covers several accounts and organisations at once: the conversations that wait for your answer, the reviews you were asked for, failing checks, and how your own pull requests are doing.</p>
+    <p>PRism only reads. Reviews, replies and merges happen on GitHub.</p>
+  </description>
+  <launchable type="desktop-id">PRism.desktop</launchable>
+  <url type="homepage">https://github.com/cerinoligutom/PRism</url>
+  <url type="bugtracker">https://github.com/cerinoligutom/PRism/issues</url>
+  <url type="help">https://github.com/cerinoligutom/PRism/wiki</url>
+  <url type="vcs-browser">https://github.com/cerinoligutom/PRism</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The inbox, with the pull requests that need you on top</caption>
+      <image>https://raw.githubusercontent.com/cerinoligutom/PRism/main/docs/design/inbox-light.webp</image>
+    </screenshot>
+    <screenshot>
+      <caption>The same in dark mode</caption>
+      <image>https://raw.githubusercontent.com/cerinoligutom/PRism/main/docs/design/inbox-dark.webp</image>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1"/>
+</component>
