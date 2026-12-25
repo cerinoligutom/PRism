@@ -61,6 +61,18 @@ describe("changelog parsing", () => {
     ]);
   });
 
+  it.each([
+    ["the next alpha", "2.2.0-alpha.1", "2.2.0-alpha.2", ["2.2.0-alpha.2"]],
+    ["the first alpha", "2.1.0", "2.2.0-alpha.1", ["2.2.0-alpha.1"]],
+    ["the release after its alphas", "2.1.0-alpha.2", "2.1.0", ["2.1.0"]],
+    ["an alpha that is older than what was there", "2.1.0", "2.1.0-alpha.1", []],
+  ])("knows what is new in %s", (_name, lastSeen, current, versions) => {
+    const entries = parseChangelog(RAW, { includeUnreleased: true });
+    expect(sectionsSince(entries, lastSeen, current).map((entry) => entry.version)).toEqual(
+      versions,
+    );
+  });
+
   it("bundles the repository changelog and renders markdown", () => {
     const chunks = fullChangelogEntries();
     expect(chunks.length).toBeGreaterThan(0);
