@@ -45,7 +45,7 @@ const open = ref(false);
         @keydown.escape="open = false"
       >
         <slot name="content" />
-        <PopoverArrow class="prism-popover__arrow" :width="10" :height="5" />
+        <PopoverArrow class="prism-popover__arrow" rounded :width="12" :height="6" />
       </PopoverContent>
     </PopoverPortal>
   </PopoverRoot>
@@ -77,6 +77,8 @@ const open = ref(false);
 }
 
 .prism-popover__arrow {
+  margin-top: -1px;
   fill: var(--bg-3);
+  stroke: var(--border-2);
 }
 </style>

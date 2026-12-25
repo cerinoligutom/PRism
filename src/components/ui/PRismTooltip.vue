@@ -25,7 +25,7 @@ interface Props {
 
 const DELAY_MS = 200;
 /** How far it is from its icon, and at least from the edges of the window. */
-const GAP = 6;
+const GAP = 4;
 const EDGE = 8;
 
 const props = withDefaults(defineProps<Props>(), {
@@ -64,7 +64,7 @@ const props = withDefaults(defineProps<Props>(), {
             />
             <template v-else>{{ props.text }}</template>
           </slot>
-          <TooltipArrow class="prism-tooltip__arrow" :width="10" :height="5" />
+          <TooltipArrow class="prism-tooltip__arrow" rounded :width="12" :height="6" />
         </TooltipContent>
       </TooltipPortal>
     </TooltipRoot>
@@ -102,7 +102,10 @@ const props = withDefaults(defineProps<Props>(), {
   z-index: 80;
 }
 
+/* It interrupts the border it starts at, and its outline keeps it apart from the text below. */
 .prism-tooltip__arrow {
+  margin-top: -1px;
   fill: var(--bg-3);
+  stroke: var(--border-2);
 }
 </style>

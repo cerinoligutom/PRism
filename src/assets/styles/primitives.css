@@ -412,6 +412,8 @@ kbd {
 
   .chip.active { background: Highlight; }
   .progress { outline: 1px solid; }
+  .prism-tooltip__arrow,
+  .prism-popover__arrow { stroke: CanvasText; }
 
   /* A reviewer without a picture loses the disc behind the initials. */
   .face .avatar { outline: 1px solid; outline-offset: -1px; }
