@@ -1,5 +1,5 @@
 // Draws the logo where PRism's window doesn't: the app icons of the three
-// systems, the icon of the browser tab in development, and the README's logo.
+// systems, the icon of the browser tab in development, and the logo by itself.
 //
 // Usage:
 //   pnpm artwork
@@ -117,5 +117,9 @@ for (const [name, size] of [["32x32", 32], ["48x48", 48], ["64x64", 64], ["128x1
   write(`src-tauri/icons/${name}.png`, png(icon(size, size / 16)));
 }
 write("src/assets/icon.svg", icon(32, 0));
-write("docs/design/logo-light.svg", picture(64, logo("#1f2328")));
-write("docs/design/logo-dark.svg", picture(64, logo("#e6edf3")));
+// By itself, for a light and a dark background: the README shows the SVG, and the
+// PNG is for places that don't take an SVG.
+for (const [theme, ink] of [["light", "#1f2328"], ["dark", "#e6edf3"]] as const) {
+  write(`docs/design/logo-${theme}.svg`, picture(64, logo(ink)));
+  write(`docs/design/logo-${theme}.png`, png(picture(1024, `<g transform="scale(16)">${logo(ink)}</g>`)));
+}

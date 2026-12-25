@@ -4,7 +4,7 @@
  * level with the tip and the foot of the prism.
  *
  * `PRismLogo` draws it in the window. Run `pnpm artwork` after a change here:
- * it redraws the app icons, the installers and the README's logo.
+ * it redraws the app icons, the installers and the logo files in `docs/design/`.
  */
 export const LOGO = {
   lineWidth: 4.4,
