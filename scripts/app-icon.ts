@@ -65,9 +65,6 @@ function icon(size: number, margin: number): string {
 
 const png = (svg: string) => new Resvg(svg).render().asPng();
 
-/** The app icon for macOS and Linux, where a tile keeps some distance from the next. */
-const spacedIcon = (size: number) => png(icon(size, Math.round((size * 100) / 1024)));
-
 /** The Windows icon, in every size Windows asks for. The small ones have no room to leave free. */
 function ico(): Buffer {
   const sizes = [16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256];
@@ -99,21 +96,22 @@ function chunk(type: string, data: Buffer): Buffer {
 }
 
 /**
- * The macOS icon. The pictures for 16 and 32 points on a screen without Retina
- * are left out: macOS 27 puts a grey plate behind those two, and none when it
- * makes them from the larger ones.
+ * The macOS icon, with the margin of Apple's own apps. The pictures for 16 and
+ * 32 points on a screen without Retina are left out: macOS 27 puts a grey plate
+ * behind those two, and none when it makes them from the larger ones.
  */
 function icns(): Buffer {
   const sizes = { ic11: 32, ic12: 64, ic07: 128, ic13: 256, ic08: 256, ic14: 512, ic09: 512, ic10: 1024 };
-  return chunk("icns", Buffer.concat(Object.entries(sizes).map(([type, size]) => chunk(type, spacedIcon(size)))));
+  return chunk("icns", Buffer.concat(Object.entries(sizes).map(([type, size]) => chunk(type, png(icon(size, Math.round((size * 100) / 1024)))))));
 }
 
 const write = (path: string, data: string | Buffer) => writeFileSync(resolve(ROOT, path), data);
 
 write("src-tauri/icons/icon.icns", icns());
 write("src-tauri/icons/icon.ico", ico());
-for (const [name, size] of [["32x32", 32], ["128x128", 128], ["128x128@2x", 256], ["icon", 512]] as const) {
-  write(`src-tauri/icons/${name}.png`, spacedIcon(size));
+// For Linux, as large as Ubuntu's own square icons. Its dock takes 48, its app grid 64.
+for (const [name, size] of [["32x32", 32], ["48x48", 48], ["64x64", 64], ["128x128", 128], ["128x128@2x", 256], ["icon", 512]] as const) {
+  write(`src-tauri/icons/${name}.png`, png(icon(size, size / 16)));
 }
 write("src/assets/icon.svg", icon(32, 0));
 write("docs/design/logo-light.svg", picture(64, logo("#1f2328")));
