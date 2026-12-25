@@ -11,6 +11,7 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "jsx": "preserve",
 
     "strict": true,
@@ -30,6 +31,7 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "src/**/*.vue",
+    "scripts/**/*.ts",
     "vite.config.ts"
   ],
   "exclude": ["node_modules", "dist", "src-tauri"]

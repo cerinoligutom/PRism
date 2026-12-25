@@ -16,13 +16,11 @@ import { readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { isPrerelease, isVersion } from "./lib/versions.ts";
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..");
 const CHANGELOG = resolve(ROOT, "CHANGELOG.md");
-
-// Bare SemVer matching scripts/bump-version.ts. Pre-release / build
-// metadata stay out until a real rc.N tag forces the conversation.
-const SEMVER_RE = /^\d+\.\d+\.\d+$/;
 
 // The empty block we insert above the freshly-stamped version. Kept here
 // so the layout stays diff-stable with the seed in CHANGELOG.md.
@@ -52,8 +50,9 @@ function parse_args(argv: readonly string[]): string {
   if (idx === -1 || idx === tokens.length - 1) {
     fail("usage: stamp-changelog.ts --version <X.Y.Z>", 2);
   }
-  const target = tokens[idx + 1];
-  if (!SEMVER_RE.test(target)) {
+  const target = tokens[idx + 1] ?? "";
+  // What's in a pre-release stays under [Unreleased] until the release.
+  if (!isVersion(target) || isPrerelease(target)) {
     fail(`invalid version "${target}": expected X.Y.Z`, 2);
   }
   return target;

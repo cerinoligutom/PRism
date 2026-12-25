@@ -2,38 +2,26 @@ name: Release
 
 run-name: Release ${{ github.ref_name }}
 
-# Triggered by a `vX.Y.Z` tag push from tag-on-release-merge.yml. Builds the
-# cross-platform matrix and uploads each bundle to a draft GitHub Release at
-# `${{ github.ref_name }}`; the maintainer reviews the draft and clicks Publish.
+# Builds PRism for every system at a release tag and puts the files on a draft
+# release, which the maintainer looks at and publishes.
 #
-# Signing:
-# - No Apple Developer ID, no Windows certificate, no SignPath.
-# - macOS bundles are ad-hoc signed by Tauri's bundler, so Gatekeeper warns on
-#   first launch.
-# - Windows .msi is unsigned, so SmartScreen shows a click-through documented
-#   in the README.
-# - Every installer is signed by the Tauri updater key
-#   (TAURI_SIGNING_PRIVATE_KEY + TAURI_SIGNING_PRIVATE_KEY_PASSWORD) so the
-#   updater can verify downloads. This is separate from OS code signing.
+# tag-on-release-merge.yml starts it. The tag alone wouldn't: GitHub starts
+# nothing for a tag that a workflow pushed with its own token. By hand:
 #
-# `fail-fast: false` keeps partial draft uploads available when one platform
-# fails; the maintainer can re-run only the failed leg or rebuild the tag.
+#   gh workflow run release.yml --ref vX.Y.Z
+#
+# Every update is signed with PRism's own key (TAURI_SIGNING_PRIVATE_KEY and its
+# password), and an installed PRism takes no other. That's separate from the
+# signatures macOS and Windows look for. PRism has none of those, so both warn
+# at the first start; the README says how to get past that.
 
 on:
-  push:
-    tags:
-      - 'v*.*.*'
+  workflow_dispatch:
 
-# `contents: write` is the only elevated permission needed: the action
-# creates / updates the draft GitHub Release and attaches artefacts.
-# `actions: read` lets the workflow query its own run metadata.
 permissions:
-  contents: write
-  actions: read
+  contents: read
 
-# One release run per tag at a time. Concurrent runs against the same
-# tag would race on the draft release upload; queueing keeps the draft
-# coherent.
+# One run per tag at a time, so that two never write to the same draft.
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -43,69 +31,73 @@ env:
   RUST_BACKTRACE: short
 
 jobs:
-  release-notes:
-    name: Compose release notes from CHANGELOG.md
+  draft:
+    name: Draft the release
     runs-on: ubuntu-latest
-    # Extracts the `[X.Y.Z]` block matching the tag's version. Falls
-    # back to `[Unreleased]` when the tag's version block isn't
-    # stamped yet (e.g. a `v0.0.0-test` smoke-test tag pushed before
-    # prepare-release.yml ran). Either way, the body comes from the
-    # single CHANGELOG.md source of truth - no regeneration.
+    permissions:
+      contents: write
     outputs:
-      body: ${{ steps.extract.outputs.body }}
+      id: ${{ steps.draft.outputs.id }}
     steps:
+      - name: Stop when this isn't a tag
+        if: github.ref_type != 'tag'
+        run: |
+          echo "::error::${GITHUB_REF_NAME} is a branch. Start this with: gh workflow run release.yml --ref vX.Y.Z"
+          exit 1
+
       - uses: actions/checkout@v7
         with:
           sparse-checkout: CHANGELOG.md
           sparse-checkout-cone-mode: false
 
-      - name: Extract release notes
-        id: extract
-        env:
-          REF_NAME: ${{ github.ref_name }}
+      - name: Take the notes from the changelog
         run: |
           set -euo pipefail
-          # Strip the leading 'v' from the tag to match CHANGELOG headings.
-          version="${REF_NAME#v}"
-          # awk extracts the block from `## [<version>]` to the next
-          # `## [` heading (exclusive). Falls back to `[Unreleased]` if
-          # the version block is missing.
-          body=$(awk -v ver="$version" '
-            $0 ~ "^## \\[" ver "\\]" { capture = 1; next }
-            capture && /^## \[/ { exit }
-            capture { print }
-          ' CHANGELOG.md)
-          if [ -z "$(printf '%s' "$body" | tr -d '[:space:]')" ]; then
-            echo "::notice::No [$version] section in CHANGELOG.md, falling back to [Unreleased]."
-            body=$(awk '
-              /^## \[Unreleased\]/ { capture = 1; next }
-              capture && /^## \[/ { exit }
-              capture { print }
-            ' CHANGELOG.md)
+          # Everything under a version's heading, without the parts that are empty.
+          section() {
+            awk -v heading="## [$1]" '
+              index($0, heading) == 1 { inside = 1; next }
+              /^## / { inside = 0 }
+              !inside { next }
+              /^### / { part = $0; next }
+              !NF { gap = 1; next }
+              any && (gap || part) { print "" }
+              part { print part "\n" }
+              { print; any = 1; part = ""; gap = 0 }
+            ' CHANGELOG.md
+          }
+          section "${GITHUB_REF_NAME#v}" > notes.md
+          # A pre-release has no heading of its own.
+          if [ ! -s notes.md ]; then section Unreleased > notes.md; fi
+
+      - name: Create the draft, or take the one from an earlier run
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ contains(github.ref_name, '-') }}
+        run: |
+          set -euo pipefail
+          releases="repos/${GITHUB_REPOSITORY}/releases"
+          # A draft can't be asked for by its tag. It's only in the list of all releases.
+          found="$(gh api "${releases}?per_page=100" --paginate --jq '.[] | select(.tag_name == env.TAG) | "\(.id) \(.draft)"')"
+          read -r id draft <<< "$found"
+          if [ -z "$id" ]; then
+            id="$(gh api "$releases" -f tag_name="$TAG" -f name="Release ${TAG}" -F body=@notes.md \
+              -F draft=true -F prerelease="$PRERELEASE" --jq .id)"
+          elif [ "$draft" != true ]; then
+            echo "::error::${TAG} is published already, and its files are in use. Release a new version instead."
+            exit 1
           fi
-          # Trim leading / trailing blank lines.
-          body=$(printf '%s' "$body" | awk '
-            NF { found = 1 }
-            found { lines[++n] = $0 }
-            END {
-              # Trim trailing blanks.
-              while (n > 0 && lines[n] ~ /^[[:space:]]*$/) n--
-              for (i = 1; i <= n; i++) print lines[i]
-            }
-          ')
-          # Multi-line output via heredoc delimiter (random EOF token).
-          delim="EOF_$(openssl rand -hex 8)"
-          {
-            echo "body<<$delim"
-            echo "$body"
-            echo "$delim"
-          } >> "$GITHUB_OUTPUT"
+          echo "id=${id}" >> "$GITHUB_OUTPUT"
 
   build:
     name: Build ${{ matrix.label }}
-    needs: release-notes
-    # `fail-fast: false` so one platform tripping doesn't abort the
-    # others - partial drafts are still a useful review surface.
+    needs: draft
+    permissions:
+      contents: write
+    # One system failing doesn't stop the others. "Re-run failed jobs" builds it
+    # again for the same draft.
     strategy:
       fail-fast: false
       matrix:
@@ -187,11 +179,28 @@ jobs:
           # icons in the disk image whenever it runs in CI.
           TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: Release ${{ github.ref_name }}
-          releaseBody: ${{ needs.release-notes.outputs.body }}
-          # Keep the release as a draft for the maintainer to review and
-          # publish by hand.
-          releaseDraft: true
-          prerelease: false
+          releaseId: ${{ needs.draft.outputs.id }}
           args: ${{ matrix.tauri-args }}
+          # update-lists.yml writes the lists of updates, when the release is published.
+          uploadUpdaterJson: 'false'
+
+  check:
+    name: Check the updates
+    needs: [draft, build]
+    runs-on: ubuntu-latest
+    permissions:
+      # Only someone who may write sees a draft.
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+
+      - name: Every kind of installation has its update, signed with PRism's key
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ needs.draft.outputs.id }}
+        run: node scripts/update-lists.ts --check "$RELEASE"

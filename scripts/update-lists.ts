@@ -1,6 +1,6 @@
 // Writes the lists that PRism reads to find its updates, from the releases on
 // GitHub: latest.json for everyone and prerelease.json for people who run a
-// pre-release. update-manifest.yml puts them on GitHub Pages.
+// pre-release. update-lists.yml puts them on GitHub Pages.
 //
 // Usage, with `gh` signed in or GH_TOKEN set:
 //   node scripts/update-lists.ts --out <folder>   -> writes both lists
