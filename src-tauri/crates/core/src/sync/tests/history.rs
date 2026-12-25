@@ -736,8 +736,8 @@ async fn statuses_are_in_account_order_and_keep_the_old_problem_while_loading() 
     h.outlet.take();
     sync.load_history(h.base - 1_000);
     wait_for(|| status_of(&sync, ada.id).problem == Some(SyncProblem::Unexpected)).await;
-    wait_history_done(&sync).await;
-    assert_eq!(status_of(&sync, ben.id).known_since, Some(h.base - 1_000));
+    // Both load at the same time, so this one may not have started yet.
+    wait_for(|| status_of(&sync, ben.id).known_since == Some(h.base - 1_000)).await;
 
     *fake_ada.fail_past_list.lock().unwrap() = None;
     h.outlet.take();
