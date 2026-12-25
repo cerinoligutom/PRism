@@ -56,6 +56,34 @@ describe("useRowHover", () => {
     expect(moves[0]).toMatchObject({ clientX: 30, clientY: 40, pointerType: "mouse" });
   });
 
+  it("gives way to the next row when the browser doesn't say that the mouse left", async () => {
+    const first = mount(TestRow, { attachTo: document.body });
+    const second = mount(TestRow, { attachTo: document.body });
+    await first.trigger("mouseenter", { clientX: 30, clientY: 40 });
+    await second.trigger("mouseenter", { clientX: 30, clientY: 40 });
+    expect(first.find(".with-tooltip").exists()).toBe(false);
+    expect(second.find(".with-tooltip").exists()).toBe(true);
+  });
+
+  it("ends as soon as the mouse is over something else", async () => {
+    const wrapper = mount(TestRow, { attachTo: document.body });
+    await wrapper.trigger("mouseenter", { clientX: 30, clientY: 40 });
+    await wrapper.get("i").trigger("mouseover");
+    expect(wrapper.find(".with-tooltip").exists()).toBe(true);
+    document.body.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    await nextTick();
+    expect(wrapper.find(".with-tooltip").exists()).toBe(false);
+  });
+
+  it("repeats the move once, also when the browser reports the row again", async () => {
+    const wrapper = mount(TestRow, { attachTo: document.body });
+    moveTo(5, 5);
+    await wrapper.trigger("mouseenter", { clientX: 30, clientY: 40 });
+    await wrapper.trigger("mouseenter", { clientX: 30, clientY: 40 });
+    await nextTick();
+    expect(moves).toHaveLength(1);
+  });
+
   it("stays quiet when the list scrolled under a mouse that didn't move", async () => {
     const wrapper = mount(TestRow, { attachTo: document.body });
     moveTo(30, 40);
