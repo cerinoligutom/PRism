@@ -3122,7 +3122,7 @@ checksum = "925383efa346730478fb4838dbe9137d2a47675ad789c546d150a6e1dd4ab31c"
 
 [[package]]
 name = "prism"
-version = "2.0.0-alpha.1"
+version = "2.0.0-alpha.2"
 dependencies = [
  "crc32fast",
  "prism-core",
@@ -3148,7 +3148,7 @@ dependencies = [
 
 [[package]]
 name = "prism-core"
-version = "2.0.0-alpha.1"
+version = "2.0.0-alpha.2"
 dependencies = [
  "apple-native-keyring-store",
  "bytes",
