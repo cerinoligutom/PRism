@@ -25,6 +25,7 @@ import {
   GUIDE_CHECKS,
   GUIDE_CHECKS_FOOT,
   GUIDE_CHECK_ORDER,
+  GUIDE_CHECK_SKIPPED,
   GUIDE_NEW_SEEN,
   GUIDE_NEW_SEEN_FOOT,
   GUIDE_OPENED_BOXES,
@@ -341,6 +342,9 @@ onMounted(() => {
                     :total="sample.total"
                   />
                   <PRismCount v-if="sample.count !== null" :count="sample.count" />
+                </GuideLine>
+                <GuideLine :short="GUIDE_CHECK_SKIPPED.short" :text="GUIDE_CHECK_SKIPPED.text">
+                  <PRismCheckSign state="skipped" />
                 </GuideLine>
               </GuideBox>
             </div>

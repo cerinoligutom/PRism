@@ -65,6 +65,7 @@ The first part is the same on every platform and needs one platform only. The se
 ### Guide and stats
 
 - [ ] Open **Guide** at the foot of the sidebar. The numbers point at the parts of the sample row, in a wide and in a narrow window and in the compact density. Point at an explanation: its part gets an outline.
+- [ ] In the inbox, point at each part of a row that has no words: the dot, the state, the icons of what it asks of you, the bar, the faces, the checks and the changed lines. A tooltip says what it means, also when the pointer comes from outside the row and stops right on it. Then scroll the list with the pointer at rest: no tooltip opens.
 - [ ] Choose **What the icons mean** above a list. Each icon looks the same as in the list, and **Open the guide** leads to the guide.
 - [ ] Open **Stats** for the first time with an account that has merged and reviewed pull requests. The page says how many past pull requests it has loaded, and the numbers fill up. Quit PRism in the middle and open the page again: it goes on where it stopped.
 - [ ] Choose **7 days**, **30 days**, **3 months** and **12 months**. The numbers match a search on GitHub such as `is:pr is:merged author:@me merged:>2026-01-01`.

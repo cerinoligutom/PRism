@@ -9,6 +9,7 @@ describe("PRismCheckSign", () => {
     ["failed", ".check-sign__cross"],
     ["running", ".check-sign__done"],
     ["none", ".check-sign__track"],
+    ["skipped", ".check-sign__dash"],
   ] as const)("draws %s", (state, part) => {
     expect(mount(PRismCheckSign, { props: { state } }).find(part).exists()).toBe(true);
   });

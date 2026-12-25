@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { ActivityItem } from "@/api/types";
 import AskMark from "@/components/ui/AskMark.vue";
 import { makeTestAsk } from "@/lib/testFixtures";
+import { askTip, DOT_TIP } from "@/lib/tips";
+import { tooltipOf } from "@/testing/tooltips";
 import ActivityRow from "./ActivityRow.vue";
 
 function item(overrides: Partial<ActivityItem> = {}): ActivityItem {
@@ -92,6 +94,35 @@ describe("ActivityRow", () => {
     expect(over.findComponent(AskMark).props("look")).toBe("over");
     expect(fresh.classes()).not.toContain("item--danger");
     expect(fresh.classes()).not.toContain("item--ok");
+  });
+
+  it.each(["new", "seen", "over"] as const)("explains its signs on hover (%s)", async (state) => {
+    const wrapper = mount(ActivityRow, {
+      props: { item: item({ state, ask: makeTestAsk({ kind: "mention" }) }), now: 1_000_000 },
+    });
+    expect(tooltipOf(wrapper, ".item__mark").disabled).toBe(true);
+    await wrapper.trigger("mouseenter");
+    expect(tooltipOf(wrapper, ".item__mark")).toMatchObject({
+      ...askTip("mention", state),
+      side: "left",
+      disabled: false,
+    });
+    expect(tooltipOf(wrapper, ".item__dot")).toMatchObject({
+      ...DOT_TIP,
+      side: "left",
+      disabled: state !== "new",
+    });
+    await wrapper.trigger("mouseleave");
+    expect(tooltipOf(wrapper, ".item__mark").disabled).toBe(true);
+  });
+
+  it("shows the dot only while it's new", () => {
+    const dot = (state: ActivityItem["state"]) =>
+      mount(ActivityRow, { props: { item: item({ state }), now: 1_000_000 } })
+        .get(".item__dot")
+        .classes();
+    expect(dot("new")).toContain("new-dot");
+    expect(dot("seen")).not.toContain("new-dot");
   });
 
   it("writes the pull request number in the normal font", () => {

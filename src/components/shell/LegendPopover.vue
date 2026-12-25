@@ -16,6 +16,7 @@ import {
   GUIDE_CHECKS,
   GUIDE_CHECK_ORDER,
   GUIDE_REVIEWERS,
+  GUIDE_REVIEWER_EXTRAS,
   GUIDE_REVIEWER_ORDER,
   GUIDE_STATES,
   GUIDE_STATE_ORDER,
@@ -30,6 +31,7 @@ import {
   sampleYouFace,
 } from "@/lib/guideSample";
 import type { Part } from "@/lib/signals";
+import LegendItem from "./LegendItem.vue";
 
 type ShownCheck = "passed" | "running" | "failed";
 
@@ -65,62 +67,48 @@ function threadPart(kind: (typeof GUIDE_THREAD_ORDER)[number]): readonly Part[] 
         <section class="legend__group">
           <h3>{{ GUIDE_LEGEND.headings.state }}</h3>
           <div class="legend__grid">
-            <div v-for="kind in GUIDE_STATE_ORDER" :key="kind" class="legend__item">
-              <span class="legend__sign"><PRismState :kind="kind" /></span>
-              {{ GUIDE_STATES[kind].short }}
-            </div>
+            <LegendItem v-for="kind in GUIDE_STATE_ORDER" :key="kind" :entry="GUIDE_STATES[kind]">
+              <PRismState :kind="kind" />
+            </LegendItem>
           </div>
         </section>
 
         <section class="legend__group">
           <h3>{{ GUIDE_LEGEND.headings.asks }}</h3>
           <div class="legend__grid">
-            <div v-for="kind in askKinds" :key="kind" class="legend__item">
-              <span class="legend__sign"><AskMark :kind="kind" look="new" /></span>
-              {{ guideAskEntry(kind).short }}
-            </div>
+            <LegendItem v-for="kind in askKinds" :key="kind" :entry="guideAskEntry(kind)">
+              <AskMark :kind="kind" look="new" />
+            </LegendItem>
           </div>
         </section>
 
         <section class="legend__group">
           <h3>{{ GUIDE_LEGEND.headings.threads }}</h3>
           <div class="legend__grid">
-            <div v-for="kind in GUIDE_THREAD_ORDER" :key="kind" class="legend__item">
-              <span class="legend__sign">
-                <PRismMeter :parts="threadPart(kind)" :style="{ width: '16px' }" />
-              </span>
-              {{ GUIDE_THREADS[kind].short }}
-            </div>
+            <LegendItem v-for="kind in GUIDE_THREAD_ORDER" :key="kind" :entry="GUIDE_THREADS[kind]">
+              <PRismMeter :parts="threadPart(kind)" :style="{ width: '16px' }" />
+            </LegendItem>
           </div>
         </section>
 
         <section class="legend__group">
           <h3>{{ GUIDE_LEGEND.headings.reviewers }}</h3>
           <div class="legend__grid">
-            <div v-for="kind in reviewerKinds" :key="kind" class="legend__item">
-              <span class="legend__sign"><PRismFace :state="sampleReviewerFace(kind)" /></span>
-              {{ guideReviewerEntry(kind).short }}
-            </div>
-            <div class="legend__item">
-              <span class="legend__sign"><PRismFace :state="sampleYouFace()" /></span>
-              {{ GUIDE_LEGEND.you }}
-            </div>
+            <LegendItem v-for="kind in reviewerKinds" :key="kind" :entry="guideReviewerEntry(kind)">
+              <PRismFace :state="sampleReviewerFace(kind)" />
+            </LegendItem>
+            <LegendItem :entry="GUIDE_REVIEWER_EXTRAS.ring">
+              <PRismFace :state="sampleYouFace()" />
+            </LegendItem>
           </div>
         </section>
 
         <section class="legend__group">
           <h3>{{ GUIDE_LEGEND.headings.checks }}</h3>
           <div class="legend__grid">
-            <div v-for="kind in checkKinds" :key="kind" class="legend__item">
-              <span class="legend__sign">
-                <PRismCheckSign
-                  :state="kind"
-                  :done="checkDone(kind)"
-                  :total="checkTotal(kind)"
-                />
-              </span>
-              {{ GUIDE_CHECKS[kind].short }}
-            </div>
+            <LegendItem v-for="kind in checkKinds" :key="kind" :entry="GUIDE_CHECKS[kind]">
+              <PRismCheckSign :state="kind" :done="checkDone(kind)" :total="checkTotal(kind)" />
+            </LegendItem>
           </div>
         </section>
 
@@ -157,22 +145,6 @@ function threadPart(kind: (typeof GUIDE_THREAD_ORDER)[number]): readonly Part[] 
   display: grid;
   grid-template-columns: repeat(3, max-content);
   column-gap: 20px;
-}
-
-.legend__item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 25px;
-  white-space: nowrap;
-}
-
-.legend__sign {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-  width: 20px;
 }
 
 .legend__foot {

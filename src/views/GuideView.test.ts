@@ -9,6 +9,7 @@ import {
   GUIDE_ASK_BOXES,
   GUIDE_CHECKS,
   GUIDE_CHECKS_FOOT,
+  GUIDE_CHECK_SKIPPED,
   GUIDE_NEW_SEEN,
   GUIDE_NEW_SEEN_FOOT,
   GUIDE_OPENED_BOXES,
@@ -135,6 +136,7 @@ describe("GuideView", () => {
     expect(page).toContain(GUIDE_REVIEWER_EXTRAS.ring.text.replaceAll("**", ""));
     expect(page).toContain(GUIDE_REVIEWER_EXTRAS.team.text.replaceAll("**", ""));
     expect(page).toContain(GUIDE_REVIEWER_EXTRAS.count.text);
+    expect(page).toContain(plain(GUIDE_CHECK_SKIPPED.text));
     expect(page).toContain(GUIDE_CHECKS_FOOT);
     expect(page).toContain(GUIDE_SECTION_BOXES.needsYou.head);
     expect(page).toContain(GUIDE_SECTION_BOXES.others.head);

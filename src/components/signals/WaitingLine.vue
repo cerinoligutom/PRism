@@ -4,7 +4,9 @@ import { computed } from "vue";
 import type { Row } from "@/api/types";
 import WaitingSign from "@/components/signals/WaitingSign.vue";
 import PRismAge from "@/components/ui/PRismAge.vue";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { waitingText } from "@/lib/signals";
+import { WAITING_TIP } from "@/lib/tips";
 
 const props = withDefaults(
   defineProps<{
@@ -21,7 +23,9 @@ const text = computed(() => waitingText(props.row));
 
 <template>
   <div v-if="text !== null" class="waiting" :class="{ 'waiting--wrap': props.wrap }">
-    <WaitingSign class="waiting__hourglass" />
+    <PRismTooltip v-bind="WAITING_TIP" side="left" :disabled="!props.active" :as-child="true">
+      <WaitingSign class="waiting__hourglass" />
+    </PRismTooltip>
     <div class="waiting__body">
       <span class="waiting__text">{{ text.before }}</span>
       <template v-if="text.at !== null">

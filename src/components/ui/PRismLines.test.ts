@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 
+import { tooltipOf } from "@/testing/tooltips";
 import PRismLines from "./PRismLines.vue";
 
 describe("PRismLines", () => {
@@ -10,6 +11,16 @@ describe("PRismLines", () => {
     expect(wrapper.get(".lines__removed").text()).toBe("-22");
     expect(wrapper.get(".sr-only").text()).toBe("1,290 lines added, 22 removed");
     expect(wrapper.find(".lines__blocks").exists()).toBe(false);
+  });
+
+  it("says it in a tooltip only when active", () => {
+    const idle = mount(PRismLines, { props: { added: 1, removed: 0 } });
+    expect(tooltipOf(idle, ".lines").disabled).toBe(true);
+    const active = mount(PRismLines, { props: { added: 1, removed: 0, active: true } });
+    expect(tooltipOf(active, ".lines")).toMatchObject({
+      text: "1 line added, 0 removed",
+      disabled: false,
+    });
   });
 
   it("draws the five blocks when asked", () => {

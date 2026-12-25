@@ -6,6 +6,7 @@ import {
   GUIDE_ASK_BOXES,
   GUIDE_CHECKS,
   GUIDE_CHECK_ORDER,
+  GUIDE_CHECK_SKIPPED,
   GUIDE_NEW_SEEN,
   GUIDE_PANE_STATS,
   GUIDE_PARTS,
@@ -25,6 +26,7 @@ import {
   GUIDE_WORK_STATS,
   guideAskEntry,
   guideReviewerEntry,
+  plainGuideText,
   splitGuideText,
 } from "./guide";
 import { WORK_STAT_IDS } from "./workStats";
@@ -48,6 +50,16 @@ describe("splitGuideText", () => {
     ["**unclosed", [{ text: "**unclosed", bold: false }]],
   ])("splits %j", (input, expected) => {
     expect(splitGuideText(input)).toEqual(expected);
+  });
+});
+
+describe("plainGuideText", () => {
+  it.each([
+    ["plain text", "plain text"],
+    ["**one** and **two**", "one and two"],
+    ["**unclosed", "**unclosed"],
+  ])("drops the markers of %j", (input, expected) => {
+    expect(plainGuideText(input)).toBe(expected);
   });
 });
 
@@ -97,6 +109,7 @@ describe("guide maps", () => {
         guideReviewerEntry,
       ),
       ...Object.values(GUIDE_CHECKS),
+      GUIDE_CHECK_SKIPPED,
     ];
     for (const entry of entries) {
       expect(entry.short.split(/\s+/).length).toBeGreaterThanOrEqual(1);

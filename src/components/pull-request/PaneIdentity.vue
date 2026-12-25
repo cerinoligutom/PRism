@@ -13,6 +13,7 @@ import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { formatExactTime, formatFiles } from "@/lib/format";
 import { authorName } from "@/lib/names";
 import { paneStandings, stateKind, stateTime, STATE_INFO } from "@/lib/signals";
+import { stateTip } from "@/lib/tips";
 
 const props = defineProps<{
   row: Row;
@@ -32,7 +33,9 @@ const standings = computed(() => paneStandings(props.row, props.now));
   <div class="identity">
     <h2 class="detail__title"><PRismTitle :title="row.title" /></h2>
     <div class="detail__meta">
-      <PRismState :kind="kind" look="label" />
+      <PRismTooltip :text="stateTip(kind).text" :as-child="true">
+        <PRismState :kind="kind" look="label" />
+      </PRismTooltip>
       <PRismTooltip v-if="time !== null" :as-child="true">
         <span class="detail__time">{{ time }}</span>
         <template #content>
@@ -58,7 +61,7 @@ const standings = computed(() => paneStandings(props.row, props.now));
       </span>
       <span class="mono detail__branches">{{ row.head_branch }} <span aria-hidden="true">&rarr;</span> {{ row.base_branch }}</span>
       <span class="detail__size">
-        <PRismLines :added="row.additions" :removed="row.deletions" blocks />
+        <PRismLines :added="row.additions" :removed="row.deletions" blocks :active="true" />
         {{ formatFiles(row.changed_files) }}
       </span>
       <PRismLabel

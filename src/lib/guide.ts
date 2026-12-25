@@ -48,6 +48,13 @@ export function splitGuideText(input: string): readonly GuideTextPart[] {
   return parts;
 }
 
+/** The same text without the markers, for tooltips. */
+export function plainGuideText(input: string): string {
+  return splitGuideText(input)
+    .map((part) => part.text)
+    .join("");
+}
+
 export const GUIDE_PAGE = { title: "Guide", summary: "How to read PRism" } as const;
 
 export const GUIDE_LEGEND = {
@@ -59,7 +66,6 @@ export const GUIDE_LEGEND = {
     reviewers: "Reviewers",
     checks: "Checks",
   },
-  you: "You",
   foot: "Filled is new, outlined you've seen.",
   link: "Open the guide",
 } as const;
@@ -77,7 +83,7 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
     jump: "A row",
     heading: "A row, part by part",
     intro:
-      "Every list shows a pull request like this. Point at an explanation to see which part it's about.",
+      "Every list shows a pull request like this. Point at an explanation to see which part it's about. In the lists, point at an icon to see what it means.",
   },
   {
     id: "state",
@@ -196,7 +202,10 @@ export const GUIDE_STATE_ORDER: readonly StateKind[] = [
 export const GUIDE_STATES: Record<StateKind, GuideEntry> = {
   open: { short: "Open", text: "It's open and ready for review." },
   draft: { short: "Draft", text: "The author is still working on it." },
-  queued: { short: "In the merge queue", text: "It's in the merge queue." },
+  queued: {
+    short: "In the merge queue",
+    text: "It's in the merge queue. GitHub merges it when its turn comes.",
+  },
   merged: { short: "Merged", text: "Its changes are in the branch it was meant for." },
   closed: { short: "Closed", text: "It was closed without being merged." },
 };
@@ -227,7 +236,7 @@ export const GUIDE_STANDINGS: Record<StandingKind, string> = {
   ready_for_review: "Nobody has reviewed it yet.",
   in_review: "Someone has reviewed it, but it isn't approved.",
   changes_requested: "A reviewer wants changes first.",
-  conflicts: "It has conflicts with the branch it's meant for.",
+  conflicts: "It can't be merged until its conflicts are resolved.",
   approved: "It's approved. If something is still missing, the tooltip says what.",
   ready_to_merge: "Yours, and nothing is left but to merge it.",
   queued: "It's in the merge queue, and this is its place.",
@@ -261,13 +270,16 @@ export const GUIDE_ASKS: Record<AskKind, GuideEntry | { readonly like: AskKind }
     text: "You were **asked to review**, or to look again after changes.",
   },
   review_again: { like: "review_requested" },
-  team_review: { short: "Your team was asked", text: "One of **your teams** was asked." },
+  team_review: { short: "Your team was asked", text: "One of **your teams** was asked to review." },
   unsubmitted_review: {
     short: "Not submitted yet",
     text: "You started a review and **haven't submitted** it.",
   },
-  changes_requested: { short: "Changes requested", text: "A reviewer **requested changes**." },
-  checks_failed: { short: "Checks failed", text: "**Checks failed**." },
+  changes_requested: {
+    short: "Changes requested",
+    text: "A reviewer **requested changes** on your pull request.",
+  },
+  checks_failed: { short: "Checks failed", text: "**Checks failed** on your pull request." },
   conflicts: {
     short: "Conflicts",
     text: "It has **conflicts** with the branch it's meant for.",
@@ -356,7 +368,7 @@ export const GUIDE_THREAD_ORDER = ["you", "open", "resolved"] as const;
 export const GUIDE_THREADS: Record<"you" | "open" | "resolved", GuideEntry> = {
   you: { short: "Needs you", text: "**Needs you**: it waits for your answer." },
   open: { short: "Open", text: "**Open**: it waits for someone else." },
-  resolved: { short: "Resolved", text: "**Resolved**." },
+  resolved: { short: "Resolved", text: "**Resolved**: nothing is left to do." },
 };
 
 export const GUIDE_THREADS_TOTAL = {
@@ -379,12 +391,15 @@ export const GUIDE_REVIEWERS: Record<
   ReviewerProgress,
   GuideEntry | { readonly like: ReviewerProgress }
 > = {
-  approved: { short: "Approved", text: "**Approved** it." },
-  changes_requested: { short: "Wants changes", text: "**Requested changes**." },
-  commented: { short: "Commented", text: "**Commented** only." },
+  approved: { short: "Approved", text: "This reviewer **approved** it." },
+  changes_requested: { short: "Wants changes", text: "This reviewer **requested changes**." },
+  commented: {
+    short: "Commented",
+    text: "This reviewer **commented** without approving or requesting changes.",
+  },
   pending: {
     short: "Not reviewed yet",
-    text: "Was asked and **hasn't reviewed** yet, or the review was dismissed.",
+    text: "This reviewer was asked and **hasn't reviewed** yet, or the review was dismissed.",
   },
   dismissed: { like: "pending" },
 };
@@ -398,10 +413,19 @@ export const GUIDE_REVIEWER_EXTRAS = {
 export const GUIDE_CHECK_ORDER: readonly CheckState[] = ["passed", "running", "failed", "none"];
 
 export const GUIDE_CHECKS: Record<CheckState, GuideEntry> = {
-  passed: { short: "Passed", text: "All 12 **passed**." },
+  passed: { short: "Passed", text: "All of them **passed**." },
   running: { short: "Running", text: "Still **running**. The ring fills up as they finish." },
-  failed: { short: "Failed", text: "Some **failed**. 10 of 12 passed." },
+  failed: {
+    short: "Failed",
+    text: "Some **failed**. The number beside it is how many passed.",
+  },
   none: { short: "Not started yet", text: "None has **started** yet." },
+};
+
+/** Only in the list of checks of an opened pull request. */
+export const GUIDE_CHECK_SKIPPED: GuideEntry = {
+  short: "Skipped",
+  text: "In an opened pull request: **skipped**, or finished without passing or failing. It counts as passed.",
 };
 
 export const GUIDE_CHECKS_FOOT = "Without checks there's no sign.";

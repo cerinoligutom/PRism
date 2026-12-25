@@ -104,7 +104,7 @@ The label below the title says where the pull request stands, and since when. It
 
 A colour means the same everywhere: your accent colour is something new or a conversation that waits for you, blue is a review, green is done, red is in the way or closed, amber is under way or has waited for a week, purple is merged, and grey is a draft or nothing to do. Lines added are green and lines removed are red, as on GitHub.
 
-The app explains itself. The page Guide, at the foot of the sidebar, goes through a row part by part and shows every icon, label, colour and count with what it means. "What the icons mean" above each list has the short version.
+The app explains itself. Point at an icon, a label, a bar or a face, and a tooltip says what it means. The page Guide, at the foot of the sidebar, goes through a row part by part and shows every icon, label, colour and count with what it means. "What the icons mean" above each list has the short version.
 
 ## Search
 

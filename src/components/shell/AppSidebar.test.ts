@@ -21,6 +21,7 @@ import { useAccountsStore } from "@/stores/accounts";
 import { useInboxStore } from "@/stores/inbox";
 import { useSettingsStore } from "@/stores/settings";
 import { useSyncStore } from "@/stores/sync";
+import { tooltipOf } from "@/testing/tooltips";
 import AppSidebar from "./AppSidebar.vue";
 
 const Empty = defineComponent({ render: () => h("div") });
@@ -159,6 +160,10 @@ describe("AppSidebar", () => {
     const inboxLink = wrapper.get('a[href="/"]');
     expect(inboxLink.text()).toContain("Inbox");
     expect(inboxLink.get(".sidebar__new").text()).toBe("1");
+    expect(tooltipOf(inboxLink, ".sidebar__new")).toMatchObject({
+      text: "1 pull request has something new",
+      side: "right",
+    });
     expect(inboxLink.classes()).toContain("sidebar__link--active");
 
     const authored = wrapper.get('a[href="/list/authored"]');

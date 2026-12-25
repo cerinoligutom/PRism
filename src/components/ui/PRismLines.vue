@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { formatNumber } from "@/lib/format";
 import { lineBlocks } from "@/lib/lines";
 
@@ -10,8 +11,10 @@ const props = withDefaults(
     removed: number;
     /** With the five blocks GitHub draws for how much of it was added. */
     blocks?: boolean;
+    /** Has its tooltip. Rows turn it on under the pointer only. */
+    active?: boolean;
   }>(),
-  { blocks: false },
+  { blocks: false, active: false },
 );
 
 const shares = computed(() => lineBlocks(props.added, props.removed));
@@ -22,14 +25,16 @@ const label = computed(
 </script>
 
 <template>
-  <span class="lines">
-    <span class="lines__added" aria-hidden="true">+{{ formatNumber(props.added) }}</span>
-    <span class="lines__removed" aria-hidden="true">-{{ formatNumber(props.removed) }}</span>
-    <span v-if="props.blocks" class="lines__blocks" aria-hidden="true">
-      <i v-for="(kind, index) in shares" :key="index" :class="`lines__block--${kind}`" />
+  <PRismTooltip :text="label" :disabled="!props.active" :as-child="true">
+    <span class="lines">
+      <span class="lines__added" aria-hidden="true">+{{ formatNumber(props.added) }}</span>
+      <span class="lines__removed" aria-hidden="true">-{{ formatNumber(props.removed) }}</span>
+      <span v-if="props.blocks" class="lines__blocks" aria-hidden="true">
+        <i v-for="(kind, index) in shares" :key="index" :class="`lines__block--${kind}`" />
+      </span>
+      <span class="sr-only">{{ label }}</span>
     </span>
-    <span class="sr-only">{{ label }}</span>
-  </span>
+  </PRismTooltip>
 </template>
 
 <style scoped>

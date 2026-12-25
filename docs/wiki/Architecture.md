@@ -86,7 +86,7 @@ It talks to the app through one interface, `src/api/backend.ts`. The types in `s
 
 Searching, filtering, sorting and saved views work on the rows that are already there, so they're instant.
 
-The page Guide and "What the icons mean" explain what's on screen with the real components, fed by the real functions, so an icon or a colour there can't differ from the lists. Their sentences are in `src/lib/guide.ts`, one for each kind, and a new kind doesn't pass the typecheck without one. Whether a sentence is still true is up to whoever changes what it's about.
+The page Guide and "What the icons mean" explain what's on screen with the real components, fed by the real functions, so an icon or a colour there can't differ from the lists. Their sentences are in `src/lib/guide.ts`, one for each kind, and a new kind doesn't pass the typecheck without one. The tooltips of the icons show the same sentences, through `src/lib/tips.ts`. Whether a sentence is still true is up to whoever changes what it's about.
 
 GitHub's HTML is cleaned before it's shown, links open in the browser, and the window can't navigate away from PRism.
 

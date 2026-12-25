@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import PRismCheckSign from "@/components/ui/PRismCheckSign.vue";
 import SectionIcon from "@/components/ui/SectionIcon.vue";
+import { tooltipOf } from "@/testing/tooltips";
 import GroupHead from "./GroupHead.vue";
 
 describe("GroupHead", () => {
@@ -69,6 +70,23 @@ describe("GroupHead", () => {
     await wrapper.get('button[aria-label="About acme/web"]').trigger("click");
     await wrapper.get(".slot-button").trigger("click");
     expect(wrapper.emitted("toggle")).toBeUndefined();
+  });
+
+  it("explains the section icon, which still folds", async () => {
+    const wrapper = mount(GroupHead, {
+      props: {
+        title: "Needs your review",
+        section: "needs_review",
+        folded: false,
+        explanation: "You were asked to review.",
+      },
+    });
+    expect(tooltipOf(wrapper, ".section-icon")).toMatchObject({
+      text: "You were asked to review.",
+      side: "left",
+    });
+    await wrapper.get(".section-icon").trigger("click");
+    expect(wrapper.emitted("toggle")).toEqual([[]]);
   });
 
   it("leaves out zero sums", () => {

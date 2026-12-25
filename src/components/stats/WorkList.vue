@@ -31,6 +31,7 @@ import {
 } from "@/lib/format";
 import { DELETED_ACCOUNT } from "@/lib/names";
 import type { StateKind } from "@/lib/signals";
+import { stateTip } from "@/lib/tips";
 import type { Tone } from "@/lib/tones";
 import type { WorkRange } from "@/lib/workSpan";
 
@@ -267,7 +268,9 @@ watch(
           @click="onClick(row.item, $event)"
           @auxclick="onAuxClick(row.item, $event)"
         >
-          <PRismState :kind="stateKind(row.item)" />
+          <PRismTooltip v-bind="stateTip(stateKind(row.item))" side="left" :as-child="true">
+            <PRismState :kind="stateKind(row.item)" />
+          </PRismTooltip>
           <span class="work-list__title">
             <span class="work-list__name"><PRismTitle :title="row.item.title" /></span>
             <span class="work-list__where">
@@ -298,7 +301,7 @@ watch(
             </PRismTooltip>
           </span>
           <span class="work-list__cell--right work-list__lines work-list__muted">
-            <PRismLines :added="row.item.additions" :removed="row.item.deletions" />
+            <PRismLines :added="row.item.additions" :removed="row.item.deletions" :active="true" />
           </span>
           <span class="work-list__cell--right work-list__duration work-list__muted">
             {{ row.item.seconds === null ? "" : durationText(row.item.seconds) }}

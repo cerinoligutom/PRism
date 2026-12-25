@@ -114,6 +114,7 @@ describe("WorkChart", () => {
     expect(facts.findComponent(PRismLines).props()).toMatchObject({
       added: 8412,
       removed: 3105,
+      active: true,
     });
   });
 

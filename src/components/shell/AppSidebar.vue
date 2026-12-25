@@ -21,10 +21,12 @@ import type { ListName, View } from "@/api/types";
 import SyncStatus from "@/components/shell/SyncStatus.vue";
 import PRismLogo from "@/components/ui/PRismLogo.vue";
 import PRismSelect from "@/components/ui/PRismSelect.vue";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { useNowSeconds } from "@/composables/useNowSeconds";
 import { firstSyncRunning } from "@/lib/emptyState";
 import { formatNumber } from "@/lib/format";
 import { filterRows, inList, listName, SIDEBAR_LISTS } from "@/lib/lists";
+import { newCountTip } from "@/lib/tips";
 import { useAccountsStore } from "@/stores/accounts";
 import { useInboxStore } from "@/stores/inbox";
 import { useSettingsStore } from "@/stores/settings";
@@ -156,7 +158,9 @@ function onAccountChange(value: string): void {
         >
           <Inbox class="icon" aria-hidden="true" />
           <span>Inbox</span>
-          <span v-if="newCount > 0" class="new-count sidebar__new">{{ formatNumber(newCount) }}</span>
+          <PRismTooltip v-if="newCount > 0" v-bind="newCountTip(newCount)" side="right" :as-child="true">
+            <span class="new-count sidebar__new">{{ formatNumber(newCount) }}</span>
+          </PRismTooltip>
         </RouterLink>
         <RouterLink
           to="/activity"

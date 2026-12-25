@@ -5,11 +5,13 @@ import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { DAY, HOUR } from "@/lib/format";
 import { standing } from "@/lib/signals";
 import { makeTestAsk, makeTestRow } from "@/lib/testFixtures";
+import { standingTip } from "@/lib/tips";
+import { tooltipOf } from "@/testing/tooltips";
 import PRismStanding from "./PRismStanding.vue";
 
 const NOW = 1_000_000;
 
-function mountStanding(row: Parameters<typeof makeTestRow>[0], props: { size?: "row" | "pane"; active?: boolean } = {}) {
+function mountStanding(row: Parameters<typeof makeTestRow>[0], props: { size?: "row" | "pane"; active?: boolean; tipSide?: "top" | "left" } = {}) {
   return mount(PRismStanding, { props: { standing: standing(makeTestRow(row), NOW), now: NOW, ...props } });
 }
 
@@ -41,6 +43,22 @@ describe("PRismStanding", () => {
     const approved = mountStanding({ status: "approved" });
     expect(ready.get(".standing").classes()).toContain("standing--solid");
     expect(approved.get(".standing").classes()).not.toContain("standing--solid");
+  });
+
+  it("explains itself in its tooltip", () => {
+    const row = makeTestRow({ status: "changes_requested", status_since: NOW - 4 * HOUR });
+    const wrapper = mount(PRismStanding, {
+      props: { standing: standing(row, NOW), now: NOW, active: true },
+    });
+    expect(tooltipOf(wrapper, ".standing")).toMatchObject({ ...standingTip(standing(row, NOW)) });
+  });
+
+  it.each([
+    { tipSide: undefined, side: "top" },
+    { tipSide: "left" as const, side: "left" },
+  ])("puts its tooltip to the $side", ({ tipSide, side }) => {
+    const wrapper = mountStanding({}, { active: true, tipSide });
+    expect(tooltipOf(wrapper, ".standing").side).toBe(side);
   });
 
   it("has its tooltip only when active", () => {

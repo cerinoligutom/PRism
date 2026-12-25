@@ -68,7 +68,14 @@ const failingText = computed(() => `${formatNumber(props.failing)} failing`);
       >
         <ChevronRight v-if="isFolded" class="icon icon--sm" aria-hidden="true" />
         <ChevronDown v-else class="icon icon--sm" aria-hidden="true" />
-        <SectionIcon v-if="props.section !== undefined" :section="props.section" />
+        <PRismTooltip
+          v-if="props.section !== undefined"
+          :text="props.explanation"
+          side="left"
+          :as-child="true"
+        >
+          <SectionIcon :section="props.section" />
+        </PRismTooltip>
         <span class="group-head__name">{{ props.title }}</span>
       </button>
       <span v-else class="group-head__name">{{ props.title }}</span>
@@ -156,6 +163,12 @@ const failingText = computed(() => `${formatNumber(props.failing)} failing`);
   content: "";
   position: absolute;
   inset: 0;
+}
+
+/* Above what covers the head, so that it can be pointed at. A click on it still folds. */
+.group-head__toggle .section-icon {
+  position: relative;
+  z-index: 1;
 }
 
 .group-head__toggle .icon {

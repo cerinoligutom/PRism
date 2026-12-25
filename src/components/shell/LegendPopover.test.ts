@@ -7,6 +7,7 @@ import {
   GUIDE_ASK_BOXES,
   GUIDE_CHECKS,
   GUIDE_REVIEWERS,
+  GUIDE_REVIEWER_EXTRAS,
   GUIDE_REVIEWER_ORDER,
   GUIDE_STATES,
   GUIDE_STATE_ORDER,
@@ -14,7 +15,9 @@ import {
   GUIDE_THREAD_ORDER,
   guideAskEntry,
   guideReviewerEntry,
+  plainGuideText,
 } from "@/lib/guide";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import LegendPopover from "./LegendPopover.vue";
 
 function settle(): Promise<void> {
@@ -78,6 +81,27 @@ describe("LegendPopover", () => {
       (item) => item.textContent?.trim().endsWith("You"),
     );
     expect(reviewerItems).toHaveLength(1);
+    wrapper.unmount();
+  });
+
+  it("explains every entry with the guide's text", async () => {
+    const { wrapper } = await openLegend();
+    const tips = wrapper
+      .findAllComponents(PRismTooltip)
+      .filter((tip) => tip.find(".legend__item").exists())
+      .map((tip) => tip.props("text"));
+    const texts = [
+      ...GUIDE_STATE_ORDER.map((kind) => GUIDE_STATES[kind].text),
+      ...GUIDE_ASK_BOXES.flatMap((box) => box.kinds).map((kind) => guideAskEntry(kind).text),
+      ...GUIDE_THREAD_ORDER.map((kind) => GUIDE_THREADS[kind].text),
+      ...GUIDE_REVIEWER_ORDER.filter((kind) => kind !== "dismissed").map(
+        (kind) => guideReviewerEntry(kind).text,
+      ),
+      GUIDE_REVIEWER_EXTRAS.ring.text,
+      ...(["passed", "running", "failed"] as const).map((kind) => GUIDE_CHECKS[kind].text),
+    ];
+    expect(tips).toEqual(texts.map(plainGuideText));
+    expect(tips).toHaveLength(document.body.querySelectorAll(".legend__item").length);
     wrapper.unmount();
   });
 

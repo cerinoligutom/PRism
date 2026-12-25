@@ -12,11 +12,13 @@ import PRismStanding from "@/components/ui/PRismStanding.vue";
 import PRismState from "@/components/ui/PRismState.vue";
 import PRismTitle from "@/components/ui/PRismTitle.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
+import { useRowHover } from "@/composables/useRowHover";
 import { formatExactTime, formatFiles, formatRelativeAgo } from "@/lib/format";
 import { keyText } from "@/lib/keys";
 import { unravelUrl } from "@/lib/links";
 import { authorName } from "@/lib/names";
-import { STATE_INFO, standing, stateKind, type Standing } from "@/lib/signals";
+import { standing, stateKind, type Standing } from "@/lib/signals";
+import { DOT_TIP, stateTip } from "@/lib/tips";
 import { plainTitle } from "@/lib/title";
 
 const props = withDefaults(
@@ -39,7 +41,7 @@ const emit = defineEmits<{
 }>();
 
 const actionsUnravel = computed(() => unravelUrl(props.row));
-const hovered = ref(false);
+const { hovered, onMouseenter, onMouseleave } = useRowHover();
 const focused = ref(false);
 const active = computed(() => hovered.value || focused.value);
 
@@ -53,7 +55,6 @@ watch(active, () => {
 
 const state = computed<Standing>(() => standing(props.row, props.now));
 const kind = computed(() => stateKind(props.row));
-const stateWord = computed(() => STATE_INFO[kind.value].word);
 const author = computed(() => authorName(props.row));
 
 const shownAsks = computed(() => props.row.asks.slice(0, props.compact ? 1 : 2));
@@ -137,15 +138,22 @@ function onFocusOut(event: FocusEvent): void {
     :class="{ 'row--new': props.row.is_new, 'row--open': props.open, 'row--active': active }"
     :data-row-key="keyText(props.row.key)"
     :data-row-url="props.row.url"
-    @mouseenter="hovered = true"
-    @mouseleave="hovered = false"
+    @mouseenter="onMouseenter"
+    @mouseleave="onMouseleave"
     @focusin="onFocusIn"
     @focusout="onFocusOut"
     @click="onRowClick"
     @auxclick.middle="onRowAuxClick"
   >
-    <span class="row__dot" :class="{ 'new-dot': props.row.is_new }" aria-hidden="true"></span>
-    <PRismTooltip :disabled="!active" :text="stateWord" :as-child="true">
+    <PRismTooltip
+      v-bind="DOT_TIP"
+      side="left"
+      :disabled="!active || !props.row.is_new"
+      :as-child="true"
+    >
+      <span class="row__dot" :class="{ 'new-dot': props.row.is_new }" aria-hidden="true"></span>
+    </PRismTooltip>
+    <PRismTooltip v-bind="stateTip(kind)" side="left" :disabled="!active" :as-child="true">
       <PRismState class="row__state" :kind="kind" />
     </PRismTooltip>
 
@@ -181,7 +189,12 @@ function onFocusOut(event: FocusEvent): void {
       </div>
       <div class="row__meta">
         <span class="row__standing">
-          <PRismStanding :standing="state" :now="props.now" :active="active" />
+          <PRismStanding
+            :standing="state"
+            :now="props.now"
+            :active="active"
+            :tip-side="props.compact ? 'top' : 'left'"
+          />
         </span>
         <span class="row__meta__parts">
           <span class="row__meta__part row__meta__repo">
@@ -209,7 +222,11 @@ function onFocusOut(event: FocusEvent): void {
           </span>
           <span class="row__meta__part row__meta__size">
             <span aria-hidden="true">&middot;&ensp;</span>
-            <PRismLines :added="props.row.additions" :removed="props.row.deletions" />
+            <PRismLines
+              :added="props.row.additions"
+              :removed="props.row.deletions"
+              :active="active"
+            />
             <span class="row__meta__files">{{ formatFiles(props.row.changed_files) }}</span>
           </span>
         </span>

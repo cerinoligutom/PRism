@@ -3,6 +3,7 @@ import { computed, type ComputedRef, type Ref } from "vue";
 import type { PullRequestDetail, Row } from "@/api/types";
 import { useJumpScroll } from "@/composables/useJumpScroll";
 import { formatNumber } from "@/lib/format";
+import { checksLabel } from "@/lib/signals";
 
 export type JumpMark = "you" | "stop" | "running" | null;
 
@@ -11,6 +12,8 @@ export interface JumpLink {
   readonly label: string;
   readonly count: number | null;
   readonly mark: JumpMark;
+  /** What the cross or the ring means. */
+  readonly tip?: string;
   readonly ariaLabel: string | null;
 }
 
@@ -32,6 +35,12 @@ export interface PaneScrollController {
   jumpHeight(): number;
   cancelProgrammaticScroll(): void;
   stop(): void;
+}
+
+function changesTip(count: number): string {
+  return count === 1
+    ? "A reviewer requested changes"
+    : `${formatNumber(count)} reviewers requested changes`;
 }
 
 /** Jump links, their scroll targets and the section currently on screen. */
@@ -72,12 +81,14 @@ export function usePaneScroll(options: PaneScrollOptions): PaneScrollController 
       });
     }
     if (row.reviewers.length > 0) {
-      const changes = row.reviewers.some((state) => state.progress === "changes_requested");
+      const stopped = row.reviewers.filter((state) => state.progress === "changes_requested").length;
+      const changes = stopped > 0;
       links.push({
         id: "reviewers",
         label: "Reviewers",
         count: row.reviewers.length,
         mark: changes ? "stop" : null,
+        tip: changes ? changesTip(stopped) : undefined,
         ariaLabel: changes
           ? `Reviewers, ${formatNumber(row.reviewers.length)}, changes requested`
           : null,
@@ -91,6 +102,7 @@ export function usePaneScroll(options: PaneScrollOptions): PaneScrollController 
           label: "Checks",
           count: checks.failed > 0 ? checks.failed : null,
           mark: "stop",
+          tip: checksLabel(checks),
           ariaLabel: `Checks, ${formatNumber(checks.failed)} failed`,
         });
       } else if (checks.state === "running") {
@@ -100,6 +112,7 @@ export function usePaneScroll(options: PaneScrollOptions): PaneScrollController 
           label: "Checks",
           count: null,
           mark: "running",
+          tip: checksLabel(checks),
           ariaLabel: `Checks, ${formatNumber(finished)} of ${formatNumber(checks.total)} finished`,
         });
       } else {

@@ -23,7 +23,9 @@ import {
   settle,
 } from "./paneTestFixtures";
 
+import { askTip } from "@/lib/tips";
 import { backendMock } from "@/testing/backendMock";
+import { tooltipOf } from "@/testing/tooltips";
 
 vi.mock("@/api", async () => {
   const { backendMock } = await import("@/testing/backendMock");
@@ -796,6 +798,11 @@ describe("PullRequestPane conversations", () => {
     await settle();
     const text = wrapper.text();
     expect(text).toContain("emeka asked you to review");
+    expect(tooltipOf(wrapper, ".ask-card .ask-mark")).toMatchObject({
+      ...askTip("review_requested", asks[0]?.is_new === true ? "new" : "seen"),
+      side: "left",
+      disabled: false,
+    });
     expect(text).toContain("You haven't submitted your review");
     expect(text).toContain("2 checks failed");
     expect(text).toContain("integration (postgres), lint");

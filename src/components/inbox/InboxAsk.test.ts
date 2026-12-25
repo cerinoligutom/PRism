@@ -5,6 +5,8 @@ import AskMark from "@/components/ui/AskMark.vue";
 import PRismAge from "@/components/ui/PRismAge.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { makeTestAsk, makeTestPerson } from "@/lib/testFixtures";
+import { askTip } from "@/lib/tips";
+import { tooltipOf } from "@/testing/tooltips";
 import InboxAsk from "./InboxAsk.vue";
 
 const NOW = 1_000_000;
@@ -54,7 +56,26 @@ describe("InboxAsk", () => {
     expect(seen.get(".ask-mark").classes()).not.toContain("ask-mark--new");
   });
 
-  it("mounts the path and time tooltips only when the row is active", () => {
+  it.each([
+    [true, "new"],
+    [false, "seen"],
+  ] as const)("explains its icon (new: %s)", (isNew, look) => {
+    const wrapper = mount(InboxAsk, {
+      props: {
+        ask: makeTestAsk({ kind: "mention", is_new: isNew }),
+        baseBranch: "main",
+        now: NOW,
+        active: true,
+      },
+    });
+    expect(tooltipOf(wrapper, ".ask-mark")).toMatchObject({
+      ...askTip("mention", look),
+      side: "left",
+      disabled: false,
+    });
+  });
+
+  it("mounts the tooltips of the icon, the path and the time only when the row is active", () => {
     const ask = makeTestAsk({
       kind: "reply",
       at: NOW - 4 * 3600,
@@ -66,7 +87,7 @@ describe("InboxAsk", () => {
       props: { ask, baseBranch: "main", now: NOW, active: false },
     });
     const inactiveTooltips = inactive.findAllComponents(PRismTooltip);
-    expect(inactiveTooltips).toHaveLength(2);
+    expect(inactiveTooltips).toHaveLength(3);
     expect(inactiveTooltips.every((item) => item.props("disabled") === true)).toBe(true);
     expect(inactive.findComponent(PRismAge).props("active")).toBe(false);
 
@@ -74,7 +95,7 @@ describe("InboxAsk", () => {
       props: { ask, baseBranch: "main", now: NOW, active: true },
     });
     const tooltips = active.findAllComponents(PRismTooltip);
-    expect(tooltips).toHaveLength(2);
+    expect(tooltips).toHaveLength(3);
     expect(tooltips.every((item) => item.props("disabled") === false)).toBe(true);
     expect(tooltips.map((item) => item.props("text"))).toContain("src/worker.rs:12");
     expect(active.findComponent(PRismAge).props("active")).toBe(true);

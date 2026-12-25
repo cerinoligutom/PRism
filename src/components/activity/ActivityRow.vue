@@ -7,10 +7,13 @@ import AskMark from "@/components/ui/AskMark.vue";
 import AskText from "@/components/ui/AskText.vue";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
 import PRismTitle from "@/components/ui/PRismTitle.vue";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
+import { useRowHover } from "@/composables/useRowHover";
 import { askLine } from "@/lib/asks";
 import { formatClock } from "@/lib/format";
 import { keyText } from "@/lib/keys";
 import { pullRequestName } from "@/lib/names";
+import { askTip, DOT_TIP } from "@/lib/tips";
 import { plainTitle } from "@/lib/title";
 
 const props = withDefaults(
@@ -28,6 +31,7 @@ const emit = defineEmits<{
   open: [];
 }>();
 
+const { hovered, onMouseenter, onMouseleave } = useRowHover();
 const line = computed(() =>
   askLine(props.item.ask, {
     baseBranch: props.item.base_branch,
@@ -66,10 +70,30 @@ const itemLabel = computed(() => {
     :data-row-ask="props.item.ask.key"
     data-row-title
     :aria-label="itemLabel"
+    @mouseenter="onMouseenter"
+    @mouseleave="onMouseleave"
     @click="emit('open')"
   >
-    <span class="item__dot" aria-hidden="true"></span>
-    <AskMark class="item__mark" :kind="props.item.ask.kind" :look="props.item.state" />
+    <PRismTooltip
+      v-bind="DOT_TIP"
+      side="left"
+      :disabled="!hovered || props.item.state !== 'new'"
+      :as-child="true"
+    >
+      <span
+        class="item__dot"
+        :class="{ 'new-dot': props.item.state === 'new' }"
+        aria-hidden="true"
+      ></span>
+    </PRismTooltip>
+    <PRismTooltip
+      v-bind="askTip(props.item.ask.kind, props.item.state)"
+      side="left"
+      :disabled="!hovered"
+      :as-child="true"
+    >
+      <AskMark class="item__mark" :kind="props.item.ask.kind" :look="props.item.state" />
+    </PRismTooltip>
     <div class="item__body">
       <div class="item__line">
         <span v-if="line.person !== null" class="item__avatar">
@@ -81,7 +105,11 @@ const itemLabel = computed(() => {
           />
         </span>
         <span class="item__ask">
-          <AskText :segments="line.segments" :muted="props.item.state === 'over'" />
+          <AskText
+            :segments="line.segments"
+            :active="hovered"
+            :muted="props.item.state === 'over'"
+          />
         </span>
         <span v-if="props.item.state === 'over'" class="item__over">
           <Check class="icon icon--xs" aria-hidden="true" />
@@ -137,14 +165,7 @@ const itemLabel = computed(() => {
 }
 
 .item__dot {
-  width: 7px;
-  height: 7px;
   margin-top: 7px;
-  border-radius: 50%;
-}
-
-.item--new .item__dot {
-  background: var(--accent);
 }
 
 .item__mark {

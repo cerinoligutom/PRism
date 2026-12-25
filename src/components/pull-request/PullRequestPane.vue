@@ -7,6 +7,7 @@ import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismCheckSign from "@/components/ui/PRismCheckSign.vue";
 import PRismEmpty from "@/components/ui/PRismEmpty.vue";
 import PRismJumpBar from "@/components/ui/PRismJumpBar.vue";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { useNowSeconds } from "@/composables/useNowSeconds";
 import { useOpenLink } from "@/composables/useOpenLink";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
@@ -272,14 +273,20 @@ onBeforeUnmount(() => {
           @jump="scrollToSection"
         >
           <template #default="{ link }">
-            <PRismCheckSign v-if="link.mark === 'stop'" state="failed" :size="12" />
-            <PRismCheckSign
-              v-else-if="link.mark === 'running'"
-              state="running"
-              :done="detail.row.checks.passed + detail.row.checks.failed"
-              :total="detail.row.checks.total"
-              :size="12"
-            />
+            <PRismTooltip
+              v-if="link.mark === 'stop' || link.mark === 'running'"
+              :text="link.tip"
+              :as-child="true"
+            >
+              <PRismCheckSign v-if="link.mark === 'stop'" state="failed" :size="12" />
+              <PRismCheckSign
+                v-else
+                state="running"
+                :done="detail.row.checks.passed + detail.row.checks.failed"
+                :total="detail.row.checks.total"
+                :size="12"
+              />
+            </PRismTooltip>
             <span
               v-if="link.count !== null && link.count > 0"
               class="n"

@@ -8,6 +8,8 @@ import type { PullRequestKey, WorkItem, WorkStats } from "@/api/types";
 import { formatExactTime, formatRelativeAgo } from "@/lib/format";
 import PRismLines from "@/components/ui/PRismLines.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
+import { stateTip } from "@/lib/tips";
+import { tooltipOf } from "@/testing/tooltips";
 import WorkList from "./WorkList.vue";
 
 const backendMock = vi.hoisted(() => ({
@@ -209,6 +211,14 @@ describe("WorkList", () => {
     expect(rows[1]?.text()).toContain("After changes");
     expect(rows[2]?.text()).toContain("Not reviewed");
     expect(rows[3]?.get(".state").attributes("aria-label")).toBe("Draft");
+    expect(tooltipOf(wrapper, ".work-list__row .state")).toMatchObject({
+      ...stateTip("merged"),
+      side: "left",
+    });
+    expect(tooltipOf(wrapper, ".work-list__row .lines")).toMatchObject({
+      text: "20 lines added, 10 removed",
+      disabled: false,
+    });
     expect(rows[0]?.getComponent(PRismLines).props()).toMatchObject({ added: 20, removed: 10 });
     expect(rows[0]?.get(".work-list__duration").text()).toBe("2h");
     expect(rows[2]?.get(".work-list__duration").text()).toBe("");

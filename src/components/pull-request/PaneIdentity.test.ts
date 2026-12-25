@@ -9,6 +9,8 @@ import PRismState from "@/components/ui/PRismState.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { makeTestAsk, makeTestPerson, makeTestRow } from "@/lib/testFixtures";
 import { DAY, HOUR } from "@/lib/format";
+import { stateTip } from "@/lib/tips";
+import { tooltipOf } from "@/testing/tooltips";
 import PaneIdentity from "./PaneIdentity.vue";
 
 const NOW = 1_000_000;
@@ -108,6 +110,19 @@ describe("PaneIdentity", () => {
     });
     expect(wrapper.get(".detail__time").text()).toBe("for 2d");
     expect(wrapper.findComponent(PRismTooltip).exists()).toBe(true);
+  });
+
+  it("explains the state and the lines", () => {
+    const wrapper = mountIdentity({ state: "open", status: "draft", additions: 12, deletions: 3 });
+    expect(tooltipOf(wrapper, ".state--label")).toMatchObject({
+      text: stateTip("draft").text,
+      title: undefined,
+      disabled: false,
+    });
+    expect(tooltipOf(wrapper, ".lines")).toMatchObject({
+      text: "12 lines added, 3 removed",
+      disabled: false,
+    });
   });
 
   it("shows conflicts first and the approval behind them", () => {

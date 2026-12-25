@@ -16,6 +16,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - Conflicts, failed checks, branch rules that block a merge, and pull requests that are ready to merge count as something for you to do.
 - Stats, a page about your own work in the last 7 days, 30 days, 3 months or 12 months: what you merged and reviewed, how much was approved at the first try, and how long merging, the first review and your own reviews take. All of it is compared with the time before, and split up by day, repository and person.
 - Every pull request has the icon of its state on GitHub, in GitHub's colours, and a label that says where it stands: draft, ready for review, in review, changes requested, conflicts, approved, ready to merge, queued, merged or closed.
+- Point at an icon, a label, a bar or a face to see what it means: in the lists, in an opened pull request, on the activity page and in the stats.
 - Search with words and filters such as `is:failing`, `author:ada` or `-label:dependencies`, in the inbox and in every list. A search can be saved as a view.
 - The settings have a switch for each kind of event that gets a dot, a notification and a place in the number on the app icon.
 - The first start takes over the accounts, settings and tracked repositories of version 1. Everything else is fetched again.

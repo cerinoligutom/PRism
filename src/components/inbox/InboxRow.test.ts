@@ -1,5 +1,5 @@
 import { mount } from "@vue/test-utils";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 
 import type { Row } from "@/api/types";
@@ -13,6 +13,8 @@ import { unravelUrl } from "@/lib/links";
 import { DELETED_ACCOUNT } from "@/lib/names";
 import type { StateKind } from "@/lib/signals";
 import { makeTestAsk, makeTestPerson, makeTestRow, makeTestWaiting } from "@/lib/testFixtures";
+import { DOT_TIP, stateTip } from "@/lib/tips";
+import { tooltipOf } from "@/testing/tooltips";
 import InboxRow from "./InboxRow.vue";
 
 const NOW = 1_000_000;
@@ -405,7 +407,7 @@ describe("InboxRow", () => {
     expect(activeTooltips.map((item) => item.props("text"))).toContain(
       formatExactTime(NOW - 3 * DAY),
     );
-    expect(activeTooltips.map((item) => item.props("text"))).toContain("Open");
+    expect(activeTooltips.map((item) => item.props("title"))).toContain("Open");
     expect(wrapper.findComponent(PRismAge).props("active")).toBe(true);
     expect(wrapper.get(".row__state").attributes("aria-label")).toBe("Open");
 
@@ -425,6 +427,52 @@ describe("InboxRow", () => {
     await nextTick();
     expect(wrapper.find('button[aria-label="Archive"]').exists()).toBe(true);
     wrapper.unmount();
+  });
+
+  it("explains the dot, the state and the lines on hover", async () => {
+    const wrapper = mountRow(sampleRow({ is_new: true, additions: 847, deletions: 203 }));
+    await wrapper.get("article").trigger("mouseenter");
+    expect(tooltipOf(wrapper, ".row__dot")).toMatchObject({ ...DOT_TIP, side: "left", disabled: false });
+    expect(tooltipOf(wrapper, ".row__state")).toMatchObject({
+      ...stateTip("open"),
+      side: "left",
+      disabled: false,
+    });
+    expect(tooltipOf(wrapper, ".lines")).toMatchObject({
+      text: "847 lines added, 203 removed",
+      disabled: false,
+    });
+  });
+
+  it.each([
+    { compact: false, side: "left" },
+    { compact: true, side: "top" },
+  ])("keeps the title readable beside the label's tooltip (compact: $compact)", async ({ compact, side }) => {
+    const wrapper = mountRow(sampleRow(), { compact });
+    await wrapper.get("article").trigger("mouseenter");
+    expect(tooltipOf(wrapper, ".standing")).toMatchObject({ side, disabled: false });
+  });
+
+  it("has no tooltip where the dot would be when nothing is new", async () => {
+    const wrapper = mountRow(sampleRow({ is_new: false }));
+    await wrapper.get("article").trigger("mouseenter");
+    expect(tooltipOf(wrapper, ".row__dot").disabled).toBe(true);
+  });
+
+  it("explains the icon the mouse stopped on, without another move", async () => {
+    vi.useFakeTimers();
+    const wrapper = mountRow(sampleRow(), { attached: true });
+    const under = vi
+      .spyOn(document, "elementFromPoint")
+      .mockImplementation(() => wrapper.get(".row__state").element);
+    await wrapper.get("article").trigger("mouseenter", { clientX: 262, clientY: 221 });
+    await vi.advanceTimersByTimeAsync(250);
+    expect(document.body.querySelector(".prism-tooltip__content")?.textContent).toContain(
+      stateTip("open").text,
+    );
+    under.mockRestore();
+    wrapper.unmount();
+    vi.useRealTimers();
   });
 
   it("renders archived rows without asks, waits or Archive, with archived time", async () => {

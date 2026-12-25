@@ -6,14 +6,16 @@ import AskMark from "@/components/ui/AskMark.vue";
 import AskText from "@/components/ui/AskText.vue";
 import PRismAge from "@/components/ui/PRismAge.vue";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { askLine } from "@/lib/asks";
 import { isOld } from "@/lib/signals";
+import { askTip } from "@/lib/tips";
 
 const props = defineProps<{
   ask: Ask;
   baseBranch: string;
   now: number;
-  /** Only the hovered or focused row enables the path and time tooltips. */
+  /** Only the hovered or focused row has its tooltips. */
   active: boolean;
 }>();
 
@@ -25,6 +27,8 @@ const emit = defineEmits<{
 const line = computed(() =>
   askLine(props.ask, { baseBranch: props.baseBranch, now: props.now }),
 );
+
+const look = computed(() => (props.ask.is_new ? "new" : "seen"));
 
 const ariaLabel = computed<string>(() => {
   const prefix = props.ask.is_new ? "New: " : "";
@@ -58,11 +62,14 @@ function onAuxClick(event: MouseEvent): void {
     @click="onClick"
     @auxclick.middle="onAuxClick"
   >
-    <AskMark
-      class="ask__mark"
-      :kind="props.ask.kind"
-      :look="props.ask.is_new ? 'new' : 'seen'"
-    />
+    <PRismTooltip
+      v-bind="askTip(props.ask.kind, look)"
+      side="left"
+      :disabled="!props.active"
+      :as-child="true"
+    >
+      <AskMark class="ask__mark" :kind="props.ask.kind" :look="look" />
+    </PRismTooltip>
     <PRismAvatar
       v-if="line.person !== null"
       class="ask__avatar"

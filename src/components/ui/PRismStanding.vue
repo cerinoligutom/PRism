@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
-import PRismTipText from "@/components/ui/PRismTipText.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
-import { formatExactTime, formatShortTime } from "@/lib/format";
+import { formatShortTime } from "@/lib/format";
 import { standingText, type Standing } from "@/lib/signals";
+import { standingTip } from "@/lib/tips";
 
 const props = withDefaults(
   defineProps<{
@@ -13,21 +13,25 @@ const props = withDefaults(
     size?: "row" | "pane";
     /** Has its tooltip. Rows turn it on under the pointer only. */
     active?: boolean;
+    /** To the left it leaves a title above the label uncovered. */
+    tipSide?: "top" | "left";
   }>(),
-  { size: "row", active: false },
+  { size: "row", active: false, tipSide: "top" },
 );
 
 const label = computed(() => standingText(props.standing));
-const exact = computed<string | null>(() =>
-  props.standing.at === null ? null : formatExactTime(props.standing.at),
-);
 const time = computed<string | null>(() =>
   props.standing.at === null ? null : formatShortTime(props.standing.at, props.now),
 );
 </script>
 
 <template>
-  <PRismTooltip :disabled="!props.active" :as-child="true">
+  <PRismTooltip
+    v-bind="standingTip(props.standing)"
+    :side="props.tipSide"
+    :disabled="!props.active"
+    :as-child="true"
+  >
     <span
       class="standing"
       :class="[
@@ -40,9 +44,6 @@ const time = computed<string | null>(() =>
       <span v-if="time !== null" class="standing__time" aria-hidden="true">{{ time }}</span>
       <span class="sr-only">{{ label }}</span>
     </span>
-    <template #content>
-      <PRismTipText :text="label" :note="exact" />
-    </template>
   </PRismTooltip>
 </template>
 

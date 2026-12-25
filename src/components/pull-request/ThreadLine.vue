@@ -5,9 +5,12 @@ import { Check, CircleDot, MessageSquare } from "@lucide/vue";
 import type { ThreadDetail } from "@/api/types";
 import PRismAge from "@/components/ui/PRismAge.vue";
 import PRismAvatar from "@/components/ui/PRismAvatar.vue";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
+import { useRowHover } from "@/composables/useRowHover";
 import { formatNumber } from "@/lib/format";
 import { DELETED_ACCOUNT } from "@/lib/names";
 import { threadLineInfo, threadStateText } from "@/lib/pullRequestAsks";
+import { threadTip } from "@/lib/tips";
 import LineChevron from "./LineChevron.vue";
 
 const props = defineProps<{
@@ -18,9 +21,14 @@ const props = defineProps<{
 
 const emit = defineEmits<{ toggle: [] }>();
 
+const { hovered, onMouseenter, onMouseleave } = useRowHover();
 const info = computed(() => threadLineInfo(props.thread, props.now));
 const isOpen = computed<boolean>(() => props.thread.state !== "resolved");
 const stateText = computed<string>(() => threadStateText(props.thread));
+const countText = computed<string>(
+  () =>
+    `${formatNumber(info.value.commentCount)} ${info.value.commentCount === 1 ? "comment" : "comments"}`,
+);
 const avatarLogin = computed<string>(() => info.value.author?.login ?? DELETED_ACCOUNT);
 const lastAt = computed<number | null>(
   () => props.thread.comments[props.thread.comments.length - 1]?.at ?? null,
@@ -32,10 +40,14 @@ const lastAt = computed<number | null>(
     type="button"
     class="thread-line"
     :aria-expanded="expanded"
+    @mouseenter="onMouseenter"
+    @mouseleave="onMouseleave"
     @click="emit('toggle')"
   >
-    <CircleDot v-if="isOpen" class="thread-line__icon thread-line__icon--open" aria-hidden="true" />
-    <Check v-else class="thread-line__icon thread-line__icon--done" aria-hidden="true" />
+    <PRismTooltip v-bind="threadTip(thread)" side="left" :disabled="!hovered" :as-child="true">
+      <CircleDot v-if="isOpen" class="thread-line__icon thread-line__icon--open" aria-hidden="true" />
+      <Check v-else class="thread-line__icon thread-line__icon--done" aria-hidden="true" />
+    </PRismTooltip>
     <PRismAvatar
       :login="avatarLogin"
       :avatar-url="info.author?.avatar_url ?? null"
@@ -53,9 +65,11 @@ const lastAt = computed<number | null>(
         <span>Outdated</span>
         <span aria-hidden="true">&middot;</span>
       </template>
-      <span class="thread-line__count" role="img" :aria-label="`${formatNumber(info.commentCount)} ${info.commentCount === 1 ? 'comment' : 'comments'}`">
-        <MessageSquare class="icon icon--xs" aria-hidden="true" />{{ formatNumber(info.commentCount) }}
-      </span>
+      <PRismTooltip :text="countText" :disabled="!hovered" :as-child="true">
+        <span class="thread-line__count" role="img" :aria-label="countText">
+          <MessageSquare class="icon icon--xs" aria-hidden="true" />{{ formatNumber(info.commentCount) }}
+        </span>
+      </PRismTooltip>
       <span aria-hidden="true">&middot;</span>
       <PRismAge
         v-if="isOpen && lastAt !== null"

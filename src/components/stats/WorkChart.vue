@@ -180,6 +180,7 @@ function labelFor(index: number): string {
           <PRismLines
             :added="props.stats.now.additions"
             :removed="props.stats.now.deletions"
+            :active="true"
           />
           in what was merged
         </span>

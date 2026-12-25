@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { AskKind } from "@/api/types";
 import AskMark from "@/components/ui/AskMark.vue";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { ASK_TONE } from "@/lib/asks";
+import { askTip } from "@/lib/tips";
 
 const props = withDefaults(
   defineProps<{
@@ -36,7 +38,14 @@ const props = withDefaults(
     ]"
   >
     <div v-if="props.head" class="ask-card__head">
-      <AskMark v-if="props.kind !== undefined" :kind="props.kind" :look="props.look" :size="22" />
+      <PRismTooltip
+        v-if="props.kind !== undefined"
+        v-bind="askTip(props.kind, props.look)"
+        side="left"
+        :as-child="true"
+      >
+        <AskMark :kind="props.kind" :look="props.look" :size="22" />
+      </PRismTooltip>
       <span
         v-if="props.title !== undefined"
         class="ask-card__title"
