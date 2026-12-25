@@ -6,7 +6,7 @@ import { DAY, formatExactTime, HOUR } from "./format";
 import { GUIDE_STANDING_ORDER, GUIDE_STATE_ORDER } from "./guide";
 import { sampleStandingRow } from "./guideSample";
 import { standing } from "./signals";
-import { makeTestPerson, makeTestRow } from "./testFixtures";
+import { makeTestPerson, makeTestReviewerState, makeTestRow } from "./testFixtures";
 import {
   askTip,
   checkTip,
@@ -48,6 +48,11 @@ describe("stateTip", () => {
   it("explains every state", () => {
     for (const kind of GUIDE_STATE_ORDER) expect(stateTip(kind).text).toMatch(/^[A-Z].*\.$/);
   });
+
+  it("doesn't call an open one what its label below may deny", () => {
+    const { text } = stateTip("open");
+    expect(text).not.toMatch(/ready|review|approved|changes|conflicts/i);
+  });
 });
 
 describe("standingTip", () => {
@@ -57,6 +62,18 @@ describe("standingTip", () => {
       title: "Changes requested for 4h",
       text: "A reviewer wants changes first.",
       note: formatExactTime(NOW - 4 * HOUR),
+    });
+  });
+
+  it("says what a review still needs, also when someone has approved", () => {
+    const row = makeTestRow({
+      status: "in_review",
+      status_since: NOW - DAY,
+      reviewers: [makeTestReviewerState("ben", "approved"), makeTestReviewerState("chi", "pending")],
+    });
+    expect(standingTip(standing(row, NOW))).toMatchObject({
+      title: "In review for 1d",
+      text: "Someone has reviewed it, but an approval is still missing.",
     });
   });
 

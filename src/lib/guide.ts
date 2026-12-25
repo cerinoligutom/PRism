@@ -200,7 +200,7 @@ export const GUIDE_STATE_ORDER: readonly StateKind[] = [
 ];
 
 export const GUIDE_STATES: Record<StateKind, GuideEntry> = {
-  open: { short: "Open", text: "It's open and ready for review." },
+  open: { short: "Open", text: "It's open, and not a draft." },
   draft: { short: "Draft", text: "The author is still working on it." },
   queued: {
     short: "In the merge queue",
@@ -234,7 +234,7 @@ export const GUIDE_STANDING_ORDER: readonly StandingKind[] = [
 export const GUIDE_STANDINGS: Record<StandingKind, string> = {
   draft: "It's not ready for review yet.",
   ready_for_review: "Nobody has reviewed it yet.",
-  in_review: "Someone has reviewed it, but it isn't approved.",
+  in_review: "Someone has reviewed it, but an approval is still missing.",
   changes_requested: "A reviewer wants changes first.",
   conflicts: "It can't be merged until its conflicts are resolved.",
   approved: "It's approved. If something is still missing, the tooltip says what.",
