@@ -183,6 +183,9 @@ jobs:
           # two release secrets; missing them fails the build.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Without this, Tauri leaves out the background and the places of the
+          # icons in the disk image whenever it runs in CI.
+          TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Release ${{ github.ref_name }}
