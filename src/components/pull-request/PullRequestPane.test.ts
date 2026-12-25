@@ -12,6 +12,7 @@ import {
   makeCheck,
   makeComment,
   makeDetail,
+  makeEvent,
   makeRow,
   makeStats,
   makeTestAsk,
@@ -22,7 +23,9 @@ import {
   settle,
 } from "./paneTestFixtures";
 
+import { askTip } from "@/lib/tips";
 import { backendMock } from "@/testing/backendMock";
+import { tooltipOf } from "@/testing/tooltips";
 
 vi.mock("@/api", async () => {
   const { backendMock } = await import("@/testing/backendMock");
@@ -81,7 +84,8 @@ describe("PullRequestPane", () => {
     expect(meta).toContain("Changes requested for 4h");
     expect(meta).toContain("perf/cache-pairs");
     expect(meta).toContain("main");
-    expect(meta).toContain("+847 -203");
+    expect(meta).toContain("+847");
+    expect(meta).toContain("-203");
     expect(meta).toContain("12 files");
     expect(meta).toContain("performance");
     expect(wrapper.find(".skeleton").exists()).toBe(false);
@@ -89,18 +93,19 @@ describe("PullRequestPane", () => {
     expect(wrapper.find(".skeleton").exists()).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(wrapper.find(".skeleton").exists()).toBe(true);
-    expect(wrapper.find(".skeleton__durations").exists()).toBe(true);
-    expect(wrapper.find(".skeleton__activity").exists()).toBe(true);
     expect(wrapper.findAll(".skeleton__jump-block")).toHaveLength(4);
     expect(wrapper.find(".skeleton__gate").exists()).toBe(false);
     expect(wrapper.find(".gates").exists()).toBe(true);
+    expect(wrapper.findAll(".stat")).toHaveLength(1);
+    expect(wrapper.get(".stat__name").text()).toBe("Open for");
+    expect(wrapper.findAll(".stat-placeholder")).toHaveLength(7);
     pending.resolve(makeDetail(makeRow()));
     await vi.advanceTimersByTimeAsync(0);
     await settle();
     expect(wrapper.find(".skeleton").exists()).toBe(false);
     expect(wrapper.find(".gates").exists()).toBe(true);
-    expect(wrapper.find(".paces").exists()).toBe(true);
-    expect(wrapper.find(".activity__line").exists()).toBe(true);
+    expect(wrapper.findAll(".stat")).toHaveLength(8);
+    expect(wrapper.find(".stat-placeholder").exists()).toBe(false);
   });
 
   it("adds commas to large change counts", async () => {
@@ -108,7 +113,8 @@ describe("PullRequestPane", () => {
     backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row));
     const { wrapper } = await mountPane({ row });
     await settle();
-    expect(wrapper.get(".detail__meta").text()).toContain("+1,290 -1,022");
+    expect(wrapper.get(".detail__size .lines__added").text()).toBe("+1,290");
+    expect(wrapper.get(".detail__size .lines__removed").text()).toBe("-1,022");
   });
 
   it("uses the row from the detail once it arrives", async () => {
@@ -168,7 +174,8 @@ describe("PullRequestPane", () => {
     const { wrapper } = await mountPane();
     await settle();
     expect(wrapper.get(".detail__title").text()).toBe("Cache GraphQL answers by cursor pair");
-    expect(wrapper.find(".paces").exists()).toBe(false);
+    expect(wrapper.findAll(".stat")).toHaveLength(1);
+    expect(wrapper.get(".stat__name").text()).toBe("Open for");
   });
 
   it("marks the pane root with the row key and URL for the keyboard", async () => {
@@ -179,8 +186,9 @@ describe("PullRequestPane", () => {
     expect(root.attributes("data-row-url")).toBe(makeRow().url);
   });
 
-  it("shows the tiles from the row, the durations and the activity line", async () => {
+  it("shows the tiles from the row and the stats from the detail", async () => {
     const row = makeRow({
+      opened_at: NOW - 3 * 86_400,
       threads: { needs_you: 3, open: 2, resolved: 7 },
       reviewers: [
         makeTestReviewerState("ben-okafor", "changes_requested", { at: NOW - 4 * 3600 }),
@@ -199,44 +207,89 @@ describe("PullRequestPane", () => {
       "2 open",
       "7 resolved",
     ]);
-    expect(gates[1]?.text()).toContain("1 wants changes");
-    expect(gates[2]?.text().replace(/\s+/g, " ")).toBe("2 of 31 failed");
+    expect(gates[0]?.get(".gate__head").text()).toBe("Threads7/12");
+    expect(gates[1]?.get(".gate__head").text()).toBe("Reviewers0/3");
+    expect(gates[2]?.get(".gate__head").text()).toBe("Checks29/31");
+    expect(gates[1]?.get(".gate__text").text()).toContain("1 wants changes");
+    expect(gates[2]?.get(".gate__text").text().replace(/\s+/g, " ")).toBe("2 of 31 failed");
     expect(gates[0]?.get('[role="img"]').attributes("aria-label")).toBe(
       "Threads: 3 need you, 2 open, 7 resolved",
     );
     expect(gates[1]?.get('[role="img"]').attributes("aria-label")).toContain("Reviewers:");
     expect(gates[2]?.get('[role="img"]').attributes("aria-label")).toBe("2 of 31 checks failed");
-    const paces = wrapper.findAll(".pace");
-    expect(paces).toHaveLength(3);
-    expect(paces[0]?.get(".pace__value").text()).toBe("2d 4h");
-    expect(paces[0]?.get(".pace__words").text()).toBe("oldest open thread");
-    expect(paces[1]?.get(".pace__value").text()).toBe("3h");
-    expect(paces[1]?.get(".pace__words").text()).toBe("to an answer, median");
-    expect(paces[2]?.get(".pace__value").text()).toBe("19h");
-    expect(paces[2]?.get(".pace__words").text()).toBe("to the first review");
-    expect(paces[0]?.attributes("tabindex")).toBe("0");
-    expect(wrapper.get(".activity__line").text()).toBe(
-      "34 comments and 5 reviews by 6 people, the last one 4h ago",
-    );
-    expect(wrapper.findAll(".activity__people .avatar")).toHaveLength(6);
-    expect(wrapper.get(".activity__line").attributes("tabindex")).toBe("0");
+    const tiles = wrapper.findAll(".stat");
+    expect(tiles).toHaveLength(8);
+    const tile = (label: string) => {
+      const found = tiles.find((item) => item.get(".stat__name").text() === label);
+      if (found === undefined) throw new Error(`no tile ${label}`);
+      return found;
+    };
+    expect(tile("Open for").get(".stat__value").text()).toBe("3d");
+    expect(tile("First review").get(".stat__value").text()).toBe("19h");
+    expect(tile("First review").get(".stat__note").text()).toBe("by chi");
+    expect(tile("Answers take").get(".stat__value").text()).toBe("3h");
+    expect(tile("Oldest thread").get(".stat__value").text()).toBe("2d 4h");
+    expect(tile("Resolved").get(".stat__value").text()).toBe("58%");
+    expect(tile("Comments").get(".stat__value").text()).toBe("34");
+    expect(tile("Comments").get(".stat__note").text()).toBe("21 in threads");
+    expect(tile("Reviews").get(".stat__value").text()).toBe("5");
+    expect(tile("Reviews").findAll(".verdict")).toHaveLength(3);
+    expect(tile("People").get(".stat__value").text()).toBe("6");
+    expect(tile("People").get(".stat__note").text()).toBe("last active 4h ago");
+    for (const item of tiles) expect(item.attributes("tabindex")).toBe("0");
   });
 
-  it("leaves out the durations when none has a value, and keeps the activity line", async () => {
+  it("renders no old mark or pill classes anywhere in the pane", async () => {
+    const row = makeRow({
+      threads: { needs_you: 1, open: 1, resolved: 1 },
+      reviewers: [
+        makeTestReviewerState("ben-okafor", "changes_requested"),
+        makeTestReviewerState("chi", "approved"),
+      ],
+      checks: { state: "failed", total: 2, passed: 1, failed: 1, running: 0 },
+    });
+    const detail = makeDetail(row, {
+      threads: [
+        makeThread({ id: "t1", state: "needs_you" }),
+        makeThread({ id: "t2", state: "open" }),
+        makeThread({ id: "t3", state: "resolved" }),
+      ],
+      checks: [makeCheck({ outcome: "failed" }), makeCheck({ outcome: "passed" })],
+      events: [makeEvent({ kind: "merged" })],
+    });
+    backendMock.getPullRequest.mockResolvedValueOnce(detail);
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    const old = wrapper.findAll("[class]").filter((item) => {
+      const classes = item.classes();
+      return classes.includes("mark") || classes.includes("pill");
+    });
+    expect(old).toHaveLength(0);
+  });
+
+  it("leaves out stats without a value and keeps the rest", async () => {
     const empty = makeStats({
       oldest_open_thread_at: null,
       response_seconds: null,
       first_review_seconds: null,
+      first_review_by: null,
     });
     backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(makeRow(), { stats: empty }));
     const { wrapper } = await mountPane();
     await settle();
     expect(wrapper.find(".gates").exists()).toBe(true);
-    expect(wrapper.find(".paces").exists()).toBe(false);
-    expect(wrapper.find(".activity__line").exists()).toBe(true);
+    const labels = wrapper.findAll(".stat__name").map((item) => item.text());
+    expect(labels).not.toContain("Answers take");
+    expect(labels).not.toContain("Oldest thread");
+    expect(labels).toContain("First review");
+    const first = wrapper
+      .findAll(".stat")
+      .find((item) => item.get(".stat__name").text() === "First review");
+    expect(first?.get(".stat__value").element.textContent).toBe("-");
+    expect(first?.get(".stat__note").text()).toBe("nobody yet");
   });
 
-  it("starts the line at the edge and keeps all of it quiet when only bots wrote something", async () => {
+  it("counts bots nowhere except in the comments tooltip", async () => {
     const onlyBots = makeStats({
       thread_comments: 0,
       general_comments: 0,
@@ -249,19 +302,28 @@ describe("PullRequestPane", () => {
     backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(makeRow(), { stats: onlyBots }));
     const { wrapper } = await mountPane();
     await settle();
-    expect(wrapper.find(".activity__people").exists()).toBe(false);
-    expect(wrapper.get(".activity__bots").text()).toBe("1 comment by a bot, 4d ago");
+    const tiles = wrapper.findAll(".stat");
+    const find = (label: string) =>
+      tiles.find((item) => item.get(".stat__name").text() === label);
+    expect(find("Comments")?.get(".stat__value").text()).toBe("0");
+    expect(find("Comments")?.get(".stat__note").text()).toBe("");
+    expect(find("People")?.get(".stat__value").text()).toBe("0");
+    expect(find("People")?.get(".stat__note").text()).toBe("");
   });
 
-  it("doesn't stop the Tab key at the line when it has no tooltip", async () => {
-    const oneKind = makeStats({ general_comments: 0, review_summaries: 0 });
-    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(makeRow(), { stats: oneKind }));
+  it("keeps a reviews tile without verdicts as a focus stop", async () => {
+    const noReviews = makeStats({ reviews: 0, approvals: 0, change_requests: 0 });
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(makeRow(), { stats: noReviews }));
     const { wrapper } = await mountPane();
     await settle();
-    expect(wrapper.get(".activity__line").attributes("tabindex")).toBeUndefined();
+    const reviews = wrapper
+      .findAll(".stat")
+      .find((item) => item.get(".stat__name").text() === "Reviews");
+    expect(reviews?.attributes("tabindex")).toBe("0");
+    expect(reviews?.findAll(".verdict")).toHaveLength(0);
   });
 
-  it("shows only the durations that have a value", async () => {
+  it("keeps only the stats that have a value", async () => {
     const mixed = makeStats({
       oldest_open_thread_at: null,
       response_seconds: null,
@@ -270,10 +332,13 @@ describe("PullRequestPane", () => {
     backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(makeRow(), { stats: mixed }));
     const { wrapper } = await mountPane();
     await settle();
-    expect(wrapper.findAll(".pace__value").map((item) => item.text())).toEqual(["19h"]);
-    expect(wrapper.findAll(".pace__words").map((item) => item.text())).toEqual([
-      "to the first review",
-    ]);
+    const labels = wrapper.findAll(".stat__name").map((item) => item.text());
+    expect(labels).not.toContain("Oldest thread");
+    expect(labels).not.toContain("Answers take");
+    const first = wrapper
+      .findAll(".stat")
+      .find((item) => item.get(".stat__name").text() === "First review");
+    expect(first?.get(".stat__value").text()).toBe("19h");
   });
 
   it("shows the not found message with a button to GitHub", async () => {
@@ -305,7 +370,7 @@ describe("PullRequestPane", () => {
     await settle();
     expect(wrapper.find(".pane-error").exists()).toBe(false);
     expect(wrapper.find(".gates").exists()).toBe(true);
-    expect(wrapper.find(".paces").exists()).toBe(true);
+    expect(wrapper.findAll(".stat")).toHaveLength(8);
   });
 
   it("keeps the tiles from the row when loading fails", async () => {
@@ -319,7 +384,7 @@ describe("PullRequestPane", () => {
     expect(wrapper.get(".pane-error .empty__title").text()).toBe("This pull request didn't load");
     expect(wrapper.findAll(".gate")).toHaveLength(3);
     expect(wrapper.get(".gate__text").text()).toContain("1 needs you");
-    expect(wrapper.find(".paces").exists()).toBe(false);
+    expect(wrapper.findAll(".stat")).toHaveLength(1);
   });
 
   it("closes the pane from the close button and copies the link", async () => {
@@ -437,6 +502,8 @@ describe("PullRequestPane", () => {
     expect(wrapper.find(".detail__title").exists()).toBe(false);
     await vi.advanceTimersByTimeAsync(200);
     expect(wrapper.findAll(".skeleton__gate")).toHaveLength(3);
+    expect(wrapper.findAll(".skeleton__group")).toHaveLength(2);
+    expect(wrapper.findAll(".skeleton .stat-placeholder")).toHaveLength(8);
     await wrapper.get('button[aria-label="Close"]').trigger("click");
     await settle();
     expect(router.currentRoute.value.query.pr).toBeUndefined();
@@ -731,6 +798,10 @@ describe("PullRequestPane conversations", () => {
     await settle();
     const text = wrapper.text();
     expect(text).toContain("emeka asked you to review");
+    expect(tooltipOf(wrapper, ".ask-card .ask-mark")).toMatchObject({
+      ...askTip("review_requested", asks[0]?.is_new === true ? "new" : "seen"),
+      disabled: false,
+    });
     expect(text).toContain("You haven't submitted your review");
     expect(text).toContain("2 checks failed");
     expect(text).toContain("integration (postgres), lint");

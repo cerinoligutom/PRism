@@ -75,6 +75,10 @@ export const backend: Backend = {
   getSyncStatus: () => call((b) => b.getSyncStatus()),
   syncNow: () => call((b) => b.syncNow()),
 
+  getWorkStats: (accountId, span) => call((b) => b.getWorkStats(accountId, span)),
+  loadHistory: (since) => call((b) => b.loadHistory(since)),
+  getHistoryStatus: () => call((b) => b.getHistoryStatus()),
+
   getAppInfo: () => call((b) => b.getAppInfo()),
   checkForUpdate: () => call((b) => b.checkForUpdate()),
   installUpdate: () => call((b) => b.installUpdate()),

@@ -112,7 +112,7 @@ fn complete_wait(
     jittered.max(LOW_BUDGET_FLOOR.min(reset_in))
 }
 
-fn rate_limit_wait(
+pub(crate) fn rate_limit_wait(
     retry_after: Option<Duration>,
     budget: Option<Budget>,
     anchor: Timestamp,

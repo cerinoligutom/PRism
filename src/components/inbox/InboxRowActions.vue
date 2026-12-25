@@ -71,8 +71,8 @@ const emit = defineEmits<{
   position: absolute;
   top: 8px;
   right: calc(
-    16px - var(--bar) + var(--slot-threads) + var(--slot-reviewers) + var(--slot-checks) + var(--slot-status) +
-      4 * var(--slot-gap)
+    16px - var(--bar) + var(--slot-threads) + var(--slot-reviewers) + var(--slot-checks) + 2 * var(--slot-gap) +
+      10px
   );
   z-index: 1;
   display: flex;

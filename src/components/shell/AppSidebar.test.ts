@@ -21,6 +21,7 @@ import { useAccountsStore } from "@/stores/accounts";
 import { useInboxStore } from "@/stores/inbox";
 import { useSettingsStore } from "@/stores/settings";
 import { useSyncStore } from "@/stores/sync";
+import { tooltipOf } from "@/testing/tooltips";
 import AppSidebar from "./AppSidebar.vue";
 
 const Empty = defineComponent({ render: () => h("div") });
@@ -134,7 +135,9 @@ async function setup(
     routes: [
       { path: "/", component: Empty },
       { path: "/activity", component: Empty },
+      { path: "/stats", component: Empty },
       { path: "/archive", component: Empty },
+      { path: "/guide", component: Empty },
       { path: "/settings/:panel?", component: Empty },
       { path: "/list/:name", component: Empty },
       { path: "/view/:id", component: Empty },
@@ -157,6 +160,7 @@ describe("AppSidebar", () => {
     const inboxLink = wrapper.get('a[href="/"]');
     expect(inboxLink.text()).toContain("Inbox");
     expect(inboxLink.get(".sidebar__new").text()).toBe("1");
+    expect(tooltipOf(inboxLink, ".sidebar__new")).toMatchObject({ text: "1 pull request has something new" });
     expect(inboxLink.classes()).toContain("sidebar__link--active");
 
     const authored = wrapper.get('a[href="/list/authored"]');
@@ -171,11 +175,48 @@ describe("AppSidebar", () => {
     expect(view.text()).toContain("1");
   });
 
-  it("has links to Activity, Archive and Settings", async () => {
+  it("has links to Activity, Archive, Guide and Settings", async () => {
     const { wrapper } = await setup();
     expect(wrapper.find('a[href="/activity"]').exists()).toBe(true);
+    const stats = wrapper.get('a[href="/stats"]');
+    expect(stats.text()).toContain("Stats");
+    expect(stats.find("svg.icon").exists()).toBe(true);
+    expect(
+      wrapper.get('a[href="/activity"]').element.compareDocumentPosition(stats.element) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
     expect(wrapper.find('a[href="/archive"]').exists()).toBe(true);
+    expect(wrapper.find('a[href="/guide"]').exists()).toBe(true);
     expect(wrapper.find('a[href="/settings"]').exists()).toBe(true);
+  });
+
+  it("puts Guide in the foot between Archive and Settings", async () => {
+    const { wrapper } = await setup();
+    const footLinks = wrapper.findAll(".sidebar__foot a").map((link) => link.attributes("href"));
+    expect(footLinks.indexOf("/guide")).toBe(footLinks.indexOf("/archive") + 1);
+    expect(footLinks.indexOf("/guide")).toBe(footLinks.indexOf("/settings") - 1);
+    expect(wrapper.get('a[href="/guide"]').text()).toBe("Guide");
+    expect(wrapper.find('a[href="/guide"] svg').exists()).toBe(true);
+  });
+
+  it("marks Guide active on /guide", async () => {
+    const { wrapper, router } = await setup();
+    await router.push("/guide");
+    await nextTick();
+    expect(wrapper.get('a[href="/guide"]').classes()).toContain("sidebar__link--active");
+    expect(wrapper.get('a[href="/settings"]').classes()).not.toContain("sidebar__link--active");
+  });
+
+  it("drops the open pull request query when Guide is opened", async () => {
+    const { wrapper, router } = await setup();
+    await router.push("/?pr=1:PR_1");
+    await nextTick();
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_1");
+    await wrapper.get('a[href="/guide"]').trigger("click");
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(router.currentRoute.value.path).toBe("/guide");
+    expect(router.currentRoute.value.query.pr).toBeUndefined();
   });
 
   it("shows the account picker only with more than one account", async () => {

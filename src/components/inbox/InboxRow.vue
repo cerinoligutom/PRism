@@ -7,15 +7,18 @@ import InboxRowActions from "@/components/inbox/InboxRowActions.vue";
 import RowSignals from "@/components/inbox/RowSignals.vue";
 import WaitingLine from "@/components/signals/WaitingLine.vue";
 import PRismLabel from "@/components/ui/PRismLabel.vue";
-import PRismMark from "@/components/ui/PRismMark.vue";
-import PRismTipText from "@/components/ui/PRismTipText.vue";
+import PRismLines from "@/components/ui/PRismLines.vue";
+import PRismStanding from "@/components/ui/PRismStanding.vue";
+import PRismState from "@/components/ui/PRismState.vue";
 import PRismTitle from "@/components/ui/PRismTitle.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
-import { formatExactTime, formatNumber, formatRelativeAgo } from "@/lib/format";
+import { useRowHover } from "@/composables/useRowHover";
+import { formatExactTime, formatFiles, formatRelativeAgo } from "@/lib/format";
 import { keyText } from "@/lib/keys";
 import { unravelUrl } from "@/lib/links";
-import { DELETED_ACCOUNT } from "@/lib/names";
-import { standing, standingText, type Standing } from "@/lib/signals";
+import { authorName } from "@/lib/names";
+import { standing, stateKind, type Standing } from "@/lib/signals";
+import { DOT_TIP, stateTip } from "@/lib/tips";
 import { plainTitle } from "@/lib/title";
 
 const props = withDefaults(
@@ -38,7 +41,7 @@ const emit = defineEmits<{
 }>();
 
 const actionsUnravel = computed(() => unravelUrl(props.row));
-const hovered = ref(false);
+const { hovered, onMouseenter, onMouseleave } = useRowHover();
 const focused = ref(false);
 const active = computed(() => hovered.value || focused.value);
 
@@ -51,11 +54,8 @@ watch(active, () => {
 });
 
 const state = computed<Standing>(() => standing(props.row, props.now));
-const standingLabel = computed(() => standingText(state.value));
-const standingExact = computed<string | null>(() =>
-  state.value.at === null ? null : formatExactTime(state.value.at),
-);
-const authorLogin = computed(() => props.row.author?.login ?? DELETED_ACCOUNT);
+const kind = computed(() => stateKind(props.row));
+const author = computed(() => authorName(props.row));
 
 const shownAsks = computed(() => props.row.asks.slice(0, props.compact ? 1 : 2));
 const moreCount = computed(() => Math.max(0, props.row.asks.length - shownAsks.value.length));
@@ -138,19 +138,18 @@ function onFocusOut(event: FocusEvent): void {
     :class="{ 'row--new': props.row.is_new, 'row--open': props.open, 'row--active': active }"
     :data-row-key="keyText(props.row.key)"
     :data-row-url="props.row.url"
-    @mouseenter="hovered = true"
-    @mouseleave="hovered = false"
+    @mouseenter="onMouseenter"
+    @mouseleave="onMouseleave"
     @focusin="onFocusIn"
     @focusout="onFocusOut"
     @click="onRowClick"
     @auxclick.middle="onRowAuxClick"
   >
-    <span class="row__dot" aria-hidden="true"></span>
-    <PRismTooltip :disabled="!active" :as-child="true">
-      <PRismMark class="row__mark" :kind="state.mark" :label="standingLabel" />
-      <template #content>
-        <PRismTipText :text="standingLabel" :note="standingExact" />
-      </template>
+    <PRismTooltip v-bind="DOT_TIP" :disabled="!active || !props.row.is_new" :as-child="true">
+      <span class="row__dot" :class="{ 'new-dot': props.row.is_new }" aria-hidden="true"></span>
+    </PRismTooltip>
+    <PRismTooltip v-bind="stateTip(kind)" :disabled="!active" :as-child="true">
+      <PRismState class="row__state" :kind="kind" />
     </PRismTooltip>
 
     <div class="row__main">
@@ -180,53 +179,51 @@ function onFocusOut(event: FocusEvent): void {
             :key="`${label.name}:${index}`"
             :name="label.name"
             :color="label.color"
-            quiet
           />
         </span>
       </div>
       <div class="row__meta">
+        <span class="row__standing">
+          <PRismStanding :standing="state" :now="props.now" :active="active" />
+        </span>
         <span class="row__meta__parts">
           <span class="row__meta__part row__meta__repo">
             <b><span class="row__owner">{{ props.row.owner }}/</span>{{ props.row.repo }}</b>
             <span class="row__number">#{{ props.row.number }}</span>
           </span>
           <span class="row__meta__part row__meta__author">
-            <span class="row__author"><span aria-hidden="true">&middot;&ensp;</span>{{ authorLogin }}</span>
+            <span class="row__author"><span aria-hidden="true">&middot;&ensp;</span>{{ author }}</span>
           </span>
           <span
             class="row__meta__part row__meta__opened"
             :class="{ 'row__meta__opened--archived': props.archived }"
           >
-            <template v-if="props.archived">
-              <span class="row__opened-wide">
-                <span aria-hidden="true">&middot;&ensp;</span>{{ openedText }}
-              </span>
-              <PRismTooltip :text="archivedTooltip" :disabled="!active" :as-child="true">
-                <span class="row__opened-narrow">
-                  <span aria-hidden="true">&middot;&ensp;</span>{{ archivedTimeText }}
-                </span>
-              </PRismTooltip>
-            </template>
+            <PRismTooltip
+              v-if="props.archived"
+              :text="archivedTooltip"
+              :disabled="!active"
+              :as-child="true"
+            >
+              <span><span aria-hidden="true">&middot;&ensp;</span>{{ archivedTimeText }}</span>
+            </PRismTooltip>
             <PRismTooltip v-else :text="openedTooltip" :disabled="!active" :as-child="true">
-              <span class="row__opened-wide">
-                <span aria-hidden="true">&middot;&ensp;</span>{{ openedText }}
-              </span>
+              <span><span aria-hidden="true">&middot;&ensp;</span>{{ openedText }}</span>
             </PRismTooltip>
           </span>
           <span class="row__meta__part row__meta__size">
-            <span aria-hidden="true">&middot;&ensp;</span>+{{ formatNumber(props.row.additions) }} -{{ formatNumber(props.row.deletions) }}
+            <span aria-hidden="true">&middot;&ensp;</span>
+            <PRismLines
+              :added="props.row.additions"
+              :removed="props.row.deletions"
+              :active="active"
+            />
+            <span class="row__meta__files">{{ formatFiles(props.row.changed_files) }}</span>
           </span>
         </span>
       </div>
     </div>
 
-    <RowSignals
-      :row="props.row"
-      :now="props.now"
-      :state="state"
-      :active="active"
-      :archived="props.archived"
-    />
+    <RowSignals :row="props.row" :now="props.now" :active="active" />
 
     <div v-if="showLines" class="row__asks" :class="{ 'row__asks--compact': props.compact }">
       <InboxAsk
@@ -280,11 +277,10 @@ function onFocusOut(event: FocusEvent): void {
 
 <style scoped>
 .row {
-  --slot-threads: 120px;
-  --slot-reviewers: 76px;
-  --slot-checks: 55px;
-  --slot-status: 112px;
-  --slot-gap: 14px;
+  --slot-threads: 132px;
+  --slot-reviewers: 112px;
+  --slot-checks: 70px;
+  --slot-gap: 20px;
   --surface: var(--bg-1);
   position: relative;
   display: grid;
@@ -293,7 +289,7 @@ function onFocusOut(event: FocusEvent): void {
   padding: 9px calc(16px - var(--bar)) 10px 12px;
   border-bottom: 1px solid var(--border-1);
   content-visibility: auto;
-  contain-intrinsic-size: auto 88px;
+  contain-intrinsic-size: auto 91px;
   cursor: pointer;
 }
 
@@ -317,17 +313,10 @@ function onFocusOut(event: FocusEvent): void {
 }
 
 .row__dot {
-  width: 7px;
-  height: 7px;
   margin-top: 7px;
-  border-radius: 50%;
 }
 
-.row--new .row__dot {
-  background: var(--accent);
-}
-
-.row__mark { margin-top: 2px; }
+.row__state { margin-top: 2px; }
 
 .row__main {
   min-width: 0;
@@ -390,9 +379,10 @@ function onFocusOut(event: FocusEvent): void {
 .row__meta {
   display: flex;
   align-items: center;
-  margin-top: 1px;
+  gap: 7px;
+  margin-top: 2px;
   min-width: 0;
-  height: 16px;
+  height: 18px;
   font-size: var(--fs-11);
   font-variant-numeric: tabular-nums;
   color: var(--text-faint);
@@ -405,12 +395,18 @@ function onFocusOut(event: FocusEvent): void {
   flex-wrap: wrap;
   align-content: flex-start;
   align-items: center;
-  gap: 0 6px;
+  gap: 0 7px;
   flex: 1 1 auto;
   min-width: 0;
-  height: 16px;
-  line-height: 16px;
+  height: 18px;
+  line-height: 18px;
   overflow: hidden;
+}
+
+.row__standing {
+  display: flex;
+  align-items: center;
+  flex: none;
 }
 
 .row__meta__part {
@@ -440,14 +436,22 @@ function onFocusOut(event: FocusEvent): void {
 
 .row__number { flex: none; }
 
-.row__opened-narrow { display: none; }
+.row__meta__size {
+  display: inline-flex;
+  align-items: center;
+}
+
+.row__meta__files {
+  margin-left: 7px;
+}
 
 .row__signals {
   display: grid;
-  grid-template-columns: var(--slot-threads) var(--slot-reviewers) var(--slot-checks) var(--slot-status);
+  grid-template-columns: var(--slot-threads) var(--slot-reviewers) var(--slot-checks);
   column-gap: var(--slot-gap);
   align-items: center;
   align-self: start;
+  height: 21px;
 }
 
 .row__asks {
@@ -504,11 +508,10 @@ function onFocusOut(event: FocusEvent): void {
 
 @container list (width < 780px) {
   .row {
-    --slot-threads: clamp(64px, 19cqi, 104px);
-    --slot-reviewers: 66px;
-    --slot-checks: 55px;
-    --slot-status: 0px;
-    --slot-gap: 10px;
+    --slot-threads: 74px;
+    --slot-reviewers: 62px;
+    --slot-checks: 14px;
+    --slot-gap: 12px;
   }
 
   .row__main {
@@ -522,33 +525,16 @@ function onFocusOut(event: FocusEvent): void {
   .row__meta {
     grid-column: 3;
     grid-row: 2;
-    margin-top: 1px;
-    height: 18px;
-    line-height: 18px;
-  }
-
-  .row__meta__parts {
-    height: 18px;
-    line-height: 18px;
   }
 
   .row__meta__opened:not(.row__meta__opened--archived) {
     display: none;
   }
 
-  .row__meta__opened--archived .row__opened-wide {
-    display: none;
-  }
-
-  .row__meta__opened--archived .row__opened-narrow {
-    display: inline;
-  }
-
   .row__signals {
     grid-column: 4;
     grid-row: 2;
-    grid-template-columns: var(--slot-threads) var(--slot-reviewers) var(--slot-checks);
-    margin-top: 1px;
+    margin-top: 2px;
     height: 18px;
   }
 
@@ -557,24 +543,24 @@ function onFocusOut(event: FocusEvent): void {
   }
 }
 
-@container list (width < 620px) {
-  .row__meta__size {
-    display: none;
-  }
+/* Beside an opened pull request the repository says more than who owns it. */
+@container list (width < 560px) {
+  .row__owner { display: none; }
 }
 
 @container list (width < 460px) {
   .row {
-    --slot-reviewers: 44px;
-    --slot-checks: 16px;
-    --slot-gap: 8px;
+    --slot-threads: clamp(34px, 100cqi - 344px, 48px);
+    --slot-reviewers: 40px;
+    --slot-checks: 14px;
+    --slot-gap: 10px;
   }
 
-  .row__owner { display: none; }
+  /* The repository and the number need the room. The label's tooltip has the time too. */
+  .row__standing :deep(.standing__time) { display: none; }
 }
 
 :root[data-density="compact"] .row {
-  --slot-status: 158px;
   contain-intrinsic-size: auto 54px;
   padding-block: 5px 6px;
 }
@@ -583,9 +569,13 @@ function onFocusOut(event: FocusEvent): void {
  * then the author and the labels, as far as they fit in full. */
 :root[data-density="compact"] .row__main {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   min-width: 0;
   height: 20px;
+}
+
+:root[data-density="compact"] .row--active .row__main {
+  padding-right: 88px;
 }
 
 :root[data-density="compact"] .row__title,
@@ -594,13 +584,22 @@ function onFocusOut(event: FocusEvent): void {
   display: contents;
 }
 
-:root[data-density="compact"] .row__title-link { font-size: var(--fs-12); }
+:root[data-density="compact"] .row__title-link {
+  flex: 0 1 auto;
+  font-size: var(--fs-12);
+  line-height: 20px;
+}
+
+:root[data-density="compact"] .row__standing {
+  flex: none;
+  margin-left: 9px;
+}
 
 :root[data-density="compact"] .row__meta__part { line-height: 16px; }
 
 :root[data-density="compact"] .row__meta__repo {
   max-width: 45%;
-  margin-left: 10px;
+  margin-left: 9px;
 }
 
 /* An author without enough room wraps out of sight, like the labels do. */
@@ -616,31 +615,51 @@ function onFocusOut(event: FocusEvent): void {
 
 :root[data-density="compact"] .row__meta__author::before { content: "\200b"; }
 
-:root[data-density="compact"] .row__author { margin-left: 6px; }
+:root[data-density="compact"] .row__author { margin-left: 7px; }
+
+:root[data-density="compact"] .row__meta__opened { order: 1; }
 
 :root[data-density="compact"] .row__labels { order: 2; }
 
-:root[data-density="compact"] .row__labels__guard + .label { margin-left: 10px; }
+:root[data-density="compact"] .row__labels__guard + .label { margin-left: 9px; }
 
-:root[data-density="compact"] .row__meta__opened,
+:root[data-density="compact"] .row__meta__opened:not(.row__meta__opened--archived),
 :root[data-density="compact"] .row__meta__size {
   display: none;
+}
+
+:root[data-density="compact"] .row__signals {
+  height: 20px;
 }
 
 :root[data-density="compact"] .row__asks { margin-top: 0; }
 
 @container list (width < 780px) {
   :root[data-density="compact"] .row {
-    --slot-threads: 56px;
+    --slot-threads: 48px;
     --slot-reviewers: 44px;
-    --slot-checks: 16px;
-    --slot-status: 0px;
-    --slot-gap: 8px;
+    --slot-checks: 14px;
+    --slot-gap: 10px;
+  }
+
+  :root[data-density="compact"] .row__main {
+    display: flex;
+  }
+
+  :root[data-density="compact"] .row__title-link {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  :root[data-density="compact"] .row__standing :deep(.standing__time) {
+    display: none;
   }
 
   :root[data-density="compact"] .row__signals {
+    grid-column: 4;
     grid-row: 1;
-    margin-top: 1px;
+    margin-top: 0;
+    height: 20px;
   }
 
   :root[data-density="compact"] .row__owner,
@@ -648,7 +667,7 @@ function onFocusOut(event: FocusEvent): void {
   :root[data-density="compact"] .row__labels { display: none; }
 }
 
-@container list (width < 460px) {
+@container list (width < 620px) {
   :root[data-density="compact"] .row__meta__repo { display: none; }
 }
 </style>

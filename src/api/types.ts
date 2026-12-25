@@ -309,7 +309,11 @@ participants: Array<Person>,
 /**
  * Submitted reviews by people, including deleted accounts.
  */
-reviews: number, threads: number, threads_resolved: number, 
+reviews: number, 
+/**
+ * Those of them that approved it, and those that requested changes.
+ */
+approvals: number, change_requests: number, threads: number, threads_resolved: number, 
 /**
  * When the oldest thread that isn't resolved was started.
  */
@@ -323,10 +327,160 @@ response_seconds: number | null,
  */
 first_review_seconds: number | null, 
 /**
+ * Who gave that review.
+ */
+first_review_by: Person | null, 
+/**
  * The newest comment or submitted review by a person, or by a bot if no
  * person wrote anything.
  */
 last_comment_at: number | null, };
+
+/**
+ * The time the stats are about. The window makes it, because the days start at
+ * midnight where you are.
+ */
+export type WorkSpan = { 
+/**
+ * Where the time before it starts, which it's compared with. That time
+ * ends at the first edge.
+ */
+previous_from: number, 
+/**
+ * Where each part starts, oldest first, and last of all where the last one
+ * ends. There's a bar for each part.
+ */
+edges: Array<number>, };
+
+export type WorkStats = { now: WorkNumbers, 
+/**
+ * The same for the time before.
+ */
+before: WorkNumbers, 
+/**
+ * One for each part of the span.
+ */
+parts: Array<WorkPart>, 
+/**
+ * The one with the most of your work first.
+ */
+repositories: Array<WorkRepository>, 
+/**
+ * Without bots. The one you worked with most first.
+ */
+people: Array<WorkPerson>, 
+/**
+ * Your own that were merged, the newest first.
+ */
+merged: Array<WorkItem>, 
+/**
+ * Other people's that you reviewed, the newest first.
+ */
+reviewed: Array<WorkItem>, };
+
+/**
+ * Bots never count as reviewers. Every number of seconds is a median.
+ */
+export type WorkNumbers = { 
+/**
+ * Your own pull requests.
+ */
+opened: number, merged: number, 
+/**
+ * Closed without being merged.
+ */
+closed: number, 
+/**
+ * Lines in what was merged.
+ */
+additions: number, deletions: number, 
+/**
+ * Merged ones that somebody else had reviewed.
+ */
+merged_after_review: number, 
+/**
+ * Those of them that nobody had requested changes on.
+ */
+merged_first_try: number, 
+/**
+ * From being ready for review until it was merged.
+ */
+merge_seconds: number | null, 
+/**
+ * From being ready for review until somebody else's first review.
+ */
+first_review_seconds: number | null, 
+/**
+ * Other people's pull requests that you reviewed, each once.
+ */
+reviewed: number, 
+/**
+ * Your last verdict on each. The three add up to `reviewed`.
+ */
+approved: number, changes_requested: number, commented: number, 
+/**
+ * Your comments on the code in those reviews.
+ */
+code_comments: number, 
+/**
+ * From being asked by name until you reviewed.
+ */
+answer_seconds: number | null, };
+
+export type WorkPart = { from: number, merged: number, reviewed: number, };
+
+export type WorkRepository = { owner: string, name: string, merged: number, reviewed: number, merge_seconds: number | null, };
+
+export type WorkPerson = { person: Person, 
+/**
+ * How many of yours they reviewed.
+ */
+reviewed_yours: number, 
+/**
+ * How many of theirs you reviewed.
+ */
+you_reviewed: number, };
+
+export type WorkItem = { 
+/**
+ * GitHub's id, the same as in a pull request's key.
+ */
+id: string, owner: string, repo: string, number: number, url: string, title: string, author: Person | null, state: State, is_draft: boolean, additions: number, deletions: number, 
+/**
+ * When it was merged, or when you last reviewed it.
+ */
+at: number, 
+/**
+ * How long it took until it was merged, or until you reviewed it.
+ */
+seconds: number | null, 
+/**
+ * For a merged one, `approved` when it went through without a request for
+ * changes, and `None` when nobody else reviewed it. For a reviewed one, your
+ * last verdict.
+ */
+verdict: ReviewState | null, };
+
+/**
+ * How much of your past pull requests is there for one account.
+ */
+export type HistoryStatus = { account_id: number, 
+/**
+ * Everything since then is there. `None` when nothing is yet.
+ */
+known_since: number | null, 
+/**
+ * When PRism last looked for changes.
+ */
+refreshed_at: number | null, 
+/**
+ * Set while it's loading.
+ */
+progress: Progress | null, 
+/**
+ * Why the last attempt failed. `None` once one succeeds.
+ */
+problem: SyncProblem | null, };
 
 export type ActivityItem = { pull_request: PullRequestKey, owner: string, repo: string, number: number, title: string, 
 /**

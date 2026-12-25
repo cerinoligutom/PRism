@@ -84,20 +84,27 @@ The dot, the number on the app icon and the notifications always go together. In
 
 What's off still shows in the inbox, without a dot. So does a review you haven't submitted, because you started it yourself.
 
-## What the marks mean
+## State, label and colours
 
-A block in your accent colour is yours. A disc, a triangle, a ring or a tick is a state. Point at any mark to read what it says.
+The icon in front of a title is the state on GitHub, in GitHub's shapes and colours: open, draft, in the merge queue, merged or closed. It says nothing else.
 
-| Mark | Meaning |
-| --- | --- |
-| Red disc with an x | Changes were requested, or checks failed |
-| Red triangle | Conflicts |
-| Green disc | Approved or ready to merge, and nothing is missing |
-| Green ring | Approved, but something is missing |
-| Bar | The threads. The tall part waits for your answer, the blue one is open and waits for somebody else, the thin green one is resolved. In a list, eight threads or more fill the bar. |
-| Faces | The reviewers. A dim face hasn't answered. A tick approved, an x requested changes, a bubble commented. The ring is you. |
-| Square in front of a line | What it asks of you. Filled is new, outlined is seen. |
-| Amber | Checks are running, it's in the merge queue, or something has waited for a week |
+The label below the title says where the pull request stands, and since when. It's the first of these that fits:
+
+| Order | Label | When |
+| --- | --- | --- |
+| 1 | Merged, Closed | It's over. |
+| 2 | Queued | It's in the merge queue. The label has its place. |
+| 3 | Draft | It's a draft. |
+| 4 | Conflicts | It has conflicts with the branch it's meant for. |
+| 5 | Changes requested | A reviewer requested changes, and wasn't asked to look again since. |
+| 6 | Ready to merge | It's yours, and nothing is left but to merge it. |
+| 7 | Approved | It's approved. When something is still missing, the tooltip says what. |
+| 8 | In review | Someone has reviewed it. Bots don't count. |
+| 9 | Ready for review | Nobody has reviewed it yet. |
+
+A colour means the same everywhere: your accent colour is something new or a conversation that waits for you, blue is a review, green is done, red is in the way or closed, amber is under way or has waited for a week, purple is merged, and grey is a draft or nothing to do. Lines added are green and lines removed are red, as on GitHub.
+
+The app explains itself. Point at an icon, a label, a bar or a face, and a tooltip says what it means. The page Guide, at the foot of the sidebar, goes through a row part by part and shows every icon, label, colour and count with what it means. "What the icons mean" above each list has the short version.
 
 ## Search
 

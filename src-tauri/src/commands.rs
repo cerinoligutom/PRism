@@ -3,8 +3,9 @@
 use std::sync::Arc;
 
 use prism_core::model::{
-    Account, AccountError, AccountId, ActivityItem, CommandError, Inbox, PullRequestDetail,
-    PullRequestKey, Repository, Row, Settings, SignInPrompt, SignInTarget, SyncStatus,
+    Account, AccountError, AccountId, ActivityItem, CommandError, HistoryStatus, Inbox,
+    PullRequestDetail, PullRequestKey, Repository, Row, Settings, SignInPrompt, SignInTarget,
+    SyncStatus, Timestamp, WorkSpan, WorkStats,
 };
 use prism_core::prism::Prism;
 use tauri::State;
@@ -228,6 +229,34 @@ pub async fn sync_now(prism: State<'_, Arc<Prism>>) -> Result<(), CommandError> 
     Ok(())
 }
 
+#[tauri::command]
+pub async fn get_work_stats(
+    prism: State<'_, Arc<Prism>>,
+    account_id: Option<AccountId>,
+    span: WorkSpan,
+) -> Result<WorkStats, CommandError> {
+    let prism = Arc::clone(prism.inner());
+    prism.get_work_stats(account_id, span).await
+}
+
+#[tauri::command]
+pub async fn load_history(
+    prism: State<'_, Arc<Prism>>,
+    since: Timestamp,
+) -> Result<(), CommandError> {
+    let prism = Arc::clone(prism.inner());
+    prism.load_history(since).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn get_history_status(
+    prism: State<'_, Arc<Prism>>,
+) -> Result<Vec<HistoryStatus>, CommandError> {
+    let prism = Arc::clone(prism.inner());
+    Ok(prism.get_history_status().await)
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
@@ -259,6 +288,7 @@ mod tests {
     impl Outlet for QuietOutlet {
         fn inbox_changed(&self, _revision: i64, _new_count: i64) {}
         fn sync_changed(&self, _statuses: &[SyncStatus]) {}
+        fn history_changed(&self, _statuses: &[HistoryStatus]) {}
         fn notify(&self, _notices: &[Notice]) {}
     }
 
@@ -358,6 +388,8 @@ mod tests {
             "tracked" => json!(false),
             "url" => json!("file:///etc/hosts"),
             "theme" => json!("dark"),
+            "span" => json!({"previous_from": 0, "edges": [86_400, 172_800]}),
+            "since" => json!(0),
             other => panic!("the test needs a value for the new argument {other}"),
         }
     }
@@ -422,7 +454,9 @@ mod tests {
 
         let source = include_str!("../../src/api/tauri.ts");
         let calls = invokes(source);
-        assert_eq!(calls.len(), 31, "every invoke in tauri.ts is read");
+        assert_eq!(calls.len(), 34, "every invoke in tauri.ts is read");
+        // Without an account they mean all of them.
+        let for_every_account = ["mark_all_seen", "get_work_stats"];
         for (command, args) in &calls {
             let mut body = Map::new();
             for arg in args {
@@ -433,7 +467,7 @@ mod tests {
             {
                 panic!("{command} was refused before running: {message}");
             }
-            if command == "mark_all_seen" {
+            if for_every_account.contains(&command.as_str()) {
                 let mut unscoped = body.clone();
                 unscoped.insert("accountId".into(), Value::Null);
                 if let Err(Value::String(message)) =
@@ -447,7 +481,9 @@ mod tests {
                 partial.remove(omitted);
                 match invoke(&window, command, Value::Object(partial)) {
                     Err(Value::String(message)) if message.contains("invalid args") => {}
-                    Ok(_) if command == "mark_all_seen" && omitted == "accountId" => {}
+                    Ok(_)
+                        if for_every_account.contains(&command.as_str())
+                            && omitted == "accountId" => {}
                     other => panic!("{command} did not require the argument {omitted}: {other:?}"),
                 }
             }

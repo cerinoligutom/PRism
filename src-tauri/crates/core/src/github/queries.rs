@@ -10,6 +10,7 @@ pub(super) const CONTEXTS: &str = include_str!("queries/contexts.graphql");
 pub(super) const DETAIL: &str = include_str!("queries/detail.graphql");
 pub(super) const DETAIL_HISTORY: &str = include_str!("queries/detail_history.graphql");
 pub(super) const THREADS: &str = include_str!("queries/threads.graphql");
+pub(super) const PAST: &str = include_str!("queries/past.graphql");
 
 pub(super) fn repositories(count: usize) -> String {
     let mut variables = String::new();
@@ -44,6 +45,7 @@ mod tests {
             ("detail", DETAIL),
             ("detail history", DETAIL_HISTORY),
             ("threads", THREADS),
+            ("past", PAST),
         ] {
             assert!(
                 !query.to_ascii_lowercase().contains("mutation"),

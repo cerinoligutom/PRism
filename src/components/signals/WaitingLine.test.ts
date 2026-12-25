@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 
 import PRismAge from "@/components/ui/PRismAge.vue";
 import { makeTestRow, makeTestWaiting } from "@/lib/testFixtures";
+import { WAITING_TIP } from "@/lib/tips";
+import { tooltipOf } from "@/testing/tooltips";
 import WaitingLine from "./WaitingLine.vue";
 
 const NOW = 1_000_000;
@@ -50,6 +52,15 @@ describe("WaitingLine", () => {
       "GitHub is still working out whether it can be merged",
     );
     expect(wrapper.findComponent(PRismAge).exists()).toBe(false);
+  });
+
+  it.each([true, false])("explains the hourglass only when active (%s)", (active) => {
+    const row = makeTestRow({ waiting: [makeTestWaiting({ kind: "auto_merge", since: NOW - 60 })] });
+    const wrapper = mount(WaitingLine, { props: { row, now: NOW, active } });
+    expect(tooltipOf(wrapper, ".waiting__hourglass")).toMatchObject({
+      ...WAITING_TIP,
+      disabled: !active,
+    });
   });
 
   it("wraps when asked and passes active to its age", () => {

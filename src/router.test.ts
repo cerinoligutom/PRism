@@ -51,6 +51,14 @@ describe("router welcome guard", () => {
     expect(router.currentRoute.value.path).toBe("/");
   });
 
+  it("has a guide route named guide", async () => {
+    backendMock.listAccounts.mockResolvedValue([ADA]);
+    const router = await loadRouter();
+    await router.push("/guide");
+    expect(router.currentRoute.value.name).toBe("guide");
+    expect(router.currentRoute.value.path).toBe("/guide");
+  });
+
   it("sends unknown settings panels to inbox", async () => {
     backendMock.listAccounts.mockResolvedValue([ADA]);
     const router = await loadRouter();

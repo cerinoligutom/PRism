@@ -35,6 +35,9 @@ macro_rules! all_commands {
             $crate::commands::track_repository,
             $crate::commands::get_sync_status,
             $crate::commands::sync_now,
+            $crate::commands::get_work_stats,
+            $crate::commands::load_history,
+            $crate::commands::get_history_status,
         ]
     };
 }

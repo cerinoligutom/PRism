@@ -8,24 +8,28 @@ import {
   TooltipTrigger,
 } from "reka-ui";
 
-type TooltipSide = "top" | "right" | "bottom" | "left";
+import PRismTipText from "@/components/ui/PRismTipText.vue";
+
 type TooltipAlign = "start" | "center" | "end";
 
 interface Props {
   text?: string;
-  side?: TooltipSide;
+  /** Above the text, such as the name of what the text explains. */
+  title?: string;
+  /** Below the text, and smaller. */
+  note?: string;
   align?: TooltipAlign;
-  sideOffset?: number;
-  delayDuration?: number;
   asChild?: boolean;
   disabled?: boolean;
 }
 
+const DELAY_MS = 200;
+/** How far it is from its icon, and at least from the edges of the window. */
+const GAP = 4;
+const EDGE = 8;
+
 const props = withDefaults(defineProps<Props>(), {
-  side: "top",
   align: "center",
-  sideOffset: 6,
-  delayDuration: 200,
   asChild: false,
   disabled: false,
 });
@@ -35,8 +39,8 @@ const props = withDefaults(defineProps<Props>(), {
   <slot v-if="props.disabled" />
   <TooltipProvider
     v-else
-    :delay-duration="props.delayDuration"
-    :disable-hoverable-content="false"
+    :delay-duration="DELAY_MS"
+    disable-hoverable-content
     ignore-non-keyboard-focus
   >
     <TooltipRoot>
@@ -46,12 +50,21 @@ const props = withDefaults(defineProps<Props>(), {
       <TooltipPortal>
         <TooltipContent
           class="prism-tooltip__content"
-          :side="props.side"
+          side="top"
           :align="props.align"
-          :side-offset="props.sideOffset"
+          :side-offset="GAP"
+          :collision-padding="EDGE"
         >
-          <slot name="content">{{ props.text }}</slot>
-          <TooltipArrow class="prism-tooltip__arrow" :width="10" :height="5" />
+          <slot name="content">
+            <PRismTipText
+              v-if="props.title || props.note"
+              :title="props.title"
+              :text="props.text ?? ''"
+              :note="props.note"
+            />
+            <template v-else>{{ props.text }}</template>
+          </slot>
+          <TooltipArrow class="prism-tooltip__arrow" rounded :width="12" :height="6" />
         </TooltipContent>
       </TooltipPortal>
     </TooltipRoot>
@@ -66,6 +79,15 @@ const props = withDefaults(defineProps<Props>(), {
   to need scoping.
 -->
 <style>
+/*
+  It lies over what's above its icon, often something to click, so the mouse
+  goes through it. Reka switches that back on inline in an open popover.
+*/
+[data-reka-popper-content-wrapper]:has(> .prism-tooltip__content),
+.prism-tooltip__content {
+  pointer-events: none !important;
+}
+
 .prism-tooltip__content {
   background: var(--bg-3);
   color: var(--text);
@@ -80,7 +102,10 @@ const props = withDefaults(defineProps<Props>(), {
   z-index: 80;
 }
 
+/* It interrupts the border it starts at, and its outline keeps it apart from the text below. */
 .prism-tooltip__arrow {
+  margin-top: -1px;
   fill: var(--bg-3);
+  stroke: var(--border-2);
 }
 </style>

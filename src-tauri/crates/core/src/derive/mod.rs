@@ -5,8 +5,8 @@
 //! and the marks. Nothing reads a clock, a file or the network.
 
 use crate::model::{
-    AccountId, Ask, AskKind, Bodies, Found, Inbox, Marks, PullRequest, PullRequestDetail, Row,
-    Signals, Timestamp, Viewer,
+    AccountId, Ask, AskKind, Bodies, Found, Inbox, Marks, PastPullRequest, PullRequest,
+    PullRequestDetail, Row, Signals, Timestamp, Viewer, WorkSpan, WorkStats,
 };
 
 mod carry_over;
@@ -18,6 +18,7 @@ mod roll_up;
 mod row;
 mod stats;
 mod status;
+mod work;
 
 #[cfg(test)]
 mod tests;
@@ -62,6 +63,16 @@ pub fn detail(
 /// Turns the rows of all accounts into the inbox.
 pub fn roll_up(rows: Vec<Row>, revision: i64) -> Inbox {
     roll_up::roll_up(rows, revision)
+}
+
+/// Your own work in the time a span names.
+pub fn work(past: &[PastPullRequest], span: &WorkSpan) -> WorkStats {
+    work::work(past, span)
+}
+
+/// Whether a span has edges that make sense for the stats page.
+pub fn is_valid_span(span: &WorkSpan) -> bool {
+    work::is_valid_span(span)
 }
 
 /// Fills in what only shows when two fetches are compared.

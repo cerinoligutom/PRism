@@ -3,12 +3,14 @@
 
 mod accounts;
 mod asks;
+mod history;
 mod import;
 mod pull_requests;
 mod settings;
 
 pub use accounts::{NewAccount, SyncTimes};
 pub use asks::Raised;
+pub use history::Reach;
 pub use pull_requests::{Known, Stored};
 
 use std::path::Path;
@@ -27,7 +29,24 @@ pub const FACTS_VERSION: i64 = 1;
 
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
-const STEPS: &[&str] = &[SCHEMA];
+const HISTORY: &str = "
+CREATE TABLE history (
+    account_id INTEGER NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    document TEXT NOT NULL,
+    PRIMARY KEY (account_id, id)
+) STRICT;
+
+CREATE TABLE history_reach (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
+    known_since INTEGER NOT NULL,
+    refreshed_at INTEGER NOT NULL,
+    left_out_since INTEGER
+) STRICT;
+";
+
+const STEPS: &[&str] = &[SCHEMA, HISTORY];
 
 const SCHEMA_VERSION: i64 = STEPS.len() as i64;
 
@@ -310,6 +329,8 @@ fn apply_facts_version(conn: &mut Connection) -> Result<(), StoreError> {
         "UPDATE bodies SET document = NULL WHERE document IS NOT NULL",
         [],
     )?;
+    tx.execute("DELETE FROM history", [])?;
+    tx.execute("DELETE FROM history_reach", [])?;
     tx.execute(
         "INSERT INTO facts_version (id, version) VALUES (1, ?1)
          ON CONFLICT (id) DO UPDATE SET version = excluded.version",

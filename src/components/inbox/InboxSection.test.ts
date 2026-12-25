@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Row } from "@/api/types";
+import SectionIcon from "@/components/ui/SectionIcon.vue";
 import { groupSections } from "@/lib/sections";
 import { makeTestAsk, makeTestRow } from "@/lib/testFixtures";
 
@@ -85,6 +86,8 @@ describe("InboxSection", () => {
       group: group([row("fresh", 1), row("other", 2)]),
     });
     expect(wrapper.get("h2").text()).toContain("Waiting for review or checks");
+    expect(wrapper.get(".group-head .section-icon")).toBeTruthy();
+    expect(wrapper.findComponent(SectionIcon).props("section")).toBe("waiting");
     expect(wrapper.get(".group-head__count").text()).toBe("2");
     expect(
       wrapper.find('button[aria-label="About Waiting for review or checks"]').exists(),

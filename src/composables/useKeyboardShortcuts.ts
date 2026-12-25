@@ -40,7 +40,9 @@ function hasOpenDialog(): boolean {
 }
 
 function titleElements(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>("[data-row-title]"));
+  return Array.from(document.querySelectorAll<HTMLElement>("[data-row-title]")).filter(
+    (element) => element.closest("[inert]") === null,
+  );
 }
 
 function paneElement(): HTMLElement | null {

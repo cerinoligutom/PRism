@@ -8,6 +8,8 @@ import {
   GitCommitHorizontal,
   GitMerge,
   GitPullRequest,
+  GitPullRequestClosed,
+  GitPullRequestDraft,
   Hand,
   MessageSquare,
   Pencil,
@@ -16,12 +18,7 @@ import {
 
 import type { Event } from "@/api/types";
 import { formatNumber, formatShortTime } from "@/lib/format";
-import {
-  clipTimeline,
-  type TimelineIconName,
-  type TimelineLine,
-  type TimelineTone,
-} from "@/lib/pullRequestTimeline";
+import { clipTimeline, type TimelineIconName, type TimelineLine } from "@/lib/pullRequestTimeline";
 import LineChevron from "./LineChevron.vue";
 import PaneBlock from "./PaneBlock.vue";
 
@@ -37,6 +34,8 @@ const clip = computed(() => clipTimeline(props.lines, showEarlier.value));
 
 const ICONS: Record<TimelineIconName, Component> = {
   "git-pull-request": GitPullRequest,
+  "git-pull-request-draft": GitPullRequestDraft,
+  "git-pull-request-closed": GitPullRequestClosed,
   eye: Eye,
   "git-commit-horizontal": GitCommitHorizontal,
   hand: Hand,
@@ -48,19 +47,6 @@ const ICONS: Record<TimelineIconName, Component> = {
   refresh: RefreshCw,
   "circle-dot": CircleDot,
 };
-
-const TONE_CLASS: Record<TimelineTone, string> = {
-  open: "c-open",
-  approved: "c-approved",
-  changes: "c-changes",
-  draft: "c-draft",
-  queued: "c-queued",
-  merged: "c-merged",
-};
-
-function toneClass(tone: TimelineTone | undefined): string {
-  return tone === undefined ? "" : TONE_CLASS[tone];
-}
 
 function isGroupOpen(id: string): boolean {
   return openGroups.value.has(id);
@@ -102,27 +88,38 @@ function commitText(event: Event): string {
         v-if="line.kind === 'commits'"
         type="button"
         class="event event--toggle"
+        :class="`tone--${line.tone}`"
         :aria-expanded="isGroupOpen(line.id)"
         @click="toggleGroup(line.id)"
       >
-        <component :is="ICONS[line.icon]" class="icon" aria-hidden="true" />
+        <span class="event__sign">
+          <component :is="ICONS[line.icon]" aria-hidden="true" />
+        </span>
         <span class="event__text event__text--fold">
           <span class="event__label">
             <template v-for="(part, index) in line.parts" :key="index">
-              <b v-if="part.strong" :class="toneClass(part.tone)">{{ part.text }}</b>
-              <span v-else :class="toneClass(part.tone)">{{ part.text }}</span>
+              <b v-if="part.strong">{{ part.text }}</b>
+              <span
+                v-else
+                :class="part.tone === undefined ? null : ['event__part', `tone--${part.tone}`]"
+              >{{ part.text }}</span>
             </template>
           </span>
           <LineChevron :open="isGroupOpen(line.id)" />
         </span>
         <time>{{ formatShortTime(line.at, now) }}</time>
       </button>
-      <div v-else class="event">
-        <component :is="ICONS[line.icon]" class="icon" aria-hidden="true" />
+      <div v-else class="event" :class="`tone--${line.tone}`">
+        <span class="event__sign">
+          <component :is="ICONS[line.icon]" aria-hidden="true" />
+        </span>
         <span class="event__text">
           <template v-for="(part, index) in line.parts" :key="index">
-            <b v-if="part.strong" :class="toneClass(part.tone)">{{ part.text }}</b>
-            <span v-else :class="toneClass(part.tone)">{{ part.text }}</span>
+            <b v-if="part.strong">{{ part.text }}</b>
+            <span
+              v-else
+              :class="part.tone === undefined ? null : ['event__part', `tone--${part.tone}`]"
+            >{{ part.text }}</span>
           </template>
         </span>
         <time>{{ formatShortTime(line.at, now) }}</time>
@@ -131,9 +128,11 @@ function commitText(event: Event): string {
         <div
           v-for="(commit, commitIndex) in line.commits"
           :key="`${line.id}-${commitIndex}`"
-          class="event event--commit"
+          class="event event--commit tone--quiet"
         >
-          <GitCommitHorizontal class="icon" aria-hidden="true" />
+          <span class="event__sign">
+            <GitCommitHorizontal aria-hidden="true" />
+          </span>
           <span class="event__text">{{ commitText(commit) }}</span>
           <time>{{ formatShortTime(commit.at, now) }}</time>
         </div>
@@ -145,12 +144,12 @@ function commitText(event: Event): string {
 <style scoped>
 .timeline__more {
   margin-bottom: 4px;
-  padding-left: 30px;
+  padding-left: 32px;
 }
 
 .event {
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
   width: 100%;
@@ -204,38 +203,28 @@ function commitText(event: Event): string {
   white-space: nowrap;
 }
 
-.event .icon {
-  color: var(--text-faint);
-  width: 14px;
-  height: 14px;
-  justify-self: center;
+.event__sign {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--tone) 16%, transparent);
+  color: var(--tone);
+}
+
+.event__sign svg {
+  display: block;
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.25;
+}
+
+.event__part {
+  color: var(--tone-text);
 }
 
 .event--commit .event__text {
   color: var(--text-mute);
-}
-
-.c-open {
-  color: var(--text-mute);
-}
-
-.c-approved {
-  color: var(--success);
-}
-
-.c-changes {
-  color: var(--danger);
-}
-
-.c-draft {
-  color: var(--text-faint);
-}
-
-.c-queued {
-  color: var(--warning);
-}
-
-.c-merged {
-  color: var(--merged);
 }
 </style>

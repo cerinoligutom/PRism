@@ -53,7 +53,7 @@ function runAction(): void {
   <AskCard
     class="notice"
     layout="notice"
-    :icon="line.icon"
+    :kind="ask.kind"
     :look="ask.is_new ? 'new' : 'seen'"
     :aria-label="line.label"
   >

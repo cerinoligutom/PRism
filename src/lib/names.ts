@@ -6,6 +6,12 @@ export const DELETED_ACCOUNT = "A deleted account";
 /** GitHub names a reviewer only to those who may know. */
 export const HIDDEN_REVIEWER = "A hidden reviewer";
 
+/** Who opened it. "you" for your own, and the bot for its work that's assigned to you. */
+export function authorName(row: Readonly<Pick<Row, "author" | "is_yours">>): string {
+  if (row.is_yours && row.author?.is_bot !== true) return "you";
+  return row.author?.login ?? DELETED_ACCOUNT;
+}
+
 /** The way GitHub writes it, `acme/web #482`. */
 export function pullRequestName(
   pullRequest: Readonly<Pick<Row, "owner" | "repo" | "number">>,

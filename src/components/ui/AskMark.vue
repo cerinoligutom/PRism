@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import type { AskKind } from "@/api/types";
 import AskIcon from "@/components/ui/AskIcon.vue";
-import type { AskIcon as AskIconName } from "@/lib/asks";
+import { ASK_ICONS, ASK_TONE } from "@/lib/asks";
 
 const props = withDefaults(
   defineProps<{
-    icon: AskIconName;
+    kind: AskKind;
     look: "new" | "seen" | "over";
     size?: 18 | 22;
   }>(),
@@ -15,10 +16,14 @@ const props = withDefaults(
 <template>
   <span
     class="ask-mark"
-    :class="[`ask-mark--${props.look}`, { 'ask-mark--lg': props.size === 22 }]"
+    :class="[
+      `tone--${ASK_TONE[props.kind]}`,
+      `ask-mark--${props.look}`,
+      { 'ask-mark--lg': props.size === 22 },
+    ]"
     aria-hidden="true"
   >
-    <AskIcon :name="props.icon" />
+    <AskIcon :name="ASK_ICONS[props.kind]" />
   </span>
 </template>
 
@@ -30,9 +35,9 @@ const props = withDefaults(
   width: 18px;
   height: 18px;
   border-radius: var(--r-2);
-  color: var(--accent-strong);
-  background: color-mix(in oklab, var(--accent) 18%, transparent);
-  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--accent) 65%, transparent);
+  color: var(--tone-text);
+  background: color-mix(in oklab, var(--tone) 18%, transparent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in oklab, var(--tone) 65%, transparent);
 }
 
 .ask-mark :deep(svg) {
@@ -43,8 +48,8 @@ const props = withDefaults(
 }
 
 .ask-mark--new {
-  background: var(--accent);
-  color: var(--accent-fg);
+  background: var(--tone);
+  color: var(--tone-on);
   box-shadow: none;
 }
 

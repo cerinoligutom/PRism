@@ -11,15 +11,5 @@ describe("PRismLabel", () => {
     const label = wrapper.get(".label");
     expect(label.text()).toBe("Self Merge");
     expect(label.attributes("style")).toContain("--label: #000000");
-    expect(label.classes()).not.toContain("label--quiet");
-  });
-
-  it("leaves the fill off a quiet label", () => {
-    const wrapper = mount(PRismLabel, {
-      props: { name: "Needs tests", color: "00aa00", quiet: true },
-    });
-    const label = wrapper.get(".label");
-    expect(label.classes()).toContain("label--quiet");
-    expect(label.attributes("style")).toContain("--label: #00aa00");
   });
 });

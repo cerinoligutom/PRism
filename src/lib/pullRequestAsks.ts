@@ -9,9 +9,9 @@ import type {
   StreamEntry,
   ThreadDetail,
 } from "@/api/types";
-import { formatDuration } from "./pullRequestStats";
-import { formatRelativeAgo, formatShortTime } from "./format";
+import { formatDuration, formatRelativeAgo, formatShortTime } from "./format";
 import { excerptFromHtml } from "./htmlText";
+import type { Tone } from "./tones";
 
 const CONVERSATION_KINDS: ReadonlySet<AskKind> = new Set([
   "mention",
@@ -74,17 +74,17 @@ export function reviewLabel(review: ReviewState): string {
   }
 }
 
-export function reviewTone(review: ReviewState): "approved" | "changes" | "open" | "draft" {
+export function reviewTone(review: ReviewState): Tone {
   switch (review) {
     case "approved":
-      return "approved";
+      return "go";
     case "changes_requested":
-      return "changes";
+      return "stop";
     case "commented":
-      return "open";
+      return "review";
     case "dismissed":
     case "unsubmitted":
-      return "draft";
+      return "quiet";
   }
 }
 

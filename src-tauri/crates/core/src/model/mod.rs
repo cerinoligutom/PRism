@@ -4,6 +4,7 @@
 //! - [`inbox`]: what PRism makes of it, meaning where it belongs and what it
 //!   asks of you.
 //! - [`detail`]: everything the detail pane shows.
+//! - [`work`]: your own work over time.
 //! - [`settings`], [`account`], [`activity`], [`sync`], [`app`]: the rest.
 //!
 //! Types that reach the window derive `TS`. `tests/typescript.rs` writes them to
@@ -17,6 +18,7 @@ pub mod facts;
 pub mod inbox;
 pub mod settings;
 pub mod sync;
+pub mod work;
 
 pub use account::{
     Account, AccountError, AccountId, Repository, SignInPrompt, SignInTarget, Viewer,
@@ -38,3 +40,7 @@ pub use inbox::{
 };
 pub use settings::{Group, ListName, SectionSetting, Settings, Signals, Sort, View};
 pub use sync::{Budget, Progress, SyncPhase, SyncProblem, SyncStatus};
+pub use work::{
+    DraftChange, HistoryStatus, PastPullRequest, PastReview, WorkItem, WorkNumbers, WorkPart,
+    WorkPerson, WorkRepository, WorkSpan, WorkStats,
+};

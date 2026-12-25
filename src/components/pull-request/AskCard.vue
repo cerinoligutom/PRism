@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import type { AskKind } from "@/api/types";
 import AskMark from "@/components/ui/AskMark.vue";
-import type { AskIcon } from "@/lib/asks";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
+import { ASK_TONE } from "@/lib/asks";
+import { askTip } from "@/lib/tips";
 
 const props = withDefaults(
   defineProps<{
-    icon?: AskIcon;
+    /** What it asks of you. Not set for a thread that asks nothing. */
+    kind?: AskKind;
     look?: "new" | "seen";
     layout?: "thread" | "notice";
     edge?: boolean;
@@ -13,7 +17,7 @@ const props = withDefaults(
     path?: boolean;
   }>(),
   {
-    icon: undefined,
+    kind: undefined,
     look: "seen",
     layout: "thread",
     edge: true,
@@ -27,10 +31,20 @@ const props = withDefaults(
 <template>
   <article
     class="ask-card"
-    :class="[`ask-card--${props.layout}`, { 'ask-card--flat': !props.edge }]"
+    :class="[
+      `ask-card--${props.layout}`,
+      props.kind === undefined ? null : `tone--${ASK_TONE[props.kind]}`,
+      { 'ask-card--flat': !props.edge },
+    ]"
   >
     <div v-if="props.head" class="ask-card__head">
-      <AskMark v-if="props.icon !== undefined" :icon="props.icon" :look="props.look" :size="22" />
+      <PRismTooltip
+        v-if="props.kind !== undefined"
+        v-bind="askTip(props.kind, props.look)"
+        :as-child="true"
+      >
+        <AskMark :kind="props.kind" :look="props.look" :size="22" />
+      </PRismTooltip>
       <span
         v-if="props.title !== undefined"
         class="ask-card__title"
@@ -60,7 +74,7 @@ const props = withDefaults(
   position: absolute;
   inset: 0 auto 0 0;
   width: 3px;
-  background: var(--accent);
+  background: var(--tone);
   z-index: 1;
 }
 
@@ -116,7 +130,7 @@ const props = withDefaults(
   font-size: var(--fs-11);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
-  color: var(--accent-strong);
+  color: var(--tone-text);
 }
 
 .ask-card--notice {

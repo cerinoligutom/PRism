@@ -18,6 +18,8 @@ struct CommentTotals {
     review_summaries: i64,
     bot_comments: i64,
     reviews: i64,
+    approvals: i64,
+    change_requests: i64,
 }
 
 fn is_person(author: &Option<Person>) -> bool {
@@ -45,6 +47,7 @@ fn add_participant(by_login: &mut HashMap<String, Tally>, person: &Person) {
 
 pub(crate) fn compute(pr: &PullRequest) -> Stats {
     let totals = comment_totals(pr);
+    let first_review = first_review(pr);
     Stats {
         thread_comments: totals.thread_comments,
         general_comments: totals.general_comments,
@@ -52,6 +55,8 @@ pub(crate) fn compute(pr: &PullRequest) -> Stats {
         bot_comments: totals.bot_comments,
         participants: participants(pr),
         reviews: totals.reviews,
+        approvals: totals.approvals,
+        change_requests: totals.change_requests,
         threads: pr.threads.len() as i64,
         threads_resolved: pr
             .threads
@@ -65,7 +70,8 @@ pub(crate) fn compute(pr: &PullRequest) -> Stats {
             .filter_map(|thread| thread.comments.first().map(|comment| comment.at))
             .min(),
         response_seconds: response_seconds(pr),
-        first_review_seconds: first_review_seconds(pr),
+        first_review_seconds: first_review.map(|review| review.at - ready_at(pr, review.at)),
+        first_review_by: first_review.and_then(|review| review.author.clone()),
         last_comment_at: last_comment_at(pr),
     }
 }
@@ -94,6 +100,11 @@ fn comment_totals(pr: &PullRequest) -> CommentTotals {
         }
         if is_person(&review.author) {
             totals.reviews += 1;
+            match review.state {
+                ReviewState::Approved => totals.approvals += 1,
+                ReviewState::ChangesRequested => totals.change_requests += 1,
+                _ => {}
+            }
             if !review.excerpt.is_empty() {
                 totals.review_summaries += 1;
             }
@@ -183,22 +194,24 @@ fn is_by_pr_author(pr: &PullRequest, review: &Review) -> bool {
     }
 }
 
-fn first_review_seconds(pr: &PullRequest) -> Option<i64> {
-    let first = pr
-        .reviews
+/// By a person who didn't write the pull request.
+fn first_review(pr: &PullRequest) -> Option<&Review> {
+    pr.reviews
         .iter()
         .filter(|review| is_submitted(review))
         .filter(|review| review.author.as_ref().is_some_and(|author| !author.is_bot))
         .filter(|review| !is_by_pr_author(pr, review))
-        .min_by_key(|review| review.at)?;
-    let start = pr
-        .events
+        .min_by_key(|review| review.at)
+}
+
+/// Since when it was ready for review at that time.
+fn ready_at(pr: &PullRequest, at: Timestamp) -> Timestamp {
+    pr.events
         .iter()
-        .filter(|event| event.kind == EventKind::MarkedReady && event.at <= first.at)
+        .filter(|event| event.kind == EventKind::MarkedReady && event.at <= at)
         .map(|event| event.at)
         .max()
-        .unwrap_or(pr.opened_at);
-    Some(first.at - start)
+        .unwrap_or(pr.opened_at)
 }
 
 fn last_comment_at(pr: &PullRequest) -> Option<Timestamp> {

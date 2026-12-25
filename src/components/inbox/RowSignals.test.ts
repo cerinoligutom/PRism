@@ -3,11 +3,9 @@ import { describe, expect, it } from "vitest";
 
 import type { Row } from "@/api/types";
 import { makeTestRow } from "@/lib/testFixtures";
-import { standing } from "@/lib/signals";
 import RowSignals from "./RowSignals.vue";
 
 const NOW = 1_000_000;
-const DAY = 86_400;
 
 function sampleRow(overrides: Partial<Row> = {}): Row {
   return makeTestRow({
@@ -22,18 +20,17 @@ function sampleRow(overrides: Partial<Row> = {}): Row {
   });
 }
 
-function mountSignals(row: Row, archived = false) {
+function mountSignals(row: Row) {
   return mount(RowSignals, {
-    props: { row, now: NOW, state: standing(row, NOW), archived },
+    props: { row, now: NOW },
   });
 }
 
 describe("RowSignals", () => {
-  it("keeps the four signal slots in order with their labels and status", () => {
+  it("keeps the three signal slots in order with their labels", () => {
     const wrapper = mountSignals(sampleRow());
-    expect(wrapper.findAll(".row__signals > *")).toHaveLength(4);
-    expect(wrapper.get(".status b").text()).toBe("Changes requested");
-    expect(wrapper.get(".status__time").text()).toBe("for 4h");
+    expect(wrapper.findAll(".row__signals > *")).toHaveLength(3);
+    expect(wrapper.find(".status").exists()).toBe(false);
     const labels = wrapper
       .findAll('[role="img"]')
       .map((item) => item.attributes("aria-label"));
@@ -41,15 +38,12 @@ describe("RowSignals", () => {
     expect(labels).toContain("All 12 checks passed");
   });
 
-  it("marks an archived status with the archived time and class", () => {
-    const row = sampleRow({
-      state: "merged",
-      status: "merged",
-      archived_at: NOW - 2 * DAY,
-    });
-    const wrapper = mountSignals(row, true);
-    expect(wrapper.get(".status").classes()).toContain("status--archived");
-    expect(wrapper.get(".status b").text()).toBe("Merged");
-    expect(wrapper.get(".status__time").text()).toBe("archived 2d ago");
+  it("shows done out of all for every signal", () => {
+    const wrapper = mountSignals(sampleRow());
+    expect(wrapper.findAll(".count").map((item) => item.text())).toEqual([
+      "7/12",
+      "0/1",
+      "12/12",
+    ]);
   });
 });

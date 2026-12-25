@@ -1,42 +1,53 @@
 import type { Row, Section, SectionSetting } from "@/api/types";
+import type { Tone } from "./tones";
 
 export interface SectionInfo {
   readonly name: string;
   readonly explanation: string;
+  /** Of its icon, see `SectionIcon.vue`. */
+  readonly tone: Tone;
 }
 
 export const SECTION_INFO: Record<Section, SectionInfo> = {
   needs_reply: {
     name: "Needs your reply",
     explanation: "Someone is waiting for your answer in a conversation.",
+    tone: "talk",
   },
   needs_review: {
     name: "Needs your review",
     explanation: "You were asked to review, or you haven't submitted your review.",
+    tone: "review",
   },
   needs_action: {
     name: "Needs action",
     explanation: "Yours, with changes requested, failed checks, conflicts, or a branch rule in the way.",
+    tone: "stop",
   },
   ready_to_merge: {
     name: "Ready to merge",
     explanation: "Yours, and nothing is left but to merge it.",
+    tone: "go",
   },
   team_review: {
     name: "Needs your teams' review",
     explanation: "One of your teams was asked to review.",
+    tone: "review",
   },
   waiting: {
     name: "Waiting for review or checks",
     explanation: "Yours, and it's someone else's turn.",
+    tone: "quiet",
   },
   drafts: {
     name: "Your drafts",
     explanation: "Yours, and not ready for review.",
+    tone: "quiet",
   },
   merging: {
     name: "Merging",
     explanation: "Yours, and in the merge queue.",
+    tone: "moving",
   },
 };
 

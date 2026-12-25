@@ -23,6 +23,7 @@ mod discover;
 mod failures;
 mod fetch;
 mod history;
+mod past;
 mod requests;
 
 const DETAIL: &str = include_str!("../fixtures/detail.json");
@@ -34,6 +35,8 @@ const DISCOVER_MORE: &str = include_str!("../fixtures/discover_more.json");
 const DISCOVER_PAGE2: &str = include_str!("../fixtures/discover_page2.json");
 const GRAPHQL_ERRORS: &str = include_str!("../fixtures/graphql_errors.json");
 const PULSE: &str = include_str!("../fixtures/pulse.json");
+const PAST_REVIEWED: &str = include_str!("../fixtures/past_reviewed.json");
+const PAST_YOURS: &str = include_str!("../fixtures/past_yours.json");
 const PULSE_FORBIDDEN: &str = include_str!("../fixtures/pulse_forbidden.json");
 const PULSE_NULLS: &str = include_str!("../fixtures/pulse_nulls.json");
 const REPOSITORIES: &str = include_str!("../fixtures/repositories.json");

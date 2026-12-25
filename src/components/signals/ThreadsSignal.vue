@@ -2,10 +2,10 @@
 import { computed } from "vue";
 
 import type { ThreadCounts } from "@/api/types";
+import PRismCount from "@/components/ui/PRismCount.vue";
 import PRismMeter from "@/components/ui/PRismMeter.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
-import { formatNumber } from "@/lib/format";
-import { threadParts, threadsLabel, threadsLength } from "@/lib/signals";
+import { threadParts, threadsCount, threadsLabel, threadsLength } from "@/lib/signals";
 import ThreadsTip from "./ThreadsTip.vue";
 
 const props = withDefaults(
@@ -20,7 +20,7 @@ const total = computed(
   () => props.threads.needs_you + props.threads.open + props.threads.resolved,
 );
 const empty = computed(() => total.value === 0);
-const count = computed(() => (props.threads.needs_you > 0 ? props.threads.needs_you : props.threads.open));
+const count = computed(() => threadsCount(props.threads));
 const label = computed(() => threadsLabel(props.threads));
 const parts = computed(() => threadParts(props.threads));
 const length = computed(() => threadsLength(props.threads));
@@ -28,14 +28,9 @@ const length = computed(() => threadsLength(props.threads));
 
 <template>
   <PRismTooltip v-if="!empty" :disabled="!props.active" :as-child="true">
-    <span
-      class="threads"
-      :class="{ 'threads--you': props.threads.needs_you > 0 }"
-      role="img"
-      :aria-label="label"
-    >
-      <span class="threads__count">{{ count > 0 ? formatNumber(count) : "" }}</span>
+    <span class="threads" role="img" :aria-label="label">
       <PRismMeter class="threads__bar" :parts="parts" :length="length" size="row" />
+      <PRismCount v-if="count !== null" :count="count" />
     </span>
     <template #content>
       <ThreadsTip :threads="props.threads" />
@@ -47,27 +42,11 @@ const length = computed(() => threadsLength(props.threads));
 <style scoped>
 .threads {
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 34px;
   align-items: center;
-  column-gap: 6px;
+  column-gap: 8px;
   width: 100%;
   height: 16px;
-}
-
-.threads__count {
-  justify-self: end;
-  font-family: var(--font-sans);
-  font-size: var(--fs-11);
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  line-height: 16px;
-  color: var(--text-mute);
-  white-space: nowrap;
-}
-
-.threads--you .threads__count {
-  color: var(--accent-strong);
-  font-weight: 700;
 }
 
 .threads__bar {
@@ -76,12 +55,11 @@ const length = computed(() => threadsLength(props.threads));
 
 @container list (width < 780px) {
   .threads {
-    grid-template-columns: 14px minmax(0, 1fr);
-    column-gap: 5px;
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .threads__count {
-    font-size: var(--fs-10);
+  .threads :deep(.count) {
+    display: none;
   }
 }
 </style>

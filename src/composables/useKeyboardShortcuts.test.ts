@@ -318,6 +318,31 @@ describe("useKeyboardShortcuts", () => {
     expect(j.defaultPrevented).toBe(false);
   });
 
+  it("leaves rows inside an inert sample alone", async () => {
+    const { router } = await setup("/", []);
+    const sample = document.createElement("div");
+    sample.setAttribute("inert", "");
+    sample.innerHTML = `
+      <section data-row-group>
+        <article data-row-key="1:PR_sample" data-row-url="https://github.com/acme/web/pull/482">
+          <a data-row-title href="https://github.com/acme/web/pull/482">Sample</a>
+          <button data-open-all="github">Open all</button>
+        </article>
+      </section>
+    `;
+    document.body.appendChild(sample);
+    keydown(window, "j");
+    keydown(window, "k");
+    keydown(window, "Enter");
+    keydown(window, "o");
+    const openAll = keydown(window, "O", { shiftKey: true });
+    await settle();
+    expect(document.activeElement).not.toBe(sample.querySelector("[data-row-title]"));
+    expect(backendMock.openUrl).not.toHaveBeenCalled();
+    expect(router.currentRoute.value.query.pr).toBeUndefined();
+    expect(openAll.defaultPrevented).toBe(false);
+  });
+
   it("opens the pane with Enter and returns focus to the row with Escape", async () => {
     const { router } = await setup();
     keydown(window, "j");

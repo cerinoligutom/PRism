@@ -76,6 +76,15 @@ All work is tied to a GitHub issue. The kanban board is at <https://github.com/u
 
 **Issue-first routine.** Before starting non-trivial work, check for an existing issue. If none exists, open one with `gh issue create` (set the milestone, `type:*` / `scope:*` / `priority:*` labels, and assignee) _before_ branching. Reference the number in the branch name, commits, and PR body (`Closes #N` / `Refs #N`). Setting labels and assignee at issue creation keeps project-board automation firing in the correct order; applying them later mis-sequences the workflows. Trivial typo, doc grammar, and single-line config fixes are exempt. See [CONTRIBUTING.md → Pull request workflow](CONTRIBUTING.md#pull-request-workflow) for the full submission steps.
 
+### The guide stays up to date
+
+The page Guide and the legend "What the icons mean" explain every icon, label, colour, count, section and stat, and each part of a row. **A change that adds, removes or alters one of these, or changes what it means, updates the guide in the same pull request.** An out-of-date guide is worse than none.
+
+- The texts are in `src/lib/guide.ts`, the sample row in `src/lib/guideSample.ts`, the page in `src/views/GuideView.vue` and `src/components/guide/`, the legend in `src/components/shell/LegendPopover.vue`. The tooltips of the icons show the same texts, through `src/lib/tips.ts`.
+- The samples are the real components with the real functions. Never draw an icon or write down a label a second time there.
+- A new kind of state, label, ask, stat or colour fails the typecheck until it has a text. Nothing notices a sentence that's no longer true, so read the texts about whatever you changed, and look at `/guide` in `pnpm dev`.
+- The rules behind them are in [docs/wiki/Inbox.md](docs/wiki/Inbox.md) and [docs/wiki/Stats.md](docs/wiki/Stats.md). They follow the same rule.
+
 ### Wiki sync
 
 Wiki source lives in [`docs/wiki/`](docs/wiki/). When you edit anything there, update [CONTRIBUTING.md](CONTRIBUTING.md#wiki)'s sync block as needed and call out in the PR description that the wiki needs republishing.
@@ -234,7 +243,9 @@ PRism's UI is layered, lowest to highest:
 
 ### Tooltips
 
+- **Every icon explains itself.** An icon, a bar or a face has a tooltip that says what it means, unless its words are right beside it, as in the navigation. What it says comes from `src/lib/tips.ts`, which takes it from the guide.
 - **Always use `PRismTooltip`** for tooltip affordances. Don't use the browser-native `:title` HTML attribute — scoped CSS doesn't propagate across the tooltip portal, browser styling is OS-dependent, and `:title` double-renders alongside any sibling `PRismTooltip` (the OS tooltip appears after ~2s in addition to the styled chip). The `:title` attribute is acceptable only when a screen reader needs the cue AND no visual tooltip is desired; no surface in PRism falls into that bucket.
+- **A tooltip opens above what it explains**, below it where there's no room, and stays inside the window. `PRismTooltip` sees to that, so don't give one a side of its own. It lies over other things, such as the title of the row, so the mouse goes through it and it closes as soon as the mouse leaves its icon.
 - **Don't use `cursor: help`** (the question-mark cursor) to advertise a tooltip. It promises an interaction that doesn't exist (no click target). The tooltip itself is the hover affordance.
 
 ### CSS and styling

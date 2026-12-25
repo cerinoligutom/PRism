@@ -1,0 +1,128 @@
+{
+  "data": {
+    "nodes": [
+      {
+        "id": "PR_Y1",
+        "number": 7,
+        "url": "https://github.com/acme/web/pull/7",
+        "title": "Tidy the parser",
+        "state": "MERGED",
+        "isDraft": false,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-05T00:00:00Z",
+        "closedAt": "2026-01-06T00:00:00Z",
+        "mergedAt": "2026-01-05T12:00:00Z",
+        "additions": 120,
+        "deletions": 30,
+        "author": {
+          "__typename": "User",
+          "login": "ada",
+          "avatarUrl": "https://example.test/ada.png"
+        },
+        "repository": { "name": "web", "owner": { "login": "acme" } },
+        "reviews": {
+          "nodes": [
+            {
+              "id": "R_pending",
+              "state": "PENDING",
+              "submittedAt": null,
+              "author": { "__typename": "User", "login": "ben", "avatarUrl": null }
+            },
+            {
+              "id": "R_dis",
+              "state": "DISMISSED",
+              "submittedAt": "2026-01-03T00:00:00Z",
+              "author": { "__typename": "User", "login": "ben", "avatarUrl": null }
+            },
+            {
+              "id": "R_bot",
+              "state": "APPROVED",
+              "submittedAt": "2026-01-02T00:00:00Z",
+              "author": {
+                "__typename": "Bot",
+                "login": "dependabot[bot]",
+                "avatarUrl": null
+              }
+            },
+            {
+              "id": "R_deleted",
+              "state": "COMMENTED",
+              "submittedAt": "2026-01-04T00:00:00Z",
+              "author": null
+            },
+            {
+              "id": "R_dis_missing",
+              "state": "DISMISSED",
+              "submittedAt": "2026-01-03T12:00:00Z",
+              "author": { "__typename": "User", "login": "cara", "avatarUrl": null }
+            },
+            {
+              "id": "R_unsubmitted",
+              "state": "APPROVED",
+              "submittedAt": null,
+              "author": { "__typename": "User", "login": "ben", "avatarUrl": null }
+            }
+          ]
+        },
+        "mine": null,
+        "events": {
+          "nodes": [
+            {
+              "__typename": "ConvertToDraftEvent",
+              "createdAt": "2026-01-01T06:00:00Z"
+            },
+            {
+              "__typename": "ReadyForReviewEvent",
+              "createdAt": "2026-01-01T12:00:00Z"
+            },
+            {
+              "__typename": "ReviewRequestedEvent",
+              "createdAt": "2026-01-01T13:00:00Z",
+              "requestedReviewer": { "__typename": "Team" }
+            },
+            {
+              "__typename": "ReviewRequestedEvent",
+              "createdAt": "2026-01-01T14:00:00Z",
+              "requestedReviewer": { "__typename": "User", "login": "ADA" }
+            },
+            {
+              "__typename": "ReviewRequestedEvent",
+              "createdAt": "2026-01-01T15:00:00Z",
+              "requestedReviewer": { "__typename": "User", "login": "ben" }
+            },
+            {
+              "__typename": "ReviewDismissedEvent",
+              "previousReviewState": "CHANGES_REQUESTED",
+              "review": { "id": "R_dis" }
+            },
+            {
+              "__typename": "ReviewDismissedEvent",
+              "previousReviewState": null,
+              "review": { "id": "R_dis_missing" }
+            }
+          ]
+        }
+      },
+      {
+        "id": "PR_Y2",
+        "number": 8,
+        "url": "https://github.com/acme/web/pull/8",
+        "title": "Closed without merging",
+        "state": "CLOSED",
+        "isDraft": false,
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "closedAt": "2026-01-02T06:00:00Z",
+        "mergedAt": null,
+        "additions": 3,
+        "deletions": 4,
+        "author": null,
+        "repository": { "name": "web", "owner": { "login": "acme" } },
+        "reviews": null,
+        "mine": null,
+        "events": null
+      },
+      null
+    ]
+  }
+}

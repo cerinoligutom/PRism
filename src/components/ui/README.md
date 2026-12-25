@@ -42,5 +42,14 @@ Concrete trigger: you're about to copy-paste `class="btn btn-primary btn-lg"` fo
 - `PRismConfirmDialog` `busy` - passes `busy` to the confirm button while the action runs.
 - `PRismNameDialog` (`title`, `confirmLabel`, `initialName`, `help`, `check`) - a confirm dialog with one field for a name. `check` says what is wrong with a name; without it every name is allowed, also an empty one.
 - `PRismInput` - has no `size` or `mono`: its field is always 28px, and monospace belongs to code and not to an input.
+- `.tone--*` (in `primitives.css`, the type is `Tone` in `lib/tones.ts`) - hands out the colours of one meaning as `--tone` (icons, bars), `--tone-text` (text, and what is filled behind text), `--tone-on` (on top of the filled one) and `--tone-bg` (a tint). Pick a tone for what something means, never a colour for how it looks. The guide explains them all.
+- `PRismState` (`kind`, `look`) - open, draft, queued, merged or closed, with GitHub's shapes and colours; `look="label"` has the word in it. It never says anything else, so nothing else goes in its place.
+- `PRismStanding` (`standing`, `now`, `size`, `active`) - the label for what is going on, such as "In review" with its time; `active` turns its tooltip on.
+- `PRismLines` (`added`, `removed`, `blocks`) - every number of added and removed lines, in green and red; `blocks` adds GitHub's five blocks.
+- `PRismCount` (`count`) - "9/12" for threads, reviewers and checks, always what is done out of all.
+- `PRismCheckSign` (`state`, `done`, `total`, `size`) - the one sign for checks: a tick, an x, or a ring that fills up.
+- `PRismStat` (`icon`, `tone`, `label`, `value`, `rest`, `size`, `old`) - a tile with one number; its slot is the line below it.
+- `SectionIcon` (`section`) - the icon of a section, in its colour.
+- `PRismJumpBar` (`links`, `active`, `label`) - the sticky bar of links to the parts of a page; the slot follows each link's text, and `jump` names the chosen id.
 - `.text-button` (in `primitives.css`) - a quiet inline button that shows more text or more lines, 12/500 and underlined on hover; links in the accent colour jump to another place instead.
 - `.icon--spin` (in `primitives.css`) - turns an icon once every 1.1s for a waiting state; reduced motion stops it.

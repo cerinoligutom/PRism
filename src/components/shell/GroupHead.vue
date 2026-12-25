@@ -2,8 +2,10 @@
 import { computed, useId } from "vue";
 import { ChevronDown, ChevronRight, Info } from "@lucide/vue";
 
-import PRismMark from "@/components/ui/PRismMark.vue";
+import type { Section } from "@/api/types";
+import PRismCheckSign from "@/components/ui/PRismCheckSign.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
+import SectionIcon from "@/components/ui/SectionIcon.vue";
 import { formatNumber } from "@/lib/format";
 
 const props = withDefaults(
@@ -17,6 +19,7 @@ const props = withDefaults(
     needYou?: number;
     failing?: number;
     explanation?: string;
+    section?: Section;
   }>(),
   {
     titleId: undefined,
@@ -27,6 +30,7 @@ const props = withDefaults(
     needYou: 0,
     failing: 0,
     explanation: undefined,
+    section: undefined,
   },
 );
 
@@ -64,6 +68,9 @@ const failingText = computed(() => `${formatNumber(props.failing)} failing`);
       >
         <ChevronRight v-if="isFolded" class="icon icon--sm" aria-hidden="true" />
         <ChevronDown v-else class="icon icon--sm" aria-hidden="true" />
+        <PRismTooltip v-if="props.section !== undefined" :text="props.explanation" :as-child="true">
+          <SectionIcon :section="props.section" />
+        </PRismTooltip>
         <span class="group-head__name">{{ props.title }}</span>
       </button>
       <span v-else class="group-head__name">{{ props.title }}</span>
@@ -89,7 +96,7 @@ const failingText = computed(() => `${formatNumber(props.failing)} failing`);
       <span class="group-head__block" aria-hidden="true"></span>{{ needYouText }}
     </span>
     <span v-if="props.failing > 0" class="group-head__sum group-head__failing">
-      <PRismMark kind="stop" :size="12" />{{ failingText }}
+      <PRismCheckSign state="failed" :size="12" />{{ failingText }}
     </span>
     <div v-if="$slots.default" class="group-head__end">
       <slot />
@@ -151,6 +158,12 @@ const failingText = computed(() => `${formatNumber(props.failing)} failing`);
   content: "";
   position: absolute;
   inset: 0;
+}
+
+/* Above what covers the head, so that it can be pointed at. A click on it still folds. */
+.group-head__toggle .section-icon {
+  position: relative;
+  z-index: 1;
 }
 
 .group-head__toggle .icon {

@@ -7,6 +7,7 @@ import type {
   Ask,
   AskKind,
   CommandError,
+  HistoryStatus,
   Inbox,
   OpenPullRequest,
   PullRequestDetail,
@@ -19,6 +20,7 @@ import type {
   SignInTarget,
   SyncStatus,
   Update,
+  WorkStats,
 } from "../types";
 import { buildDetail } from "./details";
 import { DemoEvents } from "./events";
@@ -33,6 +35,7 @@ import {
   type DemoState,
   type ScenarioName,
 } from "./scenarios";
+import { historyStatuses, workStats } from "./work";
 
 const CONVERSATION_KINDS: ReadonlySet<AskKind> = new Set([
   "mention",
@@ -167,6 +170,7 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
   const holdSignIn = search?.get("signin") === "wait";
   const declineSignIn = search?.get("signin") === "declined";
   const demoUpdate = search?.has("update") === true;
+  let loadedSince: number | null = null;
   const DEMO_UPDATE: Update = {
     version: "2.1.0",
     notes: "## Added\n\n- A faster first sync.\n- Clearer error messages when GitHub is offline.\n",
@@ -542,6 +546,20 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
       }));
       emitSync();
       commitInbox();
+    },
+
+    async getWorkStats(accountId, span): Promise<WorkStats> {
+      return structuredClone(workStats(state, accountId, span));
+    },
+
+    async loadHistory(since): Promise<void> {
+      loadedSince = loadedSince === null ? since : Math.min(loadedSince, since);
+      await tick();
+      events.emitHistory(historyStatuses(state, loadedSince));
+    },
+
+    async getHistoryStatus(): Promise<HistoryStatus[]> {
+      return historyStatuses(state, loadedSince);
     },
 
     async getAppInfo(): Promise<AppInfo> {

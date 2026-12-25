@@ -6,7 +6,8 @@ PRism shows every open pull request that involves you, across repositories, orga
 
 - [Getting Started](Getting-Started) - install, run, test and build PRism.
 - [Architecture](Architecture) - how the parts fit together.
-- [The inbox](Inbox) - how pull requests are sorted into sections, what gets a dot, and seen and done.
+- [The inbox](Inbox) - how pull requests are sorted into sections, what gets a dot, seen and done, and what the labels and colours mean.
+- [Stats](Stats) - what the numbers about a pull request and about your own work count.
 - [FAQ](FAQ) - common questions.
 - [Platform QA](Platform-QA) - the checklist before a release.
 - [Releasing](Releasing) - setup and the steps for a release.

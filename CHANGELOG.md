@@ -14,6 +14,9 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - Each pull request says what it wants from you: who, in which file and line, since when, and the first words. A click opens it at that place.
 - "Needs your reply", a section GitHub doesn't have. A conversation stays there until you reply, react, or someone resolves it. If it needs no answer, mark it as done. It comes back when someone writes again.
 - Conflicts, failed checks, branch rules that block a merge, and pull requests that are ready to merge count as something for you to do.
+- Stats, a page about your own work in the last 7 days, 30 days, 3 months or 12 months: what you merged and reviewed, how much was approved at the first try, and how long merging, the first review and your own reviews take. All of it is compared with the time before, and split up by day, repository and person.
+- Every pull request has the icon of its state on GitHub, in GitHub's colours, and a label that says where it stands: draft, ready for review, in review, changes requested, conflicts, approved, ready to merge, queued, merged or closed.
+- Point at an icon, a label, a bar or a face to see what it means: in the lists, in an opened pull request, on the activity page and in the stats.
 - Search with words and filters such as `is:failing`, `author:ada` or `-label:dependencies`, in the inbox and in every list. A search can be saved as a view.
 - The settings have a switch for each kind of event that gets a dot, a notification and a place in the number on the app icon.
 - The first start takes over the accounts, settings and tracked repositories of version 1. Everything else is fetched again.
@@ -24,20 +27,21 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 
 ### Changed
 
-- An opened pull request starts with its marks: how it stands, what stops it, a bar of its threads, its reviewers and its checks. They're there before the rest has loaded.
+- The page "How signals work" is now the guide. It goes through a row part by part, and explains every icon, label, colour, count and section. "What the icons mean" above each list has the short version.
+- An opened pull request starts with its state, its threads, reviewers and checks, and its stats: how long it's been open, the wait for the first review, how fast answers come, the oldest open thread, comments, reviews and people.
 - Looking at a pull request takes its dot away, but it stays in its section until it's dealt with. In version 1, opening it was enough to make a review request go away.
-- The details are next to the list: first the numbers and the conversations that need you, then the other threads, the discussion, reviewers, checks and the timeline.
+- The details are next to the list: first the stats and the conversations that need you, then the other threads, the discussion, reviewers, checks and the timeline.
 - PRism looks for changes every minute instead of every five, and also when you come back to the window.
 - A check counts by its latest run. After a push, checks have two minutes to start before the pull request counts as ready.
 - The list of notifications is now the activity page, with everything that needed you, day by day.
-- Lists show at a glance how each pull request stands, at every width and density: a mark for what stops it or that it can go, a bar for its threads whose tall part waits for you, the faces of its reviewers, and its checks.
+- Lists show at a glance how far each pull request is, at every width and density: how many threads are resolved, with a bar whose tall part waits for you, the faces of the reviewers and how many approved, and how many checks passed.
+- A colour means the same everywhere. Blue is a review, green is done, red is in the way, amber is under way, purple is merged, and your accent colour is what waits for you.
 
 ### Deprecated
 
 ### Removed
 
 - Selecting several pull requests. With the keyboard, `e` archives one after the other.
-- The page "How signals work". Each section of the inbox explains itself next to its name.
 - Installing an update when you quit. The settings install it right away.
 
 ### Fixed
@@ -45,6 +49,6 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - After the computer wakes up or changes networks, PRism syncs again within seconds.
 - One failed request doesn't show an error any more. PRism tries again after five seconds, and says what's wrong if that fails too.
 - On Linux, docks that support it show the number on the app icon.
-- With a contrast theme on Windows, the marks, the bars, the switches and the current page stay visible.
+- With a contrast theme on Windows, the icons, the labels, the bars, the switches and the current page stay visible.
 
 ### Security

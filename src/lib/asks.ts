@@ -1,6 +1,7 @@
 import type { Ask, AskKind, Person } from "@/api/types";
 import { formatShortTime, nowSeconds } from "./format";
 import { DELETED_ACCOUNT } from "./names";
+import type { Tone } from "./tones";
 
 export type AskIcon =
   | "at-sign"
@@ -31,7 +32,6 @@ export interface AskContext {
 }
 
 export interface AskLine {
-  readonly icon: AskIcon;
   readonly person: Person | null;
   readonly segments: readonly AskSegment[];
   /** The same line as one plain sentence, for screen readers and titles. */
@@ -58,7 +58,7 @@ export function isConversationKind(kind: AskKind): boolean {
   return CONVERSATION_KINDS.has(kind);
 }
 
-const ASK_ICONS: Record<AskKind, AskIcon> = {
+export const ASK_ICONS: Record<AskKind, AskIcon> = {
   mention: "at-sign",
   reply: "reply",
   thread: "message-square",
@@ -74,6 +74,25 @@ const ASK_ICONS: Record<AskKind, AskIcon> = {
   behind: "arrow-down-to-line",
   blocked: "lock",
   ready: "circle-check",
+};
+
+/** What it's about: a conversation, a review, or your own pull request. */
+export const ASK_TONE: Record<AskKind, Tone> = {
+  mention: "talk",
+  reply: "talk",
+  thread: "talk",
+  comment: "talk",
+  follow_up: "talk",
+  review_requested: "review",
+  review_again: "review",
+  unsubmitted_review: "review",
+  team_review: "review",
+  changes_requested: "stop",
+  checks_failed: "stop",
+  conflicts: "stop",
+  behind: "stop",
+  blocked: "stop",
+  ready: "go",
 };
 
 export const text = (value: string): AskSegment => ({ kind: "text", text: value });
@@ -287,7 +306,7 @@ function avatarPerson(ask: Ask): Person | null {
   }
 }
 
-/** Turn one ask into the icon, avatar, line segments, count and time shown everywhere. */
+/** Turn one ask into the avatar, line segments, count and time shown everywhere. */
 export function askLine(ask: Ask, context: AskContext = {}): AskLine {
   const segments = lineSegments(ask, context);
   const countLabel =
@@ -296,7 +315,6 @@ export function askLine(ask: Ask, context: AskContext = {}): AskLine {
   const labelParts = [segmentLabel(segments)];
   if (countLabel !== null) labelParts.push(countLabel);
   return {
-    icon: ASK_ICONS[ask.kind],
     person: avatarPerson(ask),
     segments,
     label: labelParts.join(", "),

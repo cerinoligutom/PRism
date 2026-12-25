@@ -4,9 +4,11 @@ import { ignoreAddressLimit, welcomeRedirect } from "@/lib/routing";
 import { useAccountsStore } from "@/stores/accounts";
 import ActivityView from "@/views/ActivityView.vue";
 import ArchiveView from "@/views/ArchiveView.vue";
+import GuideView from "@/views/GuideView.vue";
 import InboxView from "@/views/InboxView.vue";
 import ListView from "@/views/ListView.vue";
 import SettingsView from "@/views/SettingsView.vue";
+import StatsView from "@/views/StatsView.vue";
 import WelcomeView from "@/views/WelcomeView.vue";
 
 const SETTINGS_PANELS = [
@@ -42,6 +44,11 @@ const routes: RouteRecordRaw[] = [
     component: ActivityView,
   },
   {
+    path: "/stats",
+    name: "stats",
+    component: StatsView,
+  },
+  {
     path: "/list/:name",
     name: "list",
     component: ListView,
@@ -55,6 +62,11 @@ const routes: RouteRecordRaw[] = [
     path: "/archive",
     name: "archive",
     component: ArchiveView,
+  },
+  {
+    path: "/guide",
+    name: "guide",
+    component: GuideView,
   },
   {
     path: "/settings",

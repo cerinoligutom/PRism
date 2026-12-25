@@ -1,7 +1,6 @@
 import type { Budget, SyncProblem, SyncStatus } from "@/api/types";
 import { joinNames } from "@/lib/asks";
-import { formatClock, formatShortTime } from "@/lib/format";
-import { formatDuration } from "@/lib/pullRequestStats";
+import { formatClock, formatDuration, formatShortTime } from "@/lib/format";
 import { detectOs, keychainName, type OsName } from "@/lib/platform";
 
 export interface SyncProblemContext {

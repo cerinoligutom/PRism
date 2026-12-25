@@ -3,7 +3,9 @@ import { computed } from "vue";
 import { RouterLink, useRoute } from "vue-router";
 import {
   Archive,
+  BookOpen,
   Bookmark,
+  ChartColumn,
   CircleArrowUp,
   Eye,
   FolderGit2,
@@ -19,10 +21,12 @@ import type { ListName, View } from "@/api/types";
 import SyncStatus from "@/components/shell/SyncStatus.vue";
 import PRismLogo from "@/components/ui/PRismLogo.vue";
 import PRismSelect from "@/components/ui/PRismSelect.vue";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { useNowSeconds } from "@/composables/useNowSeconds";
 import { firstSyncRunning } from "@/lib/emptyState";
 import { formatNumber } from "@/lib/format";
 import { filterRows, inList, listName, SIDEBAR_LISTS } from "@/lib/lists";
+import { newCountTip } from "@/lib/tips";
 import { useAccountsStore } from "@/stores/accounts";
 import { useInboxStore } from "@/stores/inbox";
 import { useSettingsStore } from "@/stores/settings";
@@ -154,7 +158,9 @@ function onAccountChange(value: string): void {
         >
           <Inbox class="icon" aria-hidden="true" />
           <span>Inbox</span>
-          <span v-if="newCount > 0" class="sidebar__new">{{ formatNumber(newCount) }}</span>
+          <PRismTooltip v-if="newCount > 0" v-bind="newCountTip(newCount)" :as-child="true">
+            <span class="new-count sidebar__new">{{ formatNumber(newCount) }}</span>
+          </PRismTooltip>
         </RouterLink>
         <RouterLink
           to="/activity"
@@ -163,6 +169,14 @@ function onAccountChange(value: string): void {
         >
           <History class="icon" aria-hidden="true" />
           <span>Activity</span>
+        </RouterLink>
+        <RouterLink
+          to="/stats"
+          class="sidebar__link"
+          :class="{ 'sidebar__link--active': isPathActive('/stats') }"
+        >
+          <ChartColumn class="icon" aria-hidden="true" />
+          <span>Stats</span>
         </RouterLink>
       </div>
 
@@ -207,6 +221,14 @@ function onAccountChange(value: string): void {
       >
         <Archive class="icon" aria-hidden="true" />
         <span>Archive</span>
+      </RouterLink>
+      <RouterLink
+        to="/guide"
+        class="sidebar__link"
+        :class="{ 'sidebar__link--active': isPathActive('/guide') }"
+      >
+        <BookOpen class="icon" aria-hidden="true" />
+        <span>Guide</span>
       </RouterLink>
       <RouterLink
         to="/settings"
@@ -306,22 +328,6 @@ function onAccountChange(value: string): void {
   font-weight: 500;
   line-height: 1;
   color: var(--text-faint);
-  font-variant-numeric: tabular-nums;
-}
-
-.sidebar__new {
-  margin-left: auto;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  display: inline-grid;
-  place-items: center;
-  border-radius: 9px;
-  background: var(--accent);
-  color: var(--accent-fg);
-  font-size: var(--fs-10);
-  font-weight: 600;
-  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 

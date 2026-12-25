@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import StatPlaceholder from "./StatPlaceholder.vue";
+
 defineProps<{
   withIdentity?: boolean;
 }>();
@@ -12,9 +14,16 @@ defineProps<{
       <div class="skeleton__gates">
         <span v-for="index in 3" :key="index" class="skeleton__gate"></span>
       </div>
+      <span class="skeleton__stats-head"></span>
+      <div class="skeleton__stats">
+        <div class="skeleton__group">
+          <StatPlaceholder v-for="index in 4" :key="`times-${index}`" />
+        </div>
+        <div class="skeleton__group">
+          <StatPlaceholder v-for="index in 4" :key="`counts-${index}`" />
+        </div>
+      </div>
     </template>
-    <span class="skeleton__durations"></span>
-    <span class="skeleton__activity"></span>
     <div class="skeleton__jump">
       <span v-for="index in 4" :key="index" class="skeleton__jump-block"></span>
     </div>
@@ -45,25 +54,32 @@ defineProps<{
 
 .skeleton__gate {
   display: block;
-  height: 61px;
+  height: 85px;
   border-radius: var(--r-3);
   background: var(--bg-3);
 }
 
-.skeleton__durations,
-.skeleton__activity {
+.skeleton__stats-head {
   display: block;
-  margin-top: 12px;
+  width: 34px;
+  height: 16px;
+  margin: 14px 0 7px;
   border-radius: var(--r-2);
   background: var(--bg-3);
 }
 
-.skeleton__durations {
-  height: 17px;
+.skeleton__stats {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.skeleton__activity {
-  height: 18px;
+.skeleton__group {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
 }
 
 .skeleton__jump {
@@ -130,6 +146,26 @@ defineProps<{
 
   .skeleton__gates > :first-child {
     grid-column: 1 / -1;
+  }
+
+  .skeleton__stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .skeleton__group {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    min-width: 0;
+    /* Four lines, so the boxes match the loaded groups. */
+    min-height: 116px;
+    padding: 5px 11px;
+    border: 1px solid var(--border-1);
+    border-radius: var(--r-3);
+    background: var(--bg-2);
   }
 }
 </style>

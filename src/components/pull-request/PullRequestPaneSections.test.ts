@@ -1,8 +1,7 @@
 import { nextTick } from "vue";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import PRismMark from "@/components/ui/PRismMark.vue";
-import PRismRing from "@/components/ui/PRismRing.vue";
+import PRismCheckSign from "@/components/ui/PRismCheckSign.vue";
 import { makeTestReviewerState } from "@/lib/testFixtures";
 import {
   KEY,
@@ -22,7 +21,9 @@ import {
   settle,
 } from "./paneTestFixtures";
 
+import { checkTip } from "@/lib/tips";
 import { backendMock } from "@/testing/backendMock";
+import { tooltipOf } from "@/testing/tooltips";
 
 vi.mock("@/api", async () => {
   const { backendMock } = await import("@/testing/backendMock");
@@ -128,6 +129,30 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     expect(wrapper.find(".ask-foot").text()).not.toContain("Done");
   });
 
+  it("explains the signs of a folded thread on hover", async () => {
+    const row = makeRow();
+    const comments = [makeComment({ id: "c1" }), makeComment({ id: "c2" })];
+    const threads = [
+      makeThread({ id: "t-open", state: "open", comments }),
+      makeThread({ id: "t-resolved", state: "resolved", resolved_by: makeTestPerson("ada") }),
+    ];
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row, { threads }));
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    await buttonWithText(wrapper, "Resolved threads").trigger("click");
+    const [open, resolved] = wrapper.findAll(".thread-line");
+    if (open === undefined || resolved === undefined) throw new Error("No threads");
+    expect(tooltipOf(open, ".thread-line__icon").disabled).toBe(true);
+    await open.trigger("mouseenter");
+    expect(tooltipOf(open, ".thread-line__icon")).toMatchObject({
+      text: "Open: it waits for someone else.",
+      disabled: false,
+    });
+    expect(tooltipOf(open, ".thread-line__count")).toMatchObject({ text: "2 comments", disabled: false });
+    await resolved.trigger("mouseenter");
+    expect(tooltipOf(resolved, ".thread-line__icon").text).toBe("Resolved by ada");
+  });
+
   it("says how several open threads are sorted, and leaves their age to the stats", async () => {
     const row = makeRow();
     const openedHoursAgo = (hours: number) => [
@@ -202,8 +227,8 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     expect(botComment()?.find(".comment__body").exists()).toBe(false);
     expect(wrapper.text()).toContain("requested changes");
     expect(wrapper.text()).toContain("approved");
-    expect(wrapper.find(".c-changes").exists()).toBe(true);
-    expect(wrapper.find(".c-approved").exists()).toBe(true);
+    expect(wrapper.find(".comment__review.tone--stop").exists()).toBe(true);
+    expect(wrapper.find(".comment__review.tone--go").exists()).toBe(true);
   });
 
   it("folds a run of bot comments into one line and unfolds it", async () => {
@@ -269,10 +294,31 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     await settle();
     const group = buttonWithText(wrapper, "5 commits by ada");
     expect(group.attributes("aria-expanded")).toBe("false");
+    expect(group.classes()).toContain("tone--quiet");
+    expect(group.find(".event__sign").exists()).toBe(true);
     expect(wrapper.text()).not.toContain("Commit number 1");
     await group.trigger("click");
     expect(group.attributes("aria-expanded")).toBe("true");
     expect(wrapper.text()).toContain("Commit number 1");
+  });
+
+  it("gives timeline events their coloured sign and icon", async () => {
+    const events = [
+      makeEvent({ kind: "marked_draft", at: NOW - 5000, text: null }),
+      makeEvent({ kind: "closed", at: NOW - 4000, text: null }),
+      makeEvent({ kind: "merged", at: NOW - 3000, text: null }),
+    ];
+    const row = makeRow({ reviewers: [] });
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row, { events }));
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    const lines = wrapper.findAll(".event");
+    expect(lines[0]?.classes()).toContain("tone--go");
+    expect(lines[1]?.classes()).toContain("tone--quiet");
+    expect(lines[1]?.find(".event__sign .lucide-git-pull-request-draft").exists()).toBe(true);
+    expect(lines[2]?.classes()).toContain("tone--stop");
+    expect(lines[2]?.find(".event__sign .lucide-git-pull-request-closed").exists()).toBe(true);
+    expect(lines[3]?.classes()).toContain("tone--merged");
   });
 
   it("hides early timeline lines behind Show earlier", async () => {
@@ -343,6 +389,103 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     const lines = wrapper.findAll(".check time").map((time) => time.text());
     expect(lines.slice(1)).toEqual(["Skipped", "Skipped"]);
     expect(lines[0]).not.toBe("Skipped");
+  });
+
+  it("shows a cross, a ring, a tick and a dash for failed, running, passed and skipped checks", async () => {
+    const row = makeRow({
+      checks: { state: "failed", total: 4, passed: 2, failed: 1, running: 1 },
+    });
+    const checks = [
+      makeCheck({ name: "lint", outcome: "failed" }),
+      makeCheck({ name: "build", outcome: "running", finished_at: null }),
+      makeCheck({ name: "test", outcome: "passed" }),
+      makeCheck({ name: "visual", outcome: "skipped" }),
+    ];
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row, { checks }));
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    const rows = wrapper.findAll(".check");
+    expect(rows[0]?.findComponent(PRismCheckSign).props()).toMatchObject({
+      state: "failed",
+      size: 14,
+    });
+    expect(rows[1]?.findComponent(PRismCheckSign).props()).toMatchObject({
+      state: "running",
+      size: 14,
+    });
+    expect(rows[2]?.findComponent(PRismCheckSign).props()).toMatchObject({
+      state: "passed",
+      size: 14,
+    });
+    await buttonWithText(wrapper, "1 passed, 1 skipped").trigger("click");
+    const expanded = wrapper.findAll(".check").slice(3);
+    expect(expanded[0]?.findComponent(PRismCheckSign).props()).toMatchObject({
+      state: "passed",
+      size: 14,
+    });
+    expect(expanded[1]?.findComponent(PRismCheckSign).props()).toMatchObject({
+      state: "skipped",
+      size: 14,
+    });
+  });
+
+  it("explains the sign of every check, and the bar beside the heading", async () => {
+    const row = makeRow({
+      checks: { state: "failed", total: 8, passed: 3, failed: 3, running: 2 },
+    });
+    const outcomes = [
+      "failed",
+      "action_required",
+      "cancelled",
+      "running",
+      "queued",
+      "passed",
+      "neutral",
+      "skipped",
+    ] as const;
+    const checks = outcomes.map((outcome) => makeCheck({ name: outcome, outcome }));
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row, { checks }));
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    await buttonWithText(wrapper, "2 passed, 1 skipped").trigger("click");
+    const line = (name: string) => {
+      const found = wrapper
+        .findAll(".check:not(.check--toggle)")
+        .find((check) => check.find(".check__label").text().endsWith(name));
+      if (found === undefined) throw new Error(`No check ${name}`);
+      return found;
+    };
+    for (const outcome of outcomes) {
+      expect(tooltipOf(line(outcome), ".check-sign")).toMatchObject({
+        ...checkTip(outcome),
+        disabled: false,
+      });
+    }
+    expect(line("queued").findComponent(PRismCheckSign).props("state")).toBe("none");
+    expect(line("neutral").findComponent(PRismCheckSign).props("state")).toBe("skipped");
+    expect(tooltipOf(wrapper, ".checks-meter").text).toBe(
+      "3 of 8 checks failed, 2 are still running",
+    );
+  });
+
+  it("colours each reviewer word by the verdict", async () => {
+    const row = makeRow({
+      reviewers: [
+        makeTestReviewerState("ada", "approved"),
+        makeTestReviewerState("ben-okafor", "changes_requested"),
+        makeTestReviewerState("chi", "commented"),
+        makeTestReviewerState("dana-k", "pending"),
+      ],
+    });
+    backendMock.getPullRequest.mockResolvedValueOnce(makeDetail(row));
+    const { wrapper } = await mountPane({ row });
+    await settle();
+    const words = wrapper.findAll(".people__row .people__word");
+    expect(words).toHaveLength(4);
+    expect(words[0]?.classes()).toContain("tone--go");
+    expect(words[1]?.classes()).toContain("tone--stop");
+    expect(words[2]?.classes()).toContain("tone--review");
+    expect(words[3]?.classes().some((name) => name.startsWith("tone--"))).toBe(false);
   });
 
   it("shows waiting when there are no asks", async () => {
@@ -706,26 +849,34 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     const needsYou = find("Needs you");
     expect(needsYou?.attributes("aria-label")).toBe("Needs you, 1");
     expect(needsYou?.get(".n").classes()).toContain("n--you");
-    expect(needsYou?.find(".mark").exists()).toBe(false);
 
     const reviewers = find("Reviewers");
     expect(reviewers?.attributes("aria-label")).toBe("Reviewers, 2, changes requested");
-    expect(reviewers?.findComponent(PRismMark).props("kind")).toBe("stop");
-    expect(reviewers?.findComponent(PRismMark).props("size")).toBe(12);
+    expect(reviewers?.findComponent(PRismCheckSign).props()).toMatchObject({
+      state: "failed",
+      size: 12,
+    });
     expect(reviewers?.get(".n").classes()).not.toContain("n--stop");
     expect(reviewers?.get(".n").text()).toBe("2");
+    if (reviewers === undefined) throw new Error("No reviewers");
+    expect(tooltipOf(reviewers, ".check-sign").text).toBe("A reviewer requested changes");
 
     const checks = find("Checks");
     expect(checks?.attributes("aria-label")).toBe("Checks, 2 failed");
-    expect(checks?.findComponent(PRismMark).props("kind")).toBe("stop");
+    expect(checks?.findComponent(PRismCheckSign).props()).toMatchObject({
+      state: "failed",
+      size: 12,
+    });
     expect(checks?.get(".n").classes()).toContain("n--stop");
     expect(checks?.get(".n").text()).toBe("2");
+    if (checks === undefined) throw new Error("No checks");
+    expect(tooltipOf(checks, ".check-sign").text).toBe("2 of 31 checks failed");
   });
 
   it.each([
-    [14, 8, "Checks, 8 of 14 finished"],
-    [1, 0, "Checks, 0 of 1 finished"],
-  ])("marks running checks with a ring and no number", async (total, passed, label) => {
+    [14, 8, "Checks, 8 of 14 finished", "8 of 14 checks finished"],
+    [1, 0, "Checks, 0 of 1 finished", "The check is running"],
+  ])("marks running checks with a ring and no number", async (total, passed, label, tip) => {
     const row = makeRow({
       reviewers: [],
       checks: { state: "running", total, passed, failed: 0, running: total - passed },
@@ -737,12 +888,13 @@ describe("PullRequestPane threads, discussion and side blocks", () => {
     await settle();
     const link = wrapper.get(".jump a");
     expect(link.attributes("aria-label")).toBe(label);
+    expect(tooltipOf(link, ".check-sign").text).toBe(tip);
     expect(link.find(".n").exists()).toBe(false);
-    expect(link.findComponent(PRismRing).props()).toMatchObject({
+    expect(link.findComponent(PRismCheckSign).props()).toMatchObject({
+      state: "running",
       done: passed,
       total,
       size: 12,
     });
-    expect(link.findComponent(PRismMark).exists()).toBe(false);
   });
 });

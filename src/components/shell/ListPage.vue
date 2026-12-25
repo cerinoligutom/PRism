@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 
 import type { Row } from "@/api/types";
+import LegendPopover from "@/components/shell/LegendPopover.vue";
 import ListBanners from "@/components/shell/ListBanners.vue";
 import PageHead from "@/components/shell/PageHead.vue";
 import PageWithPane from "@/components/shell/PageWithPane.vue";
@@ -60,6 +61,7 @@ const searchModel = computed<string>({
       <PageHead :title="props.title" :summary="props.summary">
         <slot name="actions">
           <SearchField v-model="searchModel" :placeholder="props.searchPlaceholder" />
+          <LegendPopover />
           <ViewOptionsPopover :show-sections="props.showSections" />
         </slot>
       </PageHead>

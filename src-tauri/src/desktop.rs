@@ -5,7 +5,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use prism_core::model::{OpenPullRequest, SyncStatus};
+use prism_core::model::{HistoryStatus, OpenPullRequest, SyncStatus};
 use prism_core::outlet::{Notice, Outlet};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Runtime, State};
@@ -17,6 +17,7 @@ use crate::window::InitialShow;
 
 pub(crate) const INBOX_CHANGED: &str = "inbox-changed";
 pub(crate) const SYNC_CHANGED: &str = "sync-changed";
+pub(crate) const HISTORY_CHANGED: &str = "history-changed";
 pub(crate) const OPEN_PULL_REQUEST: &str = "open-pull-request";
 
 #[derive(Serialize, Clone)]
@@ -132,6 +133,10 @@ impl<R: Runtime> Outlet for Desktop<R> {
         self.emit(SYNC_CHANGED, statuses);
     }
 
+    fn history_changed(&self, statuses: &[HistoryStatus]) {
+        self.emit(HISTORY_CHANGED, statuses);
+    }
+
     fn notify(&self, notices: &[Notice]) {
         if self.focused.load(Ordering::SeqCst) {
             return;
@@ -236,6 +241,27 @@ mod tests {
         }];
 
         desktop.sync_changed(&statuses);
+
+        assert_eq!(
+            *events.lock().unwrap(),
+            vec![serde_json::to_value(&statuses).unwrap()]
+        );
+    }
+
+    #[test]
+    fn history_changed_sends_the_status_list() {
+        let app = mock_app();
+        let desktop = desktop(app.handle());
+        let events = capture(app.handle(), HISTORY_CHANGED);
+        let statuses = vec![HistoryStatus {
+            account_id: 1,
+            known_since: Some(100),
+            refreshed_at: Some(200),
+            progress: None,
+            problem: None,
+        }];
+
+        desktop.history_changed(&statuses);
 
         assert_eq!(
             *events.lock().unwrap(),
@@ -424,6 +450,7 @@ mod tests {
             vec![
                 INBOX_CHANGED.to_string(),
                 SYNC_CHANGED.to_string(),
+                HISTORY_CHANGED.to_string(),
                 OPEN_PULL_REQUEST.to_string(),
                 UPDATE_AVAILABLE.to_string(),
             ]
@@ -435,6 +462,7 @@ mod tests {
             .join(" ");
         assert!(block.contains("\"inbox-changed\": { readonly revision: number };"));
         assert!(block.contains("\"sync-changed\": readonly SyncStatus[];"));
+        assert!(block.contains("\"history-changed\": readonly HistoryStatus[];"));
         assert!(block.contains("\"open-pull-request\": OpenPullRequest;"));
         assert!(block.contains("\"update-available\": Update;"));
     }

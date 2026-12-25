@@ -1,17 +1,19 @@
 import type {
   CommentDetail,
   Event,
+  EventKind,
   PullRequestDetail,
   ReviewState,
   Row,
   StreamEntry,
 } from "@/api/types";
 import { reviewLabel, reviewTone } from "./pullRequestAsks";
-
-export type TimelineTone = "open" | "approved" | "changes" | "draft" | "queued" | "merged";
+import type { Tone } from "./tones";
 
 export type TimelineIconName =
   | "git-pull-request"
+  | "git-pull-request-draft"
+  | "git-pull-request-closed"
   | "eye"
   | "git-commit-horizontal"
   | "hand"
@@ -26,7 +28,7 @@ export type TimelineIconName =
 export interface TimelinePart {
   readonly text: string;
   readonly strong?: boolean;
-  readonly tone?: TimelineTone;
+  readonly tone?: Tone;
 }
 
 export interface TimelineLine {
@@ -34,6 +36,7 @@ export interface TimelineLine {
   readonly kind: "opened" | "commits" | "event" | "review";
   readonly at: number;
   readonly icon: TimelineIconName;
+  readonly tone: Tone;
   readonly parts: readonly TimelinePart[];
   /** The same line as one plain sentence, for screen readers and tests. */
   readonly label: string;
@@ -136,14 +139,16 @@ function eventIcon(event: Event): TimelineIconName {
     case "force_pushed":
       return "git-commit-horizontal";
     case "marked_ready":
-    case "marked_draft":
       return "git-pull-request";
+    case "marked_draft":
+      return "git-pull-request-draft";
     case "review_requested":
     case "review_request_removed":
       return "eye";
     case "review_dismissed":
-    case "closed":
       return "circle-slash";
+    case "closed":
+      return "git-pull-request-closed";
     case "queued":
     case "dequeued":
     case "auto_merge_enabled":
@@ -152,6 +157,31 @@ function eventIcon(event: Event): TimelineIconName {
       return "git-merge";
     case "reopened":
       return "refresh";
+  }
+}
+
+function eventTone(kind: EventKind): Tone {
+  switch (kind) {
+    case "reopened":
+    case "marked_ready":
+      return "go";
+    case "review_requested":
+    case "review_request_removed":
+      return "review";
+    case "closed":
+      return "stop";
+    case "merged":
+      return "merged";
+    case "queued":
+    case "dequeued":
+    case "auto_merge_enabled":
+    case "auto_merge_disabled":
+      return "moving";
+    case "committed":
+    case "force_pushed":
+    case "marked_draft":
+    case "review_dismissed":
+      return "quiet";
   }
 }
 
@@ -180,6 +210,7 @@ function openedLine(entry: RawOpened): TimelineLine {
     kind: "opened",
     at: entry.at,
     icon: "git-pull-request",
+    tone: "go",
     parts,
     label: joinParts(parts),
     actor: entry.actor,
@@ -193,6 +224,7 @@ function singleCommitLine(entry: RawEvent, index: number): TimelineLine {
     kind: "event",
     at: entry.at,
     icon: "git-commit-horizontal",
+    tone: "quiet",
     parts,
     label: joinParts(parts),
     actor: entry.event.actor?.login ?? null,
@@ -214,6 +246,7 @@ function commitGroupLine(entries: readonly RawEvent[]): TimelineLine {
     kind: "commits",
     at: last.at,
     icon: "git-commit-horizontal",
+    tone: "quiet",
     parts,
     label: joinParts(parts),
     actor,
@@ -228,6 +261,7 @@ function eventLine(entry: RawEvent, index: number): TimelineLine {
     kind: "event",
     at: entry.at,
     icon: eventIcon(entry.event),
+    tone: eventTone(entry.event.kind),
     parts,
     label: joinParts(parts),
     actor: entry.event.actor?.login ?? null,
@@ -246,6 +280,7 @@ function reviewLine(entry: RawReview, index: number): TimelineLine {
     kind: "review",
     at: entry.at,
     icon: reviewIcon(entry.review),
+    tone: reviewTone(entry.review),
     parts,
     label: joinParts(parts),
     actor,
@@ -322,6 +357,7 @@ function repeatedEventLine(entries: readonly RawEvent[], index: number): Timelin
       kind: "event",
       at: last.at,
       icon: eventIcon(first.event),
+      tone: eventTone(first.event.kind),
       parts,
       label: joinParts(parts),
       actor,
@@ -337,6 +373,7 @@ function repeatedEventLine(entries: readonly RawEvent[], index: number): Timelin
     kind: "event",
     at: last.at,
     icon: eventIcon(first.event),
+    tone: eventTone(first.event.kind),
     parts,
     label: joinParts(parts),
     actor,
@@ -363,6 +400,7 @@ function repeatedReviewLine(entries: readonly RawReview[], index: number): Timel
     kind: "review",
     at: last.at,
     icon: reviewIcon(first.review),
+    tone: reviewTone(first.review),
     parts,
     label: joinParts(parts),
     actor,

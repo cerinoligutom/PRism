@@ -3,13 +3,24 @@ import { vi, type Mock } from "vitest";
 import type { Backend, BackendEvents } from "@/api/backend";
 
 type InboxChangedHandler = (payload: BackendEvents["inbox-changed"]) => void;
+type HistoryChangedHandler = (payload: BackendEvents["history-changed"]) => void;
 
 let inboxHandler: InboxChangedHandler | null = null;
+let historyHandler: HistoryChangedHandler | null = null;
 
 function on<Name extends keyof BackendEvents>(
   name: Name,
   handler: (payload: BackendEvents[Name]) => void,
 ): () => void {
+  if (name === "history-changed") {
+    const listener: HistoryChangedHandler = (payload) => {
+      Reflect.apply(handler, undefined, [payload]);
+    };
+    historyHandler = listener;
+    return () => {
+      if (historyHandler === listener) historyHandler = null;
+    };
+  }
   if (name !== "inbox-changed") return () => undefined;
   const listener: InboxChangedHandler = (payload) => {
     Reflect.apply(handler, undefined, [payload]);
@@ -25,6 +36,7 @@ type MockedBackend = {
 } & {
   on: Mock<Backend["on"]>;
   emitInbox(): void;
+  emitHistory(statuses: BackendEvents["history-changed"]): void;
   resetHandler(): void;
 };
 
@@ -55,6 +67,9 @@ const base = {
   trackRepository: vi.fn<Backend["trackRepository"]>(),
   getSyncStatus: vi.fn<Backend["getSyncStatus"]>(),
   syncNow: vi.fn<Backend["syncNow"]>(),
+  getWorkStats: vi.fn<Backend["getWorkStats"]>(),
+  loadHistory: vi.fn<Backend["loadHistory"]>(),
+  getHistoryStatus: vi.fn<Backend["getHistoryStatus"]>(),
   getAppInfo: vi.fn<Backend["getAppInfo"]>(),
   checkForUpdate: vi.fn<Backend["checkForUpdate"]>(),
   installUpdate: vi.fn<Backend["installUpdate"]>(),
@@ -68,7 +83,11 @@ export const backendMock: MockedBackend = {
   emitInbox(): void {
     inboxHandler?.({ revision: 2 });
   },
+  emitHistory(statuses): void {
+    historyHandler?.(statuses);
+  },
   resetHandler(): void {
     inboxHandler = null;
+    historyHandler = null;
   },
 };

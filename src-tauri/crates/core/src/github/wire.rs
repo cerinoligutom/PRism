@@ -5,6 +5,8 @@
 
 use serde::Deserialize;
 
+pub(super) mod past;
+
 #[derive(Debug, Clone, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub(super) struct PageInfo {

@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { Check, ExternalLink, LoaderCircle, Minus } from "@lucide/vue";
+import { ExternalLink } from "@lucide/vue";
 
 import type { CheckCounts, CheckRun } from "@/api/types";
-import PRismMark from "@/components/ui/PRismMark.vue";
+import PRismCheckSign from "@/components/ui/PRismCheckSign.vue";
 import PRismMeter from "@/components/ui/PRismMeter.vue";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { useOpenLink } from "@/composables/useOpenLink";
 import { formatNumber } from "@/lib/format";
 import { segmentsText } from "@/lib/asks";
 import { groupChecks, type CheckView } from "@/lib/pullRequestAsks";
-import { checkParts, checksWords } from "@/lib/signals";
+import { checkParts, checksLabel, checksWords } from "@/lib/signals";
+import CheckOutcomeSign from "./CheckOutcomeSign.vue";
 import LineChevron from "./LineChevron.vue";
 import PaneBlock from "./PaneBlock.vue";
 
@@ -52,9 +54,11 @@ function openCheck(check: CheckRun): void {
     label="Checks"
   >
     <template #mark>
-      <span class="checks-meter">
-        <PRismMeter :parts="parts" size="pane" />
-      </span>
+      <PRismTooltip :text="checksLabel(props.counts)" :as-child="true">
+        <span class="checks-meter">
+          <PRismMeter :parts="parts" size="pane" />
+        </span>
+      </PRismTooltip>
     </template>
     <template #right>{{ words }}</template>
 
@@ -66,7 +70,7 @@ function openCheck(check: CheckRun): void {
       :disabled="view.check.url === null"
       @click="openCheck(view.check)"
     >
-      <PRismMark kind="stop" :size="14" />
+      <span class="check__sign"><CheckOutcomeSign :outcome="view.check.outcome" /></span>
       <span class="check__text">
         <span class="check__label">{{ view.label }}</span>
         <ExternalLink
@@ -86,7 +90,7 @@ function openCheck(check: CheckRun): void {
       :disabled="view.check.url === null"
       @click="openCheck(view.check)"
     >
-      <LoaderCircle class="check__icon check__icon--running" aria-hidden="true" />
+      <span class="check__sign"><CheckOutcomeSign :outcome="view.check.outcome" /></span>
       <span class="check__text">
         <span class="check__label">{{ view.label }}</span>
         <ExternalLink
@@ -105,7 +109,7 @@ function openCheck(check: CheckRun): void {
         :aria-expanded="passedOpen"
         @click="passedOpen = !passedOpen"
       >
-        <Check class="check__icon check__icon--passed" aria-hidden="true" />
+        <span class="check__sign"><PRismCheckSign state="passed" :size="14" /></span>
         <span class="check__text">
           <span class="check__label">{{ passedText }}</span>
           <LineChevron :open="passedOpen" />
@@ -120,12 +124,7 @@ function openCheck(check: CheckRun): void {
           :disabled="view.check.url === null"
           @click="openCheck(view.check)"
         >
-          <Check
-            v-if="view.check.outcome === 'passed'"
-            class="check__icon check__icon--passed"
-            aria-hidden="true"
-          />
-          <Minus v-else class="check__icon check__icon--neutral" aria-hidden="true" />
+          <span class="check__sign"><CheckOutcomeSign :outcome="view.check.outcome" /></span>
           <span class="check__text">
             <span class="check__label">{{ view.label }}</span>
             <ExternalLink
@@ -168,7 +167,8 @@ function openCheck(check: CheckRun): void {
   cursor: pointer;
 }
 
-.check > :first-child {
+.check__sign {
+  display: grid;
   justify-self: center;
 }
 
@@ -202,26 +202,6 @@ function openCheck(check: CheckRun): void {
 .check:hover:not(:disabled) .check__open,
 .check:focus-visible .check__open {
   visibility: visible;
-}
-
-.check__icon {
-  display: block;
-  flex: none;
-  width: 14px;
-  height: 14px;
-  stroke-width: 2.5;
-}
-
-.check__icon--passed {
-  color: var(--success);
-}
-
-.check__icon--neutral {
-  color: var(--neutral);
-}
-
-.check__icon--running {
-  color: var(--warning-mark);
 }
 
 .check time {

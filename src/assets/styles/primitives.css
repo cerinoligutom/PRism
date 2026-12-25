@@ -174,6 +174,39 @@
   opacity: 0.5;
 }
 
+/* ------ New: the dot on a row and the count beside Inbox ------ */
+.new-dot {
+  position: relative;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* Easier to point at. */
+.new-dot::after {
+  content: "";
+  position: absolute;
+  inset: -7px -5px;
+}
+
+.new-count {
+  margin-left: auto;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: var(--fs-10);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ------ Chips ------ */
 .chip {
   display: inline-flex;
@@ -197,6 +230,19 @@
   border-color: color-mix(in oklab, var(--accent) 50%, var(--border-2));
   color: var(--accent-strong);
 }
+
+/* ------ Tones: what a colour says ------ *
+ * --tone       an icon, a bar or a dot
+ * --tone-text  text, and what's filled behind text
+ * --tone-on    on top of the filled one
+ * --tone-bg    a tint behind text */
+.tone--talk { --tone: var(--accent); --tone-text: var(--accent-strong); --tone-on: var(--accent-fg); --tone-bg: color-mix(in oklab, var(--accent) 16%, transparent); }
+.tone--review { --tone: var(--info); --tone-text: var(--info); --tone-on: var(--bg-1); --tone-bg: var(--info-bg); }
+.tone--go { --tone: var(--success); --tone-text: var(--success); --tone-on: var(--bg-1); --tone-bg: var(--success-bg); }
+.tone--stop { --tone: var(--danger); --tone-text: var(--danger); --tone-on: var(--bg-1); --tone-bg: var(--danger-bg); }
+.tone--moving { --tone: var(--warning-mark); --tone-text: var(--warning); --tone-on: var(--bg-1); --tone-bg: var(--warning-bg); }
+.tone--merged { --tone: var(--merged); --tone-text: var(--merged); --tone-on: var(--bg-1); --tone-bg: var(--merged-bg); }
+.tone--quiet { --tone: var(--neutral); --tone-text: var(--text-faint); --tone-on: var(--bg-1); --tone-bg: var(--bg-4); }
 
 /* ------ Links in the sidebar and in the settings ------ */
 .sidebar__link {
@@ -314,23 +360,29 @@ kbd {
   /* What says something with its shape or its fill. */
   .btn.btn-primary,
   .btn.btn-danger,
-  .sidebar__new,
+  .new-dot,
+  .new-count,
   .toggle,
   .meter i,
   .progress__bar,
-  .mark,
+  .state,
+  .standing--solid,
+  .check-sign,
+  .section-icon,
+  .lines__blocks i,
   .ask-mark,
   .face__mark,
   .tip-swatch,
   .key,
   .swatch,
   .hue,
-  .row__dot,
+  .number,
   .item__dot,
   .group-head__dot,
   .group-head__block,
   .row--open::before,
   .item--open::before,
+  .work-list__row--open::before,
   .ask-card::before,
   .detail::after,
   .page__divider::after {
@@ -360,6 +412,11 @@ kbd {
 
   .chip.active { background: Highlight; }
   .progress { outline: 1px solid; }
+  .prism-tooltip__arrow,
+  .prism-popover__arrow { stroke: CanvasText; }
+
+  /* A reviewer without a picture loses the disc behind the initials. */
+  .face .avatar { outline: 1px solid; outline-offset: -1px; }
 
   /* Text has a plate behind it there. It covers the edge of a label, and the ring
    * around the line above. */

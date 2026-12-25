@@ -4,9 +4,10 @@ import { ExternalLink } from "@lucide/vue";
 
 import type { Ask, PullRequestKey, Row } from "@/api/types";
 import PRismButton from "@/components/ui/PRismButton.vue";
+import PRismCheckSign from "@/components/ui/PRismCheckSign.vue";
 import PRismEmpty from "@/components/ui/PRismEmpty.vue";
-import PRismMark from "@/components/ui/PRismMark.vue";
-import PRismRing from "@/components/ui/PRismRing.vue";
+import PRismJumpBar from "@/components/ui/PRismJumpBar.vue";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { useNowSeconds } from "@/composables/useNowSeconds";
 import { useOpenLink } from "@/composables/useOpenLink";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
@@ -264,24 +265,28 @@ onBeforeUnmount(() => {
       </PRismEmpty>
 
       <template v-else-if="detail !== null">
-        <nav class="jump" aria-label="Parts of this pull request">
-          <a
-            v-for="link in jumpLinks"
-            :key="link.id"
-            :href="`#${link.id}`"
-            :class="{ on: activeSection === link.id }"
-            :aria-current="activeSection === link.id ? 'location' : undefined"
-            :aria-label="link.ariaLabel ?? undefined"
-            @click.prevent="scrollToSection(link.id)"
-          >
-            {{ link.label }}
-            <PRismMark v-if="link.mark === 'stop'" kind="stop" :size="12" />
-            <PRismRing
-              v-else-if="link.mark === 'running'"
-              :done="detail.row.checks.passed + detail.row.checks.failed"
-              :total="detail.row.checks.total"
-              :size="12"
-            />
+        <PRismJumpBar
+          class="detail__jump"
+          :links="jumpLinks"
+          :active="activeSection"
+          label="Parts of this pull request"
+          @jump="scrollToSection"
+        >
+          <template #default="{ link }">
+            <PRismTooltip
+              v-if="link.mark === 'stop' || link.mark === 'running'"
+              :text="link.tip"
+              :as-child="true"
+            >
+              <PRismCheckSign v-if="link.mark === 'stop'" state="failed" :size="12" />
+              <PRismCheckSign
+                v-else
+                state="running"
+                :done="detail.row.checks.passed + detail.row.checks.failed"
+                :total="detail.row.checks.total"
+                :size="12"
+              />
+            </PRismTooltip>
             <span
               v-if="link.count !== null && link.count > 0"
               class="n"
@@ -290,8 +295,8 @@ onBeforeUnmount(() => {
                 'n--stop': link.id === 'checks' && link.mark === 'stop',
               }"
             >{{ formatNumber(link.count) }}</span>
-          </a>
-        </nav>
+          </template>
+        </PRismJumpBar>
 
         <div class="detail__columns">
           <div class="detail__main">
@@ -426,41 +431,10 @@ onBeforeUnmount(() => {
   scroll-padding-top: 49px;
 }
 
-.jump {
-  position: sticky;
+.detail__scroll > .jump {
   top: -18px;
-  z-index: 3;
-  display: flex;
-  gap: 2px;
   margin: 16px calc(var(--bar) - 20px) 0 -20px;
   padding: 7px calc(12px - var(--bar)) 7px 12px;
-  background: var(--bg-1);
-  border-bottom: 1px solid var(--border-1);
-  overflow-x: auto;
-}
-
-.jump::-webkit-scrollbar { display: none; }
-
-.jump a {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 8px;
-  border-radius: var(--r-2);
-  font-size: var(--fs-11);
-  color: var(--text-mute);
-  white-space: nowrap;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.jump a:hover {
-  background: var(--bg-3);
-}
-
-.jump a.on {
-  background: var(--bg-3);
-  color: var(--text-strong);
 }
 
 .jump .n {
@@ -491,12 +465,12 @@ onBeforeUnmount(() => {
 }
 
 @container detail (width < 539px) {
-  .jump {
+  .detail__scroll > .jump {
     gap: 0;
     padding-inline: 14px calc(14px - var(--bar));
   }
 
-  .jump a {
+  .detail__scroll > .jump :deep(a) {
     padding-inline: 6px;
   }
 }
@@ -539,10 +513,6 @@ onBeforeUnmount(() => {
   :deep(.notice--flash) {
     animation: none;
     outline: 2px solid var(--accent);
-  }
-
-  .jump a {
-    transition: none;
   }
 }
 </style>
