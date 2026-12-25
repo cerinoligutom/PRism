@@ -21,7 +21,7 @@
     "bump-version": "node scripts/bump-version.ts",
     "check-version": "node scripts/bump-version.ts --check",
     "stamp-changelog": "node scripts/stamp-changelog.ts",
-    "installer-art": "node scripts/installer-art.ts",
+    "artwork": "node scripts/app-icon.ts && node scripts/installer-art.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },

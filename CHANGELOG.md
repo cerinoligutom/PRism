@@ -36,6 +36,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - The list of notifications is now the activity page, with everything that needed you, day by day.
 - Lists show at a glance how far each pull request is, at every width and density: how many threads are resolved, with a bar whose tall part waits for you, the faces of the reviewers and how many approved, and how many checks passed.
 - A colour means the same everywhere. Blue is a review, green is done, red is in the way, amber is under way, purple is merged, and your accent colour is what waits for you.
+- PRism has a new logo: light goes into a prism and comes out in four colours. The app icon is a dark tile with rounded corners on every system, and is drawn for small sizes too, such as the title bar and the taskbar.
 - The installers have PRism's look. On macOS, the window of the disk image shows where to drag the app and what to do at the first start. On Windows, both installers show PRism's picture instead of a stock one, and the setup program says what PRism does. On Linux, the software centre says it too, and GNOME Software shows PRism among the installed apps.
 
 ### Deprecated
