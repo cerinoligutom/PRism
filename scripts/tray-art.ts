@@ -132,9 +132,9 @@ write("menu-bar.png", png(glyph()));
 const temporary = mkdtempSync(join(tmpdir(), "prism-font-"));
 const font = join(temporary, "bold.ttf");
 writeFileSync(font, ttf(readFileSync(resolve(ROOT, "node_modules/@fontsource/mona-sans/files/mona-sans-latin-700-normal.woff"))));
-// Windows takes 16 to 48 pixels, depending on the size of its text. Linux scales
-// the largest.
-for (const size of [16, 20, 24, 32, 48, 64]) write(`numbers-${size}.png`, strip(size, font));
+// Windows takes 16 to 48 pixels, depending on the size of its text. Linux sends
+// every size, so a panel can pick the one that fits.
+for (const size of [16, 20, 22, 24, 32, 48, 64]) write(`numbers-${size}.png`, strip(size, font));
 rmSync(temporary, { recursive: true });
 
 // macOS and Linux scale the icons of a menu, and Windows doesn't.

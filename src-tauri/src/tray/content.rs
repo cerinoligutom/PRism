@@ -386,6 +386,9 @@ fn shorten(text: &str) -> String {
 }
 
 /// For muda a single `&` marks a shortcut key, and for ksni a single `_` does.
+/// GNOME's extension turns only the first `__` of a line back into `_`, so a
+/// title with two underscores shows one too many there; that's a bug in the
+/// extension, and what PRism writes is right by the specification.
 fn escape(system: System, text: &str) -> String {
     match system {
         System::Linux => text.replace('_', "__"),

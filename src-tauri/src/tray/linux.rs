@@ -156,7 +156,10 @@ impl ksni::Tray for Item {
     }
 
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
-        vec![icon(self.content.number)]
+        strips()
+            .into_iter()
+            .map(|strip| icon(strip, self.content.number))
+            .collect()
     }
 
     fn tool_tip(&self) -> ksni::ToolTip {
@@ -187,8 +190,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-fn icon(number: usize) -> ksni::Icon {
-    let image = numbered(strip(), number);
+fn icon(strip: tauri::image::Image<'static>, number: usize) -> ksni::Icon {
+    let image = numbered(strip, number);
     let mut data = image.rgba().to_vec();
     for pixel in data.as_chunks_mut::<4>().0 {
         pixel.rotate_right(1);
@@ -200,8 +203,19 @@ fn icon(number: usize) -> ksni::Icon {
     }
 }
 
-fn strip() -> tauri::image::Image<'static> {
-    tauri::include_image!("icons/tray/numbers-64.png")
+/// The pictures at every size, smallest first, so a panel can pick the one
+/// that fits. GNOME shrinks a bigger picture so roughly that a 5 looks like a
+/// 6.
+fn strips() -> [tauri::image::Image<'static>; 7] {
+    [
+        tauri::include_image!("icons/tray/numbers-16.png"),
+        tauri::include_image!("icons/tray/numbers-20.png"),
+        tauri::include_image!("icons/tray/numbers-22.png"),
+        tauri::include_image!("icons/tray/numbers-24.png"),
+        tauri::include_image!("icons/tray/numbers-32.png"),
+        tauri::include_image!("icons/tray/numbers-48.png"),
+        tauri::include_image!("icons/tray/numbers-64.png"),
+    ]
 }
 
 fn icon_png(icon: Icon) -> &'static [u8] {
@@ -525,24 +539,30 @@ mod tests {
         assert_eq!(item.content.number, number);
 
         let pixmaps = item.icon_pixmap();
-        assert_eq!(pixmaps.len(), 1);
-        assert_eq!(pixmaps[0].width, 64);
-        assert_eq!(pixmaps[0].height, 64);
-        let rgba = numbered(strip(), number).rgba().to_vec();
-        let expected: Vec<u8> = rgba
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .flat_map(|pixel| [pixel[3], pixel[0], pixel[1], pixel[2]])
-            .collect();
-        assert_eq!(pixmaps[0].data, expected);
+        let sizes = [16, 20, 22, 24, 32, 48, 64];
+        assert_eq!(pixmaps.len(), sizes.len());
+        for (pixmap, (strip, size)) in pixmaps.iter().zip(strips().into_iter().zip(sizes)) {
+            assert_eq!(pixmap.width, size);
+            assert_eq!(pixmap.height, size);
+            let rgba = numbered(strip, number).rgba().to_vec();
+            let expected: Vec<u8> = rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .flat_map(|pixel| [pixel[3], pixel[0], pixel[1], pixel[2]])
+                .collect();
+            assert_eq!(pixmap.data, expected, "{size}");
+        }
 
         let tool_tip = item.tool_tip();
         assert_eq!(tool_tip.title, "PRism");
         assert_eq!(tool_tip.description, item.content.tooltip);
-        assert_eq!(tool_tip.icon_pixmap[0].data, expected);
-        assert_eq!(tool_tip.icon_pixmap[0].width, 64);
-        assert_eq!(tool_tip.icon_pixmap[0].height, 64);
+        assert_eq!(tool_tip.icon_pixmap.len(), pixmaps.len());
+        for (tip, pixmap) in tool_tip.icon_pixmap.iter().zip(&pixmaps) {
+            assert_eq!(tip.width, pixmap.width);
+            assert_eq!(tip.height, pixmap.height);
+            assert_eq!(tip.data, pixmap.data);
+        }
     }
 
     #[test]
