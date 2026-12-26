@@ -356,16 +356,16 @@ pub fn entry_display(system: System, title: &str, reason: &str, place: &str) -> 
 fn line_display(system: System, title: &str, detail: &str) -> EntryDisplay {
     match system {
         System::MacOsNew => EntryDisplay {
-            title: escape(title),
+            title: escape(system, title),
             // It goes to macOS as it is, and not through muda.
             subtitle: Some(detail.to_string()),
         },
         System::MacOsOld | System::Linux => EntryDisplay {
-            title: escape(&format!("{title} · {detail}")),
+            title: escape(system, &format!("{title} · {detail}")),
             subtitle: None,
         },
         System::Windows => EntryDisplay {
-            title: escape(&format!("{title}\t{detail}")),
+            title: escape(system, &format!("{title}\t{detail}")),
             subtitle: None,
         },
     }
@@ -385,9 +385,12 @@ fn shorten(text: &str) -> String {
     format!("{}…", cut.trim_end())
 }
 
-/// For muda a single `&` marks a shortcut key.
-fn escape(text: &str) -> String {
-    text.replace('&', "&&")
+/// For muda a single `&` marks a shortcut key, and for ksni a single `_` does.
+fn escape(system: System, text: &str) -> String {
+    match system {
+        System::Linux => text.replace('_', "__"),
+        System::MacOsNew | System::MacOsOld | System::Windows => text.replace('&', "&&"),
+    }
 }
 
 fn opens_id(request: &OpenPullRequest) -> String {

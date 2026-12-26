@@ -287,6 +287,7 @@ Tested on the latest Ubuntu LTS and one rolling distribution such as Arch or Fed
 - [ ] Under **Settings -> Inbox and notifications**, in **In the background**, check **Icon in the top bar or panel** and its menu in light and dark mode on KDE, Xfce, Cinnamon and Ubuntu. On GNOME it only appears with an extension such as AppIndicator.
 - [ ] Right-click the icon. The menu opens and lists the 10 newest pull requests with a dot, then the first 5 that wait for you without anything new, in the order of the inbox. Those leave out hidden sections, and what the inbox folds away comes last.
 - [ ] Choose an entry in the menu. PRism opens that pull request at the place it's about. Choose **Sync now** and it syncs; with the network off, the menu says why PRism can't look for changes.
+- [ ] On GNOME, lock the screen, unlock it and open the menu. Every line has its words, and choosing one works.
 - [ ] Click the icon. PRism opens its window.
 - [ ] Close the window with the icon shown. PRism keeps running, looking for changes and sending notifications, and it says once after the first closing that it keeps running. Close it again and the message doesn't appear again. Quit it with **Quit PRism** in the icon's menu.
 - [ ] Turn **Icon in the top bar or panel** off. Closing the window now quits PRism, with no message about keeping running. Start PRism again; it has no icon, and closing it quits it again.

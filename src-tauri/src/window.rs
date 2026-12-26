@@ -231,6 +231,8 @@ impl Hider {
 }
 
 fn hide_window<R: Runtime>(window: &WebviewWindow<R>) {
+    #[cfg(target_os = "linux")]
+    let maximised = window.is_maximized().unwrap_or(false);
     save_state(window.app_handle());
     if let Err(err) = window.hide() {
         tracing::warn!(%err, "couldn't hide the main window");
@@ -239,7 +241,7 @@ fn hide_window<R: Runtime>(window: &WebviewWindow<R>) {
     // forgets that it was maximised. So it's given its place now, as at a
     // start. GNOME ignores that once the window is about to be shown.
     #[cfg(target_os = "linux")]
-    if let Err(err) = window.restore_state(state_flags()) {
+    if let Err(err) = window.restore_state(hide_flags(maximised)) {
         tracing::warn!(%err, "couldn't restore the window's place");
     }
 }
@@ -317,6 +319,20 @@ pub fn state_flags() -> StateFlags {
     StateFlags::all() & !StateFlags::VISIBLE
 }
 
+/// The flags that give the window its place back after hiding it on Linux. On
+/// Wayland the size it saved includes the title bar and the shadow GTK draws,
+/// and the size it sets doesn't, so the window grows
+/// (https://github.com/tauri-apps/tao/issues/1464). GTK remembers the size of a
+/// hidden window by itself, except when it was maximised.
+#[cfg(any(target_os = "linux", test))]
+fn hide_flags(maximised: bool) -> StateFlags {
+    if maximised {
+        state_flags()
+    } else {
+        state_flags() & !StateFlags::SIZE
+    }
+}
+
 pub fn state_plugin<R: Runtime>() -> TauriPlugin<R> {
     tauri_plugin_window_state::Builder::new()
         .with_state_flags(state_flags())
@@ -370,6 +386,21 @@ mod tests {
         assert!(flags.contains(StateFlags::SIZE));
         assert!(flags.contains(StateFlags::POSITION));
         assert!(flags.contains(StateFlags::MAXIMIZED));
+    }
+
+    #[test]
+    fn hiding_leaves_out_the_size_unless_the_window_is_maximised() {
+        let maximised = hide_flags(true);
+        assert!(maximised.contains(StateFlags::SIZE));
+        assert!(maximised.contains(StateFlags::POSITION));
+        assert!(maximised.contains(StateFlags::MAXIMIZED));
+        assert!(!maximised.contains(StateFlags::VISIBLE));
+
+        let normal = hide_flags(false);
+        assert!(!normal.contains(StateFlags::SIZE));
+        assert!(normal.contains(StateFlags::POSITION));
+        assert!(normal.contains(StateFlags::MAXIMIZED));
+        assert!(!normal.contains(StateFlags::VISIBLE));
     }
 
     #[tokio::test(start_paused = true)]

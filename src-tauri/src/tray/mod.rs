@@ -3,23 +3,45 @@
 //! area.
 
 mod content;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(not(target_os = "linux"))]
 mod native;
 
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use prism_core::model::{OpenPullRequest, SyncStatus};
 use prism_core::outlet::Shortlist;
 use tauri::{AppHandle, Runtime};
 
 use content::{Content, System};
+#[cfg(target_os = "linux")]
+use linux::Native;
+#[cfg(not(target_os = "linux"))]
 use native::Native;
 
 const TRAY_ID: &str = "prism";
 const RETRY_DELAY: Duration = Duration::from_millis(500);
-/// How long a new icon on Linux keeps its first menu. GNOME reads the menu when
-/// the icon appears, and shows rows without words if it changes meanwhile.
-const FIRST_MENU_STAYS: Duration = Duration::from_secs(3);
+
+/// The app icon with the number on it, cut out of a strip that has it eleven
+/// times: without a number, with 1 to 9, and with `9+`.
+#[cfg(any(target_os = "windows", target_os = "linux", test))]
+pub(super) fn numbered(
+    strip: tauri::image::Image<'static>,
+    count: usize,
+) -> tauri::image::Image<'static> {
+    let size = strip.height() as usize;
+    let left = count.min(10) * size * 4;
+    let stride = size * 11 * 4;
+    let rgba = strip
+        .rgba()
+        .chunks_exact(stride)
+        .flat_map(|row| &row[left..left + size * 4])
+        .copied()
+        .collect();
+    tauri::image::Image::new_owned(rgba, size as u32, size as u32)
+}
 
 /// What someone chose, in the menu or by clicking the icon.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,8 +76,8 @@ trait Surface: Send + Sync {
     fn update(&self, previous: Option<&Content>, next: &Content) -> Result<(), String>;
     /// Takes the icon away.
     fn remove(&self);
-    /// Whether one of PRism's menus is open right now.
-    fn menu_is_open(&self) -> bool;
+    /// Whether the menu has to stay as it is for now.
+    fn must_wait(&self) -> bool;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,7 +91,7 @@ struct State {
     list: Option<Shortlist>,
     statuses: Vec<SyncStatus>,
     shown: Option<Content>,
-    tray: Option<Instant>,
+    tray: bool,
     requested: bool,
 }
 
@@ -90,18 +112,11 @@ impl State {
     }
 
     fn unchanged(&self, desired: Option<&Content>) -> bool {
-        match (desired, self.tray.is_some()) {
+        match (desired, self.tray) {
             (None, false) => true,
             (Some(content), true) => self.shown.as_ref() == Some(content),
             _ => false,
         }
-    }
-
-    fn keeps_its_first_menu(&self, system: System) -> bool {
-        system == System::Linux
-            && self
-                .tray
-                .is_some_and(|made| made.elapsed() < FIRST_MENU_STAYS)
     }
 }
 
@@ -142,7 +157,7 @@ impl Engine {
 
     fn tray_is_visible(&self) -> bool {
         let state = self.lock();
-        state.tray.is_some() && state.shown.is_some()
+        state.tray && state.shown.is_some()
     }
 
     fn update(&self, system: System) -> Outcome {
@@ -157,33 +172,28 @@ impl Engine {
                     state.requested = false;
                     return Outcome::Done;
                 }
-                if state.keeps_its_first_menu(system) {
-                    return Outcome::Wait;
-                }
                 (desired, state.shown.clone(), state.tray)
             };
-            if self.surface.menu_is_open() {
+            if self.surface.must_wait() {
                 return Outcome::Wait;
             }
             match desired {
                 None => {
                     self.surface.remove();
                     let mut state = self.lock();
-                    state.tray = None;
+                    state.tray = false;
                     state.shown = None;
                 }
                 Some(next) => {
-                    if tray.is_none()
-                        && let Err(err) = self.surface.create(&next)
-                    {
+                    if !tray && let Err(err) = self.surface.create(&next) {
                         tracing::warn!(%err, "couldn't put the icon in the menu bar");
                         self.release_request();
                         return Outcome::Done;
                     }
-                    if tray.is_none() {
-                        self.lock().tray = Some(Instant::now());
+                    if !tray {
+                        self.lock().tray = true;
                     }
-                    let previous = if tray.is_some() { shown.as_ref() } else { None };
+                    let previous = if tray { shown.as_ref() } else { None };
                     if let Err(err) = self.surface.update(previous, &next) {
                         tracing::warn!(%err, "couldn't update the icon in the menu bar");
                         self.release_request();
@@ -222,6 +232,7 @@ impl<R: Runtime> SystemTray<R> {
         if self.choices.set(Arc::clone(&handler)).is_err() {
             tracing::warn!("the icon in the menu bar was already listening for choices");
         }
+        #[cfg(not(target_os = "linux"))]
         self.app.on_menu_event(move |app, event| {
             if let Some(choice) = content::choice_from_id(event.id().0.as_str()) {
                 deliver(app, &handler, choice);
@@ -282,7 +293,7 @@ impl<R: Runtime> Tray for SystemTray<R> {
     fn is_visible(&self) -> bool {
         #[cfg(target_os = "linux")]
         {
-            self.engine.tray_is_visible() && native::status_notifier_host_registered()
+            self.engine.tray_is_visible() && linux::status_notifier_host_registered()
         }
         #[cfg(not(target_os = "linux"))]
         {
@@ -316,7 +327,7 @@ mod tests {
         creates: AtomicUsize,
         updates: AtomicUsize,
         removes: AtomicUsize,
-        open: AtomicBool,
+        wait: AtomicBool,
         fail_create: AtomicBool,
         fail_update: AtomicBool,
         last_previous: Mutex<Option<Option<Content>>>,
@@ -360,8 +371,8 @@ mod tests {
             self.removes.fetch_add(1, Ordering::SeqCst);
         }
 
-        fn menu_is_open(&self) -> bool {
-            self.open.load(Ordering::SeqCst)
+        fn must_wait(&self) -> bool {
+            self.wait.load(Ordering::SeqCst)
         }
     }
 
@@ -459,16 +470,16 @@ mod tests {
     }
 
     #[test]
-    fn an_open_menu_waits_and_tries_again() {
+    fn a_menu_that_must_wait_is_tried_again() {
         let (engine, surface) = engine();
         let list = sample();
-        surface.open.store(true, Ordering::SeqCst);
+        surface.wait.store(true, Ordering::SeqCst);
 
         assert!(engine.note_list(Some(&list)));
         assert_eq!(engine.update(System::Windows), Outcome::Wait);
         assert_eq!(surface.creates(), 0);
 
-        surface.open.store(false, Ordering::SeqCst);
+        surface.wait.store(false, Ordering::SeqCst);
         assert_eq!(engine.update(System::Windows), Outcome::Done);
         assert_eq!(surface.creates(), 1);
         assert_eq!(surface.updates(), 1);
@@ -521,31 +532,6 @@ mod tests {
     }
 
     #[test]
-    fn a_new_linux_icon_waits_before_it_changes() {
-        let (engine, surface) = engine();
-        let first = sample();
-        let second = sample_with_more(3);
-
-        assert!(engine.note_list(Some(&first)));
-        assert_eq!(engine.update(System::Linux), Outcome::Done);
-        assert_eq!(surface.creates(), 1);
-        assert_eq!(surface.updates(), 1);
-
-        assert!(engine.note_list(Some(&second)));
-        assert_eq!(engine.update(System::Linux), Outcome::Wait);
-        assert_eq!(surface.updates(), 1);
-
-        let old = Instant::now()
-            .checked_sub(FIRST_MENU_STAYS)
-            .expect("a time in the past");
-        engine.lock().tray = Some(old);
-        assert_eq!(engine.update(System::Linux), Outcome::Done);
-        assert_eq!(surface.updates(), 2);
-        let next = surface.last_next.lock().unwrap().clone();
-        assert_eq!(next.map(|content| content.number), Some(4));
-    }
-
-    #[test]
     fn a_new_windows_icon_changes_at_once() {
         let (engine, surface) = engine();
         let first = sample();
@@ -566,13 +552,33 @@ mod tests {
 
         assert!(engine.note_list(Some(&list)));
         assert_eq!(engine.update(System::Windows), Outcome::Done);
-        assert!(engine.lock().tray.is_some());
+        assert!(engine.lock().tray);
         assert!(!engine.tray_is_visible());
 
         surface.fail_update.store(false, Ordering::SeqCst);
         assert!(engine.note_list(Some(&list)));
         assert_eq!(engine.update(System::Windows), Outcome::Done);
         assert!(engine.tray_is_visible());
+    }
+
+    #[test]
+    fn the_picture_is_cut_out_of_the_strip() {
+        let strip = tauri::include_image!("icons/tray/numbers-64.png");
+        let size = strip.height();
+        assert_eq!(size, 64);
+
+        let zero = numbered(strip.clone(), 0);
+        let nine = numbered(strip.clone(), 9);
+        let ten = numbered(strip.clone(), 10);
+        let many = numbered(strip, 250);
+
+        assert_eq!(zero.width(), size);
+        assert_eq!(zero.height(), size);
+        assert_eq!(ten.width(), size);
+        assert_eq!(ten.height(), size);
+        assert_eq!(ten.rgba(), many.rgba());
+        assert_ne!(zero.rgba(), ten.rgba());
+        assert_ne!(nine.rgba(), ten.rgba());
     }
 
     fn sample_with_more(more: usize) -> Shortlist {

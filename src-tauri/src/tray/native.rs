@@ -7,21 +7,21 @@ use muda::{
     Icon as MudaIcon, IconMenuItem, Menu as MudaMenu, MenuItem as MudaMenuItem, PredefinedMenuItem,
 };
 use tauri::image::Image;
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
 use tauri::menu::{IconMenuItem, Menu as TauriMenu, MenuItem as TauriMenuItem, PredefinedMenuItem};
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
 use tauri::{AppHandle, Runtime};
 
 use super::content::{Content, EntryDisplay, Icon, MenuItem};
-#[cfg(not(target_os = "macos"))]
-use super::{Choice, deliver};
+#[cfg(target_os = "windows")]
+use super::{Choice, deliver, numbered};
 use super::{ChoiceHandler, Surface, TRAY_ID};
 
 pub(super) struct Native<R: Runtime> {
     app: AppHandle<R>,
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
     choices: Arc<OnceLock<ChoiceHandler>>,
 }
 
@@ -31,7 +31,7 @@ impl<R: Runtime> Native<R> {
         let _ = choices;
         Self {
             app,
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(target_os = "windows")]
             choices,
         }
     }
@@ -45,20 +45,18 @@ impl<R: Runtime> Surface for Native<R> {
             .icon_templated(tauri::include_image!("icons/tray/menu-bar.png"))
             .title(count_title(content.number).unwrap_or_default())
             .autosave_name("com.zeferinix.prism.tray");
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "windows")]
         let menu = build_menu(&self.app, &content.items)?;
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "windows")]
         let builder = builder
-            .icon(numbered(&self.app, content.number))
+            .icon(numbered(strip(&self.app), content.number))
             .show_menu_on_left_click(false)
             .menu(&menu);
         // Screen readers on Windows say the tooltip the icon appeared with and
         // then the current one, so the first has no number.
         #[cfg(target_os = "windows")]
         let builder = builder.tooltip("PRism");
-        #[cfg(target_os = "linux")]
-        let builder = builder.title("PRism").tooltip(content.tooltip.as_str());
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "windows")]
         let builder = {
             let choices = Arc::clone(&self.choices);
             builder.on_tray_icon_event(move |tray, event| {
@@ -99,7 +97,7 @@ impl<R: Runtime> Surface for Native<R> {
                 })
                 .map_err(|err| err.to_string())??;
             }
-            #[cfg(not(target_os = "macos"))]
+            #[cfg(target_os = "windows")]
             {
                 let menu = build_menu(&self.app, &next.items)?;
                 tray.set_menu(Some(menu)).map_err(|err| err.to_string())?;
@@ -116,7 +114,7 @@ impl<R: Runtime> Surface for Native<R> {
         let _ = self.app.remove_tray_by_id(TRAY_ID);
     }
 
-    fn menu_is_open(&self) -> bool {
+    fn must_wait(&self) -> bool {
         menu_is_open()
     }
 }
@@ -136,37 +134,14 @@ fn apply_number<R: Runtime>(
         .map_err(|err| err.to_string())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
 fn apply_number<R: Runtime>(
     tray: &TrayIcon<R>,
     app: &AppHandle<R>,
     number: usize,
 ) -> Result<(), String> {
-    tray.set_icon(Some(numbered(app, number)))
+    tray.set_icon(Some(numbered(strip(app), number)))
         .map_err(|err| err.to_string())
-}
-
-/// The app icon with the number on it, cut out of a strip that has it eleven
-/// times: without a number, with 1 to 9, and with `9+`.
-#[cfg(not(target_os = "macos"))]
-fn numbered<R: Runtime>(app: &AppHandle<R>, count: usize) -> Image<'static> {
-    let strip = strip(app);
-    let size = strip.height() as usize;
-    let left = count.min(10) * size * 4;
-    let stride = size * 11 * 4;
-    let rgba = strip
-        .rgba()
-        .chunks_exact(stride)
-        .flat_map(|row| &row[left..left + size * 4])
-        .copied()
-        .collect();
-    Image::new_owned(rgba, size as u32, size as u32)
-}
-
-/// The panel makes it as small as it likes.
-#[cfg(target_os = "linux")]
-fn strip<R: Runtime>(_app: &AppHandle<R>) -> Image<'static> {
-    tauri::include_image!("icons/tray/numbers-64.png")
 }
 
 /// Windows shows it as it is, so it has to have the size that fits the screen.
@@ -219,7 +194,7 @@ fn build_menu(items: &[MenuItem]) -> Result<MudaMenu, String> {
     Ok(menu)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
 fn build_menu<R: Runtime>(app: &AppHandle<R>, items: &[MenuItem]) -> Result<TauriMenu<R>, String> {
     let menu = TauriMenu::new(app).map_err(|err| err.to_string())?;
     for item in items {
@@ -265,7 +240,7 @@ fn append_entry(
     Ok(())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
 fn append_entry<R: Runtime>(
     app: &AppHandle<R>,
     menu: &TauriMenu<R>,
@@ -417,32 +392,6 @@ fn menu_is_open() -> bool {
     asked != 0 && info.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE) != 0
 }
 
-#[cfg(target_os = "linux")]
-fn menu_is_open() -> bool {
-    false
-}
-
-#[cfg(target_os = "linux")]
-pub(super) fn status_notifier_host_registered() -> bool {
-    let registered: zbus::Result<bool> = zbus::block_on(async {
-        let connection = zbus::connection::Builder::session()
-            .method_timeout(std::time::Duration::from_secs(2))
-            .build()
-            .await?;
-        let proxy = zbus::Proxy::new(
-            &connection,
-            "org.kde.StatusNotifierWatcher",
-            "/StatusNotifierWatcher",
-            "org.kde.StatusNotifierWatcher",
-        )
-        .await?;
-        proxy
-            .get_property::<bool>("IsStatusNotifierHostRegistered")
-            .await
-    });
-    registered.unwrap_or(false)
-}
-
 fn icon_image(icon: Icon) -> Image<'static> {
     #[cfg(target_os = "windows")]
     {
@@ -469,7 +418,7 @@ fn icon_image(icon: Icon) -> Image<'static> {
             Icon::Unexpected => tauri::include_image!("icons/tray/small/unexpected.png"),
         }
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
     {
         match icon {
             Icon::AtSign => tauri::include_image!("icons/tray/at-sign.png"),

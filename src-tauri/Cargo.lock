@@ -3247,6 +3247,7 @@ dependencies = [
  "dunce",
  "gdkx11",
  "gtk",
+ "ksni",
  "muda",
  "objc2",
  "objc2-app-kit",
@@ -5031,7 +5032,6 @@ checksum = "19886363e700addca09f3787a1394eda88a80c89b9305f96effb9ea5ce09146d"
 dependencies = [
  "crossbeam-channel",
  "dirs 7.0.0",
- "ksni",
  "libappindicator",
  "muda",
  "objc2",
