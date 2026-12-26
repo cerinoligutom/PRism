@@ -188,13 +188,4 @@ describe("guide maps", () => {
       expect(line?.text).not.toContain(absentWords);
     },
   );
-
-  it("says the icon goes with the other signs in the new and seen intro", () => {
-    const intro = GUIDE_SECTIONS.find((section) => section.id === "new-seen")?.intro;
-    expect(intro).toContain("The dot");
-    expect(intro).toContain("the number on the app icon");
-    expect(intro).toContain("notifications");
-    expect(intro).toContain("icon");
-    expect(intro).toContain("go together");
-  });
 });

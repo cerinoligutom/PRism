@@ -79,6 +79,8 @@ pub fn run() {
     let initial_show = Arc::new(window::InitialShow::new());
 
     let builder: tauri::Builder<tauri::Wry> = tauri::Builder::default();
+    // Otherwise PRism would take the keyboard from another app when it starts at
+    // login. Its window still comes to the front when the person starts it.
     #[cfg(target_os = "macos")]
     let builder = builder.activate_ignoring_other_apps(false);
     #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -139,19 +141,13 @@ fn set_up(
     initial_show: Arc<window::InitialShow>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let in_background = at_login::started_prism();
-    let config = app.config().app.windows.first().cloned().ok_or_else(|| {
-        std::io::Error::other("the main window is missing from the configuration")
-    })?;
-    let main = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
-        .focused(cfg!(target_os = "linux") || !in_background)
-        .build()?;
+    let main = make_window(app, in_background)?;
     let handle = app.handle().clone();
     let notifications = Arc::new(notifications::Notifications::new(handle.clone()));
-    let notifier: Arc<dyn notifications::Notifier> = notifications.clone();
     let tray = Arc::new(tray::SystemTray::new(handle.clone()));
     let desktop = Arc::new(desktop::Desktop::new(
         handle.clone(),
-        Arc::clone(&notifier),
+        notifications.clone(),
         tray.clone(),
         Arc::clone(&initial_show),
     ));
@@ -161,22 +157,7 @@ fn set_up(
         let desktop = Arc::clone(&desktop);
         move |request| desktop.open(request)
     })?;
-
-    main.on_window_event({
-        let desktop = Arc::clone(&desktop);
-        move |event| match event {
-            tauri::WindowEvent::CloseRequested { api, .. } => {
-                api.prevent_close();
-                desktop.close();
-            }
-            event => desktop.on_window_event(event),
-        }
-    });
-    #[cfg(target_os = "macos")]
-    desktop.watch_full_screen_exit(&main);
-    #[cfg(target_os = "windows")]
-    badge::keep_on_taskbar(&main);
-
+    watch_window(&main, &desktop);
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     {
         use tauri_plugin_deep_link::DeepLinkExt;
@@ -187,47 +168,14 @@ fn set_up(
 
     let prism = open_prism(app, Arc::clone(&desktop))?;
     let settings = tauri::async_runtime::block_on(prism.get_settings()).unwrap_or_default();
-    let system = if cfg!(target_os = "macos") {
-        StartSystem::MacOs
-    } else {
-        StartSystem::WindowsOrLinux
-    };
-    match start_action(
-        system,
-        in_background,
-        settings.tray_icon,
-        is_first_start_of_an_update(&settings),
-    ) {
-        StartAction::Want => initial_show.want(&handle),
-        StartAction::WantInFront => initial_show.want_in_front(&handle),
-        StartAction::WaitForIcon => {
-            tauri::async_runtime::spawn(
-                Arc::clone(&desktop).check_icon_after(desktop::ICON_CHECK_DELAY),
-            );
-        }
-        StartAction::Hidden => {}
-    }
+    show_at_start(&handle, in_background, &settings, &desktop, &initial_show);
     desktop.set_on_focus({
         let prism = Arc::clone(&prism);
         move || prism.window_focused()
     });
     desktop.set_on_hidden({
         let prism = Arc::clone(&prism);
-        let notifier = Arc::clone(&notifier);
-        move || {
-            if keeps_running_notice(std::env::consts::OS).is_none() {
-                return;
-            }
-            let prism = Arc::clone(&prism);
-            let notifier = Arc::clone(&notifier);
-            tauri::async_runtime::spawn(async move {
-                if prism.tell_it_keeps_running().await
-                    && let Some(notice) = keeps_running_notice(std::env::consts::OS)
-                {
-                    notifier.show(&notice);
-                }
-            });
-        }
+        move || say_it_keeps_running(Arc::clone(&prism), notifications.clone())
     });
     tray.listen(chosen(&handle, Arc::clone(&desktop), Arc::clone(&prism)));
     start_links(&handle, Arc::clone(&desktop), Arc::clone(&prism));
@@ -240,6 +188,41 @@ fn set_up(
     window::spawn_page_ready_deadline(handle, initial_show);
     tauri::async_runtime::spawn(async move { prism.start().await });
     Ok(())
+}
+
+/// Makes the main window, hidden. PRism makes it and not Tauri, because Windows
+/// gives a window that's made with the focus the keyboard even while it's
+/// hidden, so a start in the background would take it from another app. On
+/// Linux a window that's made without the focus doesn't get it later either.
+fn make_window(
+    app: &App,
+    in_background: bool,
+) -> Result<tauri::WebviewWindow, Box<dyn std::error::Error>> {
+    let config = app.config().app.windows.first().cloned().ok_or_else(|| {
+        std::io::Error::other("the main window is missing from the configuration")
+    })?;
+    Ok(
+        tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+            .focused(cfg!(target_os = "linux") || !in_background)
+            .build()?,
+    )
+}
+
+fn watch_window(main: &tauri::WebviewWindow, desktop: &Arc<desktop::Desktop<tauri::Wry>>) {
+    main.on_window_event({
+        let desktop = Arc::clone(desktop);
+        move |event| match event {
+            tauri::WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                desktop.close();
+            }
+            event => desktop.on_window_event(event),
+        }
+    });
+    #[cfg(target_os = "macos")]
+    desktop.watch_full_screen_exit(main);
+    #[cfg(target_os = "windows")]
+    badge::keep_on_taskbar(main);
 }
 
 fn open_prism(
@@ -283,6 +266,36 @@ enum StartAction {
     Hidden,
 }
 
+fn show_at_start(
+    handle: &tauri::AppHandle,
+    in_background: bool,
+    settings: &Settings,
+    desktop: &Arc<desktop::Desktop<tauri::Wry>>,
+    initial_show: &window::InitialShow,
+) {
+    let system = if cfg!(target_os = "macos") {
+        StartSystem::MacOs
+    } else {
+        StartSystem::WindowsOrLinux
+    };
+    let first_start_of_an_update = is_first_start_of_an_update(settings);
+    match start_action(
+        system,
+        in_background,
+        settings.tray_icon,
+        first_start_of_an_update,
+    ) {
+        StartAction::Want => initial_show.want(handle),
+        StartAction::WantInFront => initial_show.want_in_front(handle),
+        StartAction::WaitForIcon => {
+            tauri::async_runtime::spawn(
+                Arc::clone(desktop).check_icon_after(desktop::ICON_CHECK_DELAY),
+            );
+        }
+        StartAction::Hidden => {}
+    }
+}
+
 /// What to do with the main window when PRism starts.
 fn start_action(
     system: StartSystem,
@@ -307,9 +320,20 @@ fn start_action(
     }
 }
 
-/// What to tell the person the first time closing the window leaves PRism
-/// running. macOS apps keep running by convention.
-pub(crate) fn keeps_running_notice(system: &str) -> Option<Notice> {
+/// Says once, after the first closing, where PRism went.
+fn say_it_keeps_running(prism: Arc<Prism>, notifier: Arc<dyn notifications::Notifier>) {
+    let Some(notice) = keeps_running_notice(std::env::consts::OS) else {
+        return;
+    };
+    tauri::async_runtime::spawn(async move {
+        if prism.tell_it_keeps_running().await {
+            notifier.show(&notice);
+        }
+    });
+}
+
+/// Nothing on macOS, where apps keep running without a window anyway.
+fn keeps_running_notice(system: &str) -> Option<Notice> {
     let body = match system {
         "windows" => {
             "It goes on looking for changes. To open or quit it, use its icon next to the clock. It may be behind the arrow."

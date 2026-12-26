@@ -93,13 +93,15 @@ GitHub's HTML is cleaned before it's shown, links open in the browser, and the w
 
 ## In the background
 
-Closing the window doesn't quit PRism. It keeps looking for changes and sends notifications, because that's what it's for when nobody is looking at it. On macOS that's always so, and Cmd+Q or **Quit PRism** in the icon's menu quits it. On Windows and Linux it keeps running while the icon can be seen, because without the icon nobody could open or quit it. Closing then quits PRism, and while it runs it says once, after the first closing, that it keeps running.
+Closing the window doesn't quit PRism. It goes on looking for changes and sends notifications, because they matter most while you're doing something else. On macOS that's always so, as with other apps there, and Cmd+Q or **Quit PRism** in the icon's menu quits it. On Windows and Linux it's so while the icon can be seen. Without the icon nobody could open or quit PRism any more, so closing the window quits it. A notification says on those two that PRism keeps running, once, after the first closing.
 
-The icon shows how many pull requests have a dot. Its menu lists the first 10 of them, the newest first, and below them the first 5 that wait for you without anything new, in the order of the inbox. It leaves out hidden sections and puts what the inbox folds away last. A choice opens that pull request at the place it's about, and the menu also has **Sync now**, **Quit PRism** and why PRism can't look for changes when it can't. On macOS a click opens the menu; on Windows and Linux a click opens the window and a right click the menu. The core decides what the menu lists in `board/shortlist.rs`, from the same result as everything else.
+The icon shows how many pull requests have a dot, and its menu lists them. [The inbox](Inbox#what-gets-a-dot) says what's in it. The core decides that in `board/shortlist.rs`, from the same result as everything else.
 
-Opening PRism when you log in is off until you turn it on, and the system keeps the setting, so it's the same switch as in the system's own settings. PRism then starts without its window. On Windows and Linux, when no icon shows 20 seconds later, the window opens, so PRism isn't running out of reach. When an account is signed out, a notification says so, because nobody may be looking at the window.
+Opening PRism when you log in is off until you turn it on. The system keeps that setting and PRism asks for it each time, so it's the same switch as in the system's own settings. PRism then starts without its window. On Windows and Linux the window opens when the icon is turned off, or when none can be seen after 20 seconds, so that PRism never runs out of reach.
 
-On Linux the icon needs a desktop that shows one: KDE, Xfce, Cinnamon and Ubuntu do, and GNOME needs the extension AppIndicator.
+When an account is signed out, a notification says so, because nobody may be looking at the window.
+
+On Linux the icon needs a desktop that shows one. KDE, Xfce, Cinnamon and Ubuntu do. GNOME needs an extension such as AppIndicator.
 
 ## Links
 

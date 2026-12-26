@@ -133,7 +133,7 @@ Tested on the latest two major macOS versions. Test both Apple Silicon and Intel
 
 ### Window size and position
 
-- [ ] Move and resize the window, maximise it, close its window, and open PRism again from its icon or the Dock. It returns in the same place and size, and still maximised.
+- [ ] Move and resize the window, close it, and open it again from the Dock. It returns in the same place and size. Do the same with the window maximised, and by quitting PRism and starting it again.
 - [ ] Try to shrink the window below 980 by 640 pixels. It doesn't get smaller.
 - [ ] Use the traffic-light buttons and full screen. They sit where macOS puts them, and green enters and leaves full screen cleanly.
 
@@ -152,15 +152,15 @@ Tested on the latest two major macOS versions. Test both Apple Silicon and Intel
 
 - [ ] Under **Settings -> Inbox and notifications**, in **In the background**, turn **Icon in the menu bar** off and on. With it on, the icon appears in the menu bar and shows how many pull requests have something new; with it off, it disappears.
 - [ ] Look at the icon and its menu in light and dark mode. The number and the menu are readable in both.
-- [ ] Click the icon. The menu opens and lists the first 10 pull requests with a dot, the newest first, then the first 5 that wait for you without anything new, in the order of the inbox. Hidden sections are left out, and pull requests the inbox folds away come last.
+- [ ] Click the icon. The menu opens and lists the 10 newest pull requests with a dot, then the first 5 that wait for you without anything new, in the order of the inbox. Those leave out hidden sections, and what the inbox folds away comes last.
 - [ ] Choose an entry in the menu. PRism opens that pull request at the place it's about. Choose **Sync now** and it syncs; with the network off, the menu says why PRism can't look for changes.
 - [ ] Close the window. PRism keeps running, looking for changes and sending notifications. Quit it with Cmd+Q, or with **Quit PRism** in the icon's menu.
 - [ ] Close the window while it's in full screen. It leaves full screen and closes; opening it again from the icon or the Dock shows it in the same place, out of full screen.
 - [ ] Turn **Open PRism when you log in** on with the icon shown, then log out and back in. PRism starts without its window, with its icon in the menu bar.
 - [ ] Turn **Icon in the menu bar** off, keep **Open PRism when you log in** on, and log out and back in. PRism starts without its window, and its icon in the Dock opens it.
 - [ ] Turn **Open PRism when you log in** off, then log out and back in. PRism doesn't start.
-- [ ] If macOS doesn't allow PRism yet, the login switch is off and **Open System Settings** is beside it. Choose it, turn PRism on under **General -> Login Items**, and come back to PRism; the switch is on and the button is gone.
-- [ ] Turn PRism off under **System Settings -> General -> Login Items**, then focus PRism's window. The switch is off.
+- [ ] Turn PRism off in **System Settings -> General -> Login Items**, then come back to PRism's window. The switch is off.
+- [ ] When macOS doesn't allow PRism to open at login, the switch is off and **Open System Settings** is beside it. Choose it, turn PRism on there, and come back: the switch is on and the button is gone.
 - [ ] With PRism starting at login, install an update with **Install and restart**, then log out and back in. The new version starts at login, without its window.
 
 ## Windows
@@ -200,7 +200,7 @@ Tested on Windows 10 and Windows 11. Requires the WebView2 runtime; install it i
 
 ### Window size and position
 
-- [ ] Move and resize the window, maximise it, close its window, and open it again by clicking its icon. It returns in the same place and size, and still maximised.
+- [ ] Move and resize the window, close it, and open it again with a click on its icon. It returns in the same place and size. Do the same with the window maximised, and by quitting PRism and starting it again.
 - [ ] Try to shrink the window below 980 by 640 pixels. It doesn't get smaller.
 - [ ] Minimise, maximise, close and snap the window with Win + arrows. They behave like native Windows controls and PRism keeps its layout.
 
@@ -218,13 +218,13 @@ Tested on Windows 10 and Windows 11. Requires the WebView2 runtime; install it i
 ### In the background
 
 - [ ] Under **Settings -> Inbox and notifications**, in **In the background**, check **Icon next to the clock** and its menu in light and dark mode. The icon shows how many pull requests have something new, and the number is readable at each display scale.
-- [ ] Right-click the icon. The menu opens and lists the first 10 pull requests with a dot, the newest first, then the first 5 that wait for you without anything new, in the order of the inbox. Hidden sections are left out, and pull requests the inbox folds away come last.
+- [ ] Right-click the icon. The menu opens and lists the 10 newest pull requests with a dot, then the first 5 that wait for you without anything new, in the order of the inbox. Those leave out hidden sections, and what the inbox folds away comes last.
 - [ ] Choose an entry in the menu. PRism opens that pull request at the place it's about. Choose **Sync now** and it syncs; with the network off, the menu says why PRism can't look for changes.
 - [ ] Click the icon. PRism opens its window.
 - [ ] Close the window with the icon shown. PRism keeps running, looking for changes and sending notifications, and it says once after the first closing that it keeps running. Close it again and the message doesn't appear again. Quit it with **Quit PRism** in the icon's menu.
 - [ ] Turn **Icon next to the clock** off. Closing the window now quits PRism, with no message about keeping running. Start PRism again; it has no icon, and closing it quits it again.
 - [ ] Turn **Open PRism when you log in** on with the icon shown, then sign out and back in. PRism starts without its window, with its icon next to the clock.
-- [ ] Turn **Icon next to the clock** off, keep **Open PRism when you log in** on, and sign out and back in. The login setting says **With its window, because its icon is turned off**; about 20 seconds after logging in, its window opens.
+- [ ] Turn **Icon next to the clock** off, keep **Open PRism when you log in** on, and sign out and back in. The login setting says **With its window, because its icon is turned off**, and PRism starts with its window.
 - [ ] Turn PRism off in **Task Manager -> Startup apps**, then focus PRism's window. The switch is off. Turn it on there, focus PRism again, and the switch is on.
 - [ ] With PRism starting at login, install an update with **Install and restart**, then sign out and back in. The new version starts at login, without its window, or with its window while the icon is off.
 
@@ -264,7 +264,7 @@ Tested on the latest Ubuntu LTS and one rolling distribution such as Arch or Fed
 
 ### Window size and position
 
-- [ ] Move and resize the window, maximise it, close its window, and open it again from its icon or the launcher. It returns in the same place and size, and still maximised.
+- [ ] Move and resize the window, close it, and open it again from its icon or the launcher. It returns in the same place and size, except on Wayland, where only the desktop decides on the place. Do the same with the window maximised, and by quitting PRism and starting it again.
 - [ ] Try to shrink the window below 980 by 640 pixels. It doesn't get smaller.
 - [ ] Check the window controls and tiling shortcuts. Controls sit where GNOME or KDE expects them, and Super + arrows or Meta + arrows tile the window normally.
 
@@ -285,14 +285,14 @@ Tested on the latest Ubuntu LTS and one rolling distribution such as Arch or Fed
 ### In the background
 
 - [ ] Under **Settings -> Inbox and notifications**, in **In the background**, check **Icon in the top bar or panel** and its menu in light and dark mode on KDE, Xfce, Cinnamon and Ubuntu. On GNOME it only appears with an extension such as AppIndicator.
-- [ ] Right-click the icon. The menu opens and lists the first 10 pull requests with a dot, the newest first, then the first 5 that wait for you without anything new, in the order of the inbox. Hidden sections are left out, and pull requests the inbox folds away come last.
+- [ ] Right-click the icon. The menu opens and lists the 10 newest pull requests with a dot, then the first 5 that wait for you without anything new, in the order of the inbox. Those leave out hidden sections, and what the inbox folds away comes last.
 - [ ] Choose an entry in the menu. PRism opens that pull request at the place it's about. Choose **Sync now** and it syncs; with the network off, the menu says why PRism can't look for changes.
 - [ ] Click the icon. PRism opens its window.
 - [ ] Close the window with the icon shown. PRism keeps running, looking for changes and sending notifications, and it says once after the first closing that it keeps running. Close it again and the message doesn't appear again. Quit it with **Quit PRism** in the icon's menu.
 - [ ] Turn **Icon in the top bar or panel** off. Closing the window now quits PRism, with no message about keeping running. Start PRism again; it has no icon, and closing it quits it again.
-- [ ] On GNOME without the extension, keep the icon switch on and close the window. PRism quits too, because the icon can't be seen.
+- [ ] On GNOME without the extension, keep the icon switch on and close the window. PRism quits, because the icon can't be seen. With **Open PRism when you log in** on, log out and back in: the window opens about 20 seconds after PRism started.
 - [ ] Turn **Open PRism when you log in** on with the icon shown, then log out and back in. PRism starts without its window, with its icon in the top bar or panel.
-- [ ] Turn **Icon in the top bar or panel** off, keep **Open PRism when you log in** on, and log out and back in. The login setting says **With its window, because its icon is turned off**; about 20 seconds after logging in, its window opens.
+- [ ] Turn **Icon in the top bar or panel** off, keep **Open PRism when you log in** on, and log out and back in. The login setting says **With its window, because its icon is turned off**, and PRism starts with its window.
 - [ ] Turn PRism off in the desktop's startup settings, such as GNOME's Startup Applications or KDE's Autostart, then focus PRism's window. The switch is off. Turn it on there, focus PRism again, and the switch is on. The switch is also off when **Hidden=true** or **X-GNOME-Autostart-enabled=false** is in `~/.config/autostart/PRism.desktop`.
 - [ ] With PRism starting at login, install an update with **Install and restart**, then log out and back in. The new version starts at login, without its window, or with its window while the icon is off.
 

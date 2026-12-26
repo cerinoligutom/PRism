@@ -105,7 +105,7 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
     jump: "New and seen",
     heading: "New and seen",
     intro:
-      "The dot, the number on the app icon, the notifications and the icon when it's shown go together.",
+      "The dot, the numbers on PRism's icons and the notifications always go together.",
   },
   {
     id: "signals",

@@ -39,11 +39,15 @@ PRism looks for changes every minute by default, and also when you come back to 
 
 ## Does PRism keep running when I close its window?
 
-Yes. Closing the window doesn't quit PRism, so it keeps looking for changes and sends notifications. On macOS that's always so; quit with Cmd+Q or **Quit PRism** in the icon's menu. On Windows and Linux it keeps running while its icon can be seen, and after you first close the window it says once that it's still there. Turn the icon off under **Settings -> Inbox and notifications**, under **In the background**, and closing the window quits PRism again, because without the icon nobody could open or quit it.
+Yes. It goes on looking for changes and sends notifications. To quit it, choose **Quit PRism** in the menu of its icon, or press Cmd+Q on macOS.
+
+On Windows and Linux, PRism only keeps running while its icon can be seen, because without the icon you couldn't open or quit it any more. If you'd rather have it quit when you close the window, turn the icon off in **Settings -> Inbox and notifications**, under **In the background**. GNOME shows such icons only with an extension such as AppIndicator, so without one closing the window quits PRism there.
 
 ## How do I open PRism when I log in?
 
-Turn on **Open PRism when you log in** under **Settings -> Inbox and notifications**, under **In the background**. It's off until you turn it on, and the system keeps the setting, so the same switch is in the system's own login settings. PRism then starts without its window. On Windows and Linux, when no icon shows 20 seconds later, its window opens. On macOS, if the system doesn't allow PRism yet, choose **Open System Settings** beside the switch and turn PRism on under **General -> Login Items**. Turn the switch off to stop it opening at login, here or in the system's settings.
+Turn on **Open PRism when you log in** in **Settings -> Inbox and notifications**, under **In the background**. PRism then starts without its window. On Windows and Linux it starts with its window when its icon is turned off or can't be seen.
+
+The system keeps this setting, so you can also change it there: on macOS in **System Settings -> General -> Login Items**, on Windows in the Task Manager under **Startup apps**, and on Linux in your desktop's settings for autostart. If macOS doesn't allow it, PRism says so and has a button that opens the right page.
 
 ## Why is a pull request in another section than on GitHub?
 

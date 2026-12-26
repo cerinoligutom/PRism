@@ -255,7 +255,6 @@ pub const IN_BACKGROUND: &str = "--background";
 
 /// Whether the system started PRism because the person logged in. On macOS this
 /// only knows the answer while Tauri's setup runs.
-#[allow(dead_code, reason = "a start in the background isn't there yet")]
 pub fn started_prism() -> bool {
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     return std::env::args().any(|argument| argument == IN_BACKGROUND);
