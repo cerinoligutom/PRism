@@ -43,7 +43,9 @@ impl PullAddress {
 /// What a `prism://` link points at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Link {
+    /// An address of a pull request on GitHub.
     PullRequest(PullAddress),
+    /// The way PRism names a pull request in its own notifications on Windows.
     Open(OpenPullRequest),
     Other,
 }

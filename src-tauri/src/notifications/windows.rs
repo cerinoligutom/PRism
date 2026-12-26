@@ -12,6 +12,8 @@ use crate::links;
 
 const TOAST_XML: &str = r#"<toast activationType="protocol"><visual><binding template="ToastGeneric"><text/><text/></binding></visual></toast>"#;
 
+// Windows only shows notifications of apps it knows from the Start menu, and a
+// development build isn't there.
 const POWERSHELL_ID: &str =
     r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe";
 
