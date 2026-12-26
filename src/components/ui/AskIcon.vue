@@ -16,7 +16,7 @@ import {
   Users,
 } from "@lucide/vue";
 
-import type { AskIcon as AskIconName } from "@/lib/asks";
+import type { AskIcon as AskIconName } from "@/lib/askIcons";
 
 const props = defineProps<{
   name: AskIconName | "hourglass";

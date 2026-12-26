@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ASK_ICONS, ASK_TONE } from "./asks";
+import { ASK_ICONS, ASK_TONE } from "./askIcons";
 import {
   GUIDE_ASKS,
   GUIDE_ASK_BOXES,
