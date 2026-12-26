@@ -341,8 +341,9 @@ fn keeps_running_notice(system: &str) -> Option<Notice> {
         "windows" => {
             "It goes on looking for changes. To open or quit it, use its icon next to the clock. It may be behind the arrow."
         }
+        // GNOME cuts it off after one line, so where to find the icon comes first.
         "linux" => {
-            "It goes on looking for changes. To open or quit it, use its icon in the top bar or panel."
+            "To open or quit it, use its icon in the top bar or panel. It goes on looking for changes."
         }
         _ => return None,
     };
@@ -506,7 +507,7 @@ mod tests {
             (
                 "linux",
                 Some(
-                    "It goes on looking for changes. To open or quit it, use its icon in the top bar or panel.",
+                    "To open or quit it, use its icon in the top bar or panel. It goes on looking for changes.",
                 ),
             ),
             ("macos", None),
