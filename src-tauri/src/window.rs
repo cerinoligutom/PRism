@@ -108,17 +108,53 @@ pub fn bring_to_front<R: Runtime>(app: &AppHandle<R>, show: &InitialShow) {
         show.want_in_front(app);
         return;
     }
-    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+    let handle = app.clone();
+    if let Err(err) = app.run_on_main_thread(move || {
+        let Some(window) = handle.get_webview_window(MAIN_WINDOW) else {
+            return;
+        };
+        if let Err(err) = window.unminimize() {
+            tracing::warn!(%err, "couldn't unminimise the main window");
+        }
+        // Tauri's test runtime has no GTK window to ask about.
+        #[cfg(all(target_os = "linux", not(test)))]
+        wanted_now(&window);
+        if let Err(err) = window.show() {
+            tracing::warn!(%err, "couldn't show the main window");
+        }
+        if let Err(err) = window.set_focus() {
+            tracing::warn!(%err, "couldn't focus the main window");
+        }
+    }) {
+        tracing::warn!(%err, "couldn't bring the main window forward");
+    }
+}
+
+/// GNOME refuses the focus to a window whose last user action is older than the
+/// one in the window in front, and the click was on the icon. This gives the
+/// window the time of the click, or on Wayland hides it so it can be shown as new.
+#[cfg(all(target_os = "linux", not(test)))]
+fn wanted_now<R: Runtime>(window: &WebviewWindow<R>) {
+    use gtk::glib::translate::ToGlibPtr;
+    use gtk::prelude::*;
+    let Ok(gtk_window) = window.gtk_window() else {
         return;
     };
-    if let Err(err) = window.unminimize() {
-        tracing::warn!(%err, "couldn't unminimise the main window");
-    }
-    if let Err(err) = window.show() {
-        tracing::warn!(%err, "couldn't show the main window");
-    }
-    if let Err(err) = window.set_focus() {
-        tracing::warn!(%err, "couldn't focus the main window");
+    let Some(surface) = gtk_window.window() else {
+        return;
+    };
+    match surface.downcast::<gdkx11::X11Window>() {
+        Ok(surface) => {
+            // SAFETY: the window belongs to this thread and lives through the call.
+            let now = unsafe { gdkx11::ffi::gdk_x11_get_server_time(surface.to_glib_none().0) };
+            surface.set_user_time(now);
+            if gtk_window.is_visible() {
+                gtk_window.present_with_time(now);
+            }
+        }
+        // Wayland only gives the focus to a new window.
+        Err(_) if gtk_window.is_visible() && !gtk_window.is_active() => gtk_window.hide(),
+        Err(_) => {}
     }
 }
 

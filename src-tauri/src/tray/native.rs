@@ -2,8 +2,13 @@
 
 use std::sync::{Arc, OnceLock};
 
-use muda::{Icon as MudaIcon, IconMenuItem, Menu, MenuItem as MudaMenuItem, PredefinedMenuItem};
+#[cfg(target_os = "macos")]
+use muda::{
+    Icon as MudaIcon, IconMenuItem, Menu as MudaMenu, MenuItem as MudaMenuItem, PredefinedMenuItem,
+};
 use tauri::image::Image;
+#[cfg(not(target_os = "macos"))]
+use tauri::menu::{IconMenuItem, Menu as TauriMenu, MenuItem as TauriMenuItem, PredefinedMenuItem};
 #[cfg(not(target_os = "macos"))]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::tray::{TrayIcon, TrayIconBuilder};
@@ -41,11 +46,18 @@ impl<R: Runtime> Surface for Native<R> {
             .title(count_title(content.number).unwrap_or_default())
             .autosave_name("com.zeferinix.prism.tray");
         #[cfg(not(target_os = "macos"))]
+        let menu = build_menu(&self.app, &content.items)?;
+        #[cfg(not(target_os = "macos"))]
         let builder = builder
             .icon(numbered(&self.app, content.number))
-            .show_menu_on_left_click(false);
+            .show_menu_on_left_click(false)
+            .menu(&menu);
+        // Windows keeps the tooltip from when the icon appeared and puts it
+        // before the current one, so it starts short.
+        #[cfg(target_os = "windows")]
+        let builder = builder.tooltip("PRism");
         #[cfg(target_os = "linux")]
-        let builder = builder.title("PRism");
+        let builder = builder.title("PRism").tooltip(content.tooltip.as_str());
         #[cfg(not(target_os = "macos"))]
         let builder = {
             let choices = Arc::clone(&self.choices);
@@ -77,13 +89,21 @@ impl<R: Runtime> Surface for Native<R> {
                 .map_err(|err| err.to_string())?;
         }
         if previous.is_none_or(|content| content.items != next.items) {
-            let items = next.items.clone();
-            tray.with_inner_tray_icon(move |inner| {
-                let menu = build_menu(&items)?;
-                inner.set_menu(Some(Box::new(menu)));
-                Ok::<(), String>(())
-            })
-            .map_err(|err| err.to_string())??;
+            #[cfg(target_os = "macos")]
+            {
+                let items = next.items.clone();
+                tray.with_inner_tray_icon(move |inner| {
+                    let menu = build_menu(&items)?;
+                    inner.set_menu(Some(Box::new(menu)));
+                    Ok::<(), String>(())
+                })
+                .map_err(|err| err.to_string())??;
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                let menu = build_menu(&self.app, &next.items)?;
+                tray.set_menu(Some(menu)).map_err(|err| err.to_string())?;
+            }
         }
         #[cfg(target_os = "macos")]
         if previous.is_none_or(|content| content.accessibility != next.accessibility) {
@@ -167,8 +187,9 @@ fn strip<R: Runtime>(app: &AppHandle<R>) -> Image<'static> {
     }
 }
 
-fn build_menu(items: &[MenuItem]) -> Result<Menu, String> {
-    let menu = Menu::new();
+#[cfg(target_os = "macos")]
+fn build_menu(items: &[MenuItem]) -> Result<MudaMenu, String> {
+    let menu = MudaMenu::new();
     for item in items {
         match item {
             MenuItem::Heading(text) => {
@@ -181,6 +202,7 @@ fn build_menu(items: &[MenuItem]) -> Result<Menu, String> {
             }
             MenuItem::Entry { id, icon, display } => {
                 append_entry(&menu, id, *icon, display)?;
+                tag_if_opens_window(&menu, id)?;
             }
             MenuItem::Text { id, text, enabled } => {
                 menu.append(&MudaMenuItem::with_id(
@@ -190,34 +212,97 @@ fn build_menu(items: &[MenuItem]) -> Result<Menu, String> {
                     None,
                 ))
                 .map_err(|err| err.to_string())?;
+                tag_if_opens_window(&menu, id)?;
             }
         }
     }
     Ok(menu)
 }
 
-fn append_entry(menu: &Menu, id: &str, icon: Icon, display: &EntryDisplay) -> Result<(), String> {
+#[cfg(not(target_os = "macos"))]
+fn build_menu<R: Runtime>(app: &AppHandle<R>, items: &[MenuItem]) -> Result<TauriMenu<R>, String> {
+    let menu = TauriMenu::new(app).map_err(|err| err.to_string())?;
+    for item in items {
+        match item {
+            MenuItem::Heading(text) => {
+                let item =
+                    PredefinedMenuItem::section_header(app, text).map_err(|err| err.to_string())?;
+                menu.append(&item).map_err(|err| err.to_string())?;
+            }
+            MenuItem::Separator => {
+                let item = PredefinedMenuItem::separator(app).map_err(|err| err.to_string())?;
+                menu.append(&item).map_err(|err| err.to_string())?;
+            }
+            MenuItem::Entry { id, icon, display } => {
+                append_entry(app, &menu, id, *icon, display)?;
+            }
+            MenuItem::Text { id, text, enabled } => {
+                let item =
+                    TauriMenuItem::with_id(app, id.as_str(), text.as_str(), *enabled, None::<&str>)
+                        .map_err(|err| err.to_string())?;
+                menu.append(&item).map_err(|err| err.to_string())?;
+            }
+        }
+    }
+    Ok(menu)
+}
+
+#[cfg(target_os = "macos")]
+fn append_entry(
+    menu: &MudaMenu,
+    id: &str,
+    icon: Icon,
+    display: &EntryDisplay,
+) -> Result<(), String> {
     let image = icon_image(icon);
     let icon = MudaIcon::from_rgba(image.rgba().to_vec(), image.width(), image.height())
         .map_err(|err| err.to_string())?;
     let item = IconMenuItem::with_id(id, display.title.as_str(), true, Some(icon), None);
     menu.append(&item).map_err(|err| err.to_string())?;
     if let Some(subtitle) = &display.subtitle {
-        #[cfg(target_os = "macos")]
         set_subtitle(menu, subtitle)?;
-        #[cfg(not(target_os = "macos"))]
-        let _ = subtitle;
     }
     Ok(())
 }
 
+#[cfg(not(target_os = "macos"))]
+fn append_entry<R: Runtime>(
+    app: &AppHandle<R>,
+    menu: &TauriMenu<R>,
+    id: &str,
+    icon: Icon,
+    display: &EntryDisplay,
+) -> Result<(), String> {
+    let item = IconMenuItem::with_id(
+        app,
+        id,
+        display.title.as_str(),
+        true,
+        Some(icon_image(icon)),
+        None::<&str>,
+    )
+    .map_err(|err| err.to_string())?;
+    menu.append(&item).map_err(|err| err.to_string())?;
+    Ok(())
+}
+
 #[cfg(target_os = "macos")]
-fn set_subtitle(menu: &Menu, text: &str) -> Result<(), String> {
-    use muda::ContextMenu;
-    use objc2_app_kit::NSMenu;
-    if !objc2::available!(macos = 14.4) {
+const OPENS_WINDOW_TAG: isize = 1;
+
+#[cfg(target_os = "macos")]
+fn tag_if_opens_window(menu: &MudaMenu, id: &str) -> Result<(), String> {
+    if !super::content::opens_window(id) {
         return Ok(());
     }
+    let item = last_item(menu)?;
+    item.setTag(OPENS_WINDOW_TAG);
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn last_item(menu: &MudaMenu) -> Result<objc2::rc::Retained<objc2_app_kit::NSMenuItem>, String> {
+    use muda::ContextMenu;
+    use objc2_app_kit::NSMenu;
     // SAFETY: muda hands out its own NSMenu, which lives as long as `menu`, and
     // the cast is that same object.
     let Some(menu) = (unsafe { menu.ns_menu().cast::<NSMenu>().as_ref() }) else {
@@ -227,11 +312,62 @@ fn set_subtitle(menu: &Menu, text: &str) -> Result<(), String> {
     if count == 0 {
         return Err("the menu has no last item".to_string());
     }
-    let Some(item) = menu.itemAtIndex(count - 1) else {
-        return Err("the menu has no last item".to_string());
-    };
+    menu.itemAtIndex(count - 1)
+        .ok_or_else(|| "the menu has no last item".to_string())
+}
+
+#[cfg(target_os = "macos")]
+fn set_subtitle(menu: &MudaMenu, text: &str) -> Result<(), String> {
+    if !objc2::available!(macos = 14.4) {
+        return Ok(());
+    }
+    let item = last_item(menu)?;
     item.setSubtitle(Some(&objc2_foundation::NSString::from_str(text)));
     Ok(())
+}
+
+/// Brings PRism's window in front when a menu choice opens it.
+///
+/// macOS only lets an app come forward while it handles the click, and Tauri
+/// hands the choice over 5 to 35 ms later.
+#[cfg(target_os = "macos")]
+pub(super) fn watch_menu_choices() {
+    use block2::RcBlock;
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2_app_kit::{NSApplication, NSMenuItem, NSMenuWillSendActionNotification};
+    use objc2_foundation::{NSNotification, NSNotificationCenter, NSString};
+
+    let key: Retained<AnyObject> = NSString::from_str("MenuItem").into();
+    let observer = RcBlock::new(move |notification: std::ptr::NonNull<NSNotification>| {
+        // SAFETY: the notification is valid while its observers run.
+        let Some(user_info) = (unsafe { notification.as_ref() }).userInfo() else {
+            return;
+        };
+        let Some(item) = user_info
+            .objectForKey(&key)
+            .and_then(|object| object.downcast::<NSMenuItem>().ok())
+        else {
+            return;
+        };
+        if item.tag() == OPENS_WINDOW_TAG
+            && let Some(mtm) = objc2::MainThreadMarker::new()
+        {
+            // `activate` only exists from macOS 14, and PRism runs from 13.3.
+            #[allow(deprecated)]
+            NSApplication::sharedApplication(mtm).activateIgnoringOtherApps(true);
+        }
+    });
+    // SAFETY: no queue runs the block in place on the main thread while the
+    // menu handles the click.
+    unsafe {
+        let _ = NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
+            Some(NSMenuWillSendActionNotification),
+            None,
+            None,
+            &observer,
+        );
+    }
 }
 
 #[cfg(target_os = "macos")]

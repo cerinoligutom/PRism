@@ -44,9 +44,6 @@ prism-core = { path = "crates/core" }
 # `linux-ksni` shows the icon in the notification area over the session bus, and
 # needs no library on the system.
 tauri = { version = "2", features = ["tray-icon", "linux-ksni"] }
-# The menu of that icon. Tauri's own menus don't give macOS the second line of an
-# item. This has to be the version that Tauri uses.
-muda = "0.22"
 tauri-plugin-opener = "2"
 tauri-plugin-notification = "2.8.1"
 tauri-plugin-updater = "2.10.1"
@@ -65,6 +62,9 @@ rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
+# The menu of the icon in the menu bar. Tauri's own menus don't give macOS the
+# second line of an item. This has to be the version that Tauri uses.
+muda = "0.22"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [
     "std",
@@ -84,6 +84,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
     "std",
     "NSAppleEventDescriptor",
     "NSAppleEventManager",
+    "NSDictionary",
     "NSError",
     "NSNotification",
     "NSObjCRuntime",
@@ -102,14 +103,18 @@ objc2-service-management = { version = "0.3", default-features = false, features
 # The number on the taskbar icon, sent over the session bus. `default-rt` is
 # zbus's own small runtime, which `zbus::block_on` needs. `crc32fast` computes
 # the object path that launchers expect. `tempfile` holds an `.rpm` while it's
-# installed.
+# installed. `gtk` and `gdkx11` give the window the focus with the time of the
+# click, and have to be the versions Tauri uses.
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = { version = "6", default-features = false, features = ["default-rt"] }
 crc32fast = "1.5"
 tempfile = "3"
+gtk = "0.19"
+gdkx11 = "0.19"
 
 # What Tauri doesn't tell: whether a menu is open, and when the taskbar has a
-# button for the window.
+# button for the window. `dunce` takes the `\\?\` prefix off the path in the
+# startup entry, which other programs may not understand.
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
@@ -117,6 +122,7 @@ windows-sys = { version = "0.101", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+dunce = "1"
 
 # Windows and Linux open a `prism://` link by starting a second copy of PRism.
 # The single-instance plugin hands the link to the running one instead.
