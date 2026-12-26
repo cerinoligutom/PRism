@@ -126,30 +126,11 @@ fn apply_number<R: Runtime>(
         .map_err(|err| err.to_string())
 }
 
+/// The app icon with the number on it, cut out of a strip that has it eleven
+/// times: without a number, with 1 to 9, and with `9+`.
 #[cfg(not(target_os = "macos"))]
 fn numbered<R: Runtime>(app: &AppHandle<R>, count: usize) -> Image<'static> {
-    let scale = app
-        .primary_monitor()
-        .ok()
-        .flatten()
-        .map_or(1.0, |monitor| monitor.scale_factor());
-    let wanted = if cfg!(target_os = "linux") {
-        64
-    } else {
-        (16.0 * scale).round() as u32
-    };
-    let strips = [
-        tauri::include_image!("icons/tray/numbers-16.png"),
-        tauri::include_image!("icons/tray/numbers-20.png"),
-        tauri::include_image!("icons/tray/numbers-24.png"),
-        tauri::include_image!("icons/tray/numbers-32.png"),
-        tauri::include_image!("icons/tray/numbers-48.png"),
-        tauri::include_image!("icons/tray/numbers-64.png"),
-    ];
-    let strip = strips
-        .iter()
-        .find(|strip| strip.height() >= wanted)
-        .unwrap_or(&strips[5]);
+    let strip = strip(app);
     let size = strip.height() as usize;
     let left = count.min(10) * size * 4;
     let stride = size * 11 * 4;
@@ -160,6 +141,30 @@ fn numbered<R: Runtime>(app: &AppHandle<R>, count: usize) -> Image<'static> {
         .copied()
         .collect();
     Image::new_owned(rgba, size as u32, size as u32)
+}
+
+/// The panel makes it as small as it likes.
+#[cfg(target_os = "linux")]
+fn strip<R: Runtime>(_app: &AppHandle<R>) -> Image<'static> {
+    tauri::include_image!("icons/tray/numbers-64.png")
+}
+
+/// Windows shows it as it is, so it has to have the size that fits the screen.
+#[cfg(target_os = "windows")]
+fn strip<R: Runtime>(app: &AppHandle<R>) -> Image<'static> {
+    let scale = app
+        .primary_monitor()
+        .ok()
+        .flatten()
+        .map_or(1.0, |monitor| monitor.scale_factor());
+    match (16.0 * scale).round() as u32 {
+        ..=16 => tauri::include_image!("icons/tray/numbers-16.png"),
+        17..=20 => tauri::include_image!("icons/tray/numbers-20.png"),
+        21..=24 => tauri::include_image!("icons/tray/numbers-24.png"),
+        25..=32 => tauri::include_image!("icons/tray/numbers-32.png"),
+        33..=48 => tauri::include_image!("icons/tray/numbers-48.png"),
+        _ => tauri::include_image!("icons/tray/numbers-64.png"),
+    }
 }
 
 fn build_menu(items: &[MenuItem]) -> Result<Menu, String> {

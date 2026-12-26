@@ -23,7 +23,8 @@ fn clamped(count: i64) -> i64 {
 pub fn update_badge<R: Runtime>(app: &AppHandle<R>, count: i64) {
     let count = clamped(count);
     #[cfg(target_os = "windows")]
-    windows::remember(count);
+    windows::update(app, count);
+    #[cfg(not(target_os = "windows"))]
     apply_badge(app, count);
 }
 
@@ -69,8 +70,7 @@ fn apply_badge<R: Runtime>(_app: &AppHandle<R>, _count: i64) {}
 
 #[cfg(target_os = "windows")]
 mod windows {
-    use std::sync::LazyLock;
-    use std::sync::atomic::{AtomicI64, Ordering};
+    use std::sync::{LazyLock, Mutex, PoisonError};
 
     use tauri::image::Image;
     use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
@@ -82,7 +82,9 @@ mod windows {
     const ACCENT: [u8; 4] = [0xE5, 0x4C, 0x4C, 0xFF];
     const WHITE: [u8; 4] = [0xFF, 0xFF, 0xFF, 0xFF];
 
-    static LAST_COUNT: AtomicI64 = AtomicI64::new(0);
+    /// Held while the number is put on the taskbar, so that an older one never
+    /// follows a newer one.
+    static LAST_COUNT: Mutex<i64> = Mutex::new(0);
 
     const GLYPH_3X5: [(char, [u8; 5]); 11] = [
         ('0', [0b111, 0b101, 0b101, 0b101, 0b111]),
@@ -98,18 +100,26 @@ mod windows {
         ('+', [0b000, 0b010, 0b111, 0b010, 0b000]),
     ];
 
-    pub(super) fn remember(count: i64) {
-        LAST_COUNT.store(count, Ordering::SeqCst);
+    pub(super) fn update<R: Runtime>(app: &AppHandle<R>, count: i64) {
+        let mut last = LAST_COUNT.lock().unwrap_or_else(PoisonError::into_inner);
+        *last = count;
+        super::apply_badge(app, count);
     }
 
     pub(super) fn keep_on_taskbar<R: Runtime>(window: &WebviewWindow<R>) {
         let app = window.app_handle().clone();
         on_taskbar_button(window, move || {
             let app = app.clone();
-            std::thread::spawn(move || restore(&app));
+            // Changing the taskbar from inside the window's own procedure locks up.
+            std::thread::spawn(move || {
+                let last = LAST_COUNT.lock().unwrap_or_else(PoisonError::into_inner);
+                super::apply_badge(&app, *last);
+            });
         });
     }
 
+    /// Calls `made` each time Windows makes a button for this window on the
+    /// taskbar.
     fn on_taskbar_button<R: Runtime>(
         window: &WebviewWindow<R>,
         made: impl Fn() + Send + Sync + 'static,
@@ -148,11 +158,6 @@ mod windows {
         if added == 0 {
             tracing::warn!("couldn't listen for the taskbar button");
         }
-    }
-
-    pub(super) fn restore<R: Runtime>(app: &AppHandle<R>) {
-        let count = LAST_COUNT.load(Ordering::SeqCst);
-        super::apply_badge(app, count);
     }
 
     pub(super) fn render_overlay_tile(count: i64) -> Image<'static> {

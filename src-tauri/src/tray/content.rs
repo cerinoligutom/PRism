@@ -218,7 +218,7 @@ fn push_problem(items: &mut Vec<MenuItem>, found: MainProblem, system: System) {
     items.push(MenuItem::Entry {
         id: PROBLEM_ID.to_string(),
         icon: problem_icon(found.problem),
-        display: line_display(system, escape(&normalise(words)), escape(second_line)),
+        display: line_display(system, words, second_line),
     });
     items.push(MenuItem::Separator);
 }
@@ -348,24 +348,24 @@ pub fn ask_icon(kind: AskKind) -> Icon {
 
 /// How an entry's title, reason and place look on the system.
 pub fn entry_display(system: System, title: &str, reason: &str, place: &str) -> EntryDisplay {
-    let title = escape(&shorten(&normalise(title)));
-    let reason = escape(&shorten(&normalise(reason)));
-    let place = escape(place);
-    line_display(system, title, format!("{reason} · {place}"))
+    let title = shorten(&normalise(title));
+    let reason = shorten(&normalise(reason));
+    line_display(system, &title, &format!("{reason} · {place}"))
 }
 
-fn line_display(system: System, title: String, detail: String) -> EntryDisplay {
+fn line_display(system: System, title: &str, detail: &str) -> EntryDisplay {
     match system {
         System::MacOsNew => EntryDisplay {
-            title,
-            subtitle: Some(detail),
+            title: escape(title),
+            // It goes to macOS as it is, and not through muda.
+            subtitle: Some(detail.to_string()),
         },
         System::MacOsOld | System::Linux => EntryDisplay {
-            title: format!("{title} · {detail}"),
+            title: escape(&format!("{title} · {detail}")),
             subtitle: None,
         },
         System::Windows => EntryDisplay {
-            title: format!("{title}\t{detail}"),
+            title: escape(&format!("{title}\t{detail}")),
             subtitle: None,
         },
     }
@@ -381,12 +381,11 @@ fn shorten(text: &str) -> String {
     if chars.next().is_none() {
         return head;
     }
-    let mut cut: String = head.chars().take(TITLE_LENGTH - 1).collect();
-    cut.push('…');
-    cut
+    let cut: String = head.chars().take(TITLE_LENGTH - 1).collect();
+    format!("{}…", cut.trim_end())
 }
 
-/// A single `&` marks a shortcut key in a menu label.
+/// For muda a single `&` marks a shortcut key.
 fn escape(text: &str) -> String {
     text.replace('&', "&&")
 }

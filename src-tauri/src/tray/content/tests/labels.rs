@@ -5,7 +5,7 @@ use super::*;
 #[test]
 fn entries_look_right_on_every_system() {
     let title = "Fix  the\t\ntoken & retry_now";
-    let reason = "ada  replied\tin auth.rs:42";
+    let reason = "ada  replied\tin R&D.rs:42";
     let place = "acme/web #482";
     for system in SYSTEMS {
         let display = entry_display(system, title, reason, place);
@@ -14,13 +14,13 @@ fn entries_look_right_on_every_system() {
                 display,
                 EntryDisplay {
                     title: "Fix the token && retry_now".to_string(),
-                    subtitle: Some("ada replied in auth.rs:42 · acme/web #482".to_string()),
+                    subtitle: Some("ada replied in R&D.rs:42 · acme/web #482".to_string()),
                 }
             ),
             System::MacOsOld | System::Linux => assert_eq!(
                 display,
                 EntryDisplay {
-                    title: "Fix the token && retry_now · ada replied in auth.rs:42 · acme/web #482"
+                    title: "Fix the token && retry_now · ada replied in R&&D.rs:42 · acme/web #482"
                         .to_string(),
                     subtitle: None,
                 }
@@ -28,7 +28,7 @@ fn entries_look_right_on_every_system() {
             System::Windows => assert_eq!(
                 display,
                 EntryDisplay {
-                    title: "Fix the token && retry_now\tada replied in auth.rs:42 · acme/web #482"
+                    title: "Fix the token && retry_now\tada replied in R&&D.rs:42 · acme/web #482"
                         .to_string(),
                     subtitle: None,
                 }
@@ -79,6 +79,9 @@ fn exactly_sixty_characters_are_not_cut() {
     let longer = "a".repeat(61);
     let display = entry_display(System::MacOsNew, &longer, "b", "c");
     assert_eq!(display.title, format!("{}…", "a".repeat(59)));
+    let at_a_space = format!("{} and more", "a".repeat(58));
+    let display = entry_display(System::MacOsNew, &at_a_space, "b", "c");
+    assert_eq!(display.title, format!("{}…", "a".repeat(58)));
 }
 
 #[test]

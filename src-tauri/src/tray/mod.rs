@@ -40,7 +40,6 @@ pub trait Tray: Send + Sync {
     fn show_problems(&self, statuses: &[SyncStatus]);
     /// Whether someone can see the icon, and so open and end PRism without its
     /// window. This may wait for an answer from the desktop.
-    #[allow(dead_code, reason = "closing the window doesn't ask yet")]
     fn is_visible(&self) -> bool;
 }
 
