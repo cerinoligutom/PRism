@@ -151,7 +151,7 @@ fn the_whole_menu_lists_new_and_waiting_pull_requests() {
             entry(
                 open_id(&first),
                 Icon::Reply,
-                "Fix the token refresh && retry · ada replied in auth.rs:42 · acme/web #482",
+                "Fix the token refresh & retry · ada replied in auth.rs:42 · acme/web #482",
                 None,
             ),
             text("open#new-more", "4 more", true),

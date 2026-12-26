@@ -17,10 +17,18 @@ fn entries_look_right_on_every_system() {
                     subtitle: Some("ada replied in R&D.rs:42 · acme/web #482".to_string()),
                 }
             ),
-            System::MacOsOld | System::Linux => assert_eq!(
+            System::MacOsOld => assert_eq!(
                 display,
                 EntryDisplay {
                     title: "Fix the token && retry_now · ada replied in R&&D.rs:42 · acme/web #482"
+                        .to_string(),
+                    subtitle: None,
+                }
+            ),
+            System::Linux => assert_eq!(
+                display,
+                EntryDisplay {
+                    title: "Fix the token & retry__now · ada replied in R&D.rs:42 · acme/web #482"
                         .to_string(),
                     subtitle: None,
                 }
@@ -34,6 +42,45 @@ fn entries_look_right_on_every_system() {
                 }
             ),
         }
+    }
+}
+
+#[test]
+fn ampersands_and_underscores_look_right_on_every_system() {
+    let title = "Fix R&D totals & _round_ them";
+    let cases = [
+        (
+            System::MacOsNew,
+            EntryDisplay {
+                title: "Fix R&&D totals && _round_ them".to_string(),
+                subtitle: Some("ada replied · acme/web #482".to_string()),
+            },
+        ),
+        (
+            System::MacOsOld,
+            EntryDisplay {
+                title: "Fix R&&D totals && _round_ them · ada replied · acme/web #482".to_string(),
+                subtitle: None,
+            },
+        ),
+        (
+            System::Linux,
+            EntryDisplay {
+                title: "Fix R&D totals & __round__ them · ada replied · acme/web #482".to_string(),
+                subtitle: None,
+            },
+        ),
+        (
+            System::Windows,
+            EntryDisplay {
+                title: "Fix R&&D totals && _round_ them\tada replied · acme/web #482".to_string(),
+                subtitle: None,
+            },
+        ),
+    ];
+    for (system, expected) in cases {
+        let display = entry_display(system, title, "ada replied", "acme/web #482");
+        assert_eq!(display, expected, "{system:?}");
     }
 }
 

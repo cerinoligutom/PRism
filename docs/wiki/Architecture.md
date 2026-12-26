@@ -101,7 +101,7 @@ Opening PRism when you log in is off until you turn it on. The system keeps that
 
 When an account is signed out, a notification says so, because nobody may be looking at the window.
 
-On Linux the icon needs a desktop that shows one. KDE, Xfce, Cinnamon and Ubuntu do. GNOME needs an extension such as AppIndicator.
+On Linux the icon needs a desktop that shows one. KDE, Xfce, Cinnamon and Ubuntu do. GNOME needs an extension such as AppIndicator. PRism makes it with `ksni` there, and not with Tauri. GNOME sometimes shows Tauri's icon without its menu, and Tauri would make the packages require a library PRism doesn't use.
 
 ## Links
 
