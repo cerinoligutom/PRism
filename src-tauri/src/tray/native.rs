@@ -1,4 +1,5 @@
-//! Puts the content of the icon in the menu bar on the screen.
+//! The icon in the menu bar on macOS and in the notification area on Windows,
+//! made with Tauri.
 
 use std::sync::{Arc, OnceLock};
 

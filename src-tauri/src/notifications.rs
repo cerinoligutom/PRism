@@ -1,9 +1,9 @@
 //! Desktop notifications and the `OpenPullRequest` a click hands back.
 //!
-//! macOS and Linux use the notification plugin, which reports clicks only while
-//! a notification is on screen. Windows makes its own toast with a `prism://`
-//! link, so a click also works in the notification centre and after PRism was
-//! quit.
+//! macOS and Linux use the notification plugin. On Windows it reports a click
+//! only while the notification is on the screen, so there PRism makes the
+//! notification itself, with a `prism://` link in it. That also works in the
+//! notification centre and after PRism was quit.
 
 use prism_core::outlet::Notice;
 

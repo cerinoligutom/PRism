@@ -47,9 +47,11 @@ impl<R: Runtime> Native<R> {
 impl<R: Runtime> Surface for Native<R> {
     fn create(&self, content: &Content) -> Result<(), String> {
         let item = Item::new(content.clone(), self.choose(), Arc::clone(&self.registered));
+        // At login the panel may start after PRism. And with a name of its own
+        // on the bus, GNOME sometimes shows the icon without its menu.
         let handle = item
-            .assume_sni_available(true) // The panel may start after PRism.
-            .disable_dbus_name(true) // GNOME's extension sets up two icons otherwise.
+            .assume_sni_available(true)
+            .disable_dbus_name(true)
             .spawn()
             .map_err(|err| err.to_string())?;
         *lock(&self.registered) = Some(Instant::now());

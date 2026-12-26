@@ -24,25 +24,6 @@ use native::Native;
 const TRAY_ID: &str = "prism";
 const RETRY_DELAY: Duration = Duration::from_millis(500);
 
-/// The app icon with the number on it, cut out of a strip that has it eleven
-/// times: without a number, with 1 to 9, and with `9+`.
-#[cfg(any(target_os = "windows", target_os = "linux", test))]
-pub(super) fn numbered(
-    strip: tauri::image::Image<'static>,
-    count: usize,
-) -> tauri::image::Image<'static> {
-    let size = strip.height() as usize;
-    let left = count.min(10) * size * 4;
-    let stride = size * 11 * 4;
-    let rgba = strip
-        .rgba()
-        .chunks_exact(stride)
-        .flat_map(|row| &row[left..left + size * 4])
-        .copied()
-        .collect();
-    tauri::image::Image::new_owned(rgba, size as u32, size as u32)
-}
-
 /// What someone chose, in the menu or by clicking the icon.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Choice {
@@ -275,6 +256,22 @@ pub(super) fn deliver<R: Runtime>(app: &AppHandle<R>, handler: &ChoiceHandler, c
     if let Err(err) = app.run_on_main_thread(move || handler(choice)) {
         tracing::warn!(%err, "couldn't hand over a choice from the icon in the menu bar");
     }
+}
+
+/// The app icon with the number on it, cut out of a strip that has it eleven
+/// times: without a number, with 1 to 9, and with `9+`.
+#[cfg(any(target_os = "windows", target_os = "linux", test))]
+fn numbered(strip: tauri::image::Image<'static>, count: usize) -> tauri::image::Image<'static> {
+    let size = strip.height() as usize;
+    let left = count.min(10) * size * 4;
+    let stride = size * 11 * 4;
+    let rgba = strip
+        .rgba()
+        .chunks_exact(stride)
+        .flat_map(|row| &row[left..left + size * 4])
+        .copied()
+        .collect();
+    tauri::image::Image::new_owned(rgba, size as u32, size as u32)
 }
 
 impl<R: Runtime> Tray for SystemTray<R> {
