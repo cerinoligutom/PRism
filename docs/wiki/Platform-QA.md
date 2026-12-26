@@ -99,19 +99,18 @@ The first part is the same on every platform and needs one platform only. The se
 
 Tested on the latest two major macOS versions. Test both Apple Silicon and Intel if you can.
 
-### Installing and the warning
+### Installing and the first start
 
-- [ ] Mount the `.dmg`. The window shows where to drag the app and what to do at the first start, and both names under the icons can be read in light and dark mode.
+- [ ] Mount the `.dmg`. The window shows where to drag the app, and both names under the icons can be read in light and dark mode.
 - [ ] Look at PRism's icon in the Dock, in Finder and in the title bar of the disk image, on a screen without Retina too. It's a dark tile with rounded corners, with no plate or line behind it.
 - [ ] Drag PRism into Applications. It copies into Applications without an error.
-- [ ] Launch the fresh copy. macOS doesn't open it, because PRism isn't signed with an Apple Developer ID. Follow the steps in the README: **Done**, **Open Anyway** in **System Settings -> Privacy & Security**, **Open Anyway** once more, and the password. The window opens.
-- [ ] Run `xattr -d com.apple.quarantine /Applications/PRism.app` on a fresh copy and launch it. The warning doesn't appear.
-- [ ] Move the window, open one of another app, then install an update with **Install and restart**. PRism restarts in the new version, in the same place and in front of the other windows, and the Dock shows it once. macOS doesn't warn again.
+- [ ] Launch a copy that a browser downloaded. macOS says that PRism was downloaded from the Internet and that Apple found no malicious software in it. Choose **Open**, and the window opens. The next start asks nothing.
+- [ ] Move the window, open one of another app, then install an update with **Install and restart**. PRism restarts in the new version, in the same place and in front of the other windows, and the Dock shows it once. Neither macOS nor the keychain asks anything.
 
 ### Keychain
 
-- [ ] Sign in and approve the account. macOS asks for Keychain access; allowing it connects the account.
-- [ ] Deny the Keychain prompt. PRism says it doesn't have keychain access and doesn't crash.
+- [ ] Sign in and approve the account. The keychain asks nothing, and the account is connected.
+- [ ] Quit PRism and start a build from source. The keychain asks, because macOS takes it for another app. Choose **Deny**. PRism says it doesn't have keychain access and doesn't crash.
 - [ ] Open Keychain Access, delete the PRism entry for an account, and sync. PRism shows **Sign in again** for that account; signing in again with a new code resumes sync.
 - [ ] Lock the login keychain and sync. PRism says the keychain is unavailable; unlocking it and syncing resumes.
 
