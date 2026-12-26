@@ -179,6 +179,8 @@ impl Board {
             let _guard = lock(&self.gate);
             let stored = self.store.settings()?;
             let mut settings = settings;
+            // The window sends back everything it read, which can be from before
+            // the person was told.
             settings.told_it_keeps_running |= stored.told_it_keeps_running;
             self.store.save_settings(settings)?
         };
@@ -186,6 +188,8 @@ impl Board {
         Ok(saved)
     }
 
+    /// Whether to tell the person now that closing the window doesn't end PRism.
+    /// Remembers it when the answer is yes.
     pub fn tell_it_keeps_running(&self) -> Result<bool, StoreError> {
         let _guard = lock(&self.gate);
         let mut settings = self.store.settings()?;

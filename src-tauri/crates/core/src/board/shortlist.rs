@@ -15,6 +15,7 @@ const WAITING_SECTIONS: [Section; 5] = [
     Section::TeamReview,
 ];
 
+/// `None` when the settings say not to show the icon.
 pub(crate) fn build(inbox: &Inbox, settings: &Settings, now: Timestamp) -> Option<Shortlist> {
     if !settings.tray_icon {
         return None;
@@ -30,14 +31,16 @@ fn new_list(inbox: &Inbox) -> Shortlisted {
         .rows
         .iter()
         .filter(|row| row.is_new && !row.is_duplicate)
-        .filter(|row| row.asks.iter().any(|ask| ask.is_new))
         .collect();
     rows.sort_by(|a, b| {
         newest_new_ask_at(b)
             .cmp(&newest_new_ask_at(a))
             .then_with(|| a.number.cmp(&b.number))
     });
-    let items = rows.into_iter().filter_map(new_item).collect();
+    let items = rows
+        .into_iter()
+        .filter_map(|row| item(row, row.asks.iter().filter(|ask| ask.is_new)))
+        .collect();
     shortlisted(items, NEW_LIMIT)
 }
 
@@ -50,22 +53,11 @@ fn newest_new_ask_at(row: &Row) -> Timestamp {
         .unwrap_or(row.updated_at)
 }
 
-fn new_item(row: &Row) -> Option<ShortlistItem> {
-    let mut asks = row.asks.iter().filter(|ask| ask.is_new);
-    let first = asks.next()?;
-    let more = asks.count();
-    let mut reason = wording::reason(first, &row.base_branch);
-    if more > 0 {
-        reason.push_str(&format!(", and {more} more"));
-    }
-    Some(item(row, first, reason))
-}
-
 fn waiting_list(inbox: &Inbox, settings: &Settings, now: Timestamp) -> Shortlisted {
     let mut rows: Vec<(Section, &Row)> = inbox
         .rows
         .iter()
-        .filter(|row| !row.is_new && !row.is_duplicate && !row.asks.is_empty())
+        .filter(|row| !row.is_new && !row.is_duplicate)
         .filter_map(|row| {
             let section = row.section?;
             let wanted =
@@ -84,7 +76,7 @@ fn waiting_list(inbox: &Inbox, settings: &Settings, now: Timestamp) -> Shortlist
     });
     let items = rows
         .into_iter()
-        .filter_map(|(_, row)| waiting_item(row))
+        .filter_map(|(_, row)| item(row, row.asks.iter()))
         .collect();
     shortlisted(items, WAITING_LIMIT)
 }
@@ -97,6 +89,7 @@ fn latest_ask_at(row: &Row) -> Timestamp {
         .unwrap_or(row.updated_at)
 }
 
+/// The inbox folds away what nobody touched for a while.
 fn is_folded(row: &Row, recent_days: i64, now: Timestamp) -> bool {
     recent_days > 0 && now.saturating_sub(row.updated_at) >= recent_days.saturating_mul(DAY)
 }
@@ -117,27 +110,24 @@ fn section_rank(settings: &Settings, section: Section) -> usize {
         .unwrap_or(usize::MAX)
 }
 
-fn waiting_item(row: &Row) -> Option<ShortlistItem> {
-    let first = row.asks.first()?;
-    let more = row.asks.len().saturating_sub(1);
+/// Names the first of the asks and counts the others.
+fn item<'a>(row: &Row, mut asks: impl Iterator<Item = &'a Ask>) -> Option<ShortlistItem> {
+    let first = asks.next()?;
+    let more = asks.count();
     let mut reason = wording::reason(first, &row.base_branch);
     if more > 0 {
         reason.push_str(&format!(", and {more} more"));
     }
-    Some(item(row, first, reason))
-}
-
-fn item(row: &Row, ask: &Ask, reason: String) -> ShortlistItem {
-    ShortlistItem {
+    Some(ShortlistItem {
         title: row.title.clone(),
         reason,
         place: format!("{}/{} #{}", row.owner, row.repo, row.number),
-        kind: ask.kind,
+        kind: first.kind,
         opens: OpenPullRequest {
             pull_request: row.key.clone(),
-            ask: Some(ask.key.clone()),
+            ask: Some(first.key.clone()),
         },
-    }
+    })
 }
 
 fn shortlisted(items: Vec<ShortlistItem>, limit: usize) -> Shortlisted {
