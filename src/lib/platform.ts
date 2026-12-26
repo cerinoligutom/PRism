@@ -1,3 +1,5 @@
+import type { AtLogin } from "@/api/types";
+
 export type OsName = "macos" | "windows" | "linux";
 
 export function detectOs(
@@ -51,4 +53,41 @@ export function notificationOptionText(os: OsName): string {
     case "linux":
       return `${base} If none arrive, allow PRism in the settings of your desktop.`;
   }
+}
+
+export function trayIconOptionName(os: OsName): string {
+  switch (os) {
+    case "macos":
+      return "Icon in the menu bar";
+    case "windows":
+      return "Icon next to the clock";
+    case "linux":
+      return "Icon in the top bar or panel";
+  }
+}
+
+export function trayIconOptionText(os: OsName): string {
+  const base = "Says how many pull requests have something new, and lists them";
+  switch (os) {
+    case "macos":
+      return base;
+    case "windows":
+      return `${base}. Without it, PRism quits when you close its window.`;
+    case "linux":
+      return `${base}. Without it, PRism quits when you close its window. GNOME only shows it with an extension such as AppIndicator.`;
+  }
+}
+
+export function atLoginOptionText(
+  os: OsName,
+  state: AtLogin,
+  trayIcon: boolean,
+): string {
+  if (state === "blocked") {
+    return "macOS doesn't allow it yet. Turn on PRism in System Settings, under General and Login Items.";
+  }
+  if (os !== "macos" && !trayIcon) {
+    return "With its window, because its icon is turned off";
+  }
+  return "In the background, without its window";
 }

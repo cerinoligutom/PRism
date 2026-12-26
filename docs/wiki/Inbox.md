@@ -84,6 +84,8 @@ The dot, the number on the app icon and the notifications always go together. In
 
 What's off still shows in the inbox, without a dot. So does a review you haven't submitted, because you started it yourself.
 
+When the icon in the menu bar or notification area is shown, it shows how many pull requests have a dot. Its menu lists the first 10 of them, the newest first, and below them the first 5 that wait for you without anything new, in the order of the inbox. Hidden sections are left out, and pull requests the inbox folds away come last. A choice opens that pull request at the place it's about. **Sync now** and **Quit PRism** are in the menu too, and so is why PRism can't look for changes when it can't. On macOS a click opens the menu; on Windows and Linux a click opens the window and a right click the menu.
+
 ## State, label and colours
 
 The icon in front of a title is the state on GitHub, in GitHub's shapes and colours: open, draft, in the merge queue, merged or closed. It says nothing else.

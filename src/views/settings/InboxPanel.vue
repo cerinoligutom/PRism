@@ -6,7 +6,9 @@ import {
   Clock,
   Eye,
   Hand,
+  LogIn,
   MessageSquare,
+  PanelTop,
   TriangleAlert,
   Users,
 } from "@lucide/vue";
@@ -16,8 +18,15 @@ import SectionControls from "@/components/shell/SectionControls.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismSelect from "@/components/ui/PRismSelect.vue";
 import PRismSwitch from "@/components/ui/PRismSwitch.vue";
+import { useAtLogin } from "@/composables/useAtLogin";
 import { useSections } from "@/composables/useSections";
-import { detectOs, notificationOptionText } from "@/lib/platform";
+import {
+  atLoginOptionText,
+  detectOs,
+  notificationOptionText,
+  trayIconOptionName,
+  trayIconOptionText,
+} from "@/lib/platform";
 import { SECTION_INFO, sectionName } from "@/lib/sections";
 import { recentDaysChoices } from "@/lib/settingsChoices";
 import { useSettingsStore } from "@/stores/settings";
@@ -73,9 +82,19 @@ const SIGNAL_ROWS: readonly SignalRow[] = [
 
 const settings = useSettingsStore();
 const currentOs = detectOs();
+const trayName = trayIconOptionName(currentOs);
+const trayText = trayIconOptionText(currentOs);
+const {
+  state: atLoginState,
+  set: setAtLogin,
+  openSettings: openLoginSettings,
+} = useAtLogin();
 const sectionList = ref<HTMLElement | null>(null);
 const { sections, defaultOrder, announcement, move, setVisible, reset } = useSections(sectionList);
 const notificationsText = computed(() => notificationOptionText(currentOs));
+const atLoginText = computed(() =>
+  atLoginOptionText(currentOs, atLoginState.value ?? "off", settings.settings.tray_icon),
+);
 
 const recentDays = computed(() =>
   recentDaysChoices(settings.settings.recent_days).map((choice) => ({
@@ -94,6 +113,10 @@ function setSignal(key: keyof Signals, value: boolean): void {
 
 function setNotifications(value: boolean): void {
   void settings.save({ notifications: value });
+}
+
+function setTrayIcon(value: boolean): void {
+  void settings.save({ tray_icon: value });
 }
 
 function setRecentDays(value: string): void {
@@ -140,6 +163,45 @@ function setRecentDays(value: string): void {
             :model-value="settings.settings.notifications"
             aria-label="Desktop notifications"
             @update:model-value="setNotifications"
+          />
+        </template>
+      </SettingsOption>
+    </SettingsOptions>
+  </SettingsGroup>
+
+  <SettingsGroup title="In the background">
+    <SettingsOptions>
+      <SettingsOption
+        :icon="PanelTop"
+        :name="trayName"
+        :text="trayText"
+      >
+        <template #control>
+          <PRismSwitch
+            :model-value="settings.settings.tray_icon"
+            :aria-label="trayName"
+            @update:model-value="setTrayIcon"
+          />
+        </template>
+      </SettingsOption>
+      <SettingsOption
+        :icon="LogIn"
+        name="Open PRism when you log in"
+        :text="atLoginText"
+      >
+        <template #control>
+          <PRismButton
+            v-if="atLoginState === 'blocked'"
+            size="sm"
+            @click="openLoginSettings"
+          >
+            Open System Settings
+          </PRismButton>
+          <PRismSwitch
+            :model-value="atLoginState === 'on'"
+            :disabled="atLoginState === null"
+            aria-label="Open PRism when you log in"
+            @update:model-value="setAtLogin"
           />
         </template>
       </SettingsOption>
