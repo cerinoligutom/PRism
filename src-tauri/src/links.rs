@@ -13,6 +13,7 @@ use crate::desktop::Desktop;
 
 const PRISM_SCHEME: &str = "prism";
 const PRISM_HOST: &str = "pr";
+const OPEN_HOST: &str = "open";
 
 /// An address of a pull request on GitHub.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,7 +43,10 @@ impl PullAddress {
 /// What a `prism://` link points at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Link {
+    /// An address of a pull request on GitHub.
     PullRequest(PullAddress),
+    /// The way PRism names a pull request in its own notifications on Windows.
+    Open(OpenPullRequest),
     Other,
 }
 
@@ -51,15 +55,20 @@ pub fn parse(raw: &str) -> Link {
         return Link::Other;
     };
     if url.scheme() != PRISM_SCHEME
-        || !url
-            .host_str()
-            .is_some_and(|host| host.eq_ignore_ascii_case(PRISM_HOST))
         || !url.username().is_empty()
         || url.password().is_some()
         || url.port().is_some()
     {
         return Link::Other;
     }
+    match url.host_str() {
+        Some(host) if host.eq_ignore_ascii_case(PRISM_HOST) => parse_pull_request(&url),
+        Some(host) if host.eq_ignore_ascii_case(OPEN_HOST) => parse_open(&url),
+        _ => Link::Other,
+    }
+}
+
+fn parse_pull_request(url: &Url) -> Link {
     let Some(segments) = url.path_segments() else {
         return Link::Other;
     };
@@ -79,12 +88,56 @@ pub fn parse(raw: &str) -> Link {
     }
 }
 
+fn parse_open(url: &Url) -> Link {
+    if !matches!(url.path(), "" | "/") {
+        return Link::Other;
+    }
+    let Some(account) = query_value(url, "account").and_then(|raw| valid_number(&raw)) else {
+        return Link::Other;
+    };
+    let Some(pull_request) = query_value(url, "pull_request").filter(|id| !id.is_empty()) else {
+        return Link::Other;
+    };
+    let ask = query_value(url, "ask").filter(|ask| !ask.is_empty());
+    Link::Open(OpenPullRequest {
+        pull_request: PullRequestKey {
+            account_id: account,
+            id: pull_request,
+        },
+        ask,
+    })
+}
+
+fn query_value(url: &Url, name: &str) -> Option<String> {
+    url.query_pairs()
+        .find(|(key, _)| key.as_ref() == name)
+        .map(|(_, value)| value.into_owned())
+}
+
 fn valid_number(raw: &str) -> Option<i64> {
     if raw.is_empty() || !raw.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
     let number: i64 = raw.parse().ok()?;
     (number > 0).then_some(number)
+}
+
+/// The link a Windows notification carries. `None` only brings PRism forward.
+#[cfg(any(target_os = "windows", test))]
+pub(crate) fn open_link(opens: Option<&OpenPullRequest>) -> String {
+    const OPEN: &str = "prism://open";
+    let Ok(mut url) = Url::parse(OPEN) else {
+        return OPEN.to_string();
+    };
+    if let Some(request) = opens {
+        let mut query = url.query_pairs_mut();
+        query.append_pair("account", &request.pull_request.account_id.to_string());
+        query.append_pair("pull_request", &request.pull_request.id);
+        if let Some(ask) = request.ask.as_deref().filter(|ask| !ask.is_empty()) {
+            query.append_pair("ask", ask);
+        }
+    }
+    url.to_string()
 }
 
 /// What following a link should do.
@@ -100,17 +153,20 @@ where
     F: FnOnce(String, String, i64) -> Fut,
     Fut: Future<Output = Option<PullRequestKey>>,
 {
-    let Link::PullRequest(address) = parse(raw) else {
-        return Target::Front;
-    };
-    let github_url = address.github_url();
-    let found = find(address.owner, address.repo, address.number).await;
-    match found {
-        Some(pull_request) => Target::PullRequest(OpenPullRequest {
-            pull_request,
-            ask: None,
-        }),
-        None => Target::Github(github_url),
+    match parse(raw) {
+        Link::PullRequest(address) => {
+            let github_url = address.github_url();
+            let found = find(address.owner, address.repo, address.number).await;
+            match found {
+                Some(pull_request) => Target::PullRequest(OpenPullRequest {
+                    pull_request,
+                    ask: None,
+                }),
+                None => Target::Github(github_url),
+            }
+        }
+        Link::Open(request) => Target::PullRequest(request),
+        Link::Other => Target::Front,
     }
 }
 
@@ -273,6 +329,13 @@ mod tests {
         }
     }
 
+    fn open_request(ask: Option<&str>) -> OpenPullRequest {
+        OpenPullRequest {
+            pull_request: key("PR_kwDOA"),
+            ask: ask.map(str::to_string),
+        }
+    }
+
     #[test]
     fn a_link_with_an_optional_trailing_slash_parses() {
         for raw in [
@@ -323,6 +386,56 @@ mod tests {
         ] {
             assert_eq!(parse(raw), Link::Other, "{raw}");
         }
+    }
+
+    #[test]
+    fn what_a_notification_link_writes_is_what_it_reads() {
+        let with_ask = open_request(Some("stream:PRR_kwDOA="));
+        assert_eq!(
+            open_link(Some(&with_ask)),
+            "prism://open?account=1&pull_request=PR_kwDOA&ask=stream%3APRR_kwDOA%3D"
+        );
+        assert_eq!(parse(&open_link(Some(&with_ask))), Link::Open(with_ask));
+
+        let without_ask = open_request(None);
+        assert_eq!(
+            open_link(Some(&without_ask)),
+            "prism://open?account=1&pull_request=PR_kwDOA"
+        );
+        assert_eq!(
+            parse(&open_link(Some(&without_ask))),
+            Link::Open(without_ask)
+        );
+
+        assert_eq!(open_link(None), "prism://open");
+        assert_eq!(parse("prism://open"), Link::Other);
+    }
+
+    #[test]
+    fn open_links_need_an_account_and_a_pull_request() {
+        for raw in [
+            "prism://open",
+            "prism://open?pull_request=PR_kwDOA",
+            "prism://open?account=1",
+            "prism://open?account=0&pull_request=PR_kwDOA",
+            "prism://open?account=x&pull_request=PR_kwDOA",
+            "prism://open?account=1&pull_request=",
+            "prism://user@open?account=1&pull_request=PR_kwDOA",
+            "prism://user:secret@open?account=1&pull_request=PR_kwDOA",
+            "prism://open:443?account=1&pull_request=PR_kwDOA",
+            "prism://open/extra?account=1&pull_request=PR_kwDOA",
+        ] {
+            assert_eq!(parse(raw), Link::Other, "{raw}");
+        }
+    }
+
+    #[test]
+    fn an_open_link_may_have_a_slash_before_its_query() {
+        let raw = "prism://open/?account=1&pull_request=PR_kwDOA&ask=stream%3APRR_kwDOA%3D";
+        assert_eq!(
+            parse(raw),
+            Link::Open(open_request(Some("stream:PRR_kwDOA=")))
+        );
     }
 
     #[test]
@@ -431,6 +544,20 @@ mod tests {
         assert_eq!(target, Target::Front);
     }
 
+    #[tokio::test]
+    async fn an_open_link_opens_its_request_without_looking_anything_up() {
+        let request = open_request(Some("stream:PRR_kwDOA="));
+        let target = resolve(
+            &open_link(Some(&request)),
+            |_, _, _| -> std::future::Ready<Option<PullRequestKey>> {
+                panic!("nothing should be looked up");
+            },
+        )
+        .await;
+
+        assert_eq!(target, Target::PullRequest(request));
+    }
+
     #[test]
     fn only_web_and_mail_addresses_open_outside_prism() {
         for allowed in [
@@ -503,5 +630,44 @@ mod tests {
                 ask: None,
             }
         );
+    }
+
+    #[test]
+    fn notification_links_received_while_running_open_their_pull_request() {
+        let app = mock_builder()
+            .plugin(tauri_plugin_deep_link::init())
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        let desktop = Arc::new(Desktop::<MockRuntime>::new(
+            app.handle().clone(),
+            Arc::new(NoopNotifier),
+            Arc::new(NoTray),
+            Arc::new(InitialShow::new()),
+        ));
+        assert_eq!(desktop.page_ready(), None);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        app.listen(OPEN_PULL_REQUEST, move |event| {
+            let payload: prism_core::model::OpenPullRequest =
+                serde_json::from_str(event.payload()).unwrap();
+            let _ = sender.send(payload);
+        });
+        listen(
+            app.handle(),
+            Arc::clone(&desktop),
+            |_, _, _| -> std::future::Ready<Option<PullRequestKey>> {
+                panic!("nothing should be looked up")
+            },
+        );
+        let expected = open_request(Some("stream:PRR_kwDOA="));
+        app.emit(
+            "deep-link://new-url",
+            vec![Url::parse(&open_link(Some(&expected))).unwrap()],
+        )
+        .unwrap();
+
+        let opened = receiver
+            .recv_timeout(Duration::from_secs(2))
+            .expect("the link opens its pull request");
+        assert_eq!(opened, expected);
     }
 }

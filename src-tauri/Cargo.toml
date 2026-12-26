@@ -44,7 +44,6 @@ time.workspace = true
 prism-core = { path = "crates/core" }
 tauri.workspace = true
 tauri-plugin-opener = "2"
-tauri-plugin-notification = "2.8.1"
 tauri-plugin-updater = "2.10.1"
 tauri-plugin-deep-link = "2.6.3"
 tauri-plugin-window-state = "2.5.1"
@@ -65,6 +64,9 @@ rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
 # dependency of the workspace alone.
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 tauri = { workspace = true, features = ["tray-icon"] }
+
+[target.'cfg(not(target_os = "windows"))'.dependencies]
+tauri-plugin-notification = "2.8.1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
@@ -121,8 +123,9 @@ gdkx11 = "0.19"
 ksni = { version = "0.3.9", default-features = false, features = ["async-io", "blocking"] }
 
 # What Tauri doesn't tell: whether a menu is open, and when the taskbar has a
-# button for the window. `dunce` takes the `\\?\` prefix off the path in the
-# startup entry, which other programs may not understand.
+# button for the window. `windows-sys` has no notifications, so `windows` makes
+# them. `dunce` takes the `\\?\` prefix off the path in the startup entry, which
+# other programs may not understand.
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
@@ -130,6 +133,7 @@ windows-sys = { version = "0.101", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+windows = { version = "0.62", features = ["Data_Xml_Dom", "UI_Notifications"] }
 dunce = "1"
 
 # Windows and Linux open a `prism://` link by starting a second copy of PRism.

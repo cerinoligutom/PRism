@@ -99,10 +99,12 @@ pub fn run() {
         ))
     };
 
-    let app = builder
+    let builder = builder
         .plugin(window::state_plugin())
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init());
+    #[cfg(not(target_os = "windows"))]
+    let builder = builder.plugin(tauri_plugin_notification::init());
+    let app = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(navigation::plugin())
@@ -153,6 +155,7 @@ fn set_up(
     ));
     let updates = Arc::new(updates::Updates::new(handle.clone()));
 
+    #[cfg(not(target_os = "windows"))]
     notifications.listen_clicks({
         let desktop = Arc::clone(&desktop);
         move |request| desktop.open(request)
