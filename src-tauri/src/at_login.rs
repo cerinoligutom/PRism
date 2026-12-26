@@ -287,8 +287,8 @@ fn started_at_login() -> bool {
     property.is_some_and(|property| property.enumCodeValue() == VALUE_AT_LOGIN)
 }
 
-/// Takes the `\\?\` prefix off the running program's path, because Windows
-/// runs a startup entry with it but programs that read it may not know that form.
+/// The path without the prefix `\\?\`. Windows runs a startup entry that has it,
+/// but other programs that read the entry may not know that form.
 #[cfg(target_os = "windows")]
 fn startup_path(path: &std::path::Path) -> std::path::PathBuf {
     dunce::simplified(path).to_path_buf()

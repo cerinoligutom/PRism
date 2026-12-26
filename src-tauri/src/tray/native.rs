@@ -52,8 +52,8 @@ impl<R: Runtime> Surface for Native<R> {
             .icon(numbered(&self.app, content.number))
             .show_menu_on_left_click(false)
             .menu(&menu);
-        // Windows keeps the tooltip from when the icon appeared and puts it
-        // before the current one, so it starts short.
+        // Screen readers on Windows say the tooltip the icon appeared with and
+        // then the current one, so the first has no number.
         #[cfg(target_os = "windows")]
         let builder = builder.tooltip("PRism");
         #[cfg(target_os = "linux")]
@@ -326,10 +326,9 @@ fn set_subtitle(menu: &MudaMenu, text: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Brings PRism's window in front when a menu choice opens it.
-///
-/// macOS only lets an app come forward while it handles the click, and Tauri
-/// hands the choice over 5 to 35 ms later.
+/// Brings PRism forward when someone chooses an entry that opens its window.
+/// macOS only allows that while the app handles the click, and Tauri hands over
+/// the choice 5 to 35 ms later.
 #[cfg(target_os = "macos")]
 pub(super) fn watch_menu_choices() {
     use block2::RcBlock;
@@ -358,8 +357,7 @@ pub(super) fn watch_menu_choices() {
             NSApplication::sharedApplication(mtm).activateIgnoringOtherApps(true);
         }
     });
-    // SAFETY: no queue runs the block in place on the main thread while the
-    // menu handles the click.
+    // SAFETY: without a queue the block runs in place, on the main thread.
     unsafe {
         let _ = NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
             Some(NSMenuWillSendActionNotification),

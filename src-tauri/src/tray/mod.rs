@@ -17,9 +17,9 @@ use native::Native;
 
 const TRAY_ID: &str = "prism";
 const RETRY_DELAY: Duration = Duration::from_millis(500);
-/// GNOME reads the menu while the icon appears, and blanks its words if the
-/// menu changes then.
-const NEW_ICON_MENU: Duration = Duration::from_secs(3);
+/// How long a new icon on Linux keeps its first menu. GNOME reads the menu when
+/// the icon appears, and shows rows without words if it changes meanwhile.
+const FIRST_MENU_STAYS: Duration = Duration::from_secs(3);
 
 /// What someone chose, in the menu or by clicking the icon.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,8 +97,11 @@ impl State {
         }
     }
 
-    fn keeps_its_menu(&self, system: System) -> bool {
-        system == System::Linux && self.tray.is_some_and(|made| made.elapsed() < NEW_ICON_MENU)
+    fn keeps_its_first_menu(&self, system: System) -> bool {
+        system == System::Linux
+            && self
+                .tray
+                .is_some_and(|made| made.elapsed() < FIRST_MENU_STAYS)
     }
 }
 
@@ -154,7 +157,7 @@ impl Engine {
                     state.requested = false;
                     return Outcome::Done;
                 }
-                if state.keeps_its_menu(system) {
+                if state.keeps_its_first_menu(system) {
                     return Outcome::Wait;
                 }
                 (desired, state.shown.clone(), state.tray)
@@ -533,7 +536,7 @@ mod tests {
         assert_eq!(surface.updates(), 1);
 
         let old = Instant::now()
-            .checked_sub(NEW_ICON_MENU)
+            .checked_sub(FIRST_MENU_STAYS)
             .expect("a time in the past");
         engine.lock().tray = Some(old);
         assert_eq!(engine.update(System::Linux), Outcome::Done);

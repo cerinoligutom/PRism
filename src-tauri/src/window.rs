@@ -109,32 +109,38 @@ pub fn bring_to_front<R: Runtime>(app: &AppHandle<R>, show: &InitialShow) {
         return;
     }
     let handle = app.clone();
-    if let Err(err) = app.run_on_main_thread(move || {
-        let Some(window) = handle.get_webview_window(MAIN_WINDOW) else {
-            return;
-        };
-        if let Err(err) = window.unminimize() {
-            tracing::warn!(%err, "couldn't unminimise the main window");
+    let asked = app.run_on_main_thread(move || {
+        if let Some(window) = handle.get_webview_window(MAIN_WINDOW) {
+            show_in_front(&window);
         }
-        // Tauri's test runtime has no GTK window to ask about.
-        #[cfg(all(target_os = "linux", not(test)))]
-        wanted_now(&window);
-        if let Err(err) = window.show() {
-            tracing::warn!(%err, "couldn't show the main window");
-        }
-        if let Err(err) = window.set_focus() {
-            tracing::warn!(%err, "couldn't focus the main window");
-        }
-    }) {
-        tracing::warn!(%err, "couldn't bring the main window forward");
+    });
+    if let Err(err) = asked {
+        tracing::warn!(%err, "couldn't ask the main thread to bring the main window forward");
+    }
+}
+
+/// Runs on the main thread, because Linux allows `allow_focus` nowhere else.
+fn show_in_front<R: Runtime>(window: &WebviewWindow<R>) {
+    if let Err(err) = window.unminimize() {
+        tracing::warn!(%err, "couldn't unminimise the main window");
+    }
+    // Tauri's test runtime panics when it's asked for the GTK window.
+    #[cfg(all(target_os = "linux", not(test)))]
+    allow_focus(window);
+    if let Err(err) = window.show() {
+        tracing::warn!(%err, "couldn't show the main window");
+    }
+    if let Err(err) = window.set_focus() {
+        tracing::warn!(%err, "couldn't focus the main window");
     }
 }
 
 /// GNOME refuses the focus to a window whose last user action is older than the
-/// one in the window in front, and the click was on the icon. This gives the
-/// window the time of the click, or on Wayland hides it so it can be shown as new.
+/// one in the window in front. For PRism that's always so, because the click was
+/// on its icon. So the window gets the time of the click. Wayland has no such
+/// time and only gives the focus to a new window, so there it's hidden first.
 #[cfg(all(target_os = "linux", not(test)))]
-fn wanted_now<R: Runtime>(window: &WebviewWindow<R>) {
+fn allow_focus<R: Runtime>(window: &WebviewWindow<R>) {
     use gtk::glib::translate::ToGlibPtr;
     use gtk::prelude::*;
     let Ok(gtk_window) = window.gtk_window() else {
@@ -152,7 +158,6 @@ fn wanted_now<R: Runtime>(window: &WebviewWindow<R>) {
                 gtk_window.present_with_time(now);
             }
         }
-        // Wayland only gives the focus to a new window.
         Err(_) if gtk_window.is_visible() && !gtk_window.is_active() => gtk_window.hide(),
         Err(_) => {}
     }
