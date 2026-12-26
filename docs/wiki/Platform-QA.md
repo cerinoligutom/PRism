@@ -104,9 +104,9 @@ Tested on the latest two major macOS versions. Test both Apple Silicon and Intel
 - [ ] Mount the `.dmg`. The window shows where to drag the app and what to do at the first start, and both names under the icons can be read in light and dark mode.
 - [ ] Look at PRism's icon in the Dock, in Finder and in the title bar of the disk image, on a screen without Retina too. It's a dark tile with rounded corners, with no plate or line behind it.
 - [ ] Drag PRism into Applications. It copies into Applications without an error.
-- [ ] Launch the fresh copy. macOS doesn't open it, because PRism isn't signed with an Apple Developer ID. Choose **Open Anyway** in **System Settings -> Privacy & Security** and confirm. The window opens.
+- [ ] Launch the fresh copy. macOS doesn't open it, because PRism isn't signed with an Apple Developer ID. Follow the steps in the README: **Done**, **Open Anyway** in **System Settings -> Privacy & Security**, **Open Anyway** once more, and the password. The window opens.
 - [ ] Run `xattr -d com.apple.quarantine /Applications/PRism.app` on a fresh copy and launch it. The warning doesn't appear.
-- [ ] Move the window, open one of another app, then install an update with **Install and restart**. PRism restarts in the new version, in the same place and in front of the other windows, and the Dock shows it once. Write down whether macOS warned again.
+- [ ] Move the window, open one of another app, then install an update with **Install and restart**. PRism restarts in the new version, in the same place and in front of the other windows, and the Dock shows it once. macOS doesn't warn again.
 
 ### Keychain
 

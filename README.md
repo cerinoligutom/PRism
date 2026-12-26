@@ -71,16 +71,19 @@ You only need this page once. PRism updates itself, and keeps the kind of instal
    - **Apple Silicon:** `PRism_X.Y.Z_aarch64.dmg`
    - **Intel:** `PRism_X.Y.Z_x64.dmg`
 2. Open the `.dmg` and drag **PRism** into **Applications**.
-3. Open PRism once. macOS says it can't check the app and doesn't open it.
-4. Go to **System Settings -> Privacy & Security**, scroll down to the note about PRism, choose **Open Anyway**, and confirm with **Open**. On macOS 13 and 14 it's also enough to right-click `PRism.app` and choose **Open**.
+3. Open PRism. macOS says **"PRism" Not Opened**. Choose **Done**, not **Move to Trash**.
+4. Go to **System Settings -> Privacy & Security** and scroll down to **Security**. Next to **"PRism" was blocked to protect your Mac**, choose **Open Anyway**.
+5. macOS warns once more. Choose **Open Anyway** again, and enter your password.
 
-On the command line, this does the same as steps 3 and 4:
+On macOS 13 and 14, you can also right-click `PRism.app` and choose **Open** instead of steps 3 to 5.
+
+On the command line, this does the same:
 
 ```bash
 xattr -d com.apple.quarantine /Applications/PRism.app
 ```
 
-macOS asks again for each version you download.
+macOS asks again for each version you download, but not after an update that PRism installs.
 
 ### Windows x64
 
