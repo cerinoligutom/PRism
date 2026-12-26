@@ -196,7 +196,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # On macOS, Tauri signs the app and the disk image with these, has Apple
           # check the app, and attaches Apple's answer to it. The certificate and
-          # its key are in one PEM file, which has no password.
+          # its key are in one PEM file, which has no password. What Tauri calls
+          # APPLE_API_KEY is the key's ID.
           APPLE_SIGNING_IDENTITY: Developer ID Application
           APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
           APPLE_CERTIFICATE_PASSWORD: ''

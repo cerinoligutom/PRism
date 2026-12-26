@@ -48,7 +48,7 @@ The certificate lasts a year. Then make a new one in the same way, with a new ke
 **The key for Apple's check.** Open [Users and Access](https://appstoreconnect.apple.com/access/users) in App Store Connect, then **Integrations -> App Store Connect API -> Team Keys**. The first time, you have to ask for access there. Add a key with the access **Developer**, and download its file, which Apple offers only once:
 
 ```bash
-gh secret set APPLE_API_KEY --repo cerinoligutom/PRism < ~/Downloads/AuthKey_XXXXXXXXXX.p8
+gh secret set APPLE_API_KEY --repo cerinoligutom/PRism < ~/Downloads/AuthKey_*.p8
 gh secret set APPLE_API_KEY_ID --repo cerinoligutom/PRism
 gh secret set APPLE_API_ISSUER --repo cerinoligutom/PRism
 ```
