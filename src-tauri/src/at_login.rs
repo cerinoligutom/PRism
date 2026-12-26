@@ -117,6 +117,8 @@ impl SystemLoginItem {
             tracing::warn!(%err, "couldn't find where PRism is");
             CommandError::Internal
         })?;
+        #[cfg(target_os = "windows")]
+        let path = startup_path(&path);
         let path = path.into_os_string().into_string().map_err(|_| {
             tracing::warn!("PRism's path isn't UTF-8, so opening at login can't be changed");
             CommandError::Internal
@@ -285,6 +287,13 @@ fn started_at_login() -> bool {
     property.is_some_and(|property| property.enumCodeValue() == VALUE_AT_LOGIN)
 }
 
+/// Takes the `\\?\` prefix off the running program's path, because Windows
+/// runs a startup entry with it but programs that read it may not know that form.
+#[cfg(target_os = "windows")]
+fn startup_path(path: &std::path::Path) -> std::path::PathBuf {
+    dunce::simplified(path).to_path_buf()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -343,5 +352,15 @@ mod tests {
         ));
         assert!(hidden_in_entry("  Hidden=true  \n"));
         assert!(!hidden_in_entry("Hidden=trueish\n"));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn the_startup_entry_has_no_verbatim_prefix() {
+        let path = std::path::Path::new(r"\\?\C:\Users\ada\AppData\Local\PRism\prism.exe");
+        assert_eq!(
+            startup_path(path),
+            std::path::Path::new(r"C:\Users\ada\AppData\Local\PRism\prism.exe")
+        );
     }
 }

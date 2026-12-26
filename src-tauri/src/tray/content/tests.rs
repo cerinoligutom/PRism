@@ -172,6 +172,58 @@ fn the_whole_menu_lists_new_and_waiting_pull_requests() {
 }
 
 #[test]
+fn the_entries_that_open_the_window_are_known_from_their_ids() {
+    let first = request("PR_1");
+    let second = request("PR_2");
+    let shortlist = Shortlist {
+        new: Shortlisted {
+            items: vec![item(
+                "Fix the token refresh",
+                "ada replied in auth.rs:42",
+                "acme/web #482",
+                AskKind::Reply,
+                first.clone(),
+            )],
+            more: 2,
+        },
+        waiting: Shortlisted {
+            items: vec![item(
+                "Add a limit to the export",
+                "ben asked you to review",
+                "acme/api #77",
+                AskKind::ReviewRequested,
+                second.clone(),
+            )],
+            more: 1,
+        },
+    };
+    let content = build(
+        &shortlist,
+        &[problem_status(SyncProblem::SignedOut)],
+        System::Linux,
+    );
+
+    let opening: Vec<String> = ids(&content)
+        .into_iter()
+        .filter(|id| opens_window(id))
+        .map(str::to_string)
+        .collect();
+    assert_eq!(
+        opening,
+        vec![
+            "open#problem".to_string(),
+            open_id(&first),
+            "open#new-more".to_string(),
+            open_id(&second),
+            "open#waiting-more".to_string(),
+            "open".to_string(),
+        ]
+    );
+    assert!(!opens_window("sync"));
+    assert!(!opens_window("quit"));
+}
+
+#[test]
 fn an_empty_list_shows_the_first_special_line_that_fits() {
     let empty = Shortlist::default();
 

@@ -420,6 +420,15 @@ pub fn choice_from_id(id: &str) -> Option<Choice> {
     }
 }
 
+/// Whether choosing this menu id opens PRism's window.
+#[cfg_attr(
+    not(any(target_os = "macos", test)),
+    allow(dead_code, reason = "macOS tags the menu items that open the window")
+)]
+pub fn opens_window(id: &str) -> bool {
+    matches!(choice_from_id(id), Some(Choice::Open(_)))
+}
+
 fn tooltip(number: usize, problem: Option<MainProblem>, system: System) -> String {
     let base = match number {
         0 => "nothing new".to_string(),

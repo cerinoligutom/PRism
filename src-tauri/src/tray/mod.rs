@@ -6,7 +6,7 @@ mod content;
 mod native;
 
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use prism_core::model::{OpenPullRequest, SyncStatus};
 use prism_core::outlet::Shortlist;
@@ -17,6 +17,9 @@ use native::Native;
 
 const TRAY_ID: &str = "prism";
 const RETRY_DELAY: Duration = Duration::from_millis(500);
+/// GNOME reads the menu while the icon appears, and blanks its words if the
+/// menu changes then.
+const NEW_ICON_MENU: Duration = Duration::from_secs(3);
 
 /// What someone chose, in the menu or by clicking the icon.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,7 +69,7 @@ struct State {
     list: Option<Shortlist>,
     statuses: Vec<SyncStatus>,
     shown: Option<Content>,
-    tray: bool,
+    tray: Option<Instant>,
     requested: bool,
 }
 
@@ -84,6 +87,18 @@ impl State {
         self.list
             .as_ref()
             .map(|list| content::build(list, &self.statuses, system))
+    }
+
+    fn unchanged(&self, desired: Option<&Content>) -> bool {
+        match (desired, self.tray.is_some()) {
+            (None, false) => true,
+            (Some(content), true) => self.shown.as_ref() == Some(content),
+            _ => false,
+        }
+    }
+
+    fn keeps_its_menu(&self, system: System) -> bool {
+        system == System::Linux && self.tray.is_some_and(|made| made.elapsed() < NEW_ICON_MENU)
     }
 }
 
@@ -122,8 +137,9 @@ impl Engine {
         self.lock().requested = false;
     }
 
-    fn tray_exists(&self) -> bool {
-        self.lock().tray
+    fn tray_is_visible(&self) -> bool {
+        let state = self.lock();
+        state.tray.is_some() && state.shown.is_some()
     }
 
     fn update(&self, system: System) -> Outcome {
@@ -134,14 +150,12 @@ impl Engine {
                     return Outcome::Done;
                 }
                 let desired = state.desired(system);
-                let unchanged = match (&desired, state.tray) {
-                    (None, false) => true,
-                    (Some(content), true) => state.shown.as_ref() == Some(content),
-                    _ => false,
-                };
-                if unchanged {
+                if state.unchanged(desired.as_ref()) {
                     state.requested = false;
                     return Outcome::Done;
+                }
+                if state.keeps_its_menu(system) {
+                    return Outcome::Wait;
                 }
                 (desired, state.shown.clone(), state.tray)
             };
@@ -152,19 +166,21 @@ impl Engine {
                 None => {
                     self.surface.remove();
                     let mut state = self.lock();
-                    state.tray = false;
+                    state.tray = None;
                     state.shown = None;
                 }
                 Some(next) => {
-                    if !tray && let Err(err) = self.surface.create(&next) {
+                    if tray.is_none()
+                        && let Err(err) = self.surface.create(&next)
+                    {
                         tracing::warn!(%err, "couldn't put the icon in the menu bar");
                         self.release_request();
                         return Outcome::Done;
                     }
-                    if !tray {
-                        self.lock().tray = true;
+                    if tray.is_none() {
+                        self.lock().tray = Some(Instant::now());
                     }
-                    let previous = if tray { shown.as_ref() } else { None };
+                    let previous = if tray.is_some() { shown.as_ref() } else { None };
                     if let Err(err) = self.surface.update(previous, &next) {
                         tracing::warn!(%err, "couldn't update the icon in the menu bar");
                         self.release_request();
@@ -197,6 +213,8 @@ impl<R: Runtime> SystemTray<R> {
 
     /// Calls `on_choice` on the main thread for everything someone chooses.
     pub fn listen(&self, on_choice: impl Fn(Choice) + Send + Sync + 'static) {
+        #[cfg(target_os = "macos")]
+        native::watch_menu_choices();
         let handler: ChoiceHandler = Arc::new(on_choice);
         if self.choices.set(Arc::clone(&handler)).is_err() {
             tracing::warn!("the icon in the menu bar was already listening for choices");
@@ -261,11 +279,11 @@ impl<R: Runtime> Tray for SystemTray<R> {
     fn is_visible(&self) -> bool {
         #[cfg(target_os = "linux")]
         {
-            self.engine.tray_exists() && native::status_notifier_host_registered()
+            self.engine.tray_is_visible() && native::status_notifier_host_registered()
         }
         #[cfg(not(target_os = "linux"))]
         {
-            self.engine.tray_exists()
+            self.engine.tray_is_visible()
         }
     }
 }
@@ -393,13 +411,13 @@ mod tests {
         let list = sample();
 
         assert!(engine.note_list(Some(&list)));
-        assert_eq!(engine.update(System::Linux), Outcome::Done);
+        assert_eq!(engine.update(System::Windows), Outcome::Done);
         assert_eq!(surface.creates(), 1);
         assert_eq!(surface.updates(), 1);
 
         for _ in 0..5 {
             assert!(engine.note_list(Some(&list)));
-            assert_eq!(engine.update(System::Linux), Outcome::Done);
+            assert_eq!(engine.update(System::Windows), Outcome::Done);
         }
         assert_eq!(surface.creates(), 1);
         assert_eq!(surface.updates(), 1);
@@ -411,16 +429,16 @@ mod tests {
         let list = sample();
 
         assert!(engine.note_list(Some(&list)));
-        assert_eq!(engine.update(System::Linux), Outcome::Done);
-        assert!(engine.tray_exists());
+        assert_eq!(engine.update(System::Windows), Outcome::Done);
+        assert!(engine.tray_is_visible());
 
         assert!(engine.note_list(None));
-        assert_eq!(engine.update(System::Linux), Outcome::Done);
-        assert!(!engine.tray_exists());
+        assert_eq!(engine.update(System::Windows), Outcome::Done);
+        assert!(!engine.tray_is_visible());
         assert_eq!(surface.removes(), 1);
 
         assert!(engine.note_list(None));
-        assert_eq!(engine.update(System::Linux), Outcome::Done);
+        assert_eq!(engine.update(System::Windows), Outcome::Done);
         assert_eq!(surface.removes(), 1);
     }
 
@@ -434,7 +452,7 @@ mod tests {
         assert_eq!(surface.creates(), 0);
         assert_eq!(surface.updates(), 0);
         assert_eq!(surface.removes(), 0);
-        assert!(!engine.tray_exists());
+        assert!(!engine.tray_is_visible());
     }
 
     #[test]
@@ -444,11 +462,11 @@ mod tests {
         surface.open.store(true, Ordering::SeqCst);
 
         assert!(engine.note_list(Some(&list)));
-        assert_eq!(engine.update(System::Linux), Outcome::Wait);
+        assert_eq!(engine.update(System::Windows), Outcome::Wait);
         assert_eq!(surface.creates(), 0);
 
         surface.open.store(false, Ordering::SeqCst);
-        assert_eq!(engine.update(System::Linux), Outcome::Done);
+        assert_eq!(engine.update(System::Windows), Outcome::Done);
         assert_eq!(surface.creates(), 1);
         assert_eq!(surface.updates(), 1);
     }
@@ -460,25 +478,25 @@ mod tests {
         surface.fail_create.store(true, Ordering::SeqCst);
 
         assert!(engine.note_list(Some(&list)));
-        assert_eq!(engine.update(System::Linux), Outcome::Done);
-        assert!(!engine.tray_exists());
+        assert_eq!(engine.update(System::Windows), Outcome::Done);
+        assert!(!engine.tray_is_visible());
         assert_eq!(surface.creates(), 0);
 
         surface.fail_create.store(false, Ordering::SeqCst);
         assert!(engine.note_list(Some(&list)));
-        assert_eq!(engine.update(System::Linux), Outcome::Done);
-        assert!(engine.tray_exists());
+        assert_eq!(engine.update(System::Windows), Outcome::Done);
+        assert!(engine.tray_is_visible());
         assert_eq!(surface.creates(), 1);
 
         surface.fail_update.store(true, Ordering::SeqCst);
         let changed = sample_with_more(4);
         assert!(engine.note_list(Some(&changed)));
-        assert_eq!(engine.update(System::Linux), Outcome::Done);
+        assert_eq!(engine.update(System::Windows), Outcome::Done);
         assert_eq!(surface.updates(), 1);
 
         surface.fail_update.store(false, Ordering::SeqCst);
         assert!(engine.note_list(Some(&changed)));
-        assert_eq!(engine.update(System::Linux), Outcome::Done);
+        assert_eq!(engine.update(System::Windows), Outcome::Done);
         assert_eq!(surface.updates(), 2);
     }
 
@@ -489,14 +507,69 @@ mod tests {
         let second = sample_with_more(3);
 
         assert!(engine.note_list(Some(&first)));
-        assert_eq!(engine.update(System::Linux), Outcome::Done);
+        assert_eq!(engine.update(System::Windows), Outcome::Done);
         assert!(engine.note_list(Some(&second)));
-        assert_eq!(engine.update(System::Linux), Outcome::Done);
+        assert_eq!(engine.update(System::Windows), Outcome::Done);
 
         let previous = surface.last_previous.lock().unwrap().clone();
         let next = surface.last_next.lock().unwrap().clone();
         assert_eq!(previous.flatten().map(|content| content.number), Some(1));
         assert_eq!(next.map(|content| content.number), Some(4));
+    }
+
+    #[test]
+    fn a_new_linux_icon_waits_before_it_changes() {
+        let (engine, surface) = engine();
+        let first = sample();
+        let second = sample_with_more(3);
+
+        assert!(engine.note_list(Some(&first)));
+        assert_eq!(engine.update(System::Linux), Outcome::Done);
+        assert_eq!(surface.creates(), 1);
+        assert_eq!(surface.updates(), 1);
+
+        assert!(engine.note_list(Some(&second)));
+        assert_eq!(engine.update(System::Linux), Outcome::Wait);
+        assert_eq!(surface.updates(), 1);
+
+        let old = Instant::now()
+            .checked_sub(NEW_ICON_MENU)
+            .expect("a time in the past");
+        engine.lock().tray = Some(old);
+        assert_eq!(engine.update(System::Linux), Outcome::Done);
+        assert_eq!(surface.updates(), 2);
+        let next = surface.last_next.lock().unwrap().clone();
+        assert_eq!(next.map(|content| content.number), Some(4));
+    }
+
+    #[test]
+    fn a_new_windows_icon_changes_at_once() {
+        let (engine, surface) = engine();
+        let first = sample();
+        let second = sample_with_more(3);
+
+        assert!(engine.note_list(Some(&first)));
+        assert_eq!(engine.update(System::Windows), Outcome::Done);
+        assert!(engine.note_list(Some(&second)));
+        assert_eq!(engine.update(System::Windows), Outcome::Done);
+        assert_eq!(surface.updates(), 2);
+    }
+
+    #[test]
+    fn an_icon_that_did_not_take_its_content_is_not_visible() {
+        let (engine, surface) = engine();
+        let list = sample();
+        surface.fail_update.store(true, Ordering::SeqCst);
+
+        assert!(engine.note_list(Some(&list)));
+        assert_eq!(engine.update(System::Windows), Outcome::Done);
+        assert!(engine.lock().tray.is_some());
+        assert!(!engine.tray_is_visible());
+
+        surface.fail_update.store(false, Ordering::SeqCst);
+        assert!(engine.note_list(Some(&list)));
+        assert_eq!(engine.update(System::Windows), Outcome::Done);
+        assert!(engine.tray_is_visible());
     }
 
     fn sample_with_more(more: usize) -> Shortlist {
