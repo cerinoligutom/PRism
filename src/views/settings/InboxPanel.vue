@@ -192,6 +192,7 @@ function setRecentDays(value: string): void {
         <template #control>
           <PRismButton
             v-if="atLoginState === 'blocked'"
+            class="mr-1"
             size="sm"
             @click="openLoginSettings"
           >

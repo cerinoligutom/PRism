@@ -590,7 +590,7 @@ onMounted(() => {
   height: 1em;
 }
 
-.new-icon .new-count {
+.new-count {
   margin-left: 0;
 }
 
