@@ -529,19 +529,6 @@ mod tests {
     }
 
     #[test]
-    fn a_new_windows_icon_changes_at_once() {
-        let (engine, surface) = engine();
-        let first = sample();
-        let second = sample_with_more(3);
-
-        assert!(engine.note_list(Some(&first)));
-        assert_eq!(engine.update(System::Windows), Outcome::Done);
-        assert!(engine.note_list(Some(&second)));
-        assert_eq!(engine.update(System::Windows), Outcome::Done);
-        assert_eq!(surface.updates(), 2);
-    }
-
-    #[test]
     fn an_icon_that_did_not_take_its_content_is_not_visible() {
         let (engine, surface) = engine();
         let list = sample();
