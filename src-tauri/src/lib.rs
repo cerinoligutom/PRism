@@ -69,7 +69,8 @@ use std::sync::Arc;
 use prism_core::auth::keychain::OsKeychain;
 use prism_core::auth::oauth::OAuthClient;
 use prism_core::clock::system_clock;
-use prism_core::outlet::Outlet;
+use prism_core::model::Settings;
+use prism_core::outlet::{Notice, Outlet};
 use prism_core::prism::{GitHubAddresses, Parts, Prism};
 use tauri::{App, Manager};
 
@@ -78,17 +79,25 @@ pub fn run() {
     let initial_show = Arc::new(window::InitialShow::new());
 
     let builder: tauri::Builder<tauri::Wry> = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.activate_ignoring_other_apps(false);
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     let builder = {
         let show = Arc::clone(&initial_show);
         builder.plugin(tauri_plugin_single_instance::init(
-            move |app, _args, _cwd| {
+            move |app, args, _cwd| {
+                if args
+                    .iter()
+                    .any(|argument| argument.as_str() == at_login::IN_BACKGROUND)
+                {
+                    return;
+                }
                 window::bring_to_front(app, &show);
             },
         ))
     };
 
-    let result = builder
+    let app = builder
         .plugin(window::state_plugin())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
@@ -104,25 +113,45 @@ pub fn run() {
             result
         })
         .invoke_handler(all_commands!())
-        .run(tauri::generate_context!());
+        .build(tauri::generate_context!());
 
-    if let Err(err) = result {
-        startup::report_failure(&err);
-        std::process::exit(1);
-    }
+    let app = match app {
+        Ok(app) => app,
+        Err(err) => {
+            startup::report_failure(&err);
+            std::process::exit(1);
+        }
+    };
+    app.run(|app, event| {
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { .. } = event
+            && let Some(desktop) = app.try_state::<Arc<desktop::Desktop<tauri::Wry>>>()
+        {
+            desktop.open(None);
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (app, event);
+    });
 }
 
 fn set_up(
     app: &mut App,
     initial_show: Arc<window::InitialShow>,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    let in_background = at_login::started_prism();
+    let config = app.config().app.windows.first().cloned().ok_or_else(|| {
+        std::io::Error::other("the main window is missing from the configuration")
+    })?;
+    let main = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .focused(cfg!(target_os = "linux") || !in_background)
+        .build()?;
     let handle = app.handle().clone();
     let notifications = Arc::new(notifications::Notifications::new(handle.clone()));
     let notifier: Arc<dyn notifications::Notifier> = notifications.clone();
     let tray = Arc::new(tray::SystemTray::new(handle.clone()));
     let desktop = Arc::new(desktop::Desktop::new(
         handle.clone(),
-        notifier,
+        Arc::clone(&notifier),
         tray.clone(),
         Arc::clone(&initial_show),
     ));
@@ -133,10 +162,20 @@ fn set_up(
         move |request| desktop.open(request)
     })?;
 
-    if let Some(main) = app.get_webview_window(window::MAIN_WINDOW) {
+    main.on_window_event({
         let desktop = Arc::clone(&desktop);
-        main.on_window_event(move |event| desktop.on_window_event(event));
-    }
+        move |event| match event {
+            tauri::WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                desktop.close();
+            }
+            event => desktop.on_window_event(event),
+        }
+    });
+    #[cfg(target_os = "macos")]
+    desktop.watch_full_screen_exit(&main);
+    #[cfg(target_os = "windows")]
+    badge::keep_on_taskbar(&main);
 
     #[cfg(any(target_os = "linux", target_os = "windows"))]
     {
@@ -147,12 +186,48 @@ fn set_up(
     }
 
     let prism = open_prism(app, Arc::clone(&desktop))?;
-    if is_first_start_of_an_update(&prism) {
-        initial_show.in_front();
+    let settings = tauri::async_runtime::block_on(prism.get_settings()).unwrap_or_default();
+    let system = if cfg!(target_os = "macos") {
+        StartSystem::MacOs
+    } else {
+        StartSystem::WindowsOrLinux
+    };
+    match start_action(
+        system,
+        in_background,
+        settings.tray_icon,
+        is_first_start_of_an_update(&settings),
+    ) {
+        StartAction::Want => initial_show.want(&handle),
+        StartAction::WantInFront => initial_show.want_in_front(&handle),
+        StartAction::WaitForIcon => {
+            tauri::async_runtime::spawn(
+                Arc::clone(&desktop).check_icon_after(desktop::ICON_CHECK_DELAY),
+            );
+        }
+        StartAction::Hidden => {}
     }
     desktop.set_on_focus({
         let prism = Arc::clone(&prism);
         move || prism.window_focused()
+    });
+    desktop.set_on_hidden({
+        let prism = Arc::clone(&prism);
+        let notifier = Arc::clone(&notifier);
+        move || {
+            if keeps_running_notice(std::env::consts::OS).is_none() {
+                return;
+            }
+            let prism = Arc::clone(&prism);
+            let notifier = Arc::clone(&notifier);
+            tauri::async_runtime::spawn(async move {
+                if prism.tell_it_keeps_running().await
+                    && let Some(notice) = keeps_running_notice(std::env::consts::OS)
+                {
+                    notifier.show(&notice);
+                }
+            });
+        }
     });
     tray.listen(chosen(&handle, Arc::clone(&desktop), Arc::clone(&prism)));
     start_links(&handle, Arc::clone(&desktop), Arc::clone(&prism));
@@ -162,7 +237,7 @@ fn set_up(
     app.manage(updates);
     app.manage(Arc::new(at_login::SystemLoginItem::new(app.env())) as Arc<dyn at_login::LoginItem>);
     app.manage(Arc::clone(&prism));
-    window::spawn_show_deadline(handle, initial_show);
+    window::spawn_page_ready_deadline(handle, initial_show);
     tauri::async_runtime::spawn(async move { prism.start().await });
     Ok(())
 }
@@ -187,11 +262,68 @@ fn open_prism(
 
 /// The page saves the version once "What's new" was closed, so until then the
 /// last one is still there.
-fn is_first_start_of_an_update(prism: &Prism) -> bool {
-    tauri::async_runtime::block_on(prism.get_settings())
-        .ok()
-        .and_then(|settings| settings.last_seen_version)
+fn is_first_start_of_an_update(settings: &Settings) -> bool {
+    settings
+        .last_seen_version
+        .as_deref()
         .is_some_and(|version| version != env!("CARGO_PKG_VERSION"))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StartSystem {
+    MacOs,
+    WindowsOrLinux,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StartAction {
+    Want,
+    WantInFront,
+    WaitForIcon,
+    Hidden,
+}
+
+/// What to do with the main window when PRism starts.
+fn start_action(
+    system: StartSystem,
+    started_at_login: bool,
+    tray_icon: bool,
+    first_start_of_an_update: bool,
+) -> StartAction {
+    if first_start_of_an_update {
+        if system == StartSystem::MacOs && started_at_login {
+            StartAction::Hidden
+        } else {
+            StartAction::WantInFront
+        }
+    } else if !started_at_login {
+        StartAction::Want
+    } else if system == StartSystem::MacOs {
+        StartAction::Hidden
+    } else if tray_icon {
+        StartAction::WaitForIcon
+    } else {
+        StartAction::Want
+    }
+}
+
+/// What to tell the person the first time closing the window leaves PRism
+/// running. macOS apps keep running by convention.
+pub(crate) fn keeps_running_notice(system: &str) -> Option<Notice> {
+    let body = match system {
+        "windows" => {
+            "It goes on looking for changes. To open or quit it, use its icon next to the clock. It may be behind the arrow."
+        }
+        "linux" => {
+            "It goes on looking for changes. To open or quit it, use its icon in the top bar or panel."
+        }
+        _ => return None,
+    };
+    Some(Notice {
+        title: "PRism keeps running".into(),
+        body: body.into(),
+        opens: None,
+    })
 }
 
 /// What happens when someone chooses something from the icon in the menu bar.
@@ -207,7 +339,7 @@ fn chosen(
             let prism = Arc::clone(&prism);
             tauri::async_runtime::spawn(async move { prism.sync_now().await });
         }
-        tray::Choice::Quit => handle.exit(0),
+        tray::Choice::Quit => window::quit(&handle),
     }
 }
 
@@ -242,13 +374,127 @@ fn start_updates(updates: Arc<updates::Updates<tauri::Wry>>, prism: Arc<Prism>) 
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
-    fn the_main_window_starts_hidden() {
+    fn the_main_window_is_made_hidden_by_prism() {
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let window = &config["app"]["windows"][0];
         assert_eq!(window["label"], "main");
+        assert_eq!(window["create"], false);
         assert_eq!(window["visible"], false);
+    }
+
+    #[test]
+    fn the_startup_show_follows_the_table() {
+        use StartAction::{Hidden, WaitForIcon, Want, WantInFront};
+        use StartSystem::{MacOs, WindowsOrLinux};
+        let cases = [
+            ("started by the person", MacOs, false, true, false, Want),
+            (
+                "started by the person",
+                WindowsOrLinux,
+                false,
+                true,
+                false,
+                Want,
+            ),
+            (
+                "started at login on macOS",
+                MacOs,
+                true,
+                true,
+                false,
+                Hidden,
+            ),
+            (
+                "started at login with an icon",
+                WindowsOrLinux,
+                true,
+                true,
+                false,
+                WaitForIcon,
+            ),
+            (
+                "started at login without an icon",
+                WindowsOrLinux,
+                true,
+                false,
+                false,
+                Want,
+            ),
+            (
+                "first start of an update at login",
+                WindowsOrLinux,
+                true,
+                false,
+                true,
+                WantInFront,
+            ),
+            (
+                "first start of an update by the person",
+                WindowsOrLinux,
+                false,
+                true,
+                true,
+                WantInFront,
+            ),
+            (
+                "first start of an update on macOS by the person",
+                MacOs,
+                false,
+                true,
+                true,
+                WantInFront,
+            ),
+            (
+                "first start of an update on macOS at login",
+                MacOs,
+                true,
+                false,
+                true,
+                Hidden,
+            ),
+        ];
+
+        for (name, system, at_login, tray_icon, update, expected) in cases {
+            assert_eq!(
+                start_action(system, at_login, tray_icon, update),
+                expected,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_keeps_running_notice_says_where_to_find_the_icon() {
+        let cases = [
+            (
+                "windows",
+                Some(
+                    "It goes on looking for changes. To open or quit it, use its icon next to the clock. It may be behind the arrow.",
+                ),
+            ),
+            (
+                "linux",
+                Some(
+                    "It goes on looking for changes. To open or quit it, use its icon in the top bar or panel.",
+                ),
+            ),
+            ("macos", None),
+            ("freebsd", None),
+        ];
+
+        for (system, body) in cases {
+            let notice = keeps_running_notice(system);
+            assert_eq!(
+                notice.as_ref().map(|notice| notice.title.as_str()),
+                body.map(|_| "PRism keeps running")
+            );
+            assert_eq!(notice.as_ref().map(|notice| notice.body.as_str()), body);
+            assert_eq!(notice.and_then(|notice| notice.opens), None);
+        }
     }
 
     #[test]
