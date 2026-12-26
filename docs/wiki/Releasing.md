@@ -26,34 +26,60 @@ To replace the key while you still have the old one, release one version that ho
 
 On macOS, PRism is signed with a certificate from Apple, and Apple checks every version before it's out. Without that, macOS blocks the first start, and the keychain asks again after every update. `release.yml` stops when one of the four secrets below is missing.
 
-Both take a membership in the [Apple Developer Program](https://developer.apple.com/programs/enroll/), which costs US$99 a year. Only the person who holds it can make the certificate.
+Both take a membership in the [Apple Developer Program](https://developer.apple.com/programs/enroll/), which costs US$99 a year. Only the person who holds it can make the certificate. Wait for Apple's email that confirms it, then open <https://developer.apple.com/account> and accept the agreement if there's one waiting.
 
-**The certificate.** Make a key, and a request for a certificate that belongs to it:
+**The certificate:**
 
-```bash
-mkdir ~/prism-certificate && cd ~/prism-certificate
-openssl req -new -newkey rsa:2048 -nodes -keyout key.pem -out PRism.certSigningRequest -subj "/CN=PRism"
-```
+1. Make a key, and a request for a certificate that belongs to it:
 
-Open <https://developer.apple.com/account/resources/certificates/add> and choose **Developer ID Application**. If it asks for an intermediary, choose **G2 Sub-CA**. Upload `PRism.certSigningRequest` from the folder `prism-certificate`, download the certificate, and store it together with the key:
+   ```bash
+   mkdir ~/prism-certificate && cd ~/prism-certificate &&
+   openssl req -new -newkey rsa:2048 -nodes -keyout key.pem -out PRism.certSigningRequest -subj "/CN=PRism"
+   ```
 
-```bash
-openssl x509 -inform der -in ~/Downloads/developerID_application.cer -out certificate.pem
-cat key.pem certificate.pem | base64 | gh secret set APPLE_CERTIFICATE --repo cerinoligutom/PRism
-cd ~ && rm -r ~/prism-certificate
-```
+2. Open <https://developer.apple.com/account/resources/certificates/add>. Under **Software**, select **Developer ID Application**, then choose **Continue**. If it asks for a **Developer ID Certificate Intermediary**, select **G2 Sub-CA (Xcode 11.4.1 or later)**, because the older one ends on 1 February 2027.
+3. Choose **Choose File**, press Shift-Command-G, enter `~/prism-certificate` and pick `PRism.certSigningRequest`. Choose **Continue**, then **Download**. There's no need to open the downloaded file.
+4. Store the certificate together with its key:
+
+   ```bash
+   cd ~/prism-certificate &&
+   openssl x509 -inform der -in ~/Downloads/developerID_application.cer -out certificate.pem &&
+   openssl x509 -in certificate.pem -noout -subject -enddate &&
+   cat key.pem certificate.pem | base64 | gh secret set APPLE_CERTIFICATE --repo cerinoligutom/PRism
+   ```
+
+   The first line it prints has to say `Developer ID Application`. If the downloaded file has another name, put that in the command.
 
 The certificate lasts a year. Then make a new one in the same way, with a new key. The versions that are out go on working, and the keychain stays quiet, because macOS looks at whose certificate it is, not which one. Only revoke a certificate if someone else has got hold of its key: macOS then refuses every version of PRism that was signed with it.
 
-**The key for Apple's check.** Open [Users and Access](https://appstoreconnect.apple.com/access/users) in App Store Connect, then **Integrations -> App Store Connect API -> Team Keys**. The first time, you have to ask for access there. Add a key with the access **Developer**, and download its file, which Apple offers only once:
+**The key for Apple's check:**
+
+1. Open [Users and Access](https://appstoreconnect.apple.com/access/users) in App Store Connect and choose **Integrations**. The first time, choose **Request Access**, tick the box and choose **Submit**. Apple decides on each request, so the next step may not be there right away.
+2. Choose **Team Keys**, then **Generate API Key**, or **+** if there's a key already. Enter a name, select **Developer** under **Access**, and choose **Generate**. An individual key doesn't work here.
+3. Download the file of the new key. Apple offers it only once. If there's no link beside the key, load the page again.
+4. Store the file:
+
+   ```bash
+   gh secret set APPLE_API_KEY --repo cerinoligutom/PRism < ~/Downloads/AuthKey_*.p8
+   ```
+
+5. Store the **Key ID** from the row of the key. The command asks for it:
+
+   ```bash
+   gh secret set APPLE_API_KEY_ID --repo cerinoligutom/PRism
+   ```
+
+6. Store the **Issuer ID** from above the list in the same way:
+
+   ```bash
+   gh secret set APPLE_API_ISSUER --repo cerinoligutom/PRism
+   ```
+
+`key.pem` and the `.p8` file are secret. Keep them until a release has been built with them, in case something has to be stored again, then delete them:
 
 ```bash
-gh secret set APPLE_API_KEY --repo cerinoligutom/PRism < ~/Downloads/AuthKey_*.p8
-gh secret set APPLE_API_KEY_ID --repo cerinoligutom/PRism
-gh secret set APPLE_API_ISSUER --repo cerinoligutom/PRism
+rm -r ~/prism-certificate ~/Downloads/developerID_application.cer ~/Downloads/AuthKey_*.p8
 ```
-
-The last two ask for a value: the **Key ID** beside the key, and the **Issuer ID** above the list. Delete the file afterwards.
 
 ### 3. Change two settings on GitHub
 
