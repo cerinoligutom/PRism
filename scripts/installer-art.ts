@@ -90,10 +90,7 @@ ${fade("in", 0, x - 44, [[0, 0], [1, 1]])}${fade("out", x + 52, to.x, [[0, 1], [
 <g stroke-width="2.25">${rays(from, to)}</g>
 </g>
 ${name(DMG.appPosition)}${name(folder)}
-<g text-anchor="middle">
-<text x="${middle}" y="58" font-family="Mona Sans SemiBold" font-size="22" letter-spacing="-0.2" fill="#f4f4f7">Drag PRism into Applications</text>
-<text x="${middle}" y="333" font-family="Mona Sans Medium" font-size="11.5" fill="#a0a0b0">macOS blocks the first start. Choose Done, then System Settings &gt; Privacy &amp; Security &gt; Open Anyway.</text>
-</g>`);
+<text x="${middle}" y="58" text-anchor="middle" font-family="Mona Sans SemiBold" font-size="22" letter-spacing="-0.2" fill="#f4f4f7">Drag PRism into Applications</text>`);
 }
 
 // setup.exe drops pixels to make a picture smaller, which turns sharp edges
@@ -198,13 +195,10 @@ function bmp(pixels: Buffer, width: number, height: number): Buffer {
 
 const fonts = mkdtempSync(join(tmpdir(), "prism-installer-art-"));
 try {
-  const fontFiles = [500, 600].map((weight) => {
-    const file = join(fonts, `${weight}.ttf`);
-    writeFileSync(file, ttf(readFileSync(join(FONT, `mona-sans-latin-${weight}-normal.woff`))));
-    return file;
-  });
+  const font = join(fonts, "600.ttf");
+  writeFileSync(font, ttf(readFileSync(join(FONT, "mona-sans-latin-600-normal.woff"))));
   const render = (svg: string, scale: number) =>
-    new Resvg(svg, { fitTo: { mode: "zoom", value: scale }, background: "#ffffff", font: { fontFiles, loadSystemFonts: false } }).render();
+    new Resvg(svg, { fitTo: { mode: "zoom", value: scale }, background: "#ffffff", font: { fontFiles: [font], loadSystemFonts: false } }).render();
   const save = (name: string, data: Buffer) => writeFileSync(resolve(OUT, name), data);
   const bitmap = (name: string, svg: string, scale: number) => {
     const image = render(svg, scale);

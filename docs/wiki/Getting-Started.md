@@ -109,6 +109,8 @@ The logo is in `src/lib/logo.ts`. The window draws it from there, and `pnpm artw
 
 A build from source uses the same database, settings and keychain entries as an installed PRism, because both use the identifier `com.zeferinix.prism` and the keychain service `com.zeferinix.prism`. They share accounts, what you've seen, done and archived, and your settings.
 
+On macOS, the keychain asks once for every new build from source, because only the released versions are signed with a certificate from Apple. Choose **Always Allow**; after **Allow**, it asks again at the next request to GitHub.
+
 PRism stores its database in the app data directory for `com.zeferinix.prism`, in the file `prism-v2.sqlite`:
 
 - **macOS:** `~/Library/Application Support/com.zeferinix.prism/prism-v2.sqlite`

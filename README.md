@@ -61,7 +61,7 @@ PRism works with github.com only.
 
 ## Install
 
-Grab the installer for your OS from the [Releases page](https://github.com/cerinoligutom/PRism/releases/latest). PRism is unsigned at the OS level: the binaries are signed with Tauri's updater key so updates can be verified, but there's no Apple Developer ID and no Windows code-signing certificate. Expect a one-time click-through per release on macOS and Windows. Linux launches without a warning.
+Grab the installer for your OS from the [Releases page](https://github.com/cerinoligutom/PRism/releases/latest). On macOS, PRism is signed with an Apple Developer ID and checked by Apple. It isn't signed for Windows, so Windows warns you when you open the installer. Linux launches without a warning.
 
 You only need this page once. PRism updates itself, and keeps the kind of installation you picked: **Settings -> About and updates -> Check now**.
 
@@ -71,19 +71,9 @@ You only need this page once. PRism updates itself, and keeps the kind of instal
    - **Apple Silicon:** `PRism_X.Y.Z_aarch64.dmg`
    - **Intel:** `PRism_X.Y.Z_x64.dmg`
 2. Open the `.dmg` and drag **PRism** into **Applications**.
-3. Open PRism. macOS says **"PRism" Not Opened**. Choose **Done**, not **Move to Trash**.
-4. Go to **System Settings -> Privacy & Security** and scroll down to **Security**. Next to **"PRism" was blocked to protect your Mac**, choose **Open Anyway**.
-5. macOS warns once more. Choose **Open Anyway** again, and enter your password.
+3. Open PRism. macOS says that it was downloaded from the Internet, and that Apple found no malicious software in it. Choose **Open**.
 
-On macOS 13 and 14, you can also right-click `PRism.app` and choose **Open** instead of steps 3 to 5.
-
-On the command line, this does the same:
-
-```bash
-xattr -d com.apple.quarantine /Applications/PRism.app
-```
-
-macOS asks again for each version you download, but not after an update that PRism installs.
+macOS doesn't ask again after an update that PRism installs.
 
 ### Windows x64
 

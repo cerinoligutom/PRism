@@ -8,7 +8,7 @@ These steps happen once per repository. Do them before cutting the first release
 
 ### 1. Make the signing key
 
-Every update is signed with PRism's own key, and an installed PRism takes no other. That's separate from OS code signing, which PRism doesn't use. The owner makes the key:
+Every update is signed with PRism's own key, and an installed PRism takes no other. That's separate from the certificate that macOS looks for, which is the next step. The owner makes the key:
 
 ```bash
 pnpm tauri signer generate -w ~/.tauri/prism-updater.key
@@ -16,20 +16,79 @@ gh secret set TAURI_SIGNING_PRIVATE_KEY --repo cerinoligutom/PRism < ~/.tauri/pr
 gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo cerinoligutom/PRism
 ```
 
-The first command asks for a new password, and the last one for the same password. The public half is in `~/.tauri/prism-updater.key.pub`. It goes into `src-tauri/tauri.conf.json` as `plugins.updater.pubkey`, in a pull request with a title such as `chore(tauri): updater pubkey`. A release needs no other secrets.
+The first command asks for a new password, and the last one for the same password. The public half is in `~/.tauri/prism-updater.key.pub`. It goes into `src-tauri/tauri.conf.json` as `plugins.updater.pubkey`, in a pull request with a title such as `chore(tauri): updater pubkey`.
 
 Keep `~/.tauri/prism-updater.key` and the password in a password manager. Without them, nobody's PRism can be updated any more, and everyone has to install it by hand again.
 
 To replace the key while you still have the old one, release one version that holds the new public key and is signed with the old one, and change the two secrets after that. The last job of `release.yml` complains about that one version, because its files are signed with another key than the one it holds. Publish it all the same.
 
-### 2. Change two settings on GitHub
+### 2. Get a certificate and a key from Apple
+
+On macOS, PRism is signed with a certificate from Apple, and Apple checks every version before it's out. Without that, macOS blocks the first start, and the keychain asks again after every update. `release.yml` stops when one of the four secrets below is missing.
+
+Both take a membership in the [Apple Developer Program](https://developer.apple.com/programs/enroll/), which costs US$99 a year. Only the person who holds it can make the certificate. Wait for Apple's email that confirms it, then open <https://developer.apple.com/account> and accept the agreement if there's one waiting.
+
+**The certificate:**
+
+1. Make a key, and a request for a certificate that belongs to it:
+
+   ```bash
+   mkdir ~/prism-certificate && cd ~/prism-certificate &&
+   openssl req -new -newkey rsa:2048 -nodes -keyout key.pem -out PRism.certSigningRequest -subj "/CN=PRism"
+   ```
+
+2. Open <https://developer.apple.com/account/resources/certificates/add>. Under **Software**, select **Developer ID Application**, then choose **Continue**. If it asks for a **Developer ID Certificate Intermediary**, select **G2 Sub-CA (Xcode 11.4.1 or later)**, because the older one ends on 1 February 2027.
+3. Choose **Choose File**, press Shift-Command-G, enter `~/prism-certificate` and pick `PRism.certSigningRequest`. Choose **Continue**, then **Download**. There's no need to open the downloaded file.
+4. Store the certificate together with its key:
+
+   ```bash
+   cd ~/prism-certificate &&
+   openssl x509 -inform der -in ~/Downloads/developerID_application.cer -out certificate.pem &&
+   openssl x509 -in certificate.pem -noout -subject -enddate &&
+   cat key.pem certificate.pem | base64 | gh secret set APPLE_CERTIFICATE --repo cerinoligutom/PRism
+   ```
+
+   The first line it prints has to say `Developer ID Application`. If the downloaded file has another name, put that in the command.
+
+The certificate lasts a year. Then make a new one in the same way, with a new key. The versions that are out go on working, and the keychain stays quiet, because macOS looks at whose certificate it is, not which one. Only revoke a certificate if someone else has got hold of its key: macOS then refuses every version of PRism that was signed with it.
+
+**The key for Apple's check:**
+
+1. Open [Users and Access](https://appstoreconnect.apple.com/access/users) in App Store Connect and choose **Integrations**. The first time, choose **Request Access**, tick the box and choose **Submit**. Apple decides on each request, so the next step may not be there right away.
+2. Choose **Team Keys**, then **Generate API Key**, or **+** if there's a key already. Enter a name, select **Developer** under **Access**, and choose **Generate**. An individual key doesn't work here.
+3. Download the file of the new key. Apple offers it only once. If there's no link beside the key, load the page again.
+4. Store the file:
+
+   ```bash
+   gh secret set APPLE_API_KEY --repo cerinoligutom/PRism < ~/Downloads/AuthKey_*.p8
+   ```
+
+5. Store the **Key ID** from the row of the key. The command asks for it:
+
+   ```bash
+   gh secret set APPLE_API_KEY_ID --repo cerinoligutom/PRism
+   ```
+
+6. Store the **Issuer ID** from above the list in the same way:
+
+   ```bash
+   gh secret set APPLE_API_ISSUER --repo cerinoligutom/PRism
+   ```
+
+`key.pem` and the `.p8` file are secret. Keep them until a release has been built with them, in case something has to be stored again, then delete them:
+
+```bash
+rm -r ~/prism-certificate ~/Downloads/developerID_application.cer ~/Downloads/AuthKey_*.p8
+```
+
+### 3. Change two settings on GitHub
 
 Both are set for the official repository, so this is for a fork:
 
 - **Settings -> Actions -> General -> Allow GitHub Actions to create and approve pull requests**: on. `prepare-release.yml` opens the release PR.
 - **Settings -> Pages -> Source**: **GitHub Actions**. PRism looks for updates there. GitHub then creates the environment `github-pages`, where only `main` may publish. Add the tag rule `v*` under **Settings -> Environments -> github-pages -> Deployment branches and tags**, because `update-lists.yml` runs at the tag of the release.
 
-### 3. Register the OAuth app
+### 4. Register the OAuth app
 
 People sign in to GitHub through an OAuth app that belongs to the project. The official one is registered to `cerinoligutom` and its client ID is in the code, so follow these steps only for a fork, or to replace the app if it's ever deleted:
 
@@ -80,7 +139,7 @@ Squash-merge to `main` and leave the title as it is. Then `tag-on-release-merge.
 
 `release.yml` creates a **draft** GitHub Release at the new tag, with the changelog's section as its notes, and builds for four platforms at once:
 
-- `macos-latest`, twice: once for Intel and once for Apple Silicon -> `.dmg`, and `.app.tar.gz` for updates.
+- `macos-latest`, twice: once for Intel and once for Apple Silicon -> `.dmg`, and `.app.tar.gz` for updates. Both wait for Apple's check, which mostly takes a few minutes.
 - `windows-latest` -> the setup `.exe` and the `.msi`.
 - `ubuntu-24.04` -> `.AppImage`, `.deb` and `.rpm`.
 
@@ -92,7 +151,7 @@ Open the draft in the GitHub UI and:
 
 - Confirm each platform's artefacts are present and named correctly.
 - Open a `.dmg`. The window has PRism's picture, with the app on the left and Applications on the right. If it opens as a plain folder, Finder's part was left out: check `TAURI_BUNDLER_DMG_IGNORE_CI` in `release.yml`.
-- Download at least one artefact per platform and smoke-test that it launches. The [README](https://github.com/cerinoligutom/PRism#install) says how to get past the warnings on macOS and Windows.
+- Download at least one artefact per platform and smoke-test that it launches. The [README](https://github.com/cerinoligutom/PRism#install) says how to get past the warning on Windows.
 - Edit the release notes body if the composed text needs polish.
 
 ### 6. Click Publish
@@ -142,6 +201,15 @@ The matrix uses `fail-fast: false`, so the other platforms still upload. Investi
 - **Re-run the failed leg only**: Actions UI -> the failed workflow run -> "Re-run failed jobs". It uploads to the same draft. The fix needs to be a no-op for the already-uploaded artefacts (for example the failed leg's local toolchain issue, not a code bug).
 - **Release the next version instead**: delete the draft with `gh release delete vX.Y.Z --cleanup-tag` and trigger `prepare-release.yml` with a higher version. Cleaner when the failure was a real code bug that needed a follow-up commit.
 
+### Something's wrong with Apple's certificate or check
+
+Only the two macOS legs fail then. Put it right and choose "Re-run failed jobs".
+
+- **The first step fails**: it says which secret is missing, or that the certificate has expired. [Get a certificate and a key from Apple](#2-get-a-certificate-and-a-key-from-apple) says how to make them.
+- **The leg is cancelled after an hour**: Apple hasn't answered yet. The first check for a new membership often takes a day or two, and later ones take minutes. Try again the next day.
+- **"A required agreement is missing or has expired"**: accept it at <https://developer.apple.com/account>.
+- **The status is "Invalid"**: Apple found something wrong with the app, and the log says what.
+
 ### The last job of `release.yml` failed
 
 It names what's missing, or which files another key signed. Don't publish the draft. A missing file means that a leg didn't upload everything: run the failed leg again. Another key means that the secrets and `pubkey` in `tauri.conf.json` don't belong together: fix that and release the next version.
@@ -164,4 +232,3 @@ Tracked separately, not blocking version 2:
 
 - **gitleaks CI flake**: `gitleaks-action@v3` intermittently fails its license validation step on PRs (HTTP 401 on the user-lookup call). Either apply for the free OSS licence at <https://gitleaks.io>, pin the action to a pre-license version, or replace the action wrapper with the `gitleaks` binary directly in a workflow step.
 - **SignPath OSS application**: would remove the Windows SmartScreen warning each release. Apply at <https://signpath.org/products/foundation>; once approved, add a sign step to `release.yml`'s Windows leg and update this page.
-- **macOS code signing**: if the project's funding situation shifts, an Apple Developer ID and notarisation removes the Gatekeeper click-through. Costs $99/yr and is fully additive to the current pipeline.
