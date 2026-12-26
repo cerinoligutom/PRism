@@ -95,6 +95,8 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
 objc2-service-management = { version = "0.3", default-features = false, features = [
     "std",
     "SMAppService",
+    "objc2",
+    "objc2-foundation",
 ] }
 
 # The number on the taskbar icon, sent over the session bus. `default-rt` is

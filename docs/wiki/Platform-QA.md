@@ -67,7 +67,7 @@ The first part is the same on every platform and needs one platform only. The se
 - [ ] Open **Guide** at the foot of the sidebar. The numbers point at the parts of the sample row, in a wide and in a narrow window and in the compact density. Point at an explanation: its part gets an outline.
 - [ ] In the inbox, point at each part of a row that has no words: the dot, the state, the icons of what it asks of you, the bar, the faces, the checks and the changed lines. A tooltip says what it means, also when the pointer comes from outside the row and stops right on it. It opens above the icon, or below where there's no room, and stays inside the window. Move up from the label to the title: the tooltip closes, and a click opens the pull request. Then scroll the list with the pointer at rest: no tooltip opens, and only the row under the pointer is highlighted.
 - [ ] Choose **What the icons mean** above a list. Each icon looks the same as in the list, and **Open the guide** leads to the guide.
-- [ ] Open **Stats** for the first time with an account that has merged and reviewed pull requests. The page says how many past pull requests it has loaded, and the numbers fill up. Quit PRism in the middle and open the page again: it goes on where it stopped.
+- [ ] Open **Stats** for the first time with an account that has merged and reviewed pull requests. The page says how many past pull requests it has loaded, and the numbers fill up. Quit PRism in the middle (with Cmd+Q on macOS, or **Quit PRism** in the icon's menu) and open the page again: it goes on where it stopped.
 - [ ] Choose **7 days**, **30 days**, **3 months** and **12 months**. The numbers match a search on GitHub such as `is:pr is:merged author:@me merged:>2026-01-01`.
 - [ ] Turn the network off and open **Stats**. The numbers are still there, and PRism says they may be out of date.
 - [ ] Merge a pull request of yours on GitHub. It's counted after the next sync.
@@ -110,7 +110,7 @@ Tested on the latest two major macOS versions. Test both Apple Silicon and Intel
 ### Keychain
 
 - [ ] Sign in and approve the account. The keychain asks nothing, and the account is connected.
-- [ ] Quit PRism and start a build from source. The keychain asks, because macOS takes it for another app. Choose **Deny**. PRism says it doesn't have keychain access and doesn't crash.
+- [ ] Quit PRism with Cmd+Q and start a build from source. The keychain asks, because macOS takes it for another app. Choose **Deny**. PRism says it doesn't have keychain access and doesn't crash.
 - [ ] Open Keychain Access, delete the PRism entry for an account, and sync. PRism shows **Sign in again** for that account; signing in again with a new code resumes sync.
 - [ ] Lock the login keychain and sync. PRism says the keychain is unavailable; unlocking it and syncing resumes.
 
@@ -128,12 +128,12 @@ Tested on the latest two major macOS versions. Test both Apple Silicon and Intel
 ### Links `prism://`
 
 - [ ] With PRism running, open `prism://pr/<owner>/<repo>/<number>` in a browser. PRism focuses and opens that pull request.
-- [ ] Quit PRism, then open the same link. PRism starts and opens that pull request once the window is ready.
+- [ ] Quit PRism with Cmd+Q, then open the same link. PRism starts and opens that pull request once the window is ready.
 - [ ] Open a link to a pull request PRism doesn't have. It opens on GitHub in the default browser.
 
 ### Window size and position
 
-- [ ] Resize and move the window, quit PRism and open it again. It returns at the same size and position.
+- [ ] Move and resize the window, maximise it, close its window, and open PRism again from its icon or the Dock. It returns in the same place and size, and still maximised.
 - [ ] Try to shrink the window below 980 by 640 pixels. It doesn't get smaller.
 - [ ] Use the traffic-light buttons and full screen. They sit where macOS puts them, and green enters and leaves full screen cleanly.
 
@@ -147,6 +147,21 @@ Tested on the latest two major macOS versions. Test both Apple Silicon and Intel
 - [ ] On a Retina display, check icons, text and the accent colour. They render crisply at the system scale.
 - [ ] On an external display at 1x, check the same. There's no visible blur or layout change.
 - [ ] Drag the window between displays at different scales. The layout stays intact.
+
+### In the background
+
+- [ ] Under **Settings -> Inbox and notifications**, in **In the background**, turn **Icon in the menu bar** off and on. With it on, the icon appears in the menu bar and shows how many pull requests have something new; with it off, it disappears.
+- [ ] Look at the icon and its menu in light and dark mode. The number and the menu are readable in both.
+- [ ] Click the icon. The menu opens and lists the first 10 pull requests with a dot, the newest first, then the first 5 that wait for you without anything new, in the order of the inbox. Hidden sections are left out, and pull requests the inbox folds away come last.
+- [ ] Choose an entry in the menu. PRism opens that pull request at the place it's about. Choose **Sync now** and it syncs; with the network off, the menu says why PRism can't look for changes.
+- [ ] Close the window. PRism keeps running, looking for changes and sending notifications. Quit it with Cmd+Q, or with **Quit PRism** in the icon's menu.
+- [ ] Close the window while it's in full screen. It leaves full screen and closes; opening it again from the icon or the Dock shows it in the same place, out of full screen.
+- [ ] Turn **Open PRism when you log in** on with the icon shown, then log out and back in. PRism starts without its window, with its icon in the menu bar.
+- [ ] Turn **Icon in the menu bar** off, keep **Open PRism when you log in** on, and log out and back in. PRism starts without its window, and its icon in the Dock opens it.
+- [ ] Turn **Open PRism when you log in** off, then log out and back in. PRism doesn't start.
+- [ ] If macOS doesn't allow PRism yet, the login switch is off and **Open System Settings** is beside it. Choose it, turn PRism on under **General -> Login Items**, and come back to PRism; the switch is on and the button is gone.
+- [ ] Turn PRism off under **System Settings -> General -> Login Items**, then focus PRism's window. The switch is off.
+- [ ] With PRism starting at login, install an update with **Install and restart**, then log out and back in. The new version starts at login, without its window.
 
 ## Windows
 
@@ -180,12 +195,12 @@ Tested on Windows 10 and Windows 11. Requires the WebView2 runtime; install it i
 ### Links `prism://`
 
 - [ ] With PRism running, open `prism://pr/<owner>/<repo>/<number>` in a browser. The running copy focuses and opens that pull request.
-- [ ] Quit PRism, then open the same link. PRism starts and opens that pull request once the window is ready.
+- [ ] Quit PRism from the icon's menu, then open the same link. PRism starts and opens that pull request once the window is ready.
 - [ ] Open a link to a pull request PRism doesn't have. It opens on GitHub in the default browser.
 
 ### Window size and position
 
-- [ ] Resize and move the window, quit PRism and open it again. It returns at the same size and position.
+- [ ] Move and resize the window, maximise it, close its window, and open it again by clicking its icon. It returns in the same place and size, and still maximised.
 - [ ] Try to shrink the window below 980 by 640 pixels. It doesn't get smaller.
 - [ ] Minimise, maximise, close and snap the window with Win + arrows. They behave like native Windows controls and PRism keeps its layout.
 
@@ -199,6 +214,19 @@ Tested on Windows 10 and Windows 11. Requires the WebView2 runtime; install it i
 
 - [ ] At 1.5x and 2x display scaling, check icons, text and the accent colour. They render crisply.
 - [ ] Drag the window from a 1.5x laptop screen to a 1x external display and back. The scale adjusts without a crash or a lost layout.
+
+### In the background
+
+- [ ] Under **Settings -> Inbox and notifications**, in **In the background**, check **Icon next to the clock** and its menu in light and dark mode. The icon shows how many pull requests have something new, and the number is readable at each display scale.
+- [ ] Right-click the icon. The menu opens and lists the first 10 pull requests with a dot, the newest first, then the first 5 that wait for you without anything new, in the order of the inbox. Hidden sections are left out, and pull requests the inbox folds away come last.
+- [ ] Choose an entry in the menu. PRism opens that pull request at the place it's about. Choose **Sync now** and it syncs; with the network off, the menu says why PRism can't look for changes.
+- [ ] Click the icon. PRism opens its window.
+- [ ] Close the window with the icon shown. PRism keeps running, looking for changes and sending notifications, and it says once after the first closing that it keeps running. Close it again and the message doesn't appear again. Quit it with **Quit PRism** in the icon's menu.
+- [ ] Turn **Icon next to the clock** off. Closing the window now quits PRism, with no message about keeping running. Start PRism again; it has no icon, and closing it quits it again.
+- [ ] Turn **Open PRism when you log in** on with the icon shown, then sign out and back in. PRism starts without its window, with its icon next to the clock.
+- [ ] Turn **Icon next to the clock** off, keep **Open PRism when you log in** on, and sign out and back in. The login setting says **With its window, because its icon is turned off**; about 20 seconds after logging in, its window opens.
+- [ ] Turn PRism off in **Task Manager -> Startup apps**, then focus PRism's window. The switch is off. Turn it on there, focus PRism again, and the switch is on.
+- [ ] With PRism starting at login, install an update with **Install and restart**, then sign out and back in. The new version starts at login, without its window, or with its window while the icon is off.
 
 ## Linux
 
@@ -231,12 +259,12 @@ Tested on the latest Ubuntu LTS and one rolling distribution such as Arch or Fed
 ### Links `prism://`
 
 - [ ] With PRism running, open `prism://pr/<owner>/<repo>/<number>` in a browser. The running copy focuses and opens that pull request on X11 and on Wayland.
-- [ ] Quit PRism, then open the same link. PRism starts and opens that pull request once the window is ready.
+- [ ] Quit PRism from the icon's menu, then open the same link. PRism starts and opens that pull request once the window is ready.
 - [ ] Open a link to a pull request PRism doesn't have. It opens on GitHub in the default browser.
 
 ### Window size and position
 
-- [ ] Resize and move the window, quit PRism and open it again. It returns at the same size and position.
+- [ ] Move and resize the window, maximise it, close its window, and open it again from its icon or the launcher. It returns in the same place and size, and still maximised.
 - [ ] Try to shrink the window below 980 by 640 pixels. It doesn't get smaller.
 - [ ] Check the window controls and tiling shortcuts. Controls sit where GNOME or KDE expects them, and Super + arrows or Meta + arrows tile the window normally.
 
@@ -254,6 +282,20 @@ Tested on the latest Ubuntu LTS and one rolling distribution such as Arch or Fed
 - [ ] On a HiDPI display with fractional scaling (1.5x on Wayland), check icons, text and the accent colour. They render crisply.
 - [ ] Drag the window between displays at different scales. The layout stays intact.
 
+### In the background
+
+- [ ] Under **Settings -> Inbox and notifications**, in **In the background**, check **Icon in the top bar or panel** and its menu in light and dark mode on KDE, Xfce, Cinnamon and Ubuntu. On GNOME it only appears with an extension such as AppIndicator.
+- [ ] Right-click the icon. The menu opens and lists the first 10 pull requests with a dot, the newest first, then the first 5 that wait for you without anything new, in the order of the inbox. Hidden sections are left out, and pull requests the inbox folds away come last.
+- [ ] Choose an entry in the menu. PRism opens that pull request at the place it's about. Choose **Sync now** and it syncs; with the network off, the menu says why PRism can't look for changes.
+- [ ] Click the icon. PRism opens its window.
+- [ ] Close the window with the icon shown. PRism keeps running, looking for changes and sending notifications, and it says once after the first closing that it keeps running. Close it again and the message doesn't appear again. Quit it with **Quit PRism** in the icon's menu.
+- [ ] Turn **Icon in the top bar or panel** off. Closing the window now quits PRism, with no message about keeping running. Start PRism again; it has no icon, and closing it quits it again.
+- [ ] On GNOME without the extension, keep the icon switch on and close the window. PRism quits too, because the icon can't be seen.
+- [ ] Turn **Open PRism when you log in** on with the icon shown, then log out and back in. PRism starts without its window, with its icon in the top bar or panel.
+- [ ] Turn **Icon in the top bar or panel** off, keep **Open PRism when you log in** on, and log out and back in. The login setting says **With its window, because its icon is turned off**; about 20 seconds after logging in, its window opens.
+- [ ] Turn PRism off in the desktop's startup settings, such as GNOME's Startup Applications or KDE's Autostart, then focus PRism's window. The switch is off. Turn it on there, focus PRism again, and the switch is on. The switch is also off when **Hidden=true** or **X-GNOME-Autostart-enabled=false** is in `~/.config/autostart/PRism.desktop`.
+- [ ] With PRism starting at login, install an update with **Install and restart**, then log out and back in. The new version starts at login, without its window, or with its window while the icon is off.
+
 ## Updating from version 1
 
 Use a copy of a version 1 database, not the only copy of a real one. The database is `prism.sqlite` in the app data directory from [Getting Started](Getting-Started#your-data); version 2 creates `prism-v2.sqlite` beside it.
@@ -262,5 +304,5 @@ Use a copy of a version 1 database, not the only copy of a real one. The databas
 - [ ] Check the accounts and tracked repositories in **Settings -> Accounts** and **Settings -> Repositories**. They match version 1, and the accounts sync using the existing keychain entries, or show **Sign in again** if GitHub rejects an old token.
 - [ ] Check the settings that were carried over, such as notifications, archive period and update checks. They match version 1; a version 1 sync interval that was left at its default of five minutes becomes version 2's one minute, while a custom interval is kept.
 - [ ] Compare the original `prism.sqlite` with its copy. It is unchanged, and still there.
-- [ ] Quit PRism, change the copied `prism.sqlite` (for example add an account or track a repository), and start PRism again. Version 2 doesn't import it a second time; the accounts, settings and tracked repositories from the first import stay as they are.
+- [ ] Quit PRism (with Cmd+Q on macOS, or **Quit PRism** in the icon's menu on Windows and Linux), change the copied `prism.sqlite` (for example add an account or track a repository), and start PRism again. Version 2 doesn't import it a second time; the accounts, settings and tracked repositories from the first import stay as they are.
 - [ ] Check that everything else was fetched again. The inbox fills from GitHub, and what you'd seen, done or archived in version 1 isn't carried over.

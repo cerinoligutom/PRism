@@ -1,16 +1,16 @@
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 
+import PRismLogo from "@/components/ui/PRismLogo.vue";
 import {
   GUIDE_ASKS,
   GUIDE_ASK_BOXES,
   GUIDE_CHECKS,
   GUIDE_CHECKS_FOOT,
   GUIDE_CHECK_SKIPPED,
-  GUIDE_NEW_SEEN,
   GUIDE_NEW_SEEN_FOOT,
   GUIDE_OPENED_BOXES,
   GUIDE_PANE_STATS,
@@ -29,14 +29,26 @@ import {
   GUIDE_WORK_BOXES,
   GUIDE_WORK_STATS,
   guideAskEntry,
+  guideNewSeen,
   guideReviewerEntry,
 } from "@/lib/guide";
 import { sampleStandingRow } from "@/lib/guideSample";
+import type { OsName } from "@/lib/platform";
 import { SECTION_INFO, SECTION_ORDER } from "@/lib/sections";
 import type { AskKind, ReviewerProgress } from "@/api/types";
 import { standing } from "@/lib/signals";
 import { WORK_STATS } from "@/lib/workStats";
 import GuideView from "./GuideView.vue";
+
+const platformMock = vi.hoisted(() => ({ os: "macos" as OsName }));
+
+vi.mock("@/lib/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/platform")>();
+  return {
+    ...actual,
+    detectOs: () => platformMock.os,
+  };
+});
 
 function plain(text: string): string {
   return text.replaceAll("**", "");
@@ -46,7 +58,8 @@ function normalise(text: string): string {
   return text.replace(/\s+/g, " ");
 }
 
-async function setup() {
+async function setup(os: OsName = "macos") {
+  platformMock.os = os;
   const pinia = createPinia();
   setActivePinia(pinia);
   const router = createRouter({
@@ -126,7 +139,7 @@ describe("GuideView", () => {
       expect(page).toContain(part.name);
       expect(page).toContain(plain(part.text));
     }
-    for (const line of GUIDE_NEW_SEEN) {
+    for (const line of guideNewSeen(platformMock.os)) {
       expect(page).toContain(plain(line.text));
     }
     expect(page).toContain(GUIDE_NEW_SEEN_FOOT.text);
@@ -181,6 +194,25 @@ describe("GuideView", () => {
     expect(link.text()).toBe(GUIDE_NEW_SEEN_FOOT.link);
     wrapper.unmount();
   });
+
+  it.each<OsName>(["macos", "windows", "linux"])(
+    "shows the icon words, the logo and the count on %s",
+    async (os) => {
+      const { wrapper } = await setup(os);
+      const page = normalise(wrapper.text());
+      for (const line of guideNewSeen(os)) {
+        expect(page).toContain(plain(line.text));
+      }
+      const iconLine = wrapper
+        .findAll(".box__line")
+        .find((line) => line.text().includes("shows the same number"));
+      expect(iconLine).toBeDefined();
+      expect(iconLine?.find(".new-icon svg").exists()).toBe(true);
+      expect(iconLine?.get(".new-count").text()).toBe("4");
+      expect(wrapper.findAllComponents(PRismLogo)).toHaveLength(1);
+      wrapper.unmount();
+    },
+  );
 
   it("has the row sample with its explanations and makes it inert", async () => {
     const { wrapper } = await setup();

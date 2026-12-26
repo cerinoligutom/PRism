@@ -14,6 +14,7 @@ import PRismCheckSign from "@/components/ui/PRismCheckSign.vue";
 import PRismCount from "@/components/ui/PRismCount.vue";
 import PRismFace from "@/components/ui/PRismFace.vue";
 import PRismJumpBar from "@/components/ui/PRismJumpBar.vue";
+import PRismLogo from "@/components/ui/PRismLogo.vue";
 import PRismMeter from "@/components/ui/PRismMeter.vue";
 import PRismStanding from "@/components/ui/PRismStanding.vue";
 import PRismState from "@/components/ui/PRismState.vue";
@@ -26,7 +27,6 @@ import {
   GUIDE_CHECKS_FOOT,
   GUIDE_CHECK_ORDER,
   GUIDE_CHECK_SKIPPED,
-  GUIDE_NEW_SEEN,
   GUIDE_NEW_SEEN_FOOT,
   GUIDE_OPENED_BOXES,
   GUIDE_PANE_STATS,
@@ -52,6 +52,7 @@ import {
   GUIDE_WORK_BOXES,
   GUIDE_WORK_STATS,
   guideAskEntry,
+  guideNewSeen,
   guideReviewerEntry,
   type GuideSection,
 } from "@/lib/guide";
@@ -67,6 +68,7 @@ import {
   sampleYouFace,
 } from "@/lib/guideSample";
 import { pullRequestStats } from "@/lib/pullRequestStats";
+import { detectOs } from "@/lib/platform";
 import { NEEDS_YOU_SECTIONS, SECTION_INFO, SECTION_ORDER } from "@/lib/sections";
 import {
   approvalsCount,
@@ -89,6 +91,7 @@ interface CheckSample {
 
 const now = useNowSeconds();
 const scrollEl = ref<HTMLElement | null>(null);
+const newSeenLines = guideNewSeen(detectOs());
 
 const jumpLinks = computed(() =>
   GUIDE_SECTIONS.map((section: GuideSection) => ({
@@ -264,13 +267,17 @@ onMounted(() => {
           <template v-else-if="section.id === 'new-seen'">
             <GuideBox>
               <GuideLine
-                v-for="line in GUIDE_NEW_SEEN"
+                v-for="line in newSeenLines"
                 :key="line.id"
                 :short="line.short"
                 :text="line.text"
               >
                 <span v-if="line.id === 'new'" class="new-dot" />
                 <span v-else-if="line.id === 'number'" class="new-count">4</span>
+                <span v-else-if="line.id === 'icon'" class="new-icon">
+                  <PRismLogo class="new-icon__logo" />
+                  <span class="new-count">4</span>
+                </span>
                 <Eye v-else class="guide__eye" aria-hidden="true" />
               </GuideLine>
               <template #foot>
@@ -569,6 +576,22 @@ onMounted(() => {
   width: 16px;
   height: 16px;
   color: var(--text-faint);
+}
+
+.new-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.new-icon__logo {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+.new-icon .new-count {
+  margin-left: 0;
 }
 
 .guide__colours {

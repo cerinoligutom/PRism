@@ -25,9 +25,13 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - "Open all" is on every group: the sections of the inbox, the repositories of a list, a list without groups, and the archive. The new keys Shift+O and Shift+U do the same for the group you're in.
 - The window comes back where it was, and in the same size.
 - Versions to try early, such as 2.0.0-alpha.1. They offer the next one as an update, and then the release.
+- An icon in the menu bar, or next to the clock on Windows and in the top bar or panel on Linux, shows how many pull requests have something new and lists them in a menu.
+- PRism can open when you log in, in the background without its window. Turn it on in **Settings -> Inbox and notifications**, under **In the background**.
+- When an account is signed out, a notification says so, because nobody may be looking at the window.
 
 ### Changed
 
+- Closing the window doesn't quit PRism. It keeps looking for changes and sends notifications, and on Windows and Linux it says once, after the first closing, that it keeps running. Quit it with Cmd+Q on macOS, or **Quit PRism** in the icon's menu.
 - The page "How signals work" is now the guide. It goes through a row part by part, and explains every icon, label, colour, count and section. "What the icons mean" above each list has the short version.
 - An opened pull request starts with its state, its threads, reviewers and checks, and its stats: how long it's been open, the wait for the first review, how fast answers come, the oldest open thread, comments, reviews and people.
 - Looking at a pull request takes its dot away, but it stays in its section until it's dealt with. In version 1, opening it was enough to make a review request go away.
@@ -54,5 +58,6 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - One failed request doesn't show an error any more. PRism tries again after five seconds, and says what's wrong if that fails too.
 - On Linux, docks that support it show the number on the app icon.
 - With a contrast theme on Windows, the icons, the labels, the bars, the switches and the current page stay visible.
+- On Windows, the number on the taskbar icon was missing after a start.
 
 ### Security
