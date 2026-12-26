@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use prism_core::model::{AtLogin, CommandError};
-use tauri::State;
+use tauri::{Env, State};
 
 /// A trait, so that tests don't change what opens on anyone's computer. Each of
 /// these may take a moment.
@@ -19,7 +19,16 @@ pub trait LoginItem: Send + Sync {
 }
 
 /// The real one.
-pub struct SystemLoginItem;
+pub struct SystemLoginItem {
+    _env: Env,
+}
+
+impl SystemLoginItem {
+    /// `env` knows where PRism is, also when it runs from an AppImage.
+    pub fn new(env: Env) -> Self {
+        Self { _env: env }
+    }
+}
 
 impl LoginItem for SystemLoginItem {
     fn state(&self) -> Result<AtLogin, CommandError> {
@@ -68,9 +77,17 @@ async fn blocking<T: Send + 'static>(
     }
 }
 
+/// PRism is started with this at login on Windows and Linux. macOS says it in
+/// another way.
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+pub const IN_BACKGROUND: &str = "--background";
+
 /// Whether the system started PRism because the person logged in. On macOS this
 /// only knows the answer while Tauri's setup runs.
-#[expect(dead_code, reason = "a start in the background isn't there yet")]
+#[allow(dead_code, reason = "a start in the background isn't there yet")]
 pub fn started_prism() -> bool {
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    return std::env::args().any(|argument| argument == IN_BACKGROUND);
+    #[cfg(target_os = "macos")]
     false
 }

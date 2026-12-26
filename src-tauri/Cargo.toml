@@ -69,6 +69,7 @@ objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [
     "std",
     "NSAccessibilityProtocols",
+    "NSApplication",
     "NSButton",
     "NSControl",
     "NSMenu",
@@ -85,7 +86,9 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
     "NSAppleEventManager",
     "NSError",
     "NSNotification",
+    "NSObjCRuntime",
     "NSOperation",
+    "NSRunLoop",
     "NSString",
     "block2",
 ] }
@@ -102,6 +105,16 @@ objc2-service-management = { version = "0.3", default-features = false, features
 zbus = { version = "6", default-features = false, features = ["default-rt"] }
 crc32fast = "1.5"
 tempfile = "3"
+
+# What Tauri doesn't tell: whether a menu is open, and when the taskbar has a
+# button for the window.
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 # Windows and Linux open a `prism://` link by starting a second copy of PRism.
 # The single-instance plugin hands the link to the running one instead.

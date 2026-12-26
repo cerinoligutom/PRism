@@ -170,8 +170,10 @@ mod windows {
             draw_circle(&mut circle, ACCENT);
             draw_label(&mut label, &format_label(BADGE_MAX), WHITE);
             let outside = label
-                .chunks_exact(4)
-                .zip(circle.chunks_exact(4))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(circle.as_chunks::<4>().0)
                 .filter(|(glyph, disc)| glyph[3] != 0 && disc[3] == 0)
                 .count();
             assert_eq!(outside, 0);

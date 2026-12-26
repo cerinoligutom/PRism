@@ -160,7 +160,7 @@ fn set_up(
 
     app.manage(desktop);
     app.manage(updates);
-    app.manage(Arc::new(at_login::SystemLoginItem) as Arc<dyn at_login::LoginItem>);
+    app.manage(Arc::new(at_login::SystemLoginItem::new(app.env())) as Arc<dyn at_login::LoginItem>);
     app.manage(Arc::clone(&prism));
     window::spawn_show_deadline(handle, initial_show);
     tauri::async_runtime::spawn(async move { prism.start().await });
