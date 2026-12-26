@@ -294,7 +294,12 @@ impl Prism {
     /// Whether to tell the person now that closing the window doesn't end PRism.
     /// Says yes once, and never while notifications are off.
     pub async fn tell_it_keeps_running(&self) -> bool {
-        false
+        let board = Arc::clone(&self.board);
+        blocking("couldn't record that PRism keeps running", move || {
+            board.tell_it_keeps_running()
+        })
+        .await
+        .unwrap_or(false)
     }
 
     pub async fn list_accounts(&self) -> Result<Vec<Account>, AccountError> {

@@ -14,6 +14,7 @@ use crate::store::{Store, StoreError, Stored};
 
 mod notices;
 mod shortlist;
+mod wording;
 
 #[cfg(test)]
 mod tests;
@@ -174,9 +175,26 @@ impl Board {
     }
 
     pub fn save_settings(&self, settings: Settings) -> Result<Settings, StoreError> {
-        let saved = self.store.save_settings(settings)?;
+        let saved = {
+            let _guard = lock(&self.gate);
+            let stored = self.store.settings()?;
+            let mut settings = settings;
+            settings.told_it_keeps_running |= stored.told_it_keeps_running;
+            self.store.save_settings(settings)?
+        };
         self.publish()?;
         Ok(saved)
+    }
+
+    pub fn tell_it_keeps_running(&self) -> Result<bool, StoreError> {
+        let _guard = lock(&self.gate);
+        let mut settings = self.store.settings()?;
+        if settings.told_it_keeps_running || !settings.notifications {
+            return Ok(false);
+        }
+        settings.told_it_keeps_running = true;
+        self.store.save_settings(settings)?;
+        Ok(true)
     }
 
     fn accounts_without_a_completed_sync(&self) -> Result<HashSet<AccountId>, StoreError> {

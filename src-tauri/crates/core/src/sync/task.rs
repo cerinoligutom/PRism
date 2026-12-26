@@ -8,6 +8,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::model::{AccountId, Budget, Progress, Settings, SyncPhase, SyncProblem, Timestamp};
+use crate::outlet::Notice;
 use crate::sync::error::Failure;
 use crate::sync::pace::{self, Cause, Pacing};
 use crate::sync::round::{self, RoundContext, RoundOutcome, RoundProblem};
@@ -38,6 +39,7 @@ pub(crate) async fn run(
         jitter: 0,
         round_index: 0,
         problem_streak: 0,
+        signed_out_notified: false,
         current_problem: None,
         asked: false,
     };
@@ -59,6 +61,7 @@ struct AccountTask {
     jitter: i64,
     round_index: u64,
     problem_streak: u32,
+    signed_out_notified: bool,
     current_problem: Option<SyncProblem>,
     asked: bool,
 }
@@ -295,6 +298,7 @@ impl AccountTask {
             )
         };
         self.log_problem(new_problem);
+        self.notice_signed_out(outcome.complete, new_problem).await;
         let fallback = self.sync_seconds;
         self.sync_seconds = load_sync_seconds(&self.shared, fallback).await;
         if outcome.complete {
@@ -396,6 +400,36 @@ impl AccountTask {
             _ => {}
         }
         self.current_problem = new_problem;
+    }
+
+    async fn notice_signed_out(&mut self, complete: bool, problem: Option<SyncProblem>) {
+        if complete {
+            self.signed_out_notified = false;
+            return;
+        }
+        if problem != Some(SyncProblem::SignedOut) || self.signed_out_notified {
+            return;
+        }
+        let store = Arc::clone(&self.shared.store);
+        let account_id = self.account_id;
+        let login = match on_store(move || {
+            let settings = store.settings()?;
+            if !settings.notifications {
+                return Ok(None);
+            }
+            Ok(store.account(account_id)?.map(|account| account.login))
+        })
+        .await
+        {
+            Ok(Some(login)) => login,
+            _ => return,
+        };
+        self.shared.outlet.notify(&[Notice {
+            title: format!("{login} is signed out"),
+            body: "PRism can't look for changes in this account until you sign in again.".into(),
+            opens: None,
+        }]);
+        self.signed_out_notified = true;
     }
 
     fn now(&self) -> Timestamp {

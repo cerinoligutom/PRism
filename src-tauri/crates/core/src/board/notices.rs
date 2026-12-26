@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::wording;
 use crate::model::{
     AccountId, Ask, AskKind, Inbox, OpenPullRequest, PullRequestKey, Row, Settings, Timestamp,
 };
@@ -33,7 +34,7 @@ pub(crate) fn build(
     let rows: HashMap<&PullRequestKey, &Row> =
         inbox.rows.iter().map(|row| (&row.key, row)).collect();
     let groups = collect_groups(raised, as_seen, &rows, now);
-    let built: Vec<Notice> = groups.into_iter().filter_map(notice_for_group).collect();
+    let built: Vec<Notice> = groups.into_iter().map(notice_for_group).collect();
     if built.len() > SEPARATE_LIMIT {
         return vec![summary(&built)];
     }
@@ -62,6 +63,9 @@ fn collect_groups(
         else {
             continue;
         };
+        if ask.kind == AskKind::UnsubmittedReview {
+            continue;
+        }
         if now.saturating_sub(ask.at) > DAY {
             continue;
         }
@@ -80,19 +84,19 @@ fn collect_groups(
     groups
 }
 
-fn notice_for_group(group: Group) -> Option<Notice> {
-    let mut title = title(&group.first, &group.row.base_branch)?;
+fn notice_for_group(group: Group) -> Notice {
+    let mut title = wording::reason(&group.first, &group.row.base_branch);
     if group.more > 0 {
         title.push_str(&format!(", and {} more", group.more));
     }
-    Some(Notice {
+    Notice {
         title,
         body: body(&group.row, &group.first),
         opens: Some(OpenPullRequest {
             pull_request: group.pull_request,
             ask: Some(group.first.key),
         }),
-    })
+    }
 }
 
 fn summary(notices: &[Notice]) -> Notice {
@@ -119,97 +123,7 @@ fn body(row: &Row, ask: &Ask) -> String {
     };
     if let Some(detail) = detail {
         body.push('\n');
-        body.push_str(&truncate(&detail, EXCERPT_LIMIT));
+        body.push_str(&wording::truncate(&detail, EXCERPT_LIMIT));
     }
     body
-}
-
-fn title(ask: &Ask, base_branch: &str) -> Option<String> {
-    let who = || {
-        ask.person
-            .as_ref()
-            .map(|person| person.login.as_str())
-            .unwrap_or("Someone")
-    };
-    let title = match ask.kind {
-        AskKind::Mention => format!("{} mentioned you{}", who(), in_place(ask)),
-        AskKind::Reply => format!("{} replied{}", who(), in_place(ask)),
-        AskKind::Thread => match place(ask) {
-            Some(place) => format!("{} commented on {place}", who()),
-            None => format!("{} commented", who()),
-        },
-        AskKind::Comment | AskKind::FollowUp => format!("{} commented", who()),
-        AskKind::ReviewRequested => match &ask.person {
-            Some(person) => format!("{} asked you to review", person.login),
-            None => "You were asked to review".into(),
-        },
-        AskKind::ReviewAgain => match &ask.person {
-            Some(person) => format!("{} asked you to review again", person.login),
-            None => "You were asked to review again".into(),
-        },
-        AskKind::UnsubmittedReview => return None,
-        AskKind::TeamReview => {
-            let teams = if ask.names.is_empty() {
-                "your team".to_string()
-            } else {
-                join_names(&ask.names)
-            };
-            format!("{} asked {} to review", who(), teams)
-        }
-        AskKind::ChangesRequested => format!("{} requested changes", who()),
-        AskKind::ChecksFailed => {
-            if ask.count == 1 {
-                "1 check failed".into()
-            } else {
-                format!("{} checks failed", ask.count)
-            }
-        }
-        AskKind::Conflicts => format!("Conflicts with {base_branch}"),
-        AskKind::Behind => format!("Out of date with {base_branch}"),
-        AskKind::Blocked => "A branch rule blocks the merge".into(),
-        AskKind::Ready => {
-            if ask.names.is_empty() {
-                "Ready to merge".into()
-            } else {
-                format!("Approved by {}", join_names(&ask.names))
-            }
-        }
-    };
-    Some(title)
-}
-
-fn in_place(ask: &Ask) -> String {
-    match place(ask) {
-        Some(place) => format!(" in {place}"),
-        None => String::new(),
-    }
-}
-
-fn place(ask: &Ask) -> Option<String> {
-    let path = ask.path.as_deref()?;
-    let file = path.rsplit(['/', '\\']).next()?;
-    if file.is_empty() {
-        return None;
-    }
-    Some(match ask.line {
-        Some(line) => format!("{file}:{line}"),
-        None => file.to_string(),
-    })
-}
-
-fn join_names(names: &[String]) -> String {
-    match names {
-        [] => String::new(),
-        [one] => one.clone(),
-        [rest @ .., last] => format!("{} and {}", rest.join(", "), last),
-    }
-}
-
-fn truncate(text: &str, limit: usize) -> String {
-    if text.chars().count() <= limit {
-        text.to_string()
-    } else {
-        let cut: String = text.chars().take(limit.saturating_sub(1)).collect();
-        format!("{}…", cut.trim_end())
-    }
 }

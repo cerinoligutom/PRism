@@ -2,55 +2,8 @@ use std::collections::HashSet;
 
 use super::*;
 use crate::board::notices;
-use crate::model::{CheckCounts, Inbox, Lists, Row, Section, Status, ThreadCounts};
+use crate::model::{Inbox, Row};
 use crate::store::Raised;
-
-fn row(id: &str, title: &str, asks: Vec<Ask>) -> Row {
-    Row {
-        key: key(1, id),
-        owner: "acme".into(),
-        repo: "web".into(),
-        number: 482,
-        url: "https://github.com/acme/web/pull/482".into(),
-        title: title.into(),
-        author: None,
-        is_yours: false,
-        section: Some(Section::NeedsReview),
-        asks,
-        is_new: true,
-        waiting: Vec::new(),
-        state: State::Open,
-        status: Status::InReview,
-        status_since: 0,
-        lists: Lists::default(),
-        reviewers: Vec::new(),
-        threads: ThreadCounts::default(),
-        checks: CheckCounts {
-            state: crate::model::CheckState::None,
-            total: 0,
-            passed: 0,
-            failed: 0,
-            running: 0,
-        },
-        has_conflicts: false,
-        auto_merge: false,
-        queue: None,
-        stack: None,
-        labels: Vec::new(),
-        assignees: Vec::new(),
-        base_branch: "main".into(),
-        head_branch: "branch".into(),
-        additions: 0,
-        deletions: 0,
-        changed_files: 0,
-        comments: 0,
-        opened_at: 0,
-        updated_at: 0,
-        closed_at: None,
-        archived_at: None,
-        is_duplicate: false,
-    }
-}
 
 fn one(ask: Ask, title: &str) -> Vec<Notice> {
     one_with_row(row("PR_1", title, vec![ask.clone()]), ask)
@@ -458,4 +411,10 @@ fn a_cut_excerpt_trims_trailing_whitespace_and_ends_with_an_ellipsis() {
     let notices = one(ask, "Title");
     let excerpt = notices[0].body.split('\n').nth(1).unwrap();
     assert_eq!(excerpt, format!("{}…", "x".repeat(138)));
+}
+
+#[test]
+fn an_unsubmitted_review_does_not_notify() {
+    let ask = ask("a", AskKind::UnsubmittedReview);
+    assert!(one(ask, "Title").is_empty());
 }

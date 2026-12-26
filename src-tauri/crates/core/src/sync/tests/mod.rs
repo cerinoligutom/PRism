@@ -20,6 +20,7 @@ mod plan;
 mod problems;
 mod round;
 mod round_failures;
+mod signed_out;
 mod tasks;
 
 pub(crate) use fake::{Call, Fake, Fault, Step};
