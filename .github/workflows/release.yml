@@ -119,6 +119,8 @@ jobs:
             rust-targets: ''
             tauri-args: ''
     runs-on: ${{ matrix.runner }}
+    # Nothing is cached here. GitHub keeps what's saved on a tag for that tag
+    # alone, so the next release couldn't use it.
     steps:
       - uses: actions/checkout@v7
 
@@ -148,21 +150,11 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '26'
-          cache: 'pnpm'
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.rust-targets }}
-
-      - name: Cache cargo registry + target dir
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri -> target
-          # Per-leg cache key so the four legs don't thrash a shared entry
-          # (different target triples produce different artefacts). The
-          # target is part of it because both macOS legs use one runner type.
-          shared-key: release-${{ matrix.runner }}-${{ matrix.rust-targets }}
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
