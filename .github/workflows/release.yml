@@ -12,8 +12,10 @@ run-name: Release ${{ github.ref_name }}
 #
 # Every update is signed with PRism's own key (TAURI_SIGNING_PRIVATE_KEY and its
 # password), and an installed PRism takes no other. That's separate from the
-# signatures macOS and Windows look for. PRism has none of those, so both warn
-# at the first start; the README says how to get past that.
+# signatures macOS and Windows look for. For macOS, PRism is signed with a
+# certificate from Apple and checked by Apple, with the secrets that start with
+# APPLE_. Windows gets no signature and warns at the first start; the README says
+# how to get past that.
 
 on:
   workflow_dispatch:
@@ -119,9 +121,35 @@ jobs:
             rust-targets: ''
             tauri-args: ''
     runs-on: ${{ matrix.runner }}
+    # Apple's check mostly takes minutes, but Tauri would wait for hours.
+    timeout-minutes: 60
     # Nothing is cached here. GitHub keeps what's saved on a tag for that tag
     # alone, so the next release couldn't use it.
     steps:
+      - name: Get Apple's certificate and key ready
+        # Before the build, which takes long. Without the key, Tauri leaves out
+        # Apple's check and only mentions it in the log.
+        if: runner.os == 'macOS'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          missing=""
+          for name in APPLE_CERTIFICATE APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER; do
+            if [ -z "${!name}" ]; then missing="${missing} ${name}"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::These secrets are missing:${missing}. docs/wiki/Releasing.md says how to make them."
+            exit 1
+          fi
+          if ! base64 --decode <<< "$APPLE_CERTIFICATE" | openssl x509 -noout -checkend 0; then
+            echo "::error::Apple's certificate has expired, or APPLE_CERTIFICATE holds something else. docs/wiki/Releasing.md says how to make a new one."
+            exit 1
+          fi
+          printf '%s\n' "$APPLE_API_KEY" > "${RUNNER_TEMP}/apple-api-key.p8"
+
       - uses: actions/checkout@v7
 
       - name: Install Tauri Linux build deps
@@ -163,10 +191,18 @@ jobs:
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # The Tauri updater key signs every installer. These are the only
-          # two release secrets; missing them fails the build.
+          # The Tauri updater key signs every installer. Missing it fails the build.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # On macOS, Tauri signs the app and the disk image with these, has Apple
+          # check the app, and attaches Apple's answer to it. The certificate and
+          # its key are in one PEM file, which has no password.
+          APPLE_SIGNING_IDENTITY: Developer ID Application
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ''
+          APPLE_API_KEY_PATH: ${{ runner.temp }}/apple-api-key.p8
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           # Without this, Tauri leaves out the background and the places of the
           # icons in the disk image whenever it runs in CI.
           TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
@@ -175,6 +211,12 @@ jobs:
           args: ${{ matrix.tauri-args }}
           # update-lists.yml writes the lists of updates, when the release is published.
           uploadUpdaterJson: 'false'
+
+      - name: Apple's answer is attached
+        # Tauri goes on when that fails. The disk image and the update are made
+        # from this app.
+        if: runner.os == 'macOS'
+        run: xcrun stapler validate "src-tauri/target/${{ matrix.rust-targets }}/release/bundle/macos/PRism.app"
 
   check:
     name: Check the updates
