@@ -107,6 +107,8 @@ On Linux the icon needs a desktop that shows one. KDE, Xfce, Cinnamon and Ubuntu
 
 `prism://pr/<owner>/<repo>/<number>` opens a pull request in PRism. If PRism doesn't have it, the link opens on GitHub.
 
+Notifications on Windows carry a link of their own, `prism://open`, with the account, the pull request and what it asks of you. Windows tells PRism about a click only while the notification is on the screen. The link also works in the notification centre, and it starts PRism when it was quit.
+
 ## From version 1
 
 Version 2 has its own database file. On the first start it copies the accounts, settings and tracked repositories from version 1, and leaves that file as it was. Everything else is fetched again.

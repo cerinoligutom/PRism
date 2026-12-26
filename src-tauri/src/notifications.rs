@@ -1,13 +1,24 @@
 //! Desktop notifications and the `OpenPullRequest` a click hands back.
 
+#[cfg(not(target_os = "windows"))]
 use prism_core::model::OpenPullRequest;
 use prism_core::outlet::Notice;
+#[cfg(not(target_os = "windows"))]
 use tauri::{AppHandle, Runtime};
+#[cfg(not(target_os = "windows"))]
 use tauri_plugin_notification::{ActionPerformed, NotificationExt};
 
+#[cfg(target_os = "windows")]
+mod windows;
+
+#[cfg(target_os = "windows")]
+pub use windows::Notifications;
+
 /// Where a notification keeps the pull request it opens.
+#[cfg(not(target_os = "windows"))]
 pub(crate) const OPENS_KEY: &str = "opens";
 
+#[cfg(not(target_os = "windows"))]
 const TAP_ACTION: &str = "tap";
 
 /// Anything that can show a notice. Production shows a system notification;
@@ -17,6 +28,7 @@ pub trait Notifier: Send + Sync {
 }
 
 /// What a click on a notification asks PRism to do.
+#[cfg(not(target_os = "windows"))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Click {
     /// The action wasn't a click on the notification itself.
@@ -27,6 +39,7 @@ pub enum Click {
     Open(OpenPullRequest),
 }
 
+#[cfg(not(target_os = "windows"))]
 pub fn click(performed: &ActionPerformed) -> Click {
     if performed.action_id() != TAP_ACTION {
         return Click::Ignore;
@@ -46,10 +59,12 @@ pub fn click(performed: &ActionPerformed) -> Click {
     }
 }
 
+#[cfg(not(target_os = "windows"))]
 pub struct Notifications<R: Runtime> {
     app: AppHandle<R>,
 }
 
+#[cfg(not(target_os = "windows"))]
 impl<R: Runtime> Notifications<R> {
     pub fn new(app: AppHandle<R>) -> Self {
         Self { app }
@@ -71,6 +86,7 @@ impl<R: Runtime> Notifications<R> {
     }
 }
 
+#[cfg(not(target_os = "windows"))]
 impl<R: Runtime> Notifier for Notifications<R> {
     fn show(&self, notice: &Notice) {
         let mut builder = self
@@ -88,7 +104,7 @@ impl<R: Runtime> Notifier for Notifications<R> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_os = "windows")))]
 mod tests {
     use serde_json::json;
 

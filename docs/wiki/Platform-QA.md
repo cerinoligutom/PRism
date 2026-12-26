@@ -184,7 +184,7 @@ Tested on Windows 10 and Windows 11. Requires the WebView2 runtime; install it i
 
 - [ ] Trigger an event with notifications allowed. The notification appears in the Action Center without a permission prompt.
 - [ ] Turn Focus Assist on and trigger an event. The notification honours it, and PRism keeps the dot and the number on the app icon.
-- [ ] Choose a notification while it's on screen. PRism focuses and opens the pull request at the right place.
+- [ ] Choose a notification while it's on screen, and another one in the notification centre. PRism focuses and opens the pull request at the right place. Quit PRism and choose one that's still there. PRism starts and opens it.
 
 ### Number on the app icon
 
