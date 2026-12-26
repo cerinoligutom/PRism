@@ -79,6 +79,10 @@ export const backend: Backend = {
   loadHistory: (since) => call((b) => b.loadHistory(since)),
   getHistoryStatus: () => call((b) => b.getHistoryStatus()),
 
+  getAtLogin: () => call((b) => b.getAtLogin()),
+  setAtLogin: (on) => call((b) => b.setAtLogin(on)),
+  openLoginSettings: () => call((b) => b.openLoginSettings()),
+
   getAppInfo: () => call((b) => b.getAppInfo()),
   checkForUpdate: () => call((b) => b.checkForUpdate()),
   installUpdate: () => call((b) => b.installUpdate()),

@@ -99,6 +99,7 @@ fn types() -> String {
         Budget,
         AppInfo,
         Update,
+        AtLogin,
         OpenPullRequest,
         CommandError,
     );

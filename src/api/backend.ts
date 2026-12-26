@@ -10,6 +10,7 @@ import type {
   Account,
   ActivityItem,
   AppInfo,
+  AtLogin,
   HistoryStatus,
   Inbox,
   OpenPullRequest,
@@ -95,6 +96,13 @@ export interface Backend {
   loadHistory(since: number): Promise<void>;
   /** One for each account. */
   getHistoryStatus(): Promise<HistoryStatus[]>;
+
+  /** Whether PRism opens when the person logs in. The system keeps this setting. */
+  getAtLogin(): Promise<AtLogin>;
+  /** Answers with what the system made of it. */
+  setAtLogin(on: boolean): Promise<AtLogin>;
+  /** Opens the page of the system's settings where a blocked PRism is allowed. */
+  openLoginSettings(): Promise<void>;
 
   getAppInfo(): Promise<AppInfo>;
   checkForUpdate(): Promise<Update | null>;

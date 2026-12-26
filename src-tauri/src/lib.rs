@@ -1,10 +1,14 @@
 //! The desktop app: the window, the commands it can call, notifications, the
-//! number on the app icon, and updates. What to show is decided in `prism-core`.
+//! number on the app icon, the icon in the menu bar, and updates. What to show is
+//! decided in `prism-core`.
 
 macro_rules! all_commands {
     () => {
         tauri::generate_handler![
             $crate::app_info::get_app_info,
+            $crate::at_login::get_at_login,
+            $crate::at_login::set_at_login,
+            $crate::at_login::open_login_settings,
             $crate::desktop::page_ready,
             $crate::updates::check_for_update,
             $crate::updates::install_update,
@@ -43,6 +47,7 @@ macro_rules! all_commands {
 }
 
 mod app_info;
+mod at_login;
 mod badge;
 mod commands;
 mod desktop;
@@ -55,6 +60,7 @@ mod relaunch;
 #[cfg(target_os = "linux")]
 mod rpm;
 mod startup;
+mod tray;
 mod updates;
 mod window;
 
@@ -113,9 +119,11 @@ fn set_up(
     let handle = app.handle().clone();
     let notifications = Arc::new(notifications::Notifications::new(handle.clone()));
     let notifier: Arc<dyn notifications::Notifier> = notifications.clone();
+    let tray = Arc::new(tray::SystemTray::new(handle.clone()));
     let desktop = Arc::new(desktop::Desktop::new(
         handle.clone(),
         notifier,
+        tray.clone(),
         Arc::clone(&initial_show),
     ));
     let updates = Arc::new(updates::Updates::new(handle.clone()));
@@ -146,11 +154,13 @@ fn set_up(
         let prism = Arc::clone(&prism);
         move || prism.window_focused()
     });
+    tray.listen(chosen(&handle, Arc::clone(&desktop), Arc::clone(&prism)));
     start_links(&handle, Arc::clone(&desktop), Arc::clone(&prism));
     start_updates(Arc::clone(&updates), Arc::clone(&prism));
 
     app.manage(desktop);
     app.manage(updates);
+    app.manage(Arc::new(at_login::SystemLoginItem) as Arc<dyn at_login::LoginItem>);
     app.manage(Arc::clone(&prism));
     window::spawn_show_deadline(handle, initial_show);
     tauri::async_runtime::spawn(async move { prism.start().await });
@@ -182,6 +192,23 @@ fn is_first_start_of_an_update(prism: &Prism) -> bool {
         .ok()
         .and_then(|settings| settings.last_seen_version)
         .is_some_and(|version| version != env!("CARGO_PKG_VERSION"))
+}
+
+/// What happens when someone chooses something from the icon in the menu bar.
+fn chosen(
+    handle: &tauri::AppHandle<tauri::Wry>,
+    desktop: Arc<desktop::Desktop<tauri::Wry>>,
+    prism: Arc<Prism>,
+) -> impl Fn(tray::Choice) + Send + Sync + 'static {
+    let handle = handle.clone();
+    move |choice| match choice {
+        tray::Choice::Open(request) => desktop.open(request),
+        tray::Choice::SyncNow => {
+            let prism = Arc::clone(&prism);
+            tauri::async_runtime::spawn(async move { prism.sync_now().await });
+        }
+        tray::Choice::Quit => handle.exit(0),
+    }
 }
 
 fn start_links(

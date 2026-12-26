@@ -13,6 +13,7 @@ use crate::outlet::Outlet;
 use crate::store::{Store, StoreError, Stored};
 
 mod notices;
+mod shortlist;
 
 #[cfg(test)]
 mod tests;
@@ -60,6 +61,7 @@ impl Board {
             inbox = derive_inbox(&self.store, &settings, revision)?;
         }
         let notices = notices::build(&inbox, &raised, &settings, &as_seen, now);
+        let shortlist = shortlist::build(&inbox, &settings, now);
         let new_count = inbox.new_count;
         let inbox = Arc::new(inbox);
         {
@@ -67,7 +69,8 @@ impl Board {
             published.revision = revision;
             published.inbox = Arc::clone(&inbox);
         }
-        self.outlet.inbox_changed(revision, new_count);
+        self.outlet
+            .inbox_changed(revision, new_count, shortlist.as_ref());
         if !notices.is_empty() {
             self.outlet.notify(&notices);
         }

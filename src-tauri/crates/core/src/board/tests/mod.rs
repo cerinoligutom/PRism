@@ -7,7 +7,7 @@ use crate::model::{
     Account, AccountId, Ask, AskKind, Bodies, Comment, Fetched, HistoryStatus, Person, PullRequest,
     PullRequestKey, Settings, State, SyncStatus, Timestamp,
 };
-use crate::outlet::{Notice, Outlet};
+use crate::outlet::{Notice, Outlet, Shortlist};
 use crate::store::{NewAccount, Store};
 use crate::testing::{YOU, comment, person, pull_request, thread};
 
@@ -29,7 +29,7 @@ pub(super) struct RecordingOutlet {
 }
 
 impl Outlet for RecordingOutlet {
-    fn inbox_changed(&self, revision: i64, new_count: i64) {
+    fn inbox_changed(&self, revision: i64, new_count: i64, _shortlist: Option<&Shortlist>) {
         self.events.lock().unwrap().push(Event::InboxChanged {
             revision,
             new_count,

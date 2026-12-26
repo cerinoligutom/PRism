@@ -266,7 +266,8 @@ mod tests {
     use prism_core::auth::keychain::MockKeychain;
     use prism_core::auth::oauth::OAuthClient;
     use prism_core::clock::system_clock;
-    use prism_core::outlet::{Notice, Outlet};
+    use prism_core::model::AtLogin;
+    use prism_core::outlet::{Notice, Outlet, Shortlist};
     use prism_core::prism::{GitHubAddresses, Parts, Prism};
     use serde_json::{Map, Value, json};
     use tauri::Url;
@@ -278,15 +279,17 @@ mod tests {
     use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
     use super::*;
+    use crate::at_login::LoginItem;
     use crate::desktop::Desktop;
     use crate::notifications::Notifier;
+    use crate::tray::NoTray;
     use crate::updates::{CheckFuture, InstallFuture, UpdateService, Updates};
     use crate::window::InitialShow;
 
     struct QuietOutlet;
 
     impl Outlet for QuietOutlet {
-        fn inbox_changed(&self, _revision: i64, _new_count: i64) {}
+        fn inbox_changed(&self, _revision: i64, _new_count: i64, _shortlist: Option<&Shortlist>) {}
         fn sync_changed(&self, _statuses: &[SyncStatus]) {}
         fn history_changed(&self, _statuses: &[HistoryStatus]) {}
         fn notify(&self, _notices: &[Notice]) {}
@@ -296,6 +299,22 @@ mod tests {
 
     impl Notifier for QuietNotifier {
         fn show(&self, _notice: &Notice) {}
+    }
+
+    struct QuietLoginItem;
+
+    impl LoginItem for QuietLoginItem {
+        fn state(&self) -> Result<AtLogin, CommandError> {
+            Ok(AtLogin::Off)
+        }
+
+        fn set(&self, _on: bool) -> Result<AtLogin, CommandError> {
+            Ok(AtLogin::Off)
+        }
+
+        fn open_settings(&self) -> Result<(), CommandError> {
+            Ok(())
+        }
     }
 
     struct QuietUpdates;
@@ -390,6 +409,7 @@ mod tests {
             "theme" => json!("dark"),
             "span" => json!({"previous_from": 0, "edges": [86_400, 172_800]}),
             "since" => json!(0),
+            "on" => json!(true),
             other => panic!("the test needs a value for the new argument {other}"),
         }
     }
@@ -442,6 +462,7 @@ mod tests {
         let desktop = Arc::new(Desktop::new(
             app.handle().clone(),
             Arc::new(QuietNotifier),
+            Arc::new(NoTray),
             Arc::new(InitialShow::new()),
         ));
         let updates = Arc::new(Updates::with_service(
@@ -451,10 +472,11 @@ mod tests {
         app.manage(Arc::clone(&prism));
         app.manage(desktop);
         app.manage(updates);
+        app.manage(Arc::new(QuietLoginItem) as Arc<dyn LoginItem>);
 
         let source = include_str!("../../src/api/tauri.ts");
         let calls = invokes(source);
-        assert_eq!(calls.len(), 34, "every invoke in tauri.ts is read");
+        assert_eq!(calls.len(), 37, "every invoke in tauri.ts is read");
         // Without an account they mean all of them.
         let for_every_account = ["mark_all_seen", "get_work_stats"];
         for (command, args) in &calls {

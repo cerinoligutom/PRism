@@ -1,6 +1,7 @@
 import type {
   Account,
   AskKind,
+  AtLogin,
   PullRequestKey,
   Repository,
   Row,
@@ -63,6 +64,7 @@ export interface DemoState {
   rows: Row[];
   archived: Row[];
   settings: Settings;
+  atLogin: AtLogin;
   statuses: SyncStatus[];
   unseen: Set<string>;
   seen: Set<string>;
@@ -108,6 +110,8 @@ export function defaultSettings(): Settings {
     archive_after_days: 30,
     sync_seconds: 60,
     check_for_updates: false,
+    tray_icon: true,
+    told_it_keeps_running: false,
     last_seen_version: null,
   };
 }
@@ -536,6 +540,7 @@ function buildState(scenario: ScenarioName, now: number): DemoState {
     rows,
     archived,
     settings: defaultSettings(),
+    atLogin: "off",
     statuses,
     unseen: new Set(),
     seen: new Set(),

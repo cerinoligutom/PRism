@@ -1,17 +1,18 @@
-//! The window-side [`Outlet`]: events for the page, notifications and the
-//! app-icon badge, focus tracking, and the slot that holds an open request
-//! until the page is listening.
+//! The window-side [`Outlet`]: events for the page, notifications, the number on
+//! the app icon and the icon in the menu bar, focus tracking, and the slot that
+//! holds an open request until the page is listening.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use prism_core::model::{HistoryStatus, OpenPullRequest, SyncStatus};
-use prism_core::outlet::{Notice, Outlet};
+use prism_core::outlet::{Notice, Outlet, Shortlist};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Runtime, State};
 
 use crate::badge;
 use crate::notifications::Notifier;
+use crate::tray::Tray;
 use crate::window;
 use crate::window::InitialShow;
 
@@ -38,6 +39,7 @@ pub struct Desktop<R: Runtime> {
     focused: AtomicBool,
     open: Mutex<OpenSlot>,
     notifier: Arc<dyn Notifier>,
+    tray: Arc<dyn Tray>,
     initial_show: Arc<InitialShow>,
     on_focus: OnceLock<FocusCallback>,
 }
@@ -46,6 +48,7 @@ impl<R: Runtime> Desktop<R> {
     pub fn new(
         app: AppHandle<R>,
         notifier: Arc<dyn Notifier>,
+        tray: Arc<dyn Tray>,
         initial_show: Arc<InitialShow>,
     ) -> Self {
         Self {
@@ -53,6 +56,7 @@ impl<R: Runtime> Desktop<R> {
             focused: AtomicBool::new(false),
             open: Mutex::new(OpenSlot::default()),
             notifier,
+            tray,
             initial_show,
             on_focus: OnceLock::new(),
         }
@@ -124,13 +128,15 @@ impl<R: Runtime> Desktop<R> {
 }
 
 impl<R: Runtime> Outlet for Desktop<R> {
-    fn inbox_changed(&self, revision: i64, new_count: i64) {
+    fn inbox_changed(&self, revision: i64, new_count: i64, shortlist: Option<&Shortlist>) {
         self.emit(INBOX_CHANGED, InboxChanged { revision });
         badge::update_badge(&self.app, new_count);
+        self.tray.show_list(shortlist);
     }
 
     fn sync_changed(&self, statuses: &[SyncStatus]) {
         self.emit(SYNC_CHANGED, statuses);
+        self.tray.show_problems(statuses);
     }
 
     fn history_changed(&self, statuses: &[HistoryStatus]) {
@@ -178,6 +184,26 @@ mod tests {
         }
     }
 
+    #[derive(Default)]
+    struct RecordingTray {
+        lists: Mutex<Vec<Option<Shortlist>>>,
+        problems: Mutex<Vec<Vec<SyncStatus>>>,
+    }
+
+    impl Tray for RecordingTray {
+        fn show_list(&self, shortlist: Option<&Shortlist>) {
+            self.lists.lock().unwrap().push(shortlist.cloned());
+        }
+
+        fn show_problems(&self, statuses: &[SyncStatus]) {
+            self.problems.lock().unwrap().push(statuses.to_vec());
+        }
+
+        fn is_visible(&self) -> bool {
+            true
+        }
+    }
+
     fn request(id: &str) -> OpenPullRequest {
         OpenPullRequest {
             pull_request: PullRequestKey {
@@ -206,6 +232,7 @@ mod tests {
         Desktop::new(
             app.clone(),
             Arc::new(RecordingNotifier::default()),
+            Arc::new(RecordingTray::default()),
             Arc::new(InitialShow::new()),
         )
     }
@@ -216,12 +243,34 @@ mod tests {
         let desktop = desktop(app.handle());
         let events = capture(app.handle(), INBOX_CHANGED);
 
-        desktop.inbox_changed(7, 3);
+        desktop.inbox_changed(7, 3, None);
 
         assert_eq!(
             *events.lock().unwrap(),
             vec![serde_json::json!({ "revision": 7 })]
         );
+    }
+
+    #[test]
+    fn the_icon_in_the_menu_bar_gets_the_list_and_the_problems() {
+        let app = mock_app();
+        let tray = Arc::new(RecordingTray::default());
+        let desktop = Desktop::new(
+            app.handle().clone(),
+            Arc::new(RecordingNotifier::default()),
+            tray.clone(),
+            Arc::new(InitialShow::new()),
+        );
+
+        desktop.inbox_changed(1, 0, Some(&Shortlist::default()));
+        desktop.inbox_changed(2, 0, None);
+        desktop.sync_changed(&[]);
+
+        assert_eq!(
+            *tray.lists.lock().unwrap(),
+            vec![Some(Shortlist::default()), None]
+        );
+        assert_eq!(*tray.problems.lock().unwrap(), vec![Vec::new()]);
     }
 
     #[test]
@@ -319,6 +368,7 @@ mod tests {
         let desktop = Desktop::new(
             app.handle().clone(),
             Arc::new(RecordingNotifier::default()),
+            Arc::new(RecordingTray::default()),
             Arc::clone(&show),
         );
         let events = capture(app.handle(), OPEN_PULL_REQUEST);
@@ -404,6 +454,7 @@ mod tests {
         let desktop = Desktop::new(
             app.handle().clone(),
             notifier.clone(),
+            Arc::new(RecordingTray::default()),
             Arc::new(InitialShow::new()),
         );
 

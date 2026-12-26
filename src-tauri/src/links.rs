@@ -257,6 +257,7 @@ mod tests {
     use super::*;
     use crate::desktop::OPEN_PULL_REQUEST;
     use crate::notifications::Notifier;
+    use crate::tray::NoTray;
     use crate::window::InitialShow;
 
     struct NoopNotifier;
@@ -471,6 +472,7 @@ mod tests {
         let desktop = Arc::new(Desktop::<MockRuntime>::new(
             app.handle().clone(),
             Arc::new(NoopNotifier),
+            Arc::new(NoTray),
             Arc::new(InitialShow::new()),
         ));
         assert_eq!(desktop.page_ready(), None);

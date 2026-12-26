@@ -13,7 +13,7 @@ use prism_core::model::{
     SyncPhase, SyncProblem, SyncStatus, WorkItem, WorkNumbers, WorkPart, WorkPerson,
     WorkRepository, WorkSpan,
 };
-use prism_core::outlet::{Notice, Outlet};
+use prism_core::outlet::{Notice, Outlet, Shortlist};
 use prism_core::prism::{GitHubAddresses, Parts, Prism};
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -44,7 +44,7 @@ struct Recorder {
 }
 
 impl Outlet for Recorder {
-    fn inbox_changed(&self, revision: i64, new_count: i64) {
+    fn inbox_changed(&self, revision: i64, new_count: i64, _shortlist: Option<&Shortlist>) {
         self.inbox.lock().unwrap().push((revision, new_count));
     }
 

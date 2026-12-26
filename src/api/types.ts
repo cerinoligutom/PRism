@@ -537,7 +537,17 @@ recent_days: number, signals: Signals,
 /**
  * Show a desktop notification for everything in `signals`.
  */
-notifications: boolean, views: Array<View>, 
+notifications: boolean, 
+/**
+ * Show PRism's icon in the menu bar, or in the notification area on Windows
+ * and Linux.
+ */
+tray_icon: boolean, 
+/**
+ * Windows and Linux: the person was told that closing the window doesn't
+ * end PRism.
+ */
+told_it_keeps_running: boolean, views: Array<View>, 
 /**
  * Closed and merged pull requests go to the archive after this many days
  * without an update. 0 turns that off.
@@ -632,8 +642,13 @@ export type Update = { version: string,
 notes: string | null, };
 
 /**
- * Sent to the window when someone clicks a notification or follows a
- * `prism://` link.
+ * Whether the system opens PRism when the person logs in.
+ */
+export type AtLogin = "off" | "on" | "blocked";
+
+/**
+ * Sent to the window when someone clicks a notification, picks a pull request
+ * from the icon in the menu bar, or follows a `prism://` link.
  */
 export type OpenPullRequest = { pull_request: PullRequestKey, 
 /**
