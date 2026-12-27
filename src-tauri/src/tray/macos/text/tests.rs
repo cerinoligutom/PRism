@@ -226,6 +226,29 @@ fn short_tooltip_and_label_use_the_tip_or_the_end() {
 }
 
 #[test]
+fn a_shortened_end_is_not_said_again() {
+    for (end, tip) in [
+        (
+            "a-repository-with-a… #902",
+            "ada asked you to review · acme/a-repository-with-a-long-name #902",
+        ),
+        (
+            "a-person-with-a-ver…",
+            "a-person-with-a-very-long-name asked you to review · acme/web #900",
+        ),
+    ] {
+        let detail = Detail::Short {
+            end: Some(end.to_string()),
+            tip: Some(tip.to_string()),
+        };
+        assert_eq!(
+            entry("Fix the cache", false, &detail).label,
+            format!("Fix the cache, {}", tip.replace(" · ", ", "))
+        );
+    }
+}
+
+#[test]
 fn full_short_row_has_two_lines_and_no_tooltip() {
     let title = "Fix the cache";
     let reason = "ada asked you to review";

@@ -93,8 +93,13 @@ fn label(title: &str, dot: bool, detail: &Detail) -> String {
         Detail::Short { end, tip } => {
             let tip = tip.as_deref().unwrap_or_default();
             parts.push(tip.replace(SEPARATOR, ", "));
-            // The tip has the place and the person already, but not the age.
-            parts.extend(end.clone().filter(|end| !tip.contains(end.as_str())));
+            // The tip has the place and the person already, and whole, but not
+            // the age.
+            let is_said = |end: &str| {
+                let start = end.split(ELLIPSIS).next().unwrap_or(end);
+                tip.contains(start)
+            };
+            parts.extend(end.clone().filter(|end| !is_said(end)));
         }
         Detail::Full { reason, place } => {
             parts.push(reason.clone());
