@@ -5,11 +5,11 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use ksni::blocking::TrayMethods;
-use ksni::menu::{StandardItem, SubMenu};
+use ksni::menu::{StandardItem, Submenu};
 use tauri::{AppHandle, Runtime};
 
 use super::content::labels::{entry_label, escape, submenu_label};
-use super::content::{Content, MenuItem, System};
+use super::content::{Content, MenuItem, Submenu as ContentSubmenu, System};
 use super::{Choice, ChoiceHandler, Surface, TRAY_ID, numbered};
 
 /// How long a new icon keeps its first menu. GNOME reads the menu when the icon
@@ -27,15 +27,18 @@ const OPEN_SECTION_ROWS: f64 = 3.0;
 pub(super) struct Native<R: Runtime> {
     app: AppHandle<R>,
     choose: ChoiceHandler,
+    desktops: String,
     handle: Mutex<Option<ksni::blocking::Handle<Item>>>,
     registered: Arc<Mutex<Option<Instant>>>,
 }
 
 impl<R: Runtime> Native<R> {
     pub(super) fn new(app: AppHandle<R>, choose: ChoiceHandler) -> Self {
+        let desktops = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
         Self {
             app,
             choose,
+            desktops,
             handle: Mutex::new(None),
             registered: Arc::new(Mutex::new(None)),
         }
@@ -48,6 +51,7 @@ impl<R: Runtime> Surface for Native<R> {
             content.clone(),
             Arc::clone(&self.choose),
             Arc::clone(&self.registered),
+            is_desktop(&self.desktops, "KDE"),
         );
         // At login the panel may start after PRism. And with a name of its own
         // on the bus, GNOME sometimes shows the icon without its menu.
@@ -85,16 +89,15 @@ impl<R: Runtime> Surface for Native<R> {
     }
 
     fn room(&self) -> Option<usize> {
-        let desktops = std::env::var("XDG_CURRENT_DESKTOP").ok()?;
-        if !is_gnome(&desktops) {
+        if !is_desktop(&self.desktops, "GNOME") {
             return None;
         }
         Some(rows_for_height(screen_height(&self.app)?))
     }
 }
 
-fn is_gnome(desktops: &str) -> bool {
-    desktops.split(':').any(|desktop| desktop == "GNOME")
+fn is_desktop(desktops: &str, name: &str) -> bool {
+    desktops.split(':').any(|desktop| desktop == name)
 }
 
 fn rows_for_height(height: f64) -> usize {
@@ -123,18 +126,25 @@ struct Item {
     /// thread, because `handle.update` waits for that lock.
     choose: ChoiceHandler,
     registered: Arc<Mutex<Option<Instant>>>,
+    kde: bool,
+    hidden_row: bool,
 }
+
+type Activate = Box<dyn Fn(&mut Item, Option<String>) + Send>;
 
 impl Item {
     fn new(
         content: Content,
         choose: ChoiceHandler,
         registered: Arc<Mutex<Option<Instant>>>,
+        kde: bool,
     ) -> Self {
         Self {
             content,
             choose,
             registered,
+            kde,
+            hidden_row: false,
         }
     }
 
@@ -161,27 +171,44 @@ impl Item {
                 ..Default::default()
             }
             .into(),
-            MenuItem::Submenu(submenu) => SubMenu {
-                label: submenu_label(System::Linux, submenu),
-                icon_data: submenu
-                    .icon
-                    .map(|icon| icon.png().to_vec())
-                    .unwrap_or_default(),
-                submenu: submenu
-                    .items
-                    .iter()
-                    .map(|item| self.menu_item(item))
-                    .collect(),
-                ..Default::default()
-            }
-            .into(),
+            MenuItem::Submenu(submenu) => self.submenu_item(submenu),
         }
     }
 
-    fn choosing(&self, choice: Option<&Choice>) -> Box<dyn Fn(&mut Self) + Send> {
+    fn submenu_item(&self, submenu: &ContentSubmenu) -> ksni::MenuItem<Self> {
+        let mut rows: Vec<ksni::MenuItem<Self>> = submenu
+            .items
+            .iter()
+            .map(|item| self.menu_item(item))
+            .collect();
+        if self.kde && self.hidden_row {
+            // Plasma asks for a submenu's rows only after placing it on the
+            // first opening. The hidden row changes the rows as the menu opens,
+            // so Plasma asks in time: https://bugs.kde.org/show_bug.cgi?id=442877
+            rows.push(
+                StandardItem {
+                    visible: false,
+                    ..Default::default()
+                }
+                .into(),
+            );
+        }
+        Submenu {
+            label: submenu_label(System::Linux, submenu),
+            icon_data: submenu
+                .icon
+                .map(|icon| icon.png().to_vec())
+                .unwrap_or_default(),
+            submenu: rows,
+            ..Default::default()
+        }
+        .into()
+    }
+
+    fn choosing(&self, choice: Option<&Choice>) -> Activate {
         let choose = Arc::clone(&self.choose);
         let choice = choice.cloned();
-        Box::new(move |_| {
+        Box::new(move |_, _| {
             if let Some(choice) = choice.clone() {
                 choose(choice);
             }
@@ -198,7 +225,7 @@ impl ksni::Tray for Item {
         "PRism".to_string()
     }
 
-    fn activate(&mut self, _x: i32, _y: i32) {
+    fn activate(&mut self, _x: i32, _y: i32, _xdg_token: Option<String>) {
         (self.choose)(Choice::Open(None));
     }
 
@@ -218,6 +245,12 @@ impl ksni::Tray for Item {
         }
     }
 
+    fn menu_about_to_show(&mut self) {
+        if self.kde {
+            self.hidden_row = !self.hidden_row;
+        }
+    }
+
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
         self.content
             .items
@@ -226,7 +259,7 @@ impl ksni::Tray for Item {
             .collect()
     }
 
-    fn watcher_online(&self) {
+    fn tray_available(&self) {
         *lock(&self.registered) = Some(Instant::now());
     }
 }
@@ -313,8 +346,84 @@ mod tests {
     }
 
     fn without_icon(content: Content) -> Item {
+        item_with(content, false)
+    }
+
+    fn item_with(content: Content, kde: bool) -> Item {
         let (_, choose) = recorded();
-        Item::new(content, choose, Arc::new(Mutex::new(None)))
+        Item::new(content, choose, Arc::new(Mutex::new(None)), kde)
+    }
+
+    fn content_with_submenus() -> Content {
+        let mut list = shortlist(7, 0);
+        list.look.limit = 2;
+        list.sections = vec![ShortlistSection {
+            section: Section::NeedsReply,
+            items: vec![samples::pull_request(20, false)],
+        }];
+        build(&list, &[status(None)], System::Linux, samples::NOW)
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    enum RowShape {
+        Standard {
+            label: String,
+            visible: bool,
+            enabled: bool,
+        },
+        Separator,
+        Submenu {
+            label: String,
+            rows: Vec<RowShape>,
+        },
+    }
+
+    fn shape(menu: &[ksni::MenuItem<Item>]) -> Vec<RowShape> {
+        menu.iter()
+            .map(|menu_item| match menu_item {
+                ksni::MenuItem::Standard(item) => RowShape::Standard {
+                    label: item.label.clone(),
+                    visible: item.visible,
+                    enabled: item.enabled,
+                },
+                ksni::MenuItem::Separator => RowShape::Separator,
+                ksni::MenuItem::Submenu(submenu) => RowShape::Submenu {
+                    label: submenu.label.clone(),
+                    rows: shape(&submenu.submenu),
+                },
+                _ => panic!("the menu has only these kinds of row"),
+            })
+            .collect()
+    }
+
+    fn submenu_labels(rows: &[RowShape]) -> Vec<&str> {
+        rows.iter()
+            .filter_map(|row| match row {
+                RowShape::Submenu { label, .. } => Some(label.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn take_one_hidden_row(rows: &mut [RowShape]) -> usize {
+        let mut taken = 0;
+        for row in rows.iter_mut() {
+            if let RowShape::Submenu { rows, .. } = row {
+                if matches!(
+                    rows.last(),
+                    Some(RowShape::Standard {
+                        label,
+                        visible: false,
+                        ..
+                    }) if label.is_empty()
+                ) {
+                    rows.pop();
+                    taken += 1;
+                }
+                taken += take_one_hidden_row(rows);
+            }
+        }
+        taken
     }
 
     fn choose_from(menu: &[ksni::MenuItem<Item>], label: &str, item: &mut Item) {
@@ -325,7 +434,7 @@ mod tests {
                 _ => None,
             })
             .unwrap_or_else(|| panic!("no menu item labelled {label:?}"));
-        (found.activate)(item);
+        (found.activate)(item, None);
     }
 
     #[test]
@@ -358,14 +467,14 @@ mod tests {
     #[test]
     fn choosing_an_item_or_clicking_the_icon_hands_over_its_choice() {
         let (choices, choose) = recorded();
-        let mut item = Item::new(whole_content(), choose, Arc::new(Mutex::new(None)));
+        let mut item = Item::new(whole_content(), choose, Arc::new(Mutex::new(None)), false);
         let menu = item.menu();
         let label = "Pull request 1 · web #1";
 
         choose_from(&menu, label, &mut item);
         choose_from(&menu, "Sync now", &mut item);
         choose_from(&menu, "Quit PRism", &mut item);
-        item.activate(0, 0);
+        item.activate(0, 0, None);
 
         assert_eq!(
             *lock(&choices),
@@ -387,12 +496,12 @@ mod tests {
             items: vec![samples::pull_request(7, false)],
         }];
         let content = build(&list, &[status(None)], System::Linux, samples::NOW);
-        let mut item = Item::new(content, choose, Arc::new(Mutex::new(None)));
+        let mut item = Item::new(content, choose, Arc::new(Mutex::new(None)), false);
         let menu = item.menu();
         let submenu = menu
             .iter()
             .find_map(|menu_item| match menu_item {
-                ksni::MenuItem::SubMenu(submenu) => Some(submenu),
+                ksni::MenuItem::Submenu(submenu) => Some(submenu),
                 _ => None,
             })
             .expect("a submenu");
@@ -404,8 +513,37 @@ mod tests {
             panic!("the submenu holds a standard item");
         };
         assert_eq!(row.label, "Pull request 7 · web #7");
-        (row.activate)(&mut item);
+        (row.activate)(&mut item, None);
         assert_eq!(*lock(&choices), vec![Choice::Open(Some(opens(7)))]);
+    }
+
+    #[test]
+    fn kde_submenus_add_one_hidden_row_when_the_menu_opens() {
+        let mut item = item_with(content_with_submenus(), true);
+        let before = shape(&item.menu());
+        let labels = submenu_labels(&before);
+        assert_eq!(labels, ["5 more", "Needs your reply (1)"]);
+
+        item.menu_about_to_show();
+        let mut opened = shape(&item.menu());
+        assert_eq!(submenu_labels(&opened), labels);
+        assert_eq!(take_one_hidden_row(&mut opened), labels.len());
+        assert_eq!(opened, before);
+
+        item.menu_about_to_show();
+        assert_eq!(shape(&item.menu()), before);
+    }
+
+    #[test]
+    fn elsewhere_submenus_do_not_change_when_the_menu_opens() {
+        let mut item = item_with(content_with_submenus(), false);
+        let before = shape(&item.menu());
+        assert_eq!(submenu_labels(&before), ["5 more", "Needs your reply (1)"]);
+
+        item.menu_about_to_show();
+        assert_eq!(shape(&item.menu()), before);
+        item.menu_about_to_show();
+        assert_eq!(shape(&item.menu()), before);
     }
 
     #[test]
@@ -454,8 +592,9 @@ mod tests {
             whole_content(),
             Arc::new(|_| {}),
             Arc::clone(&native.registered),
+            false,
         );
-        item.watcher_online();
+        item.tray_available();
         assert!(native.must_wait());
 
         let old = Instant::now()
@@ -464,7 +603,7 @@ mod tests {
         *lock(&native.registered) = Some(old);
         assert!(!native.must_wait());
 
-        item.watcher_online();
+        item.tray_available();
         native.remove();
         assert!(!native.must_wait());
     }
@@ -485,21 +624,26 @@ mod tests {
     }
 
     #[test]
-    fn only_gnome_needs_its_menu_shortened() {
-        for desktops in ["GNOME", "ubuntu:GNOME", "GNOME:ubuntu", "KDE:GNOME"] {
-            assert!(is_gnome(desktops), "{desktops:?}");
-        }
-        for desktops in [
-            "",
-            "KDE",
-            "XFCE",
-            "ubuntu",
-            "gnome",
-            "GNOMEX",
-            "KDE:XFCE",
-            "GNOME2:ubuntu",
+    fn a_desktop_is_a_colon_separated_part_of_the_name() {
+        for (desktops, gnome, kde) in [
+            ("GNOME", true, false),
+            ("ubuntu:GNOME", true, false),
+            ("GNOME:ubuntu", true, false),
+            ("KDE:GNOME", true, true),
+            ("KDE", false, true),
+            ("ubuntu:KDE", false, true),
+            ("", false, false),
+            ("XFCE", false, false),
+            ("ubuntu", false, false),
+            ("gnome", false, false),
+            ("GNOMEX", false, false),
+            ("kde", false, false),
+            ("KDEX", false, false),
+            ("KDE:XFCE", false, true),
+            ("GNOME2:ubuntu", false, false),
         ] {
-            assert!(!is_gnome(desktops), "{desktops:?}");
+            assert_eq!(is_desktop(desktops, "GNOME"), gnome, "{desktops:?} GNOME");
+            assert_eq!(is_desktop(desktops, "KDE"), kde, "{desktops:?} KDE");
         }
     }
 }
