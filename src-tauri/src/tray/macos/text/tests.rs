@@ -397,7 +397,7 @@ fn cutting_trims_spaces_before_the_ellipsis() {
 
 #[test]
 fn submenu_count_lines_up_at_the_end() {
-    let text = columns("Ready to merge", "8");
+    let (text, _) = columns("Ready to merge", Some("8"));
     let (title, right) = cut_title_and_end(&text);
     assert_eq!(title, "Ready to merge");
     assert_eq!(right, "8");

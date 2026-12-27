@@ -32,20 +32,12 @@ pub(super) struct Cut {
 }
 
 pub(super) fn entry(title: &str, dot: bool, detail: &Detail) -> Words {
-    let title_font = NSFont::menuFontOfSize(0.0);
-    let small_font = NSFont::menuFontOfSize(11.0);
-    let (attributed, tooltip) = match detail {
-        Detail::Short { end, tip } => short(
-            title,
-            end.as_deref(),
-            tip.as_deref(),
-            &title_font,
-            &small_font,
-        ),
-        Detail::Full { reason, place } => full(title, reason, place, &title_font, &small_font),
+    let (words, tooltip) = match detail {
+        Detail::Short { end, tip } => short(title, end.as_deref(), tip.as_deref()),
+        Detail::Full { reason, place } => full(title, reason, place),
     };
     Words {
-        title: attributed,
+        title: words,
         tooltip,
         label: label(title, dot, detail),
     }
@@ -55,65 +47,33 @@ fn short(
     title: &str,
     end: Option<&str>,
     tip: Option<&str>,
-    title_font: &NSFont,
-    small_font: &NSFont,
 ) -> (Retained<NSMutableAttributedString>, Option<String>) {
-    let style = paragraph_style(end.is_some(), false);
-    let cut_title = match end {
-        Some(end) => cut(
-            title,
-            title_font,
-            ACROSS - width(end, small_font) - BEFORE_END,
-        ),
-        None => cut(title, title_font, ACROSS),
-    };
-    let was_cut = cut_title.cut;
-    let first = match end {
-        Some(_) => format!("{}\t", cut_title.text),
-        None => cut_title.text,
-    };
-    let title_attrs = title_attributes(title_font, &style);
-    let text = match end {
-        Some(end) => {
-            let right_attrs = grey_attributes(small_font, &style);
-            attributed(&[(&first, &title_attrs), (end, &right_attrs)])
-        }
-        None => attributed(&[(&first, &title_attrs)]),
-    };
-    let tooltip = short_tooltip(title, was_cut, tip);
-    (text, tooltip)
-}
-
-fn short_tooltip(title: &str, was_cut: bool, tip: Option<&str>) -> Option<String> {
-    let mut lines = Vec::new();
-    if was_cut {
-        lines.push(title.to_string());
-    }
-    if let Some(tip) = tip {
-        lines.push(tip.to_string());
-    }
-    (!lines.is_empty()).then(|| lines.join("\n"))
+    let (text, was_cut) = columns(title, end);
+    let whole_title = was_cut.then_some(title);
+    let lines: Vec<&str> = whole_title.into_iter().chain(tip).collect();
+    (text, (!lines.is_empty()).then(|| lines.join("\n")))
 }
 
 fn full(
     title: &str,
     reason: &str,
     place: &str,
-    title_font: &NSFont,
-    small_font: &NSFont,
 ) -> (Retained<NSMutableAttributedString>, Option<String>) {
+    let title_font = NSFont::menuFontOfSize(0.0);
+    let small_font = NSFont::menuFontOfSize(11.0);
     let style = paragraph_style(false, true);
-    let cut_title = cut(title, title_font, ACROSS);
-    let below = below(reason, place, small_font);
+    let cut_title = cut(title, &title_font, ACROSS);
+    let below = below(reason, place, &small_font);
     let first = format!("{}\n", cut_title.text);
-    let title_attrs = title_attributes(title_font, &style);
-    let detail_attrs = grey_attributes(small_font, &style);
+    let title_attrs = title_attributes(&title_font, &style);
+    let detail_attrs = grey_attributes(&small_font, &style);
     let text = attributed(&[(&first, &title_attrs), (&below.text, &detail_attrs)]);
     let tooltip =
         (cut_title.cut || below.cut).then(|| format!("{title}\n{reason}{SEPARATOR}{place}"));
     (text, tooltip)
 }
 
+/// The reason makes room for the place, which tells two pull requests apart.
 fn below(reason: &str, place: &str, font: &NSFont) -> Cut {
     let gap = format!("{SEPARATOR}{place}");
     let room = ACROSS - width(&gap, font);
@@ -131,16 +91,10 @@ fn label(title: &str, dot: bool, detail: &Detail) -> String {
     }
     match detail {
         Detail::Short { end, tip } => {
-            if let Some(tip) = tip {
-                parts.push(tip.replace(SEPARATOR, ", "));
-                if let Some(end) = end
-                    && !tip.contains(end.as_str())
-                {
-                    parts.push(end.clone());
-                }
-            } else if let Some(end) = end {
-                parts.push(end.clone());
-            }
+            let tip = tip.as_deref().unwrap_or_default();
+            parts.push(tip.replace(SEPARATOR, ", "));
+            // The tip has the place and the person already, but not the age.
+            parts.extend(end.clone().filter(|end| !tip.contains(end.as_str())));
         }
         Detail::Full { reason, place } => {
             parts.push(reason.clone());
@@ -151,16 +105,28 @@ fn label(title: &str, dot: bool, detail: &Detail) -> String {
     parts.join(", ")
 }
 
-pub(super) fn columns(title: &str, right: &str) -> Retained<NSMutableAttributedString> {
+/// The title, with a few grey words in the right column of the menu, and
+/// whether the title had to be cut for them.
+pub(super) fn columns(
+    title: &str,
+    end: Option<&str>,
+) -> (Retained<NSMutableAttributedString>, bool) {
     let title_font = NSFont::menuFontOfSize(0.0);
-    let small_font = NSFont::menuFontOfSize(11.0);
-    let style = paragraph_style(true, false);
-    let room = ACROSS - width(right, &small_font) - BEFORE_END;
-    let cut_title = cut(title, &title_font, room);
-    let first = format!("{}\t", cut_title.text);
+    let style = paragraph_style(end.is_some(), false);
     let title_attrs = title_attributes(&title_font, &style);
-    let right_attrs = grey_attributes(&small_font, &style);
-    attributed(&[(&first, &title_attrs), (right, &right_attrs)])
+    let Some(end) = end else {
+        let title = cut(title, &title_font, ACROSS);
+        return (attributed(&[(&title.text, &title_attrs)]), title.cut);
+    };
+    let small_font = NSFont::menuFontOfSize(11.0);
+    let room = ACROSS - width(end, &small_font) - BEFORE_END;
+    let title = cut(title, &title_font, room);
+    let first = format!("{}\t", title.text);
+    let end_attrs = grey_attributes(&small_font, &style);
+    (
+        attributed(&[(&first, &title_attrs), (end, &end_attrs)]),
+        title.cut,
+    )
 }
 
 pub(super) fn submenu_label(title: &str, count: usize) -> String {

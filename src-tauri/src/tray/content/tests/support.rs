@@ -64,17 +64,11 @@ pub fn text_status(
 }
 
 pub fn idle_status() -> SyncStatus {
-    text_status(1, Some(NOW - 60), Some(NOW + 60), None, SyncPhase::Waiting)
+    samples::status(None)
 }
 
 pub fn problem_status(problem: SyncProblem) -> SyncStatus {
-    text_status(
-        1,
-        Some(NOW - 60),
-        Some(NOW + 60),
-        Some(problem),
-        SyncPhase::Waiting,
-    )
+    samples::status(Some(problem))
 }
 
 pub fn never_synced_status() -> SyncStatus {

@@ -139,7 +139,7 @@ fn submenu_row(
         set_picture(&row, icon)?;
     }
     if let Some(count) = submenu.count {
-        let title = text::columns(&submenu.title, &count.to_string());
+        let (title, _) = text::columns(&submenu.title, Some(&count.to_string()));
         row.setAttributedTitle(Some(&title));
         let label = text::submenu_label(&submenu.title, count);
         row.setAccessibilityLabel(Some(&NSString::from_str(&label)));

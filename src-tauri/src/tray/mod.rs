@@ -2,8 +2,6 @@
 //! and a menu that lists them. On Windows and Linux it's in the notification
 //! area.
 
-#![allow(dead_code, reason = "until every part of the compact menu is in")]
-
 mod content;
 mod icons;
 #[cfg(target_os = "linux")]
