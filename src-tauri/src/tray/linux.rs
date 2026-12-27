@@ -364,66 +364,24 @@ mod tests {
         build(&list, &[status(None)], System::Linux, samples::NOW)
     }
 
-    #[derive(Debug, PartialEq, Eq)]
-    enum RowShape {
-        Standard {
-            label: String,
-            visible: bool,
-            enabled: bool,
-        },
-        Separator,
-        Submenu {
-            label: String,
-            rows: Vec<RowShape>,
-        },
-    }
-
-    fn shape(menu: &[ksni::MenuItem<Item>]) -> Vec<RowShape> {
-        menu.iter()
-            .map(|menu_item| match menu_item {
-                ksni::MenuItem::Standard(item) => RowShape::Standard {
-                    label: item.label.clone(),
-                    visible: item.visible,
-                    enabled: item.enabled,
-                },
-                ksni::MenuItem::Separator => RowShape::Separator,
-                ksni::MenuItem::Submenu(submenu) => RowShape::Submenu {
-                    label: submenu.label.clone(),
-                    rows: shape(&submenu.submenu),
-                },
-                _ => panic!("the menu has only these kinds of row"),
-            })
-            .collect()
-    }
-
-    fn submenu_labels(rows: &[RowShape]) -> Vec<&str> {
-        rows.iter()
-            .filter_map(|row| match row {
-                RowShape::Submenu { label, .. } => Some(label.as_str()),
+    fn submenus(item: &Item) -> Vec<(String, Vec<(String, bool)>)> {
+        item.menu()
+            .into_iter()
+            .filter_map(|menu_item| match menu_item {
+                ksni::MenuItem::Submenu(submenu) => Some((
+                    submenu.label,
+                    submenu
+                        .submenu
+                        .into_iter()
+                        .map(|row| match row {
+                            ksni::MenuItem::Standard(row) => (row.label, row.visible),
+                            _ => panic!("a submenu holds standard rows"),
+                        })
+                        .collect(),
+                )),
                 _ => None,
             })
             .collect()
-    }
-
-    fn take_one_hidden_row(rows: &mut [RowShape]) -> usize {
-        let mut taken = 0;
-        for row in rows.iter_mut() {
-            if let RowShape::Submenu { rows, .. } = row {
-                if matches!(
-                    rows.last(),
-                    Some(RowShape::Standard {
-                        label,
-                        visible: false,
-                        ..
-                    }) if label.is_empty()
-                ) {
-                    rows.pop();
-                    taken += 1;
-                }
-                taken += take_one_hidden_row(rows);
-            }
-        }
-        taken
     }
 
     fn choose_from(menu: &[ksni::MenuItem<Item>], label: &str, item: &mut Item) {
@@ -520,30 +478,35 @@ mod tests {
     #[test]
     fn kde_submenus_add_one_hidden_row_when_the_menu_opens() {
         let mut item = item_with(content_with_submenus(), true);
-        let before = shape(&item.menu());
-        let labels = submenu_labels(&before);
+        let before = submenus(&item);
+        let labels: Vec<&str> = before.iter().map(|(label, _)| label.as_str()).collect();
         assert_eq!(labels, ["5 more", "Needs your reply (1)"]);
+        let root_rows = item.menu().len();
 
         item.menu_about_to_show();
-        let mut opened = shape(&item.menu());
-        assert_eq!(submenu_labels(&opened), labels);
-        assert_eq!(take_one_hidden_row(&mut opened), labels.len());
-        assert_eq!(opened, before);
+        let mut expected = before.clone();
+        for (_, rows) in &mut expected {
+            rows.push((String::new(), false));
+        }
+        assert_eq!(submenus(&item), expected);
+        assert_eq!(item.menu().len(), root_rows);
 
         item.menu_about_to_show();
-        assert_eq!(shape(&item.menu()), before);
+        assert_eq!(submenus(&item), before);
+        assert_eq!(item.menu().len(), root_rows);
     }
 
     #[test]
     fn elsewhere_submenus_do_not_change_when_the_menu_opens() {
         let mut item = item_with(content_with_submenus(), false);
-        let before = shape(&item.menu());
-        assert_eq!(submenu_labels(&before), ["5 more", "Needs your reply (1)"]);
+        let before = submenus(&item);
+        let labels: Vec<&str> = before.iter().map(|(label, _)| label.as_str()).collect();
+        assert_eq!(labels, ["5 more", "Needs your reply (1)"]);
 
         item.menu_about_to_show();
-        assert_eq!(shape(&item.menu()), before);
+        assert_eq!(submenus(&item), before);
         item.menu_about_to_show();
-        assert_eq!(shape(&item.menu()), before);
+        assert_eq!(submenus(&item), before);
     }
 
     #[test]
