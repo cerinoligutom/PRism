@@ -30,7 +30,7 @@ export function useSections(container: Ref<HTMLElement | null>) {
   async function place(from: number, to: number): Promise<void> {
     const current = sections.value;
     const moving = current[from];
-    if (moving === undefined || to < 0 || to >= current.length || from === to) return;
+    if (moving === undefined || current[to] === undefined) return;
     const next = moveItem(current, from, to);
     announcement.value = movedSectionAnnouncement(next, moving.section);
     void settings.save({ sections: next });

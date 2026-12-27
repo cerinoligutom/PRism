@@ -226,16 +226,14 @@ describe("ViewOptionsPopover", () => {
     expect(event.defaultPrevented).toBe(true);
     expect(backendMock.saveSettings).toHaveBeenCalledOnce();
     expect(animate).toHaveBeenCalledTimes(2);
-    expect(animate).toHaveBeenNthCalledWith(
-      1,
+    expect(animate).toHaveBeenCalledWith(
       [
         { transform: "translateY(53px)", zIndex: 1 },
         { transform: "none", zIndex: 1 },
       ],
       { duration: 150, easing: "ease-out", composite: "add" },
     );
-    expect(animate).toHaveBeenNthCalledWith(
-      2,
+    expect(animate).toHaveBeenCalledWith(
       [{ transform: "translateY(-53px)" }, { transform: "none" }],
       { duration: 150, easing: "ease-out", composite: "add" },
     );

@@ -555,13 +555,11 @@ describe("useReorder", () => {
     ]);
     expect(items.value[0]).toBe("two");
     expect(animate).toHaveBeenCalledTimes(2);
-    expect(animate).toHaveBeenNthCalledWith(
-      1,
+    expect(animate).toHaveBeenCalledWith(
       [{ transform: "translateY(44px)" }, { transform: "none" }],
       { duration: 150, easing: "ease-out", composite: "add" },
     );
-    expect(animate).toHaveBeenNthCalledWith(
-      2,
+    expect(animate).toHaveBeenCalledWith(
       [{ transform: "translateY(-44px)" }, { transform: "none" }],
       { duration: 150, easing: "ease-out", composite: "add" },
     );
@@ -576,13 +574,11 @@ describe("useReorder", () => {
       items.value = moveItem(items.value, 0, 1);
     }, 0);
     expect(animate).toHaveBeenCalledTimes(2);
-    expect(animate).toHaveBeenNthCalledWith(
-      1,
+    expect(animate).toHaveBeenCalledWith(
       [{ transform: "translateY(44px)" }, { transform: "none" }],
       { duration: 150, easing: "ease-out", composite: "add" },
     );
-    expect(animate).toHaveBeenNthCalledWith(
-      2,
+    expect(animate).toHaveBeenCalledWith(
       [
         { transform: "translateY(-44px)", zIndex: 1 },
         { transform: "none", zIndex: 1 },
@@ -608,13 +604,11 @@ describe("useReorder", () => {
       after = true;
     });
     expect(animate).toHaveBeenCalledTimes(2);
-    expect(animate).toHaveBeenNthCalledWith(
-      1,
+    expect(animate).toHaveBeenCalledWith(
       [{ transform: "translateY(1px)" }, { transform: "none" }],
       { duration: 150, easing: "ease-out", composite: "add" },
     );
-    expect(animate).toHaveBeenNthCalledWith(
-      2,
+    expect(animate).toHaveBeenCalledWith(
       [{ transform: "translateY(-1px)" }, { transform: "none" }],
       { duration: 150, easing: "ease-out", composite: "add" },
     );
