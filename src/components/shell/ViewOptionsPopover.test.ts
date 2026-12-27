@@ -174,7 +174,7 @@ describe("ViewOptionsPopover", () => {
     wrapper.unmount();
   });
 
-  it("drags sections, saves once and keeps the focus on the handle", async () => {
+  it("drags sections, saves once and leaves the focus alone", async () => {
     const { wrapper, settings } = await openPopover(true, {
       sections: SECTION_ORDER.map((section) => ({
         section,
@@ -183,6 +183,7 @@ describe("ViewOptionsPopover", () => {
     });
     const row = popoverRows()[6];
     if (row === undefined) throw new Error("missing row");
+    const focused = document.activeElement;
     await drag(row, 100, 60);
     await nextTick();
     await settle();
@@ -205,7 +206,7 @@ describe("ViewOptionsPopover", () => {
         .filter((item) => item.section !== "drafts")
         .every((item) => item.visible),
     ).toBe(true);
-    expect(document.activeElement?.getAttribute("data-grip")).toBe("drafts");
+    expect(document.activeElement).toBe(focused);
     expect(document.body.textContent).toContain("Your drafts is now sixth of 8");
     wrapper.unmount();
   });

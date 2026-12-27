@@ -86,6 +86,14 @@ function sectionRows(): HTMLElement[] {
   return Array.from(document.querySelectorAll<HTMLElement>("li.sortable__row"));
 }
 
+function resetButton(): HTMLButtonElement {
+  const found = Array.from(document.querySelectorAll("button")).find((button) =>
+    button.textContent?.includes("Back to the usual order"),
+  );
+  if (found === undefined) throw new Error("missing reset button");
+  return found;
+}
+
 function layoutSections(): void {
   for (const row of sectionRows()) {
     const indexOf = (): number => sectionRows().indexOf(row);
@@ -181,7 +189,7 @@ describe("InboxPanel", () => {
       false,
     );
     expect(backendMock.saveSettings).toHaveBeenCalledOnce();
-    expect(document.activeElement?.getAttribute("data-grip")).toBe("needs_action");
+    expect(document.activeElement).toBe(document.body);
     expect(wrapper.text()).toContain("Needs action is now second of 8");
     expect(wrapper.text()).toContain("Back to the usual order");
   });
@@ -281,6 +289,7 @@ describe("InboxPanel", () => {
     expect(grip.attributes("data-grip")).toBe("needs_action");
     expect(grip.attributes("aria-label")).toBe("Move Needs action");
     expect(grip.attributes("aria-keyshortcuts")).toBe("ArrowUp ArrowDown");
+    expect(grip.attributes("tabindex")).toBe("0");
     const parts = Array.from(row.element.querySelectorAll("button, .option__name"));
     expect(
       parts.map((part) => {
@@ -308,10 +317,9 @@ describe("InboxPanel", () => {
     expect(store.settings.sections.find((item) => item.section === "team_review")?.visible).toBe(
       false,
     );
-    const reset = wrapper.findAll("button").find((button) =>
-      button.text().includes("Back to the usual order"),
-    );
-    await reset?.trigger("click");
+    const reset = resetButton();
+    reset.focus();
+    reset.click();
     await flushPromises();
     expect(order(store)).toEqual(SECTION_ORDER);
     expect(store.settings.sections.find((item) => item.section === "team_review")?.visible).toBe(
@@ -319,6 +327,16 @@ describe("InboxPanel", () => {
     );
     expect(document.activeElement?.getAttribute("data-grip")).toBe(SECTION_ORDER[0]);
     expect(wrapper.text()).toContain("Sections are back in the usual order");
+  });
+
+  it("leaves the focus alone when the click on the reset didn't focus it, as on macOS", async () => {
+    const { store } = await setup({
+      sections: [...SECTION_ORDER].reverse().map((section) => ({ section, visible: true })),
+    });
+    resetButton().click();
+    await flushPromises();
+    expect(order(store)).toEqual(SECTION_ORDER);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("saves notifications and says where to allow them if none arrive", async () => {

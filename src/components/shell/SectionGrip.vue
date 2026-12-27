@@ -19,6 +19,7 @@ const emit = defineEmits<{
 
 const name = computed<string>(() => sectionName(props.section));
 
+/** Needs the focus. On macOS a click only gives it to a button with a `tabindex`. */
 function onKeydown(event: KeyboardEvent): void {
   if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -35,6 +36,7 @@ function onKeydown(event: KeyboardEvent): void {
       icon
       quiet
       size="sm"
+      tabindex="0"
       class="sortable__grip"
       :aria-label="`Move ${name}`"
       aria-keyshortcuts="ArrowUp ArrowDown"

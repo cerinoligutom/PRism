@@ -32,10 +32,13 @@ export function useSections(container: Ref<HTMLElement | null>) {
     const moving = current[from];
     if (moving === undefined || current[to] === undefined) return;
     const next = moveItem(current, from, to);
+    const handle = grip(moving.section);
+    const focused = handle === document.activeElement;
     announcement.value = movedSectionAnnouncement(next, moving.section);
     void settings.save({ sections: next });
     await nextTick();
-    moveFocus(grip(moving.section));
+    // A row that moves in the page loses the focus.
+    if (focused) moveFocus(handle);
   }
 
   const { rowAttrs, glide } = useReorder({
@@ -59,11 +62,13 @@ export function useSections(container: Ref<HTMLElement | null>) {
   }
 
   async function reset(): Promise<void> {
+    const focused = document.activeElement;
     await glide(() => {
       void settings.save({ sections: resetSectionOrder(sections.value) });
       announcement.value = "Sections are back in the usual order";
     });
-    moveFocus(grip(sections.value[0]?.section));
+    // The button is gone now, and the focus with it if the button had it.
+    if (focused?.isConnected === false) moveFocus(grip(sections.value[0]?.section));
   }
 
   return { sections, defaultOrder, announcement, rowAttrs, step, setVisible, reset };
