@@ -489,7 +489,7 @@ describe("ListView", () => {
     const groups = wrapper.findAll("section.list-group");
     expect(groups).toHaveLength(2);
     expect(wrapper.get(".page-head__summary").text()).toBe("2 pull requests");
-    expect(wrapper.findAll("[data-open-all]")).toHaveLength(4);
+    expect(wrapper.findAll("[data-open-all]")).toHaveLength(2);
     wrapper.unmount();
   });
 

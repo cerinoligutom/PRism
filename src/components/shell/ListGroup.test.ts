@@ -108,7 +108,7 @@ describe("ListGroup", () => {
     expect(
       wrapper.find('button[aria-label="About Waiting"]').exists(),
     ).toBe(true);
-    expect(wrapper.findAll("[data-open-all]")).toHaveLength(2);
+    expect(wrapper.findAll("[data-open-all]")).toHaveLength(1);
     const toggle = wrapper.get(".group-head__toggle");
     expect(toggle.attributes("aria-expanded")).toBe("true");
     expect(wrapper.find(`[id="${toggle.attributes("aria-controls")}"]`).exists()).toBe(true);
@@ -273,7 +273,7 @@ describe("ListGroup", () => {
     expect(emitted()).toBe(1);
 
     await wrapper.get('button[aria-label="About acme/web"]').trigger("click");
-    await wrapper.get('[data-open-all="github"]').trigger("click");
+    await wrapper.get("[data-open-all]").trigger("click");
     expect(emitted()).toBe(1);
   });
 });

@@ -22,7 +22,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - The first start takes over the accounts, settings and tracked repositories of version 1. Everything else is fetched again.
 - Archiving a pull request or marking a conversation as done shows a message that names the pull request. "Undo" in it, or Cmd/Ctrl+Z, takes it back.
 - `?` lists the keyboard shortcuts.
-- "Open all" is on every group: the sections of the inbox, the repositories of a list, a list without groups, and the archive. The new keys Shift+O and Shift+U do the same for the group you're in.
+- "Open all" is on every group: the sections of the inbox, the repositories of a list, a list without groups, and the archive. The new key Shift+O does the same for the group you're in.
 - The window comes back where it was, and in the same size.
 - Versions to try early, such as 2.0.0-alpha.1. They offer the next one as an update, and then the release.
 - An icon in the menu bar shows how many pull requests have something new. Its menu lists them, and has a line for each section that opens the pull requests in it. The icon is next to the clock on Windows, and in the top bar or panel on Linux. The settings can turn it off, and change the menu: its layout, one or two lines for each pull request, what stands at the end of a row, and how many it shows.
@@ -50,6 +50,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 
 ### Removed
 
+- The links to Unravel. Pull requests open on GitHub.
 - Selecting several pull requests. With the keyboard, `e` archives one after the other.
 - Installing an update when you quit. The settings install it right away.
 

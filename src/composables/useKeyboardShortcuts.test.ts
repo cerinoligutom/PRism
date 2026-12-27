@@ -326,7 +326,7 @@ describe("useKeyboardShortcuts", () => {
       <section data-row-group>
         <article data-row-key="1:PR_sample" data-row-url="https://github.com/acme/web/pull/482">
           <a data-row-title href="https://github.com/acme/web/pull/482">Sample</a>
-          <button data-open-all="github">Open all</button>
+          <button data-open-all>Open all</button>
         </article>
       </section>
     `;
@@ -442,15 +442,11 @@ describe("useKeyboardShortcuts", () => {
     expect(document.activeElement).toBe(first);
   });
 
-  it("opens GitHub and Unravel from a row and from the pane", async () => {
+  it("opens GitHub from a row and from the pane", async () => {
     const { router } = await setup();
     keydown(window, "j");
     keydown(window, "o");
     expect(backendMock.openUrl).toHaveBeenLastCalledWith("https://github.com/acme/web/pull/1");
-    keydown(window, "u");
-    expect(backendMock.openUrl).toHaveBeenLastCalledWith(
-      "https://www.unravel.sh/acme/web/pull/1",
-    );
 
     keydown(window, "Enter");
     await settle();
@@ -458,13 +454,38 @@ describe("useKeyboardShortcuts", () => {
     backendMock.openUrl.mockClear();
     keydown(window, "o");
     expect(backendMock.openUrl).toHaveBeenCalledWith("https://github.com/acme/web/pull/1");
-    keydown(window, "u");
-    expect(backendMock.openUrl).toHaveBeenCalledWith(
-      "https://www.unravel.sh/acme/web/pull/1",
-    );
   });
 
-  it("opens every pull request in the focused row's group on GitHub and Unravel", async () => {
+  it("leaves u and Shift+U alone on a focused row, in a group and with an opened pull request", async () => {
+    const { router } = await setup("/", [
+      row(KEY_A, 1, "First row", "web"),
+      row(KEY_B, 2, "Second row", "web"),
+    ]);
+    const title = await titleOf(KEY_A);
+    title.focus();
+    expect(title.closest("[data-row-group]")).not.toBeNull();
+    for (const [key, init] of [
+      ["u", {}],
+      ["U", { shiftKey: true }],
+    ] as const) {
+      const event = keydown(window, key, init);
+      await settle();
+      expect(event.defaultPrevented).toBe(false);
+      expect(backendMock.openUrl).not.toHaveBeenCalled();
+
+      keydown(window, "Enter");
+      await settle();
+      expect(router.currentRoute.value.query.pr).toBe("1:PR_a");
+      const inPane = keydown(window, key, init);
+      await settle();
+      expect(inPane.defaultPrevented).toBe(false);
+      expect(backendMock.openUrl).not.toHaveBeenCalled();
+      keydown(window, "Escape");
+      await settle();
+    }
+  });
+
+  it("opens every pull request in the focused row's group on GitHub", async () => {
     await setup("/", [
       row(KEY_A, 1, "First row", "web"),
       row(KEY_B, 2, "Second row", "web"),
@@ -476,14 +497,6 @@ describe("useKeyboardShortcuts", () => {
     expect(backendMock.openUrl.mock.calls.map((call) => call[0])).toEqual([
       "https://github.com/acme/web/pull/1",
       "https://github.com/acme/web/pull/2",
-    ]);
-
-    backendMock.openUrl.mockClear();
-    keydown(window, "U", { shiftKey: true });
-    await settle();
-    expect(backendMock.openUrl.mock.calls.map((call) => call[0])).toEqual([
-      "https://www.unravel.sh/acme/web/pull/1",
-      "https://www.unravel.sh/acme/web/pull/2",
     ]);
   });
 
@@ -522,17 +535,15 @@ describe("useKeyboardShortcuts", () => {
     ]);
   });
 
-  it("does nothing with Shift+O and Shift+U where there is no group", async () => {
+  it("does nothing with Shift+O where there is no group", async () => {
     await setup("/", [row(KEY_A, 1, "First row"), row(KEY_B, 2, "Second row")]);
     for (const group of document.querySelectorAll("[data-row-group]")) {
       group.removeAttribute("data-row-group");
     }
     (await titleOf(KEY_A)).focus();
     const github = keydown(window, "O", { shiftKey: true });
-    const unravel = keydown(window, "U", { shiftKey: true });
     await settle();
     expect(github.defaultPrevented).toBe(false);
-    expect(unravel.defaultPrevented).toBe(false);
     expect(backendMock.openUrl).not.toHaveBeenCalled();
   });
 
@@ -648,7 +659,6 @@ describe("useKeyboardShortcuts", () => {
 
   it.each([
     ["o", () => backendMock.openUrl],
-    ["u", () => backendMock.openUrl],
     ["d", () => backendMock.markDone],
     ["e", () => backendMock.archive],
   ])("acts on one pull request while %s is held down", async (key, action) => {

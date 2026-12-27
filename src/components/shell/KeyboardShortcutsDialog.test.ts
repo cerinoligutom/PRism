@@ -2,6 +2,8 @@ import { nextTick } from "vue";
 import { mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { keyLabel } from "@/lib/platform";
+
 import KeyboardShortcutsDialog from "./KeyboardShortcutsDialog.vue";
 
 function settle(): Promise<void> {
@@ -26,15 +28,15 @@ describe("KeyboardShortcutsDialog", () => {
     await settle();
     const dialog = document.body.querySelector('[role="dialog"]');
     expect(dialog?.textContent).toContain("Keyboard shortcuts");
-    const text = dialog?.textContent ?? "";
-    for (const label of [
+    expect(dialog?.textContent).toContain("F5");
+    const labels = Array.from(dialog?.querySelectorAll(".shortcuts-dialog__label") ?? [])
+      .map((label) => label.textContent ?? "");
+    expect(labels).toEqual([
       "Next pull request",
       "Previous pull request",
       "Open the pull request",
       "Open on GitHub",
-      "Open on Unravel",
       "Open all in the group on GitHub",
-      "Open all in the group on Unravel",
       "Mark the conversation as done",
       "Archive or take out of the archive",
       "Undo",
@@ -43,21 +45,15 @@ describe("KeyboardShortcutsDialog", () => {
       "Leave the search or close the pull request",
       "Sync now",
       "Show this dialog",
-    ]) {
-      expect(text).toContain(label);
-    }
-    expect(text).toContain("F5");
-    const labels = Array.from(dialog?.querySelectorAll(".shortcuts-dialog__label") ?? [])
-      .map((label) => label.textContent ?? "");
-    expect(labels.indexOf("Undo")).toBe(
-      labels.indexOf("Archive or take out of the archive") + 1,
+    ]);
+    const rows = Array.from(dialog?.querySelectorAll(".shortcuts-dialog__row") ?? []);
+    const openOnGitHub = rows.find(
+      (row) => row.querySelector(".shortcuts-dialog__label")?.textContent === "Open on GitHub",
     );
-    expect(labels.indexOf("Open all in the group on GitHub")).toBe(
-      labels.indexOf("Open on Unravel") + 1,
+    const keys = Array.from(openOnGitHub?.querySelectorAll("kbd") ?? []).map(
+      (kbd) => kbd.textContent ?? "",
     );
-    expect(labels.indexOf("Open all in the group on Unravel")).toBe(
-      labels.indexOf("Open all in the group on GitHub") + 1,
-    );
+    expect(keys).toEqual(["o", keyLabel("Mod+click")]);
     const close = Array.from(document.body.querySelectorAll("button")).find(
       (button) => button.textContent?.trim() === "Close",
     );

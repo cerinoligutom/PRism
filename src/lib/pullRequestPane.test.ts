@@ -15,7 +15,7 @@ import { makeTestAsk, makeTestPerson, makeTestRow } from "./testFixtures";
 import { DAY, HOUR, WEEK, formatDay, formatExactTime } from "./format";
 import { languageForPath } from "./highlighter";
 import { excerptFromHtml, htmlToText, truncateText } from "./htmlText";
-import { parsePullRequestUrl, unravelUrl } from "./links";
+import { parsePullRequestUrl } from "./links";
 import {
   askAction,
   askEventText,
@@ -646,14 +646,6 @@ describe("parsePullRequestUrl", () => {
     "not a url",
   ])("ignores %s", (href) => {
     expect(parsePullRequestUrl(href)).toBeNull();
-  });
-});
-
-describe("unravelUrl", () => {
-  it("builds the matching Unravel address", () => {
-    expect(unravelUrl({ owner: "acme", repo: "web", number: 482 })).toBe(
-      "https://www.unravel.sh/acme/web/pull/482",
-    );
   });
 });
 

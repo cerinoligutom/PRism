@@ -15,7 +15,6 @@ import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { useRowHover } from "@/composables/useRowHover";
 import { formatExactTime, formatFiles, formatRelativeAgo } from "@/lib/format";
 import { keyText } from "@/lib/keys";
-import { unravelUrl } from "@/lib/links";
 import { authorName } from "@/lib/names";
 import { standing, stateKind, type Standing } from "@/lib/signals";
 import { DOT_TIP, stateTip } from "@/lib/tips";
@@ -40,7 +39,6 @@ const emit = defineEmits<{
   "take-out": [key: PullRequestKey];
 }>();
 
-const actionsUnravel = computed(() => unravelUrl(props.row));
 const { hovered, onMouseenter, onMouseleave } = useRowHover();
 const focused = ref(false);
 const active = computed(() => hovered.value || focused.value);
@@ -266,7 +264,6 @@ function onFocusOut(event: FocusEvent): void {
       v-if="active"
       :row-key="props.row.key"
       :url="props.row.url"
-      :unravel="actionsUnravel"
       :archived="props.archived"
       @open-url="onOpenUrl"
       @archive="emit('archive', $event)"

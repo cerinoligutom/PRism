@@ -244,7 +244,7 @@ describe("ActivityView", () => {
     expect(document.activeElement).toBe(rows[1]?.element);
   });
 
-  it("opens the line's GitHub and Unravel addresses from a focused row", async () => {
+  it("opens the line's GitHub address from a focused row", async () => {
     const now = Math.floor(Date.now() / 1000);
     const { wrapper } = await setup([item(now - 60, "seen", "a", "reply")]);
     const row = wrapper.get('[data-row-key="1:PR_a"]');
@@ -254,12 +254,6 @@ describe("ActivityView", () => {
     );
     expect(backendMock.openUrl).toHaveBeenLastCalledWith(
       "https://github.com/acme/web/pull/1#ask",
-    );
-    window.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "u", bubbles: true, cancelable: true }),
-    );
-    expect(backendMock.openUrl).toHaveBeenLastCalledWith(
-      "https://www.unravel.sh/acme/web/pull/1",
     );
   });
 

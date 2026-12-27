@@ -118,7 +118,8 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
     id: "sections",
     jump: "Sections",
     heading: "Sections of the inbox",
-    intro: "The inbox puts every pull request into one section, by what happens next.",
+    intro:
+      'The inbox puts every pull request into one section, by what happens next. "Open all" at the right of a section opens its pull requests on GitHub.',
   },
   {
     id: "colours",
@@ -131,7 +132,7 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
     jump: "Opened",
     heading: "An opened pull request",
     intro:
-      "A click on a row opens it next to the list. On top are its state and its label, then threads, reviewers and checks, and its stats. Below, what needs you comes first.",
+      "A click on a row opens it next to the list. On top are its state and its label, then threads, reviewers and checks, and its stats. Below, what needs you comes first. PRism only reads: you reply, review and merge on GitHub. An arrow means that it opens in your browser.",
   },
   {
     id: "stats",
