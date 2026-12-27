@@ -59,3 +59,35 @@ icons! {
     Keychain: "keychain", "icons/tray/small/keychain.png";
     Unexpected: "unexpected", "icons/tray/small/unexpected.png";
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Icon;
+
+    fn pixels(path: &str) -> (u32, u32) {
+        let bytes = std::fs::read(path).unwrap_or_else(|err| panic!("{path}: {err}"));
+        assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n", "{path}");
+        assert_eq!(&bytes[12..16], b"IHDR", "{path}");
+        let width = u32::from_be_bytes(bytes[16..20].try_into().expect("width"));
+        let height = u32::from_be_bytes(bytes[20..24].try_into().expect("height"));
+        (width, height)
+    }
+
+    #[test]
+    fn every_icon_has_its_large_and_small_picture() {
+        let directory = format!("{}/icons/tray", env!("CARGO_MANIFEST_DIR"));
+        for icon in Icon::ALL {
+            let name = icon.name();
+            assert_eq!(
+                pixels(&format!("{directory}/{name}.png")),
+                (36, 36),
+                "{name}"
+            );
+            assert_eq!(
+                pixels(&format!("{directory}/small/{name}.png")),
+                (16, 16),
+                "{name}"
+            );
+        }
+    }
+}

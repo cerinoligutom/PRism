@@ -15,11 +15,11 @@ mod samples;
 #[cfg(target_os = "windows")]
 mod windows;
 
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::time::Duration;
 
 use prism_core::clock::{Clock, system_clock};
-use prism_core::model::{OpenPullRequest, SyncStatus, Timestamp};
+use prism_core::model::{OpenPullRequest, SyncStatus, Timestamp, TrayRowEnd};
 use prism_core::outlet::Shortlist;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
@@ -34,6 +34,7 @@ use self::windows::Native;
 
 const TRAY_ID: &str = "prism";
 const RETRY_DELAY: Duration = Duration::from_millis(500);
+const AGE_UPDATE: Duration = Duration::from_secs(60);
 
 /// What someone chose, in the menu or by clicking the icon.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -122,6 +123,12 @@ impl State {
             _ => false,
         }
     }
+
+    fn shows_ages(&self) -> bool {
+        self.list.as_ref().is_some_and(|shortlist| {
+            shortlist.look.row_end == TrayRowEnd::Age && !shortlist.look.full_rows
+        })
+    }
 }
 
 struct Engine {
@@ -164,6 +171,16 @@ impl Engine {
     fn tray_is_visible(&self) -> bool {
         let state = self.lock();
         state.tray && state.shown.is_some()
+    }
+
+    /// A minute has passed. The menu has to be drawn again only when its rows
+    /// end in an age.
+    fn minute_passed(&self) -> bool {
+        let mut state = self.lock();
+        if !state.shows_ages() {
+            return false;
+        }
+        state.request()
     }
 
     fn update(&self, system: System) -> Outcome {
@@ -227,9 +244,11 @@ impl<R: Runtime> SystemTray<R> {
         let native = Arc::new(Native::new(choose));
         #[cfg(not(target_os = "linux"))]
         let native = Arc::new(Native::new(app.clone(), choose));
+        let engine = Arc::new(Engine::new(native, system_clock()));
+        start_age_updates(Arc::downgrade(&engine), app.clone());
         Self {
             app,
-            engine: Arc::new(Engine::new(native, system_clock())),
+            engine,
             choices,
         }
     }
@@ -242,14 +261,32 @@ impl<R: Runtime> SystemTray<R> {
     }
 
     fn request_update(&self) {
-        let engine = Arc::clone(&self.engine);
-        let app = self.app.clone();
-        let asked = self.app.run_on_main_thread(move || run_update(engine, app));
-        if let Err(err) = asked {
-            tracing::warn!(%err, "couldn't ask to update the icon in the menu bar");
-            self.engine.release_request();
-        }
+        schedule_update(Arc::clone(&self.engine), self.app.clone());
     }
+}
+
+fn schedule_update<R: Runtime>(engine: Arc<Engine>, app: AppHandle<R>) {
+    let update_engine = Arc::clone(&engine);
+    let update_app = app.clone();
+    let asked = app.run_on_main_thread(move || run_update(update_engine, update_app));
+    if let Err(err) = asked {
+        tracing::warn!(%err, "couldn't ask to update the icon in the menu bar");
+        engine.release_request();
+    }
+}
+
+fn start_age_updates<R: Runtime>(engine: Weak<Engine>, app: AppHandle<R>) {
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(AGE_UPDATE);
+            let Some(engine) = engine.upgrade() else {
+                return;
+            };
+            if engine.minute_passed() {
+                schedule_update(engine, app.clone());
+            }
+        }
+    });
 }
 
 fn run_update<R: Runtime>(engine: Arc<Engine>, app: AppHandle<R>) {
@@ -339,7 +376,7 @@ impl Tray for NoTray {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 
     use super::samples::shortlist;
     use super::*;
@@ -402,6 +439,12 @@ mod tests {
         let surface = Arc::new(FakeSurface::default());
         let engine = Arc::new(Engine::new(surface.clone(), Arc::new(|| samples::NOW)));
         (engine, surface)
+    }
+
+    fn aged(mut list: Shortlist, row_end: TrayRowEnd, full_rows: bool) -> Shortlist {
+        list.look.row_end = row_end;
+        list.look.full_rows = full_rows;
+        list
     }
 
     #[test]
@@ -566,5 +609,61 @@ mod tests {
         assert_eq!(ten.rgba(), many.rgba());
         assert_ne!(zero.rgba(), ten.rgba());
         assert_ne!(nine.rgba(), ten.rgba());
+    }
+
+    #[test]
+    fn the_minute_asks_for_an_update_only_when_rows_show_ages() {
+        let (engine, _) = engine();
+        assert!(!engine.minute_passed());
+
+        for (row_end, full_rows, expected) in [
+            (TrayRowEnd::Place, false, false),
+            (TrayRowEnd::Person, false, false),
+            (TrayRowEnd::Nothing, false, false),
+            (TrayRowEnd::Age, true, false),
+            (TrayRowEnd::Age, false, true),
+        ] {
+            let list = aged(shortlist(1, 0), row_end, full_rows);
+            assert!(engine.note_list(Some(&list)));
+            assert_eq!(engine.update(System::MacOs), Outcome::Done);
+            assert_eq!(engine.minute_passed(), expected, "{row_end:?} {full_rows}");
+            if expected {
+                assert_eq!(engine.update(System::MacOs), Outcome::Done);
+            }
+        }
+    }
+
+    #[test]
+    fn the_minute_does_not_double_an_open_request() {
+        let (engine, surface) = engine();
+        let list = aged(shortlist(1, 0), TrayRowEnd::Age, false);
+        assert!(engine.note_list(Some(&list)));
+        assert_eq!(engine.update(System::MacOs), Outcome::Done);
+        let updates = surface.updates();
+
+        assert!(engine.minute_passed());
+        assert!(!engine.minute_passed());
+        assert_eq!(engine.update(System::MacOs), Outcome::Done);
+        assert_eq!(surface.updates(), updates);
+        assert!(engine.minute_passed());
+    }
+
+    #[test]
+    fn an_age_that_changed_is_drawn_again() {
+        let now = Arc::new(AtomicI64::new(samples::NOW));
+        let clock_now = Arc::clone(&now);
+        let clock: Clock = Arc::new(move || clock_now.load(Ordering::SeqCst));
+        let surface = Arc::new(FakeSurface::default());
+        let engine = Arc::new(Engine::new(surface.clone(), clock));
+        let list = aged(shortlist(1, 0), TrayRowEnd::Age, false);
+
+        assert!(engine.note_list(Some(&list)));
+        assert_eq!(engine.update(System::MacOs), Outcome::Done);
+        assert_eq!(surface.updates(), 1);
+
+        now.store(samples::NOW + 3600, Ordering::SeqCst);
+        assert!(engine.minute_passed());
+        assert_eq!(engine.update(System::MacOs), Outcome::Done);
+        assert_eq!(surface.updates(), 2);
     }
 }

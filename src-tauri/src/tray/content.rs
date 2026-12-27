@@ -1,14 +1,16 @@
 //! What the icon in the menu bar says and lists. Nothing here touches the
 //! screen, so every rule has a plain test.
 
-use prism_core::model::{AskKind, SyncPhase, SyncProblem, SyncStatus, Timestamp};
-use prism_core::outlet::{Shortlist, ShortlistItem};
+use prism_core::model::{AskKind, Section, SyncPhase, SyncProblem, SyncStatus, Timestamp};
+use prism_core::outlet::Shortlist;
 
 use super::Choice;
 use super::icons::Icon;
 
 #[cfg(any(target_os = "windows", target_os = "linux", test))]
 pub mod labels;
+mod layouts;
+mod rows;
 
 /// The systems whose menus look different.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,7 +116,7 @@ pub fn build(
     shortlist: &Shortlist,
     statuses: &[SyncStatus],
     system: System,
-    _now: Timestamp,
+    now: Timestamp,
 ) -> Content {
     let number = shortlist.new.len();
     let problem = main_problem(statuses);
@@ -122,14 +124,10 @@ pub fn build(
     if let Some(found) = problem {
         push_problem(&mut items, found);
     }
-    if !shortlist.new.is_empty() {
-        push_section(&mut items, "New", &shortlist.new);
-    }
-    if !shortlist.waiting.is_empty() {
-        push_section(&mut items, "Waiting for you", &shortlist.waiting);
-    }
     if shortlist.new.is_empty() && shortlist.waiting.is_empty() {
         items.push(empty_line(statuses, problem.is_some()));
+    } else {
+        items.extend(layouts::build(shortlist, now));
     }
     push_actions(&mut items);
     Content {
@@ -166,24 +164,6 @@ fn push_problem(items: &mut Vec<MenuItem>, found: MainProblem) {
         },
     }));
     items.push(MenuItem::Separator);
-}
-
-fn push_section(items: &mut Vec<MenuItem>, heading: &str, section: &[ShortlistItem]) {
-    items.push(MenuItem::Heading(heading.to_string()));
-    items.extend(section.iter().map(entry));
-}
-
-fn entry(item: &ShortlistItem) -> MenuItem {
-    MenuItem::Entry(Entry {
-        choice: Choice::Open(Some(item.opens.clone())),
-        icon: ask_icon(item.kind),
-        title: normalise(&item.title),
-        dot: false,
-        detail: Detail::Full {
-            reason: normalise(&item.reason),
-            place: format!("{}/{} #{}", item.owner, item.repo, item.number),
-        },
-    })
 }
 
 fn empty_line(statuses: &[SyncStatus], has_problem: bool) -> MenuItem {
@@ -276,8 +256,31 @@ pub fn ask_icon(kind: AskKind) -> Icon {
     }
 }
 
-fn normalise(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+/// The name of an inbox section, matching `SECTION_INFO` in the window.
+pub fn section_name(section: Section) -> &'static str {
+    match section {
+        Section::NeedsReply => "Needs your reply",
+        Section::NeedsReview => "Needs your review",
+        Section::NeedsAction => "Needs action",
+        Section::ReadyToMerge => "Ready to merge",
+        Section::TeamReview => "Needs your teams' review",
+        Section::Waiting => "Waiting for review or checks",
+        Section::Drafts => "Your drafts",
+        Section::Merging => "Merging",
+    }
+}
+
+/// The picture of a section that needs you, matching `SectionIcon.vue`. The
+/// shortlist lists only those five.
+pub fn section_icon(section: Section) -> Option<Icon> {
+    match section {
+        Section::NeedsReply => Some(Icon::MessageSquareReply),
+        Section::NeedsReview => Some(Icon::Eye),
+        Section::NeedsAction => Some(Icon::TriangleAlert),
+        Section::ReadyToMerge => Some(Icon::CircleCheck),
+        Section::TeamReview => Some(Icon::Users),
+        Section::Waiting | Section::Drafts | Section::Merging => None,
+    }
 }
 
 fn tooltip(number: usize, problem: Option<MainProblem>, system: System) -> String {
@@ -311,3 +314,6 @@ fn accessibility(number: usize, problem: Option<MainProblem>) -> String {
     }
     text
 }
+
+#[cfg(test)]
+mod tests;

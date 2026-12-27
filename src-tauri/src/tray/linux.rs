@@ -246,8 +246,8 @@ pub(super) fn status_notifier_host_registered() -> bool {
 #[cfg(test)]
 mod tests {
     use ksni::Tray;
-    use prism_core::model::SyncProblem;
-    use prism_core::outlet::Shortlist;
+    use prism_core::model::{Section, SyncProblem};
+    use prism_core::outlet::{Shortlist, ShortlistSection};
 
     use super::super::content::build;
     use super::super::icons::Icon;
@@ -318,7 +318,7 @@ mod tests {
         let (choices, choose) = recorded();
         let mut item = Item::new(whole_content(), choose, Arc::new(Mutex::new(None)));
         let menu = item.menu();
-        let label = "Pull request 1 · ada replied in auth.rs:42 · acme/web #1";
+        let label = "Pull request 1 · web #1";
 
         choose_from(&menu, label, &mut item);
         choose_from(&menu, "Sync now", &mut item);
@@ -334,6 +334,36 @@ mod tests {
                 Choice::Open(None),
             ]
         );
+    }
+
+    #[test]
+    fn a_submenu_shows_its_icon_label_and_rows_and_hands_over_a_choice() {
+        let (choices, choose) = recorded();
+        let mut list = shortlist(1, 0);
+        list.sections = vec![ShortlistSection {
+            section: Section::NeedsReply,
+            items: vec![samples::pull_request(7, false)],
+        }];
+        let content = build(&list, &[status(None)], System::Linux, samples::NOW);
+        let mut item = Item::new(content, choose, Arc::new(Mutex::new(None)));
+        let menu = item.menu();
+        let submenu = menu
+            .iter()
+            .find_map(|menu_item| match menu_item {
+                ksni::MenuItem::SubMenu(submenu) => Some(submenu),
+                _ => None,
+            })
+            .expect("a submenu");
+
+        assert_eq!(submenu.label, "Needs your reply (1)");
+        assert_eq!(submenu.icon_data, Icon::MessageSquareReply.png());
+        assert_eq!(submenu.submenu.len(), 1);
+        let Some(ksni::MenuItem::Standard(row)) = submenu.submenu.first() else {
+            panic!("the submenu holds a standard item");
+        };
+        assert_eq!(row.label, "Pull request 7 · web #7");
+        (row.activate)(&mut item);
+        assert_eq!(*lock(&choices), vec![Choice::Open(Some(opens(7)))]);
     }
 
     #[test]

@@ -1,24 +1,38 @@
 //! The words of a row on Windows and Linux, whose menus show plain text only.
 
+use super::rows::shorten;
 use super::{Detail, Entry, Submenu, System};
 
-const TITLE_LENGTH: usize = 60;
+const TITLE_LENGTH: usize = 50;
+const REASON_LENGTH: usize = 60;
+const PLACE_LENGTH: usize = 40;
 
 /// The words of an entry on the systems that show plain text only.
 pub fn entry_label(system: System, entry: &Entry) -> String {
-    let title = shorten(&entry.title);
+    let title = shorten(&entry.title, TITLE_LENGTH);
     let rest = match &entry.detail {
         Detail::Short { end, .. } => end.clone(),
-        Detail::Full { reason, place } => Some(format!("{} · {place}", shorten(reason))),
+        Detail::Full { reason, place } => Some(format!(
+            "{} · {}",
+            shorten(reason, REASON_LENGTH),
+            shorten_place(place)
+        )),
     };
-    let gap = if system == System::Windows {
-        "\t"
+    let body = match (entry.dot, rest) {
+        (true, Some(rest)) => format!("new · {rest}"),
+        (true, None) => "new".to_string(),
+        (false, Some(rest)) => rest,
+        (false, None) => String::new(),
+    };
+    let text = if body.is_empty() {
+        title
     } else {
-        " · "
-    };
-    let text = match rest {
-        Some(rest) => format!("{title}{gap}{rest}"),
-        None => title,
+        let gap = if system == System::Windows {
+            "\t"
+        } else {
+            " · "
+        };
+        format!("{title}{gap}{body}")
     };
     escape(system, &text)
 }
@@ -33,14 +47,11 @@ pub fn submenu_label(system: System, submenu: &Submenu) -> String {
     }
 }
 
-fn shorten(text: &str) -> String {
-    let mut chars = text.chars();
-    let head: String = chars.by_ref().take(TITLE_LENGTH).collect();
-    if chars.next().is_none() {
-        return head;
+fn shorten_place(place: &str) -> String {
+    match place.rsplit_once(" #") {
+        Some((prefix, number)) => format!("{} #{number}", shorten(prefix, PLACE_LENGTH)),
+        None => shorten(place, PLACE_LENGTH),
     }
-    let cut: String = head.chars().take(TITLE_LENGTH - 1).collect();
-    format!("{}…", cut.trim_end())
 }
 
 /// For muda a single `&` marks a shortcut key, and for ksni a single `_` does.
