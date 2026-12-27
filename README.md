@@ -2,165 +2,159 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/design/logo-dark.svg">
-  <img src="docs/design/logo-light.svg" alt="PRism logo" width="120" height="120">
+  <img src="docs/design/logo-light.svg" alt="PRism's logo" width="112" height="112">
 </picture>
 
 # PRism
 
-**Every PR you touch, in one quiet place. See the state, not just the noise.**
+**See where you're needed.**
 
-A cross-platform desktop dashboard for managing GitHub pull requests.
+A desktop app that collects every GitHub pull request that involves you, and says what each one asks of you.
 
-[![CI](https://github.com/cerinoligutom/PRism/actions/workflows/ci.yml/badge.svg)](https://github.com/cerinoligutom/PRism/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/cerinoligutom/PRism?include_prereleases&sort=semver&label=release)](https://github.com/cerinoligutom/PRism/releases/latest)
-[![Licence](https://img.shields.io/github/license/cerinoligutom/PRism?label=licence)](LICENSE)
+[![Latest version](https://img.shields.io/github/v/release/cerinoligutom/PRism?include_prereleases&sort=semver&label=version)](https://github.com/cerinoligutom/PRism/releases)
 [![Platforms](https://img.shields.io/badge/platforms-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-555)](#install)
-[![Built with Tauri](https://img.shields.io/badge/built%20with-Tauri%202-24C8DB)](https://tauri.app/)
-[![Built with Vue](https://img.shields.io/badge/built%20with-Vue%203-4FC08D)](https://vuejs.org/)
+[![Licence](https://img.shields.io/github/license/cerinoligutom/PRism?label=licence)](LICENSE)
 
-[Install](#install) - [First launch](#first-launch) - [Development](#development) - [Contributing](#contributing) - [Wiki](https://github.com/cerinoligutom/PRism/wiki)
+[Install](#install) - [Wiki](https://github.com/cerinoligutom/PRism/wiki) - [FAQ](https://github.com/cerinoligutom/PRism/wiki/FAQ) - [Development](DEVELOPMENT.md)
 
 </div>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/design/inbox-dark.webp">
-  <img src="docs/design/inbox-light.webp" alt="PRism's inbox. Pull requests are grouped by what they need from you, each with who asked, where and since when. The selected one is open next to the list, with its numbers and the conversations that need an answer.">
-</picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.webp">
+<img src="docs/screenshots/overview-light.webp" alt="PRism's window. On the left the inbox, sorted into sections such as Needs your reply and Needs your review. On the right the pull request that's open, with its threads, reviewers, checks and stats, and the first conversation that waits for an answer."></picture>
 
----
+GitHub lists the pull requests that want something from you. PRism adds what that is: who's waiting, in which file and line, since when, and what they wrote. It runs on macOS, Windows and Linux.
 
-## What it does
+## Where you're needed
 
-PRism shows every open pull request that involves you, across repositories, organisations and accounts. They're sorted by what happens next, like in GitHub's own inbox: what needs your reply, your review or a fix, what's ready to merge, and what waits for someone else.
+Each pull request says what it asks of you, with a line for each thing: a reply, a mention, a review, a failed check or a conflict. Click a line, and the pull request opens right there.
 
-Each one also says what GitHub leaves out:
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/asks-dark.webp">
+<img src="docs/screenshots/asks-light.webp" alt="Four pull requests. The first is approved and ready to merge. In the second, 2 checks failed and farah-h requested changes. In the third, ben-okafor replied in worker.rs line 142 and chi asks something in scheduler.rs line 88, both with their words. In the fourth, emeka asked for a review 5 hours ago."></picture>
 
-- **Where you're needed.** Who is waiting for you, in which file and line, since when, and what they wrote.
-- **The conversation.** The threads that wait for you, in full and with the code they're about, next to the list.
-- **How it's going.** Its state, reviewers and checks, open and resolved threads, how long it waited for a review, and how fast answers come.
-- **How you're doing.** What you merged and reviewed in the last week, month, quarter or year, how long it took, and how that compares with the time before.
-- **In the background.** Closing the window doesn't quit PRism. It goes on looking for changes and sends notifications, and an icon in the menu bar shows how many pull requests have something new and lists them. PRism can also open when you log in.
+## Sorted by what happens next
 
-Point at an icon to see what it means. The guide in the app explains every icon, label and colour.
+What needs your reply, your review or a fix comes first, then what's ready to merge, then what waits for someone else. A dot marks what's new to you. **Open all** opens a whole section on GitHub.
 
-PRism only reads. Commenting, reviewing and merging happen on GitHub, one click away.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/sections-dark.webp">
+<img src="docs/screenshots/sections-light.webp" alt="The inbox with its eight sections: Needs your reply, which is open and has four pull requests, Needs your review, Needs action, Ready to merge, Needs your teams' review, Waiting for review or checks, Your drafts and Merging. Each has its number of pull requests, how many are new, and Open all."></picture>
 
-## Status
+## The conversation, with its code
 
-Version 2 isn't released yet. Building from source is the way to use it; the one-time setup the first release still needs is on the wiki page [Releasing](https://github.com/cerinoligutom/PRism/wiki/Releasing).
+An opened pull request starts with the threads that wait for you, in full and with the lines they're about. **Reply on GitHub** opens the thread there. If there's nothing to say, choose **Done**: the thread leaves your list, and comes back when someone writes again.
 
-PRism works with github.com only.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/conversation-dark.webp">
+<img src="docs/screenshots/conversation-light.webp" alt="Three review threads, each with its file and line, the changed code and every comment. Below each are the buttons Reply on GitHub and Done."></picture>
 
-## Stack
+## How a pull request is going
 
-- [Tauri 2](https://tauri.app/) (Rust core + system webview)
-- Vue 3 + TypeScript via Vite
-- [Reka UI](https://reka-ui.com/) headless components + Tailwind CSS
-- Pinia, Vue Router, [VueUse](https://vueuse.org/)
-- SQLite (embedded) for local cache
-- OS keychain for GitHub tokens (macOS Keychain / Windows Credential Manager / libsecret)
+Its threads, reviewers and checks are on top. Below them you see how long it's been open, how long it waited for its first review, how fast answers come, and how old the oldest open thread is.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/signals-dark.webp">
+<img src="docs/screenshots/signals-light.webp" alt="The top of a pull request. Changes were requested 4 hours ago. 7 of 12 threads are resolved and 3 need you, none of 3 reviewers approved, all 12 checks passed. It's been open for 3 days, the first review took 2 days and 18 hours, and answers take 2 hours."></picture>
+
+## In the menu bar, and in notifications
+
+Close the window, and PRism keeps looking for changes. Its icon shows how many pull requests have something new, and its menu opens each at the place it's about. The icon is in the menu bar on macOS, next to the clock on Windows, and in the top bar or panel on Linux. If you like, PRism opens when you log in.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/menu-dark.webp">
+<img src="docs/screenshots/menu-light.webp" alt="The menu of PRism's icon in the menu bar of macOS. On top are the pull requests with something new, then a line for each section with its number. Needs your review is open and lists eight pull requests."></picture>
+
+A notification says who wants what, and where.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/notification-dark.webp">
+<img src="docs/screenshots/notification-light.webp" alt="A notification on macOS: ben-okafor replied in worker.rs line 142, the title and number of the pull request, and the reply itself."></picture>
+
+## How you're doing
+
+What you merged and reviewed in the last 7 days, 30 days, 3 months or 12 months, how long it took, and how that compares with the time before. Further down you see it by repository and by person.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/stats-dark.webp">
+<img src="docs/screenshots/stats-light.webp" alt="The page Stats for 12 months: how many pull requests were merged and reviewed, how many were approved at the first try, how long merging, the first review and your own reviews took, a chart of each month, and a table of the repositories."></picture>
+
+## Lists, filters and your own views
+
+There's a list for what you wrote, what you were asked to review, what's assigned to you and everything else you're in. Narrow it down with words and filters such as `is:failing` or `author:ada`, and **Save as view** puts the result in the sidebar. Track a repository to see its other open pull requests too.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/search-dark.webp">
+<img src="docs/screenshots/search-light.webp" alt="The list Authored by me with the filter is:failing, grouped by repository. Above it are buttons for common filters, Save as view, and the choices for sorting and grouping."></picture>
+
+## What you missed
+
+**Activity** lists what needed you, newest first, including what's over by now. You can also see only what still needs you, or mark all of it as seen.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/activity-dark.webp">
+<img src="docs/screenshots/activity-light.webp" alt="The page Activity. Under Today are approvals, failed checks, requested changes, comments and review requests, each with the person, their words, the pull request and the time."></picture>
+
+## Every icon explains itself
+
+Point at an icon, a label, a bar or a face, and a tooltip says what it means. The guide in the app takes a row apart and explains every icon, label, colour and count.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/guide-dark.webp">
+<img src="docs/screenshots/guide-light.webp" alt="The guide. A row of the inbox has nine numbers on it, and below it is what each part means: something new, its state on GitHub, the title and its labels, threads, reviewers, checks, where it stands, what it is, and what it asks of you."></picture>
+
+## Make it yours
+
+Drag the sections into another order and switch off those you don't need. Choose the theme, how close together the rows are, and the accent colour. In the settings you also decide what gets a dot and a notification, and what the menu shows.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/yours-dark.webp">
+<img src="docs/screenshots/yours-light.webp" alt="On the left the view options of the inbox, with the density and a list of the sections to drag and switch off. On the right the settings for the theme, the density and the accent colour."></picture>
+
+<table>
+  <tr>
+    <th width="50%">Without the mouse</th>
+    <th width="50%">All your accounts</th>
+  </tr>
+  <tr>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/keyboard-dark.webp">
+        <img src="docs/screenshots/keyboard-light.webp" alt="The list of keyboard shortcuts, for example j and k to move through a list, o to open a pull request on GitHub, d to mark a conversation as done and e to archive.">
+      </picture>
+    </td>
+    <td>
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/accounts-dark.webp">
+        <img src="docs/screenshots/accounts-light.webp" alt="The sidebar with the choice between all accounts, Personal and Work.">
+      </picture>
+    </td>
+  </tr>
+  <tr>
+    <td>Every list works from the keyboard. Press <code>?</code> to see all keys.</td>
+    <td>Sign in to several GitHub accounts, and see their pull requests together or one account at a time.</td>
+  </tr>
+</table>
+
+## PRism only reads
+
+You reply, review and merge on GitHub, one click away. PRism never changes anything there. It has no server of its own and no telemetry: it talks to GitHub straight from your computer, and to nobody else. What it fetches is kept on your computer, and your sign-in in the system's keychain.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/access-dark.webp">
+<img src="docs/screenshots/access-light.webp" alt="The settings say what PRism can access: it asks for repo and read:org, because GitHub has nothing smaller that includes private pull requests and your teams, and it never makes changes. The sign-ins are in the macOS keychain."></picture>
 
 ## Install
 
-Grab the installer for your OS from the [Releases page](https://github.com/cerinoligutom/PRism/releases/latest). On macOS, PRism is signed with an Apple Developer ID and checked by Apple. It isn't signed for Windows, so Windows warns you when you open the installer. Linux launches without a warning.
+Version 2 is in alpha. The newest one is at the top of the [Releases page](https://github.com/cerinoligutom/PRism/releases), and later ones install from inside the app.
 
-You only need this page once. PRism updates itself, and keeps the kind of installation you picked: **Settings -> About and updates -> Check now**.
+| System | File |
+| --- | --- |
+| macOS 13.3 or later, Apple silicon | `PRism_X.Y.Z_aarch64.dmg` |
+| macOS 13.3 or later, Intel | `PRism_X.Y.Z_x64.dmg` |
+| Windows 10 or later | `PRism_X.Y.Z_x64-setup.exe`, or `PRism_X.Y.Z_x64_en-US.msi` for everyone on the computer |
+| Ubuntu 24.04, Debian 13 or later | `PRism_X.Y.Z_amd64.deb` |
+| Fedora 40 or later | `PRism-X.Y.Z-1.x86_64.rpm` |
+| Other Linux with glibc 2.39 or later | `PRism_X.Y.Z_amd64.AppImage` |
 
-### macOS (Intel and Apple Silicon)
+On macOS, PRism is signed and checked by Apple. It isn't signed for Windows, so Windows shows a warning: choose **More info**, then **Run anyway**.
 
-1. Download the matching `.dmg` from the latest release:
-   - **Apple Silicon:** `PRism_X.Y.Z_aarch64.dmg`
-   - **Intel:** `PRism_X.Y.Z_x64.dmg`
-2. Open the `.dmg` and drag **PRism** into **Applications**.
-3. Open PRism. macOS says that it was downloaded from the Internet, and that Apple found no malicious software in it. Choose **Open**.
+[Getting Started](https://github.com/cerinoligutom/PRism/wiki/Getting-Started) goes through each step, and through signing in. PRism works with github.com. GitHub Enterprise Server isn't supported.
 
-macOS doesn't ask again after an update that PRism installs.
+## Read on
 
-### Windows x64
-
-1. Download one of the two installers from the latest release:
-   - **For you alone:** `PRism_X.Y.Z_x64-setup.exe`. It doesn't need an administrator.
-   - **For everyone on the computer:** `PRism_X.Y.Z_x64_en-US.msi`.
-2. Double-click it. Windows SmartScreen shows **"Windows protected your PC"**.
-3. Click **More info**, then **Run anyway**, and follow the installer.
-
-SmartScreen asks again for each version you download.
-
-### Linux x64
-
-Pick whichever format suits your distro. All of them come from the latest release page and need glibc 2.39 or newer (Ubuntu 24.04, Debian 13, Fedora 40, or later).
-
-**AppImage** (portable):
-
-```bash
-chmod +x PRism_X.Y.Z_amd64.AppImage
-./PRism_X.Y.Z_amd64.AppImage
-```
-
-**Debian / Ubuntu** (`.deb`):
-
-```bash
-sudo dpkg -i PRism_X.Y.Z_amd64.deb
-```
-
-You can also open the file in Ubuntu's App Center. It calls the package "Potentially unsafe", as it does with every package from outside its store.
-
-To remove it, use its package name: `sudo apt remove p-rism`.
-
-**Fedora and others** (`.rpm`):
-
-```bash
-sudo dnf install ./PRism-X.Y.Z-1.x86_64.rpm
-```
-
-`dnf` warns that it skipped its OpenPGP check, because PRism's package has no such signature.
-
-## First launch
-
-On first open, PRism shows a welcome page with **Sign in with GitHub**. PRism then shows a short code; **Copy the code and open GitHub** copies it and opens the page where you enter it. Once you approve PRism there, the app signs you in by itself.
-
-GitHub uses whichever account your browser is signed in to, so switch there first if you're connecting a different one. If the code expires before you approve it, start again to get a new one.
-
-PRism asks for:
-
-- **`repo`** to read pull requests in private repositories. GitHub has no read-only version of it, so you'll be asked to approve write access. PRism never writes to GitHub: commenting, reviewing and merging happen on GitHub.
-- **`read:org`** to read which teams were asked to review.
-- **`offline_access`** to stay signed in without asking you again.
-
-The sign-in is kept in the OS keychain and renews itself. You'll need to sign in again if you revoke PRism on GitHub or leave it closed for six months. **Settings -> Accounts -> Review access on GitHub** opens the page where you can check or revoke its access.
-
-Some organisations restrict OAuth apps or use single sign-on, which can hide their private pull requests from PRism. The [FAQ](https://github.com/cerinoligutom/PRism/wiki/FAQ) covers both.
-
-## Where to add more accounts later
-
-Open **Settings -> Accounts -> Add an account** to sign in to another one at any time. PRism shows the pull requests of all accounts together; pick one in the sidebar to see only its own.
-
-To change which repositories PRism tracks, go to **Settings -> Repositories** and switch entries on or off.
-
-## Deep links
-
-PRism registers the `prism://` custom URL scheme on install. A link of the form `prism://pr/<owner>/<repo>/<number>` opens the pull request in PRism, or on GitHub if PRism doesn't have it. The [Architecture](https://github.com/cerinoligutom/PRism/wiki/Architecture#links) page has the URL shape.
-
-## Development
-
-```bash
-pnpm install
-pnpm dev            # the window in a browser, with made-up data
-pnpm tauri:dev      # the real app
-pnpm tauri:build    # an installer for your system
-```
-
-Prerequisites and the rest of the setup are in [Getting Started](https://github.com/cerinoligutom/PRism/wiki/Getting-Started).
-
-## Contributing
-
-- Issues and roadmap: [GitHub kanban board](https://github.com/users/cerinoligutom/projects/7)
-- Conventions: [CONTRIBUTING.md](CONTRIBUTING.md)
-- Long-form docs and runbooks: [wiki](https://github.com/cerinoligutom/PRism/wiki)
-- Release gate: [Platform QA checklist](https://github.com/cerinoligutom/PRism/wiki/Platform-QA)
-
-All work follows [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/); see [CONTRIBUTING.md](CONTRIBUTING.md) for the type and scope conventions used here.
+- [The inbox](https://github.com/cerinoligutom/PRism/wiki/Inbox) has the exact rules: what needs you, what gets a dot, every filter and every key.
+- [FAQ](https://github.com/cerinoligutom/PRism/wiki/FAQ) explains why GitHub asks for write access, and why an organisation's pull requests can be missing.
+- [DEVELOPMENT.md](DEVELOPMENT.md) says how to run PRism from source, and [CONTRIBUTING.md](CONTRIBUTING.md) how changes get in.
+- Bugs and ideas belong in the [issues](https://github.com/cerinoligutom/PRism/issues).
 
 ## Licence
 
-[MIT](LICENSE).
+[MIT](LICENSE)
