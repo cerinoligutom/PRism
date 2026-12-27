@@ -237,7 +237,7 @@ Tested on the latest Ubuntu LTS and one rolling distribution such as Arch or Fed
 
 ### Installing
 
-- [ ] Run the `.AppImage` after `chmod +x`, or install the `.deb` with `sudo dpkg -i`. It starts without an OS-level warning.
+- [ ] Run the `.AppImage`, or install the `.deb`, as [Getting Started](Getting-Started#linux) says. It starts without an OS-level warning.
 - [ ] Open the `.deb` in the App Center or GNOME Software. It says what PRism does. After installing, GNOME Software shows PRism among the installed apps, with its name and icon.
 - [ ] Look at PRism's icon in the app grid. It's a dark tile with rounded corners, with no white square behind it.
 - [ ] Launch the installed app. The window opens and WebKitGTK loads the UI.

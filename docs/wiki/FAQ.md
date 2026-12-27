@@ -12,7 +12,7 @@ PRism has no hosted backend, which a webhook callback needs. It asks GitHub what
 
 ## Why does GitHub ask me to approve write access?
 
-Reading pull requests in private repositories takes the `repo` scope, and GitHub has no read-only version of it for OAuth apps. PRism also asks for `read:org` to resolve teams and `offline_access` to renew the sign-in without asking you again. PRism never writes to GitHub. [README](https://github.com/cerinoligutom/PRism#first-launch) covers the scopes.
+Reading pull requests in private repositories takes the `repo` scope, and GitHub has no read-only version of it for OAuth apps. PRism also asks for `read:org` to resolve teams and `offline_access` to renew the sign-in without asking you again. PRism never writes to GitHub. [Getting Started](Getting-Started#sign-in) lists what it asks for.
 
 ## Why are some of my organisation's pull requests missing?
 

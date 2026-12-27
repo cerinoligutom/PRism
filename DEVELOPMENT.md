@@ -1,0 +1,116 @@
+# Developing PRism
+
+How to run PRism from source, test it and build it. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules for commits and pull requests, and the wiki page [Architecture](docs/wiki/Architecture.md) explains how the parts fit together.
+
+[![CI](https://github.com/cerinoligutom/PRism/actions/workflows/ci.yml/badge.svg)](https://github.com/cerinoligutom/PRism/actions/workflows/ci.yml)
+
+## What it's made of
+
+- [Tauri 2](https://tauri.app/): a core in Rust, and the system's own webview for the window
+- Vue 3 and TypeScript, built with Vite, with Pinia, Vue Router and [VueUse](https://vueuse.org/)
+- [Reka UI](https://reka-ui.com/) for how menus and dialogs behave, and Tailwind CSS
+- SQLite for what PRism keeps on the computer
+- The system's keychain for the sign-in: Keychain on macOS, Credential Manager on Windows, libsecret on Linux
+
+## What you need
+
+Everywhere:
+
+- Rust 1.92 or later: <https://rustup.rs>
+- Node 26 or later
+- pnpm 12 or later: `npx get-pnpm`, or `pnpm self-update` if you already have it
+
+Tauri needs a few things of its own. Its [prerequisites](https://tauri.app/start/prerequisites/) have the details for each system. In short:
+
+- **macOS:** macOS 13.3 or later, and Xcode's command line tools: `xcode-select --install`
+- **Windows:** Windows 10 or later, [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with "Desktop development with C++", and the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), which Windows 11 already has
+- **Linux:** WebKitGTK 2.40 or later, `gcc`, `pkg-config`, `libssl-dev`, and the packages in [Tauri's list](https://tauri.app/start/prerequisites/#linux)
+
+## Clone and run
+
+```bash
+git clone https://github.com/cerinoligutom/PRism.git
+cd PRism
+pnpm install
+pnpm dev          # the window in a browser, with made-up data
+pnpm tauri:dev    # the real app
+```
+
+`pnpm dev` needs no Rust and no account on GitHub, so it's the quickest way to work on the interface. `pnpm tauri:dev` builds the Rust core and opens the real window. Both show a change to the interface as soon as you save it.
+
+## The window in a browser
+
+`pnpm dev` serves the window at <http://localhost:5173>. Add `?demo=<name>` to the address to choose which made-up state it shows. The names are in `src/api/demo/scenarios.ts`:
+
+| Name | What it shows |
+| --- | --- |
+| `default` | A full inbox, with every section and everything a pull request can ask |
+| `empty` | An account without open pull requests |
+| `quiet` | Only pull requests in "Waiting for review or checks" |
+| `new` | No accounts, so the welcome page |
+| `first-sync` | The first sync, with 12 of 30 pull requests loaded |
+| `two-accounts` | Two accounts, with one pull request in both |
+| `many` | 500 pull requests |
+| `offline` | No connection at the last sync |
+| `signed-out` | GitHub no longer accepts the sign-in |
+| `limited` | GitHub limits the requests, with 140 of 5,000 points left |
+| `outage` | GitHub has a problem |
+| `keychain` | The system's keychain can't be read |
+| `unexpected` | Syncing failed for another reason |
+| `unreadable` | Two pull requests that GitHub won't let PRism read |
+
+## Tests
+
+```bash
+pnpm typecheck
+pnpm test
+cargo test --manifest-path src-tauri/Cargo.toml -p prism-core    # the core, in seconds
+cargo test --manifest-path src-tauri/Cargo.toml --workspace      # everything in Rust
+```
+
+One test writes to the real keychain, so a normal run skips it. CI runs it on macOS and Windows.
+
+[CONTRIBUTING.md](CONTRIBUTING.md#code-style) lists everything CI checks, with the commands to run before a pull request.
+
+## Build
+
+```bash
+pnpm tauri:build
+```
+
+The installers are in `src-tauri/target/release/bundle/` afterwards. The files for updates are left out, because they have to be signed with the release key. For the interface alone, `pnpm build` writes to `dist/`.
+
+On macOS, Finder arranges the window of the disk image, so macOS asks the first time whether your terminal may control Finder. `CI=true pnpm tauri:build` leaves that step out, for when nobody is there to answer. The disk image then opens as a plain folder.
+
+[Releasing](docs/wiki/Releasing.md) describes how a version gets out, and [Platform QA](docs/wiki/Platform-QA.md) what's checked before.
+
+## A build from source next to an installed PRism
+
+Both use the same database, the same settings and the same entries in the keychain. So they share the accounts, what you've seen, done and archived, and everything else. [Getting Started](docs/wiki/Getting-Started.md#your-data) says where all of that is.
+
+On macOS, the keychain asks once for every new build from source, because only the released versions are signed with a certificate from Apple. Choose **Always Allow**. After **Allow**, it asks again at the next request to GitHub.
+
+A build from source also signs in through the same OAuth app as the released versions. If you publish builds of a fork, [register your own](docs/wiki/Releasing.md#4-register-the-oauth-app).
+
+## The logo, the icons and the installers
+
+The logo is in `src/lib/logo.ts`. The window draws it from there, and `pnpm artwork` draws everything else that shows it: the app icons in `src-tauri/icons/`, the icon in the menu bar in `src-tauri/icons/tray/`, the pictures of the installers in `src-tauri/installer/`, and the logo by itself in `docs/design/`, as SVG for the README and as PNG for places that don't take an SVG. It also draws the small icons in the menu of that menu bar icon, from the ones the window shows.
+
+Run it after changing the logo, one of those icons, or a colour or a text in those pictures, and commit what it writes.
+
+## The pictures in the README
+
+```bash
+pnpm screenshots           # all of them
+pnpm screenshots stats     # only this one
+```
+
+It opens the window with its made-up data in the Google Chrome on your computer, without showing it, and writes each picture to `docs/screenshots/` twice, for a dark and for a light page. The list of pictures is at the top of `scripts/screenshots.ts`. The clock stands still while it runs, so a picture only changes when what it shows has changed. Look at the new ones before you commit them.
+
+`menu` and `notification` aren't in that list, because a browser can't show them. They're the real app on macOS with made-up pull requests, at double resolution and 880 points wide. When the menu or the notifications change, take them again by hand. This repository is public, so nobody's real pull requests may be in them.
+
+## Where to go from here
+
+- [CLAUDE.md](CLAUDE.md) says where things go in the code, and which rules keep it reliable. It's written for coding agents and holds for everyone.
+- [The inbox](docs/wiki/Inbox.md) and [Stats](docs/wiki/Stats.md) have the rules behind what's on screen.
+- The [kanban board](https://github.com/users/cerinoligutom/projects/7) shows what's planned and in progress, and the [Roadmap](docs/wiki/Roadmap.md) what's out of scope.

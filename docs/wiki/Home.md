@@ -4,7 +4,7 @@ PRism shows every open pull request that involves you, across repositories, orga
 
 ## Pages
 
-- [Getting Started](Getting-Started) - install, run, test and build PRism.
+- [Getting Started](Getting-Started) - install PRism, sign in, and find what it keeps on your computer.
 - [Architecture](Architecture) - how the parts fit together.
 - [The inbox](Inbox) - how pull requests are sorted into sections, what gets a dot, seen and done, and what the labels and colours mean.
 - [Stats](Stats) - what the numbers about a pull request and about your own work count.
@@ -16,6 +16,7 @@ PRism shows every open pull request that involves you, across repositories, orga
 ## Where to find the rest
 
 - Roadmap and issues: [kanban board](https://github.com/users/cerinoligutom/projects/7) and [issues](https://github.com/cerinoligutom/PRism/issues).
+- Running PRism from source: [DEVELOPMENT.md](https://github.com/cerinoligutom/PRism/blob/main/DEVELOPMENT.md).
 - Contributing: [CONTRIBUTING.md](https://github.com/cerinoligutom/PRism/blob/main/CONTRIBUTING.md).
 - Source and releases: [github.com/cerinoligutom/PRism](https://github.com/cerinoligutom/PRism).
 - Wiki source: [docs/wiki/](https://github.com/cerinoligutom/PRism/tree/main/docs/wiki).

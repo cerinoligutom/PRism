@@ -106,6 +106,8 @@ Keep the app once people are using it. Deleting it signs everyone out, and a new
 
 Walk [Platform-QA](Platform-QA) on macOS, Windows, and Linux before tagging.
 
+Run `pnpm screenshots`, and look at the README's pictures it changed. If what they show is right, merge them before the release.
+
 ### 2. Trigger `prepare-release.yml`
 
 GitHub Actions UI -> `Prepare release` workflow -> **Run workflow**:
@@ -129,6 +131,7 @@ Check:
 - The correct version in `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.lock` (run `pnpm check-version`).
 - The changelog reads as you want users to see it. Its section becomes the notes of the release on GitHub, and what PRism shows under "What's new". Edit the file directly in the PR if needed; the workflow only seeded the first draft.
 - No surprises in the diff.
+- For 2.0.0, and only then: "Install" in the README no longer says that version 2 is in alpha.
 
 Squash-merge to `main` and leave the title as it is. Then `tag-on-release-merge.yml` runs on the push:
 
@@ -151,7 +154,7 @@ Open the draft in the GitHub UI and:
 
 - Confirm each platform's artefacts are present and named correctly.
 - Open a `.dmg`. The window has PRism's picture, with the app on the left and Applications on the right. If it opens as a plain folder, Finder's part was left out: check `TAURI_BUNDLER_DMG_IGNORE_CI` in `release.yml`.
-- Download at least one artefact per platform and smoke-test that it launches. The [README](https://github.com/cerinoligutom/PRism#install) says how to get past the warning on Windows.
+- Download at least one artefact per platform and smoke-test that it launches. [Getting Started](Getting-Started#windows) says how to get past the warning on Windows.
 - Edit the release notes body if the composed text needs polish.
 
 ### 6. Click Publish
@@ -231,4 +234,4 @@ gh workflow run update-lists.yml
 Tracked separately, not blocking version 2:
 
 - **gitleaks CI flake**: `gitleaks-action@v3` intermittently fails its license validation step on PRs (HTTP 401 on the user-lookup call). Either apply for the free OSS licence at <https://gitleaks.io>, pin the action to a pre-license version, or replace the action wrapper with the `gitleaks` binary directly in a workflow step.
-- **SignPath OSS application**: would remove the Windows SmartScreen warning each release. Apply at <https://signpath.org/products/foundation>; once approved, add a sign step to `release.yml`'s Windows leg and update this page.
+- **SignPath OSS application**: would remove the Windows SmartScreen warning each release. Apply at <https://signpath.org/apply>; once approved, add a sign step to `release.yml`'s Windows leg and update this page.

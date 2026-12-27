@@ -24,7 +24,7 @@ url = "2"
 
 [package]
 name = "prism"
-description = "Cross-platform desktop dashboard for managing GitHub pull requests."
+description = "See which GitHub pull requests need you, why, and where."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
