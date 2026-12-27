@@ -25,7 +25,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - "Open all" is on every group: the sections of the inbox, the repositories of a list, a list without groups, and the archive. The new keys Shift+O and Shift+U do the same for the group you're in.
 - The window comes back where it was, and in the same size.
 - Versions to try early, such as 2.0.0-alpha.1. They offer the next one as an update, and then the release.
-- An icon in the menu bar shows how many pull requests have something new, and its menu lists them. It's next to the clock on Windows, and in the top bar or panel on Linux. The settings can turn it off.
+- An icon in the menu bar shows how many pull requests have something new. Its menu lists them, and has a line for each section that opens the pull requests in it. The icon is next to the clock on Windows, and in the top bar or panel on Linux. The settings can turn it off, and change the menu: its layout, one or two lines for each pull request, what stands at the end of a row, and how many it shows.
 - PRism can open when you log in, without its window. The switch is in **Settings -> Inbox and notifications**, under **In the background**.
 - A notification says when GitHub has signed an account out, because nobody may be looking at the window.
 - The sections of the inbox can be dragged into another order, and each of them can be switched off: in the view options of the inbox, and in the settings.

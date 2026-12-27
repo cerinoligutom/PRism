@@ -542,7 +542,7 @@ notifications: boolean,
  * Show PRism's icon in the menu bar, or in the notification area on Windows
  * and Linux.
  */
-tray_icon: boolean, 
+tray_icon: boolean, tray_menu: TrayMenu, 
 /**
  * Windows and Linux: the person was told that closing the window doesn't
  * end PRism.
@@ -577,6 +577,35 @@ conversations: boolean, reviews: boolean, team_reviews: boolean, changes_request
  * Failed checks, conflicts, and anything else that blocks a merge.
  */
 problems: boolean, ready: boolean, };
+
+/**
+ * How the menu of PRism's icon lists pull requests.
+ */
+export type TrayMenu = { layout: TrayLayout, 
+/**
+ * The row says who wants what and where, too. macOS puts that on a second
+ * line, Windows and Linux at the end of the only one.
+ */
+full_rows: boolean, 
+/**
+ * What stands at the end of a row while `full_rows` is off.
+ */
+row_end: TrayRowEnd, 
+/**
+ * How many pull requests the menu shows at once. The others open from a row
+ * of their own.
+ */
+limit: number, };
+
+/**
+ * What the menu is made of.
+ */
+export type TrayLayout = "folded" | "sections" | "list";
+
+/**
+ * What stands at the end of a row in the menu.
+ */
+export type TrayRowEnd = "place" | "person" | "age" | "nothing";
 
 /**
  * A saved search.

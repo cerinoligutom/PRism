@@ -44,6 +44,7 @@ function settings(views: Settings["views"]): Settings {
     sync_seconds: 60,
     check_for_updates: false,
     tray_icon: true,
+    tray_menu: { layout: "folded", full_rows: false, row_end: "place", limit: 15 },
     told_it_keeps_running: false,
     last_seen_version: null,
   };

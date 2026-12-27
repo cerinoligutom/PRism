@@ -86,7 +86,18 @@ What's off still shows in the inbox, without a dot. So does a review you haven't
 
 The icon in the menu bar, which is next to the clock on Windows and in the top bar or panel on Linux, shows how many pull requests have a dot. On macOS a click opens its menu. On Windows and Linux a click opens the window, and a right click the menu.
 
-The menu lists the 10 newest pull requests with a dot. Below them are the first 5 that wait for you without anything new, in the order of the inbox. Those leave out the sections you've hidden, and what the inbox folds away comes last. Choosing one opens it at the place it's about. The menu also has **Sync now** and **Quit PRism**, and says why PRism can't look for changes when it can't.
+The menu starts with the pull requests that have a dot, the newest first, 15 at most. The others open from a line below, such as "5 more". Then comes a line for each section that needs you, in the order of the inbox and with the same number, without the hidden and the empty ones. It opens the pull requests of the section, with a dot on what's new. What the inbox folds away comes last. A menu that opens this way has room for 30 pull requests, and its last line opens PRism for the rest.
+
+A pull request has one line: the icon that says what's wanted, its title, and its repository and number at the end. On macOS, pointing at it shows who wants what. The menus of Windows and Linux have no tooltips and no dots, so the word "new" stands behind the title instead of a dot. Choosing a pull request opens it at the place it's about. The menu also has **Sync now** and **Quit PRism**, and says why PRism can't look for changes when it can't.
+
+The menu is for a quick look, so it shows as many pull requests as it can in little room. The settings under **Settings -> Inbox and notifications**, in **In the background**, change it:
+
+| Setting | What it's for | Default |
+| --- | --- | --- |
+| Layout | Folded shows what's new on top and a line for each section that opens its pull requests. Sections shows the sections of the inbox, with what's new marked. List shows what's new first, then what waits for you | Folded |
+| Rows | One line has the title and a few words at the end. With two lines, the second one says who wants what, and where. On Windows and Linux, which have only one line, the choices are Short and Full | One line on macOS, Short on Windows and Linux |
+| At the end of a row | The few words of a row with one line: the repository and number, the person, the age or nothing | Repository and number |
+| Show at most | How many pull requests the menu shows at once. The others open from a line below, such as "5 more". On GNOME it's fewer on a small screen, because the menu can't scroll there | 15 pull requests |
 
 ## State, label and colours
 

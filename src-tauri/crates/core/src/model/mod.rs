@@ -38,7 +38,10 @@ pub use inbox::{
     Ask, AskKind, CheckCounts, Inbox, Lists, Mark, Marks, PullRequestKey, ReviewerProgress,
     ReviewerState, Row, Section, Status, ThreadCounts, Waiting, WaitingKind,
 };
-pub use settings::{Group, ListName, SectionSetting, Settings, Signals, Sort, View};
+pub use settings::{
+    Group, ListName, SectionSetting, Settings, Signals, Sort, TrayLayout, TrayMenu, TrayRowEnd,
+    View,
+};
 pub use sync::{Budget, Progress, SyncPhase, SyncProblem, SyncStatus};
 pub use work::{
     DraftChange, HistoryStatus, PastPullRequest, PastReview, WorkItem, WorkNumbers, WorkPart,

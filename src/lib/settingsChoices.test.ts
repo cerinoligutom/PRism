@@ -11,6 +11,7 @@ import {
   resetSectionOrder,
   setSectionVisible,
   syncIntervalChoices,
+  trayLimitChoices,
 } from "./settingsChoices";
 import { moveItem } from "./reorder";
 
@@ -99,5 +100,19 @@ describe("number choices", () => {
     expect(sync.find((choice) => choice.value === 45)?.label).toBe(
       "Every 45 seconds",
     );
+  });
+
+  it("offers the menu limits and includes a saved value that is not one of them", () => {
+    expect(trayLimitChoices(15).map((choice) => choice.value)).toEqual([5, 10, 15, 20, 30]);
+    expect(trayLimitChoices(15).map((choice) => choice.label)).toEqual([
+      "5 pull requests",
+      "10 pull requests",
+      "15 pull requests",
+      "20 pull requests",
+      "30 pull requests",
+    ]);
+    const custom = trayLimitChoices(12);
+    expect(custom.map((choice) => choice.value)).toEqual([5, 10, 12, 15, 20, 30]);
+    expect(custom.find((choice) => choice.value === 12)?.label).toBe("12 pull requests");
   });
 });

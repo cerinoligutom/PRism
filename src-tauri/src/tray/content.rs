@@ -1,109 +1,37 @@
 //! What the icon in the menu bar says and lists. Nothing here touches the
 //! screen, so every rule has a plain test.
 
-use prism_core::model::{AskKind, OpenPullRequest, SyncPhase, SyncProblem, SyncStatus};
-use prism_core::outlet::{Shortlist, ShortlistItem, Shortlisted};
+use prism_core::model::{AskKind, Section, SyncPhase, SyncProblem, SyncStatus, Timestamp};
+use prism_core::outlet::Shortlist;
 
 use super::Choice;
+use super::icons::Icon;
 
-const TITLE_LENGTH: usize = 60;
-
-const OPEN_ID: &str = "open";
-const SYNC_ID: &str = "sync";
-const QUIT_ID: &str = "quit";
-const PROBLEM_ID: &str = "open#problem";
-const NEW_MORE_ID: &str = "open#new-more";
-const WAITING_MORE_ID: &str = "open#waiting-more";
-const SIGN_IN_ID: &str = "open#sign-in";
-const GETTING_ID: &str = "open#getting";
-const NOTHING_ID: &str = "open#nothing";
+#[cfg(any(target_os = "windows", target_os = "linux", test))]
+pub mod labels;
+mod layouts;
+mod rows;
 
 /// The systems whose menus look different.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[allow(
     dead_code,
-    reason = "each build constructs its own systems; the tests construct them all"
+    reason = "each build constructs its own system; the tests construct them all"
 )]
 pub enum System {
-    /// macOS 14.4 and newer, which puts the second line under the title.
-    MacOsNew,
-    MacOsOld,
+    MacOs,
     Linux,
     Windows,
 }
 
 impl System {
-    pub fn current() -> Self {
-        #[cfg(target_os = "macos")]
-        {
-            if objc2::available!(macos = 14.4) {
-                Self::MacOsNew
-            } else {
-                Self::MacOsOld
-            }
-        }
-        #[cfg(target_os = "windows")]
-        {
-            Self::Windows
-        }
-        #[cfg(target_os = "linux")]
-        {
-            Self::Linux
-        }
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-        {
-            Self::Linux
-        }
-    }
-}
-
-/// The pictures in `icons/tray`, named after the files without `.png`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Icon {
-    AtSign,
-    Reply,
-    MessageSquare,
-    Eye,
-    Pencil,
-    Users,
-    Hand,
-    CircleX,
-    TriangleAlert,
-    ArrowDownToLine,
-    Lock,
-    CircleCheck,
-    Offline,
-    Outage,
-    RateLimited,
-    SignedOut,
-    Keychain,
-    Unexpected,
-}
-
-impl Icon {
-    #[cfg(test)]
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::AtSign => "at-sign",
-            Self::Reply => "reply",
-            Self::MessageSquare => "message-square",
-            Self::Eye => "eye",
-            Self::Pencil => "pencil",
-            Self::Users => "users",
-            Self::Hand => "hand",
-            Self::CircleX => "circle-x",
-            Self::TriangleAlert => "triangle-alert",
-            Self::ArrowDownToLine => "arrow-down-to-line",
-            Self::Lock => "lock",
-            Self::CircleCheck => "circle-check",
-            Self::Offline => "offline",
-            Self::Outage => "outage",
-            Self::RateLimited => "rate-limited",
-            Self::SignedOut => "signed-out",
-            Self::Keychain => "keychain",
-            Self::Unexpected => "unexpected",
-        }
-    }
+    pub const CURRENT: Self = if cfg!(target_os = "macos") {
+        Self::MacOs
+    } else if cfg!(target_os = "windows") {
+        Self::Windows
+    } else {
+        Self::Linux
+    };
 }
 
 /// The order the window gives to the problems accounts can have.
@@ -127,27 +55,54 @@ pub struct Content {
     pub items: Vec<MenuItem>,
 }
 
+/// A row of the menu. The words are whole and plain here: each system cuts them
+/// to what fits, and escapes them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MenuItem {
     Heading(String),
     Separator,
-    Entry {
-        id: String,
-        icon: Icon,
-        display: EntryDisplay,
-    },
+    Entry(Entry),
+    /// Without a choice it only says something, and is greyed out.
     Text {
-        id: String,
         text: String,
-        enabled: bool,
+        choice: Option<Choice>,
     },
+    Submenu(Submenu),
 }
 
-/// The title of an entry, and its second line where the system puts one below.
+/// A pull request, or a problem.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EntryDisplay {
+pub struct Entry {
+    pub choice: Choice,
+    pub icon: Icon,
     pub title: String,
-    pub subtitle: Option<String>,
+    /// Marks what's new in a list that also has something else.
+    pub dot: bool,
+    pub detail: Detail,
+}
+
+/// What a row says besides its title.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Detail {
+    /// A few grey words at its end. macOS shows the tip beside the menu when
+    /// someone points at the row, and the other systems can't.
+    Short {
+        end: Option<String>,
+        tip: Option<String>,
+    },
+    /// Who wants what, and where. macOS puts it on a second line, and the other
+    /// systems at the end of the only one.
+    Full { reason: String, place: String },
+}
+
+/// A row that opens more of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Submenu {
+    pub icon: Option<Icon>,
+    pub title: String,
+    /// How many pull requests a section has.
+    pub count: Option<usize>,
+    pub items: Vec<MenuItem>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,34 +112,22 @@ struct MainProblem {
 }
 
 /// Builds the content from what the core sent and the system drawing it.
-pub fn build(shortlist: &Shortlist, statuses: &[SyncStatus], system: System) -> Content {
-    let number = shortlist.new.items.len() + shortlist.new.more;
+pub fn build(
+    shortlist: &Shortlist,
+    statuses: &[SyncStatus],
+    system: System,
+    now: Timestamp,
+) -> Content {
+    let number = shortlist.new.len();
     let problem = main_problem(statuses);
     let mut items = Vec::new();
     if let Some(found) = problem {
-        push_problem(&mut items, found, system);
+        push_problem(&mut items, found);
     }
-    let has_new = !shortlist.new.items.is_empty() || shortlist.new.more != 0;
-    let has_waiting = !shortlist.waiting.items.is_empty() || shortlist.waiting.more != 0;
-    if has_new {
-        push_section(&mut items, "New", &shortlist.new, NEW_MORE_ID, system);
-    }
-    if has_waiting {
-        let heading = if has_new {
-            "Also waiting for you"
-        } else {
-            "Waiting for you"
-        };
-        push_section(
-            &mut items,
-            heading,
-            &shortlist.waiting,
-            WAITING_MORE_ID,
-            system,
-        );
-    }
-    if !has_new && !has_waiting {
+    if shortlist.new.is_empty() && shortlist.waiting.is_empty() {
         items.push(empty_line(statuses, problem.is_some()));
+    } else {
+        items.extend(layouts::build(shortlist, now));
     }
     push_actions(&mut items);
     Content {
@@ -195,85 +138,73 @@ pub fn build(shortlist: &Shortlist, statuses: &[SyncStatus], system: System) -> 
     }
 }
 
+/// Builds the menu with fewer pull requests when the system has room for fewer
+/// rows than the person asked for.
+pub fn build_with_room(
+    shortlist: &Shortlist,
+    statuses: &[SyncStatus],
+    system: System,
+    now: Timestamp,
+    room: Option<usize>,
+) -> Content {
+    let Some(room) = room else {
+        return build(shortlist, statuses, system, now);
+    };
+    let mut list = shortlist.clone();
+    let mut content = build(&list, statuses, system, now);
+    while content.items.len() > room && list.look.limit > 1 {
+        list.look.limit -= 1;
+        content = build(&list, statuses, system, now);
+    }
+    content
+}
+
 fn push_actions(items: &mut Vec<MenuItem>) {
     items.push(MenuItem::Separator);
-    for (id, text) in [(OPEN_ID, "Open PRism"), (SYNC_ID, "Sync now")] {
+    for (text, choice) in [
+        ("Open PRism", Choice::Open(None)),
+        ("Sync now", Choice::SyncNow),
+        ("Quit PRism", Choice::Quit),
+    ] {
         items.push(MenuItem::Text {
-            id: id.to_string(),
             text: text.to_string(),
-            enabled: true,
+            choice: Some(choice),
         });
     }
-    items.push(MenuItem::Separator);
-    items.push(MenuItem::Text {
-        id: QUIT_ID.to_string(),
-        text: "Quit PRism".to_string(),
-        enabled: true,
-    });
 }
 
-fn push_problem(items: &mut Vec<MenuItem>, found: MainProblem, system: System) {
-    let words = problem_words(found.problem);
-    let second_line = problem_second_line(found.problem, found.only_when_asked);
-    items.push(MenuItem::Entry {
-        id: PROBLEM_ID.to_string(),
+fn push_problem(items: &mut Vec<MenuItem>, found: MainProblem) {
+    items.push(MenuItem::Entry(Entry {
+        choice: Choice::Open(None),
         icon: problem_icon(found.problem),
-        display: line_display(system, words, second_line),
-    });
+        title: problem_words(found.problem).to_string(),
+        dot: false,
+        detail: Detail::Short {
+            end: Some(problem_advice(found.problem, found.only_when_asked).to_string()),
+            tip: None,
+        },
+    }));
     items.push(MenuItem::Separator);
-}
-
-fn push_section(
-    items: &mut Vec<MenuItem>,
-    heading: &str,
-    section: &Shortlisted,
-    more_id: &str,
-    system: System,
-) {
-    items.push(MenuItem::Heading(heading.to_string()));
-    for item in &section.items {
-        items.push(entry_item(item, system));
-    }
-    if section.more != 0 {
-        items.push(MenuItem::Text {
-            id: more_id.to_string(),
-            text: format!("{} more", section.more),
-            enabled: true,
-        });
-    }
-}
-
-fn entry_item(item: &ShortlistItem, system: System) -> MenuItem {
-    MenuItem::Entry {
-        id: opens_id(&item.opens),
-        icon: ask_icon(item.kind),
-        display: entry_display(system, &item.title, &item.reason, &item.place),
-    }
 }
 
 fn empty_line(statuses: &[SyncStatus], has_problem: bool) -> MenuItem {
     if statuses.is_empty() {
         return MenuItem::Text {
-            id: SIGN_IN_ID.to_string(),
             text: "Sign in with GitHub".to_string(),
-            enabled: true,
+            choice: Some(Choice::Open(None)),
         };
     }
     let never_synced = statuses
         .iter()
         .all(|status| status.last_synced_at.is_none());
-    if never_synced && !has_problem {
-        MenuItem::Text {
-            id: GETTING_ID.to_string(),
-            text: "Getting your pull requests from GitHub".to_string(),
-            enabled: false,
-        }
+    let text = if never_synced && !has_problem {
+        "Getting your pull requests from GitHub"
     } else {
-        MenuItem::Text {
-            id: NOTHING_ID.to_string(),
-            text: "Nothing needs you right now".to_string(),
-            enabled: false,
-        }
+        "Nothing needs you right now"
+    };
+    MenuItem::Text {
+        text: text.to_string(),
+        choice: None,
     }
 }
 
@@ -308,7 +239,7 @@ pub fn problem_words(problem: SyncProblem) -> &'static str {
     }
 }
 
-fn problem_second_line(problem: SyncProblem, only_when_asked: bool) -> &'static str {
+fn problem_advice(problem: SyncProblem, only_when_asked: bool) -> &'static str {
     match problem {
         SyncProblem::SignedOut => "Open PRism to sign in again",
         SyncProblem::Keychain | SyncProblem::Unexpected => "Open PRism for details",
@@ -346,93 +277,31 @@ pub fn ask_icon(kind: AskKind) -> Icon {
     }
 }
 
-/// How an entry's title, reason and place look on the system.
-pub fn entry_display(system: System, title: &str, reason: &str, place: &str) -> EntryDisplay {
-    let title = shorten(&normalise(title));
-    let reason = shorten(&normalise(reason));
-    line_display(system, &title, &format!("{reason} · {place}"))
-}
-
-fn line_display(system: System, title: &str, detail: &str) -> EntryDisplay {
-    match system {
-        System::MacOsNew => EntryDisplay {
-            title: escape(system, title),
-            // It goes to macOS as it is, and not through muda.
-            subtitle: Some(detail.to_string()),
-        },
-        System::MacOsOld | System::Linux => EntryDisplay {
-            title: escape(system, &format!("{title} · {detail}")),
-            subtitle: None,
-        },
-        System::Windows => EntryDisplay {
-            title: escape(system, &format!("{title}\t{detail}")),
-            subtitle: None,
-        },
+/// The name of an inbox section, matching `SECTION_INFO` in the window.
+pub fn section_name(section: Section) -> &'static str {
+    match section {
+        Section::NeedsReply => "Needs your reply",
+        Section::NeedsReview => "Needs your review",
+        Section::NeedsAction => "Needs action",
+        Section::ReadyToMerge => "Ready to merge",
+        Section::TeamReview => "Needs your teams' review",
+        Section::Waiting => "Waiting for review or checks",
+        Section::Drafts => "Your drafts",
+        Section::Merging => "Merging",
     }
 }
 
-fn normalise(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
-fn shorten(text: &str) -> String {
-    let mut chars = text.chars();
-    let head: String = chars.by_ref().take(TITLE_LENGTH).collect();
-    if chars.next().is_none() {
-        return head;
+/// The picture of a section that needs you, matching `SectionIcon.vue`. The
+/// shortlist lists only those five.
+pub fn section_icon(section: Section) -> Option<Icon> {
+    match section {
+        Section::NeedsReply => Some(Icon::MessageSquareReply),
+        Section::NeedsReview => Some(Icon::Eye),
+        Section::NeedsAction => Some(Icon::TriangleAlert),
+        Section::ReadyToMerge => Some(Icon::CircleCheck),
+        Section::TeamReview => Some(Icon::Users),
+        Section::Waiting | Section::Drafts | Section::Merging => None,
     }
-    let cut: String = head.chars().take(TITLE_LENGTH - 1).collect();
-    format!("{}…", cut.trim_end())
-}
-
-/// For muda a single `&` marks a shortcut key, and for ksni a single `_` does.
-/// GNOME's extension turns only the first `__` of a line back into `_`, so a
-/// title with two underscores shows one too many there; that's a bug in the
-/// extension, and what PRism writes is right by the specification.
-fn escape(system: System, text: &str) -> String {
-    match system {
-        System::Linux => text.replace('_', "__"),
-        System::MacOsNew | System::MacOsOld | System::Windows => text.replace('&', "&&"),
-    }
-}
-
-fn opens_id(request: &OpenPullRequest) -> String {
-    match serde_json::to_string(request) {
-        Ok(json) => format!("open:{json}"),
-        Err(_) => "open#unreadable".to_string(),
-    }
-}
-
-/// The choice a menu id stands for, or `None` for an id PRism doesn't use.
-pub fn choice_from_id(id: &str) -> Option<Choice> {
-    match id {
-        OPEN_ID => Some(Choice::Open(None)),
-        SYNC_ID => Some(Choice::SyncNow),
-        QUIT_ID => Some(Choice::Quit),
-        _ => {
-            if let Some(json) = id.strip_prefix("open:") {
-                serde_json::from_str(json)
-                    .ok()
-                    .map(|request| Choice::Open(Some(request)))
-            } else if id
-                .strip_prefix("open#")
-                .is_some_and(|suffix| !suffix.is_empty())
-            {
-                Some(Choice::Open(None))
-            } else {
-                None
-            }
-        }
-    }
-}
-
-/// Whether choosing this menu id opens PRism's window.
-#[cfg_attr(
-    not(any(target_os = "macos", test)),
-    allow(dead_code, reason = "macOS tags the menu items that open the window")
-)]
-pub fn opens_window(id: &str) -> bool {
-    matches!(choice_from_id(id), Some(Choice::Open(_)))
 }
 
 fn tooltip(number: usize, problem: Option<MainProblem>, system: System) -> String {

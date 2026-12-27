@@ -18,6 +18,7 @@ import { createSSRApp, h, type Component } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { ASK_ICONS, ASK_TONE } from "../src/lib/askIcons.ts";
 import { LOGO } from "../src/lib/logo.ts";
+import { SECTION_INFO } from "../src/lib/sections.ts";
 import { SYNC_PROBLEMS } from "../src/lib/syncProblems.ts";
 import type { Tone } from "../src/lib/tones.ts";
 import { icon, line, png, round } from "./lib/app-icon.ts";
@@ -145,6 +146,8 @@ for (const [kind, name] of Object.entries(ASK_ICONS)) {
 for (const [problem, { icon: shown, tone, word }] of Object.entries(SYNC_PROBLEMS)) {
   if (word !== null) signs.set(problem.replaceAll("_", "-"), [shown, COLOURS[tone as keyof typeof COLOURS]]);
 }
+// The other sections have one of the icons above, see `SectionIcon.vue`.
+signs.set("message-square-reply", [component("message-square-reply"), COLOURS[SECTION_INFO.needs_reply.tone as keyof typeof COLOURS]]);
 for (const [name, [shown, colour]] of signs) {
   write(`${name}.png`, await sign(shown, colour, 36));
   write(`small/${name}.png`, await sign(shown, colour, 16));

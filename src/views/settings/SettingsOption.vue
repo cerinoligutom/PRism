@@ -6,17 +6,19 @@ interface Props {
   text?: string;
   icon?: Component;
   short?: boolean;
+  part?: boolean;
 }
 
 withDefaults(defineProps<Props>(), {
   name: "",
   text: "",
+  part: false,
 });
 </script>
 
 <template>
-  <div class="option" :class="{ 'option--short': short }">
-    <slot name="start">
+  <div class="option" :class="{ 'option--short': short, 'option--part': part }">
+    <slot v-if="!part" name="start">
       <component :is="icon" v-if="icon" class="icon" aria-hidden="true" />
     </slot>
     <div class="option__main">
@@ -82,5 +84,9 @@ withDefaults(defineProps<Props>(), {
 .option--short {
   min-height: 40px;
   padding-block: 5px;
+}
+
+.option--part {
+  padding-left: calc(14px + 16px + 12px);
 }
 </style>

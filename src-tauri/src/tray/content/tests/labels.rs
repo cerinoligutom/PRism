@@ -1,278 +1,253 @@
-use std::collections::BTreeSet;
+use super::super::labels::{entry_label, escape, submenu_label};
+use super::super::*;
 
-use super::*;
+fn short(title: &str, end: Option<&str>, dot: bool) -> Entry {
+    Entry {
+        choice: Choice::Open(None),
+        icon: Icon::Reply,
+        title: title.to_string(),
+        dot,
+        detail: Detail::Short {
+            end: end.map(str::to_string),
+            tip: None,
+        },
+    }
+}
 
-#[test]
-fn entries_look_right_on_every_system() {
-    let title = "Fix  the\t\ntoken & retry_now";
-    let reason = "ada  replied\tin R&D.rs:42";
-    let place = "acme/web #482";
-    for system in SYSTEMS {
-        let display = entry_display(system, title, reason, place);
-        match system {
-            System::MacOsNew => assert_eq!(
-                display,
-                EntryDisplay {
-                    title: "Fix the token && retry_now".to_string(),
-                    subtitle: Some("ada replied in R&D.rs:42 · acme/web #482".to_string()),
-                }
-            ),
-            System::MacOsOld => assert_eq!(
-                display,
-                EntryDisplay {
-                    title: "Fix the token && retry_now · ada replied in R&&D.rs:42 · acme/web #482"
-                        .to_string(),
-                    subtitle: None,
-                }
-            ),
-            System::Linux => assert_eq!(
-                display,
-                EntryDisplay {
-                    title: "Fix the token & retry__now · ada replied in R&D.rs:42 · acme/web #482"
-                        .to_string(),
-                    subtitle: None,
-                }
-            ),
-            System::Windows => assert_eq!(
-                display,
-                EntryDisplay {
-                    title: "Fix the token && retry_now\tada replied in R&&D.rs:42 · acme/web #482"
-                        .to_string(),
-                    subtitle: None,
-                }
-            ),
-        }
+fn full(title: &str, reason: &str, place: &str, dot: bool) -> Entry {
+    Entry {
+        choice: Choice::Open(None),
+        icon: Icon::Reply,
+        title: title.to_string(),
+        dot,
+        detail: Detail::Full {
+            reason: reason.to_string(),
+            place: place.to_string(),
+        },
     }
 }
 
 #[test]
-fn ampersands_and_underscores_look_right_on_every_system() {
-    let title = "Fix R&D totals & _round_ them";
+fn the_label_table_matches_each_system() {
+    let end = Some("web #482");
     let cases = [
         (
-            System::MacOsNew,
-            EntryDisplay {
-                title: "Fix R&&D totals && _round_ them".to_string(),
-                subtitle: Some("ada replied · acme/web #482".to_string()),
-            },
-        ),
-        (
-            System::MacOsOld,
-            EntryDisplay {
-                title: "Fix R&&D totals && _round_ them · ada replied · acme/web #482".to_string(),
-                subtitle: None,
-            },
+            System::Windows,
+            short("Cache GraphQL answers", end, true),
+            "Cache GraphQL answers\tnew · web #482",
         ),
         (
             System::Linux,
-            EntryDisplay {
-                title: "Fix R&D totals & __round__ them · ada replied · acme/web #482".to_string(),
-                subtitle: None,
-            },
+            short("Cache GraphQL answers", end, true),
+            "Cache GraphQL answers · new · web #482",
         ),
         (
             System::Windows,
-            EntryDisplay {
-                title: "Fix R&&D totals && _round_ them\tada replied · acme/web #482".to_string(),
-                subtitle: None,
-            },
+            short("Cache GraphQL answers", end, false),
+            "Cache GraphQL answers\tweb #482",
+        ),
+        (
+            System::Linux,
+            short("Cache GraphQL answers", end, false),
+            "Cache GraphQL answers · web #482",
+        ),
+        (
+            System::Windows,
+            full(
+                "Cache GraphQL answers",
+                "ada replied in auth.rs:42",
+                "acme/web #482",
+                true,
+            ),
+            "Cache GraphQL answers\tnew · ada replied in auth.rs:42 · acme/web #482",
+        ),
+        (
+            System::Linux,
+            full(
+                "Cache GraphQL answers",
+                "ada replied in auth.rs:42",
+                "acme/web #482",
+                true,
+            ),
+            "Cache GraphQL answers · new · ada replied in auth.rs:42 · acme/web #482",
+        ),
+        (
+            System::Windows,
+            full(
+                "Cache GraphQL answers",
+                "ada replied in auth.rs:42",
+                "acme/web #482",
+                false,
+            ),
+            "Cache GraphQL answers\tada replied in auth.rs:42 · acme/web #482",
+        ),
+        (
+            System::Linux,
+            full(
+                "Cache GraphQL answers",
+                "ada replied in auth.rs:42",
+                "acme/web #482",
+                false,
+            ),
+            "Cache GraphQL answers · ada replied in auth.rs:42 · acme/web #482",
         ),
     ];
-    for (system, expected) in cases {
-        let display = entry_display(system, title, "ada replied", "acme/web #482");
-        assert_eq!(display, expected, "{system:?}");
+    for (system, entry, expected) in cases {
+        assert_eq!(entry_label(system, &entry), expected, "{system:?}");
     }
 }
 
 #[test]
-fn titles_and_reasons_are_cut_at_sixty_characters_and_places_are_not() {
+fn without_a_dot_or_an_end_nothing_follows() {
+    for system in [System::Windows, System::Linux] {
+        assert_eq!(
+            entry_label(system, &short("Cache GraphQL answers", None, false)),
+            "Cache GraphQL answers"
+        );
+    }
+    assert_eq!(
+        entry_label(System::Windows, &short("Cache GraphQL answers", None, true)),
+        "Cache GraphQL answers\tnew"
+    );
+    assert_eq!(
+        entry_label(System::Linux, &short("Cache GraphQL answers", None, true)),
+        "Cache GraphQL answers · new"
+    );
+}
+
+#[test]
+fn titles_reasons_and_places_are_cut_to_fit() {
     let title = "t".repeat(70);
     let reason = "r".repeat(70);
-    let place = "p".repeat(80);
-    let cut_title = format!("{}…", "t".repeat(59));
+    let place = format!("{} #482", "p".repeat(50));
+    let cut_title = format!("{}…", "t".repeat(49));
     let cut_reason = format!("{}…", "r".repeat(59));
-    for system in SYSTEMS {
-        let display = entry_display(system, &title, &reason, &place);
-        match system {
-            System::MacOsNew => {
-                assert_eq!(display.title, cut_title, "{system:?}");
-                assert_eq!(
-                    display.subtitle,
-                    Some(format!("{cut_reason} · {place}")),
-                    "{system:?}"
-                );
-            }
-            System::MacOsOld | System::Linux => assert_eq!(
-                display.title,
-                format!("{cut_title} · {cut_reason} · {place}"),
-                "{system:?}"
-            ),
-            System::Windows => assert_eq!(
-                display.title,
-                format!("{cut_title}\t{cut_reason} · {place}"),
-                "{system:?}"
-            ),
-        }
-        assert_eq!(cut_title.chars().count(), 60);
-        assert_eq!(cut_reason.chars().count(), 60);
-    }
+    let cut_place = format!("{}… #482", "p".repeat(39));
+    assert_eq!(cut_title.chars().count(), 50);
+    assert_eq!(cut_reason.chars().count(), 60);
+    assert_eq!(cut_place.rsplit_once(" #").unwrap().0.chars().count(), 40);
+
+    assert_eq!(
+        entry_label(System::Windows, &full(&title, &reason, &place, false)),
+        format!("{cut_title}\t{cut_reason} · {cut_place}")
+    );
+    assert_eq!(
+        entry_label(System::Linux, &full(&title, &reason, &place, false)),
+        format!("{cut_title} · {cut_reason} · {cut_place}")
+    );
+    assert_eq!(
+        entry_label(System::Windows, &short(&title, Some("web #482"), false)),
+        format!("{cut_title}\tweb #482")
+    );
 }
 
 #[test]
-fn exactly_sixty_characters_are_not_cut() {
-    let title = "a".repeat(60);
-    let display = entry_display(System::MacOsNew, &title, "b", "c");
-    assert_eq!(display.title, title);
-    let longer = "a".repeat(61);
-    let display = entry_display(System::MacOsNew, &longer, "b", "c");
-    assert_eq!(display.title, format!("{}…", "a".repeat(59)));
-    let at_a_space = format!("{} and more", "a".repeat(58));
-    let display = entry_display(System::MacOsNew, &at_a_space, "b", "c");
-    assert_eq!(display.title, format!("{}…", "a".repeat(58)));
+fn exactly_the_allowed_length_is_not_cut() {
+    let title = "a".repeat(50);
+    assert_eq!(
+        entry_label(System::Windows, &short(&title, None, false)),
+        title
+    );
+
+    let longer = "a".repeat(51);
+    assert_eq!(
+        entry_label(System::Windows, &short(&longer, None, false)),
+        format!("{}…", "a".repeat(49))
+    );
+    let at_a_space = format!("{} and more", "a".repeat(48));
+    assert_eq!(
+        entry_label(System::Windows, &short(&at_a_space, None, false)),
+        format!("{}…", "a".repeat(48))
+    );
+
+    let reason = "r".repeat(60);
+    assert_eq!(
+        entry_label(System::Windows, &full("T", &reason, "acme/web #482", false)),
+        format!("T\t{reason} · acme/web #482")
+    );
+    let longer = "r".repeat(61);
+    assert_eq!(
+        entry_label(System::Windows, &full("T", &longer, "acme/web #482", false)),
+        format!("T\t{}… · acme/web #482", "r".repeat(59))
+    );
+
+    let prefix = "p".repeat(40);
+    let place = format!("{prefix} #482");
+    assert_eq!(
+        entry_label(System::Windows, &full("T", "r", &place, false)),
+        format!("T\tr · {place}")
+    );
+    let longer = format!("{}p #482", "p".repeat(40));
+    assert_eq!(
+        entry_label(System::Windows, &full("T", "r", &longer, false)),
+        format!("T\tr · {}… #482", "p".repeat(39))
+    );
 }
 
 #[test]
-fn every_id_comes_back_as_its_choice_and_is_unique() {
-    let new_item = item(
-        "Fix the token refresh & retry",
-        "ada replied in auth.rs:42",
-        "acme/web #482",
-        AskKind::Reply,
-        request("PR_1"),
+fn escaping_stays_as_it_is() {
+    assert_eq!(escape(System::MacOs, "Fix R&D _round_"), "Fix R&D _round_");
+    assert_eq!(
+        escape(System::Linux, "Fix R&D _round_"),
+        "Fix R&D __round__"
     );
-    let waiting_item = item(
-        "Add a limit to the export",
-        "ben asked you to review",
-        "acme/api #77",
-        AskKind::ReviewRequested,
-        request("PR_2"),
+    assert_eq!(
+        escape(System::Windows, "Fix R&D _round_"),
+        "Fix R&&D _round_"
     );
-    let shortlist = Shortlist {
-        new: Shortlisted {
-            items: vec![new_item.clone()],
-            more: 4,
-        },
-        waiting: Shortlisted {
-            items: vec![waiting_item.clone()],
-            more: 2,
-        },
+
+    let title = "Fix R&D totals & _round_ them";
+    let reason = "ada replied in R&D.rs:42";
+    assert_eq!(
+        entry_label(System::Windows, &full(title, reason, "acme/web #482", true)),
+        "Fix R&&D totals && _round_ them\tnew · ada replied in R&&D.rs:42 · acme/web #482"
+    );
+    assert_eq!(
+        entry_label(System::Linux, &full(title, reason, "acme/web #482", true)),
+        "Fix R&D totals & __round__ them · new · ada replied in R&D.rs:42 · acme/web #482"
+    );
+    assert_eq!(
+        entry_label(System::Linux, &short("Fix R&D", Some("R&D_1 #2"), false)),
+        "Fix R&D · R&D__1 #2"
+    );
+    assert_eq!(
+        entry_label(System::Windows, &short("Fix R&D", Some("R&D_1 #2"), false)),
+        "Fix R&&D\tR&&D_1 #2"
+    );
+}
+
+#[test]
+fn submenu_labels_keep_their_counts_and_escaping() {
+    let submenu = Submenu {
+        icon: None,
+        title: "Needs your review".to_string(),
+        count: Some(8),
+        items: Vec::new(),
     };
-    let content = build(
-        &shortlist,
-        &[problem_status(SyncProblem::SignedOut)],
-        System::Linux,
-    );
-
-    let all_ids = ids(&content);
-    let unique: BTreeSet<&str> = all_ids.iter().copied().collect();
-    assert_eq!(unique.len(), all_ids.len(), "{all_ids:?}");
-
-    for id in all_ids {
-        assert!(choice_from_id(id).is_some(), "{id}");
-    }
     assert_eq!(
-        choice_from_id(&open_id(&new_item.opens)),
-        Some(Choice::Open(Some(new_item.opens)))
+        submenu_label(System::Windows, &submenu),
+        "Needs your review\t8"
     );
     assert_eq!(
-        choice_from_id(&open_id(&waiting_item.opens)),
-        Some(Choice::Open(Some(waiting_item.opens)))
+        submenu_label(System::Linux, &submenu),
+        "Needs your review (8)"
     );
-    assert_eq!(choice_from_id("open#problem"), Some(Choice::Open(None)));
-    assert_eq!(choice_from_id("open#new-more"), Some(Choice::Open(None)));
+    let no_count = Submenu {
+        count: None,
+        ..submenu
+    };
     assert_eq!(
-        choice_from_id("open#waiting-more"),
-        Some(Choice::Open(None))
+        submenu_label(System::Windows, &no_count),
+        "Needs your review"
     );
-    assert_eq!(choice_from_id("open#sign-in"), Some(Choice::Open(None)));
-    assert_eq!(choice_from_id("open#getting"), Some(Choice::Open(None)));
-    assert_eq!(choice_from_id("open#nothing"), Some(Choice::Open(None)));
-    assert_eq!(choice_from_id("open"), Some(Choice::Open(None)));
-    assert_eq!(choice_from_id("sync"), Some(Choice::SyncNow));
-    assert_eq!(choice_from_id("quit"), Some(Choice::Quit));
-}
+    assert_eq!(submenu_label(System::Linux, &no_count), "Needs your review");
 
-#[test]
-fn strangers_and_malformed_ids_are_ignored() {
-    for id in [
-        "",
-        "0",
-        "Item-0",
-        "open:",
-        "open:not json",
-        "open#",
-        "prism:tray",
-        "__tauri_menu",
-    ] {
-        assert_eq!(choice_from_id(id), None, "{id:?}");
-    }
-}
-
-#[test]
-fn the_tooltips_and_accessibility_labels_say_the_number_and_problem() {
-    let mut with_new = Shortlist::default();
-    with_new.new.items = vec![
-        item(
-            "One",
-            "ada replied",
-            "acme/web #1",
-            AskKind::Reply,
-            request("PR_1"),
-        ),
-        item(
-            "Two",
-            "ben asked",
-            "acme/web #2",
-            AskKind::Reply,
-            request("PR_2"),
-        ),
-    ];
-    with_new.new.more = 1;
-    let three = build(&with_new, &[idle_status()], System::MacOsOld);
-    assert_eq!(
-        three.tooltip,
-        "PRism: 3 pull requests have something new for you"
-    );
-    assert_eq!(three.accessibility, "PRism, 3 new");
-
-    let mut one = Shortlist::default();
-    one.new.items = vec![item(
-        "One",
-        "ada replied",
-        "acme/web #1",
-        AskKind::Reply,
-        request("PR_1"),
-    )];
-    let single = build(&one, &[idle_status()], System::Windows);
-    assert_eq!(
-        single.tooltip,
-        "PRism: 1 pull request has something new for you"
-    );
-    assert_eq!(single.accessibility, "PRism, 1 new");
-
-    let nothing = build(&Shortlist::default(), &[idle_status()], System::MacOsOld);
-    assert_eq!(nothing.tooltip, "PRism: nothing new");
-    assert_eq!(nothing.accessibility, "PRism, nothing new");
-
-    let linux_nothing = build(&Shortlist::default(), &[idle_status()], System::Linux);
-    assert_eq!(linux_nothing.tooltip, "Nothing new");
-    let linux_three = build(&with_new, &[idle_status()], System::Linux);
-    assert_eq!(
-        linux_three.tooltip,
-        "3 pull requests have something new for you"
-    );
-
-    let with_problem = build(
-        &Shortlist::default(),
-        &[problem_status(SyncProblem::SignedOut)],
-        System::MacOsOld,
-    );
-    assert_eq!(with_problem.tooltip, "PRism: nothing new. Signed out.");
-    assert_eq!(with_problem.accessibility, "PRism, nothing new. Signed out");
-    let linux_problem = build(
-        &Shortlist::default(),
-        &[problem_status(SyncProblem::SignedOut)],
-        System::Linux,
-    );
-    assert_eq!(linux_problem.tooltip, "Nothing new. Signed out.");
+    let escaped = Submenu {
+        icon: None,
+        title: "R&D_notes".to_string(),
+        count: Some(8),
+        items: Vec::new(),
+    };
+    assert_eq!(submenu_label(System::Windows, &escaped), "R&&D_notes\t8");
+    assert_eq!(submenu_label(System::Linux, &escaped), "R&D__notes (8)");
 }

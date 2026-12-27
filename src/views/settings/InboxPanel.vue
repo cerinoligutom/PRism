@@ -33,6 +33,7 @@ import { useSettingsStore } from "@/stores/settings";
 import SettingsGroup from "@/views/settings/SettingsGroup.vue";
 import SettingsOption from "@/views/settings/SettingsOption.vue";
 import SettingsOptions from "@/views/settings/SettingsOptions.vue";
+import TrayMenuOptions from "@/views/settings/TrayMenuOptions.vue";
 
 interface SignalRow {
   readonly key: keyof Signals;
@@ -185,6 +186,7 @@ function setRecentDays(value: string): void {
           />
         </template>
       </SettingsOption>
+      <TrayMenuOptions v-if="settings.settings.tray_icon" :os="currentOs" />
       <SettingsOption
         :icon="LogIn"
         name="Open PRism when you log in"

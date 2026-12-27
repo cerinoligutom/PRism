@@ -2,7 +2,7 @@ use super::*;
 use crate::board::{shortlist, wording};
 use crate::model::{Inbox, OpenPullRequest, SectionSetting};
 
-fn ask_at(key: &str, kind: AskKind, at: Timestamp, is_new: bool) -> Ask {
+pub(super) fn ask_at(key: &str, kind: AskKind, at: Timestamp, is_new: bool) -> Ask {
     Ask {
         at,
         is_new,
@@ -10,7 +10,7 @@ fn ask_at(key: &str, kind: AskKind, at: Timestamp, is_new: bool) -> Ask {
     }
 }
 
-fn list_for(rows: Vec<Row>, settings: &Settings) -> Shortlist {
+pub(super) fn list_for(rows: Vec<Row>, settings: &Settings) -> Shortlist {
     let inbox = Inbox {
         revision: 1,
         rows,
@@ -33,7 +33,7 @@ fn hidden(section: Section) -> Settings {
     }
 }
 
-fn settings_with(order: [Section; 8], hidden: &[Section]) -> Settings {
+pub(super) fn settings_with(order: [Section; 8], hidden: &[Section]) -> Settings {
     Settings {
         sections: order
             .iter()
@@ -83,20 +83,21 @@ fn new_holds_as_many_as_new_count_says() {
     let settings = hidden(Section::NeedsAction);
 
     let list = shortlist::build(&inbox, &settings, BASE).unwrap();
-    assert_eq!(list.new.items.len() as i64, inbox.new_count);
-    assert_eq!(list.new.more, 0);
+    assert_eq!(list.new.len() as i64, inbox.new_count);
     let ids: Vec<&str> = list
         .new
-        .items
         .iter()
         .map(|item| item.opens.pull_request.id.as_str())
         .collect();
     assert_eq!(ids, vec!["PR_1", "PR_2", "PR_3"]);
 
-    let first = &list.new.items[0];
+    let first = &list.new[0];
     assert_eq!(first.title, "Visible");
     assert_eq!(first.reason, "ben commented");
-    assert_eq!(first.place, "acme/web #482");
+    assert_eq!(
+        (first.owner.as_str(), first.repo.as_str(), first.number),
+        ("acme", "web", 482)
+    );
     assert_eq!(first.kind, AskKind::Comment);
     assert_eq!(
         first.opens,
@@ -137,20 +138,19 @@ fn new_orders_by_the_newest_new_ask_then_number_and_names_the_first_new_ask() {
     let list = list_for(vec![a, b, c], &Settings::default());
     let ids: Vec<&str> = list
         .new
-        .items
         .iter()
         .map(|item| item.opens.pull_request.id.as_str())
         .collect();
     assert_eq!(ids, vec!["PR_c", "PR_b", "PR_a"]);
-    let a_item = &list.new.items[2];
+    let a_item = &list.new[2];
     assert_eq!(a_item.reason, "ben replied in worker.rs:142");
     assert_eq!(a_item.kind, AskKind::Reply);
     assert_eq!(a_item.opens.ask.as_deref(), Some("first_new"));
-    assert_eq!(a_item.place, "acme/web #10");
+    assert_eq!(a_item.number, 10);
 }
 
 #[test]
-fn new_keeps_ten_and_waiting_keeps_five_with_the_rest_counted() {
+fn new_and_waiting_hold_everything() {
     let mut rows = Vec::new();
     for index in 0..12 {
         rows.push(Row {
@@ -176,25 +176,19 @@ fn new_keeps_ten_and_waiting_keeps_five_with_the_rest_counted() {
     }
 
     let list = list_for(rows, &Settings::default());
-    assert_eq!(list.new.items.len(), 10);
-    assert_eq!(list.new.more, 2);
-    assert_eq!(list.waiting.items.len(), 5);
-    assert_eq!(list.waiting.more, 2);
     let new_ids: Vec<String> = list
         .new
-        .items
         .iter()
         .map(|item| item.opens.pull_request.id.clone())
         .collect();
-    let expected: Vec<String> = (0..10).map(|index| format!("N_{index}")).collect();
+    let expected: Vec<String> = (0..12).map(|index| format!("N_{index}")).collect();
     assert_eq!(new_ids, expected);
     let waiting_ids: Vec<String> = list
         .waiting
-        .items
         .iter()
         .map(|item| item.opens.pull_request.id.clone())
         .collect();
-    let expected: Vec<String> = (0..5).map(|index| format!("W_{index}")).collect();
+    let expected: Vec<String> = (0..7).map(|index| format!("W_{index}")).collect();
     assert_eq!(waiting_ids, expected);
 }
 
@@ -231,18 +225,18 @@ fn more_counts_new_asks_in_new_and_all_asks_in_waiting() {
     };
 
     let list = list_for(vec![new_row, waiting_row], &Settings::default());
-    assert_eq!(list.new.items.len(), 1);
+    assert_eq!(list.new.len(), 1);
     assert_eq!(
-        list.new.items[0].reason,
+        list.new[0].reason,
         "ben replied in worker.rs:142, and 2 more"
     );
-    assert_eq!(list.new.items[0].opens.ask.as_deref(), Some("n1"));
-    assert_eq!(list.waiting.items.len(), 1);
+    assert_eq!(list.new[0].opens.ask.as_deref(), Some("n1"));
+    assert_eq!(list.waiting.len(), 1);
     assert_eq!(
-        list.waiting.items[0].reason,
+        list.waiting[0].reason,
         "ben replied in worker.rs:142, and 2 more"
     );
-    assert_eq!(list.waiting.items[0].opens.ask.as_deref(), Some("w1"));
+    assert_eq!(list.waiting[0].opens.ask.as_deref(), Some("w1"));
 }
 
 #[test]
@@ -331,19 +325,16 @@ fn waiting_follows_the_section_order_hides_hidden_sections_and_puts_folded_ones_
     let list = list_for(rows.clone(), &settings);
     let ids: Vec<&str> = list
         .waiting
-        .items
         .iter()
         .map(|item| item.opens.pull_request.id.as_str())
         .collect();
     assert_eq!(ids, vec!["PR_3", "PR_4", "PR_2", "PR_1", "PR_7"]);
-    assert_eq!(list.waiting.more, 0);
-    assert!(list.new.items.is_empty());
+    assert!(list.new.is_empty());
 
     settings.recent_days = 0;
     let list = list_for(rows, &settings);
     let ids: Vec<&str> = list
         .waiting
-        .items
         .iter()
         .map(|item| item.opens.pull_request.id.as_str())
         .collect();
@@ -386,10 +377,8 @@ fn waiting_drafts_and_merging_are_in_neither_list() {
     ];
 
     let list = list_for(rows, &Settings::default());
-    assert!(list.new.items.is_empty());
-    assert!(list.waiting.items.is_empty());
-    assert_eq!(list.new.more, 0);
-    assert_eq!(list.waiting.more, 0);
+    assert!(list.new.is_empty());
+    assert!(list.waiting.is_empty());
 }
 
 #[test]
@@ -594,36 +583,21 @@ fn marking_a_pull_request_seen_moves_it_from_new_to_waiting() {
     harness.board.publish().unwrap();
 
     let list = harness.outlet.last_shortlist().unwrap();
-    assert_eq!(list.new.items.len(), 1);
-    assert!(list.waiting.items.is_empty());
+    assert_eq!(list.new.len(), 1);
+    assert!(list.waiting.is_empty());
     let ask_key = harness.board.inbox().rows[0].asks[0].key.clone();
-    assert_eq!(
-        list.new.items[0].reason,
-        "ben mentioned you in worker.rs:142"
-    );
-    assert_eq!(
-        list.new.items[0].opens.ask.as_deref(),
-        Some(ask_key.as_str())
-    );
+    assert_eq!(list.new[0].reason, "ben mentioned you in worker.rs:142");
+    assert_eq!(list.new[0].opens.ask.as_deref(), Some(ask_key.as_str()));
 
     harness
         .board
         .mark_seen(&key(ada.id, "PR_1"), std::slice::from_ref(&ask_key))
         .unwrap();
     let list = harness.outlet.last_shortlist().unwrap();
-    assert!(list.new.items.is_empty());
-    assert_eq!(list.waiting.items.len(), 1);
-    assert_eq!(
-        list.waiting.items[0].opens.pull_request,
-        key(ada.id, "PR_1")
-    );
-    assert_eq!(
-        list.waiting.items[0].opens.ask.as_deref(),
-        Some(ask_key.as_str())
-    );
-    assert_eq!(list.waiting.items[0].title, "Add a thing");
-    assert_eq!(
-        list.waiting.items[0].reason,
-        "ben mentioned you in worker.rs:142"
-    );
+    assert!(list.new.is_empty());
+    assert_eq!(list.waiting.len(), 1);
+    assert_eq!(list.waiting[0].opens.pull_request, key(ada.id, "PR_1"));
+    assert_eq!(list.waiting[0].opens.ask.as_deref(), Some(ask_key.as_str()));
+    assert_eq!(list.waiting[0].title, "Add a thing");
+    assert_eq!(list.waiting[0].reason, "ben mentioned you in worker.rs:142");
 }
