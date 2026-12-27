@@ -2,10 +2,8 @@
 
 use crate::board::wording;
 use crate::model::{Ask, Inbox, OpenPullRequest, Row, Section, Settings, Timestamp};
-use crate::outlet::{Shortlist, ShortlistItem, Shortlisted};
+use crate::outlet::{Shortlist, ShortlistItem};
 
-const NEW_LIMIT: usize = 10;
-const WAITING_LIMIT: usize = 5;
 const DAY: Timestamp = 86_400;
 const WAITING_SECTIONS: [Section; 5] = [
     Section::NeedsReply,
@@ -21,12 +19,14 @@ pub(crate) fn build(inbox: &Inbox, settings: &Settings, now: Timestamp) -> Optio
         return None;
     }
     Some(Shortlist {
+        look: settings.tray_menu,
         new: new_list(inbox),
         waiting: waiting_list(inbox, settings, now),
+        sections: Vec::new(),
     })
 }
 
-fn new_list(inbox: &Inbox) -> Shortlisted {
+fn new_list(inbox: &Inbox) -> Vec<ShortlistItem> {
     let mut rows: Vec<&Row> = inbox
         .rows
         .iter()
@@ -37,11 +37,9 @@ fn new_list(inbox: &Inbox) -> Shortlisted {
             .cmp(&newest_new_ask_at(a))
             .then_with(|| a.number.cmp(&b.number))
     });
-    let items = rows
-        .into_iter()
+    rows.into_iter()
         .filter_map(|row| item(row, row.asks.iter().filter(|ask| ask.is_new)))
-        .collect();
-    shortlisted(items, NEW_LIMIT)
+        .collect()
 }
 
 fn newest_new_ask_at(row: &Row) -> Timestamp {
@@ -53,7 +51,7 @@ fn newest_new_ask_at(row: &Row) -> Timestamp {
         .unwrap_or(row.updated_at)
 }
 
-fn waiting_list(inbox: &Inbox, settings: &Settings, now: Timestamp) -> Shortlisted {
+fn waiting_list(inbox: &Inbox, settings: &Settings, now: Timestamp) -> Vec<ShortlistItem> {
     let mut rows: Vec<(Section, &Row)> = inbox
         .rows
         .iter()
@@ -74,11 +72,9 @@ fn waiting_list(inbox: &Inbox, settings: &Settings, now: Timestamp) -> Shortlist
             .then_with(|| latest_ask_at(b).cmp(&latest_ask_at(a)))
             .then_with(|| a.number.cmp(&b.number))
     });
-    let items = rows
-        .into_iter()
+    rows.into_iter()
         .filter_map(|(_, row)| item(row, row.asks.iter()))
-        .collect();
-    shortlisted(items, WAITING_LIMIT)
+        .collect()
 }
 
 fn latest_ask_at(row: &Row) -> Timestamp {
@@ -121,19 +117,16 @@ fn item<'a>(row: &Row, mut asks: impl Iterator<Item = &'a Ask>) -> Option<Shortl
     Some(ShortlistItem {
         title: row.title.clone(),
         reason,
-        place: format!("{}/{} #{}", row.owner, row.repo, row.number),
+        owner: row.owner.clone(),
+        repo: row.repo.clone(),
+        number: row.number,
+        person: None,
+        at: latest_ask_at(row),
+        is_new: row.is_new,
         kind: first.kind,
         opens: OpenPullRequest {
             pull_request: row.key.clone(),
             ask: Some(first.key.clone()),
         },
     })
-}
-
-fn shortlisted(items: Vec<ShortlistItem>, limit: usize) -> Shortlisted {
-    let more = items.len().saturating_sub(limit);
-    Shortlisted {
-        items: items.into_iter().take(limit).collect(),
-        more,
-    }
 }

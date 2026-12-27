@@ -1,52 +1,44 @@
 //! The icon in the notification area on Linux, made with `ksni` instead of
 //! Tauri.
 
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use ksni::blocking::TrayMethods;
-use ksni::menu::StandardItem;
-use tauri::{AppHandle, Runtime};
+use ksni::menu::{StandardItem, SubMenu};
 
-use super::content::{Content, Icon, MenuItem, choice_from_id};
-use super::{Choice, ChoiceHandler, Surface, TRAY_ID, deliver, numbered};
+use super::content::labels::{entry_label, escape, submenu_label};
+use super::content::{Content, MenuItem, System};
+use super::{Choice, ChoiceHandler, Surface, TRAY_ID, numbered};
 
 /// How long a new icon keeps its first menu. GNOME reads the menu when the icon
 /// appears, and shows rows without words if it changes meanwhile.
 const FIRST_MENU_STAYS: Duration = Duration::from_secs(3);
 const MISSING_ICON: &str = "the icon in the menu bar isn't there";
 
-pub(super) struct Native<R: Runtime> {
-    app: AppHandle<R>,
-    choices: Arc<OnceLock<ChoiceHandler>>,
+pub(super) struct Native {
+    choose: ChoiceHandler,
     handle: Mutex<Option<ksni::blocking::Handle<Item>>>,
     registered: Arc<Mutex<Option<Instant>>>,
 }
 
-impl<R: Runtime> Native<R> {
-    pub(super) fn new(app: AppHandle<R>, choices: Arc<OnceLock<ChoiceHandler>>) -> Self {
+impl Native {
+    pub(super) fn new(choose: ChoiceHandler) -> Self {
         Self {
-            app,
-            choices,
+            choose,
             handle: Mutex::new(None),
             registered: Arc::new(Mutex::new(None)),
         }
     }
-
-    fn choose(&self) -> ChoiceHandler {
-        let app = self.app.clone();
-        let choices = Arc::clone(&self.choices);
-        Arc::new(move |choice| {
-            if let Some(handler) = choices.get() {
-                deliver(&app, handler, choice);
-            }
-        })
-    }
 }
 
-impl<R: Runtime> Surface for Native<R> {
+impl Surface for Native {
     fn create(&self, content: &Content) -> Result<(), String> {
-        let item = Item::new(content.clone(), self.choose(), Arc::clone(&self.registered));
+        let item = Item::new(
+            content.clone(),
+            Arc::clone(&self.choose),
+            Arc::clone(&self.registered),
+        );
         // At login the panel may start after PRism. And with a name of its own
         // on the bus, GNOME sometimes shows the icon without its menu.
         let handle = item
@@ -86,8 +78,7 @@ impl<R: Runtime> Surface for Native<R> {
 struct Item {
     content: Content,
     /// Called while `ksni` holds its lock. It must never wait for the main
-    /// thread, because `handle.update` waits for that lock; `deliver` only
-    /// posts to it.
+    /// thread, because `handle.update` waits for that lock.
     choose: ChoiceHandler,
     registered: Arc<Mutex<Option<Instant>>>,
 }
@@ -108,35 +99,49 @@ impl Item {
     fn menu_item(&self, item: &MenuItem) -> ksni::MenuItem<Self> {
         match item {
             MenuItem::Heading(text) => StandardItem {
-                label: text.clone(),
+                label: escape(System::Linux, text),
                 enabled: false,
                 ..Default::default()
             }
             .into(),
             MenuItem::Separator => ksni::MenuItem::Separator,
-            MenuItem::Entry { id, icon, display } => StandardItem {
-                label: display.title.clone(),
-                icon_data: icon_png(*icon).to_vec(),
-                activate: self.activate_item(id),
+            MenuItem::Entry(entry) => StandardItem {
+                label: entry_label(System::Linux, entry),
+                icon_data: entry.icon.png().to_vec(),
+                activate: self.choosing(Some(&entry.choice)),
                 ..Default::default()
             }
             .into(),
-            MenuItem::Text { id, text, enabled } => StandardItem {
-                label: text.clone(),
-                enabled: *enabled,
-                activate: self.activate_item(id),
+            MenuItem::Text { text, choice } => StandardItem {
+                label: escape(System::Linux, text),
+                enabled: choice.is_some(),
+                activate: self.choosing(choice.as_ref()),
+                ..Default::default()
+            }
+            .into(),
+            MenuItem::Submenu(submenu) => SubMenu {
+                label: submenu_label(System::Linux, submenu),
+                icon_data: submenu
+                    .icon
+                    .map(|icon| icon.png().to_vec())
+                    .unwrap_or_default(),
+                submenu: submenu
+                    .items
+                    .iter()
+                    .map(|item| self.menu_item(item))
+                    .collect(),
                 ..Default::default()
             }
             .into(),
         }
     }
 
-    fn activate_item(&self, id: &str) -> Box<dyn Fn(&mut Self) + Send> {
+    fn choosing(&self, choice: Option<&Choice>) -> Box<dyn Fn(&mut Self) + Send> {
         let choose = Arc::clone(&self.choose);
-        let choice = choice_from_id(id);
+        let choice = choice.cloned();
         Box::new(move |_| {
             if let Some(choice) = choice.clone() {
-                (choose)(choice);
+                choose(choice);
             }
         })
     }
@@ -218,29 +223,6 @@ fn strips() -> [tauri::image::Image<'static>; 7] {
     ]
 }
 
-fn icon_png(icon: Icon) -> &'static [u8] {
-    match icon {
-        Icon::AtSign => include_bytes!("../../icons/tray/at-sign.png"),
-        Icon::Reply => include_bytes!("../../icons/tray/reply.png"),
-        Icon::MessageSquare => include_bytes!("../../icons/tray/message-square.png"),
-        Icon::Eye => include_bytes!("../../icons/tray/eye.png"),
-        Icon::Pencil => include_bytes!("../../icons/tray/pencil.png"),
-        Icon::Users => include_bytes!("../../icons/tray/users.png"),
-        Icon::Hand => include_bytes!("../../icons/tray/hand.png"),
-        Icon::CircleX => include_bytes!("../../icons/tray/circle-x.png"),
-        Icon::TriangleAlert => include_bytes!("../../icons/tray/triangle-alert.png"),
-        Icon::ArrowDownToLine => include_bytes!("../../icons/tray/arrow-down-to-line.png"),
-        Icon::Lock => include_bytes!("../../icons/tray/lock.png"),
-        Icon::CircleCheck => include_bytes!("../../icons/tray/circle-check.png"),
-        Icon::Offline => include_bytes!("../../icons/tray/offline.png"),
-        Icon::Outage => include_bytes!("../../icons/tray/outage.png"),
-        Icon::RateLimited => include_bytes!("../../icons/tray/rate-limited.png"),
-        Icon::SignedOut => include_bytes!("../../icons/tray/signed-out.png"),
-        Icon::Keychain => include_bytes!("../../icons/tray/keychain.png"),
-        Icon::Unexpected => include_bytes!("../../icons/tray/unexpected.png"),
-    }
-}
-
 pub(super) fn status_notifier_host_registered() -> bool {
     let registered: zbus::Result<bool> = zbus::block_on(async {
         let connection = zbus::connection::Builder::session()
@@ -263,104 +245,22 @@ pub(super) fn status_notifier_host_registered() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::OnceLock;
-
     use ksni::Tray;
-    use prism_core::model::{
-        AskKind, OpenPullRequest, PullRequestKey, SyncPhase, SyncProblem, SyncStatus,
-    };
-    use prism_core::outlet::{Shortlist, ShortlistItem, Shortlisted};
-    use tauri::test::mock_app;
+    use prism_core::model::SyncProblem;
+    use prism_core::outlet::Shortlist;
 
-    use super::super::content::{System, build};
+    use super::super::content::build;
+    use super::super::icons::Icon;
+    use super::super::samples::{self, opens, shortlist, status};
     use super::*;
-
-    fn request(id: &str) -> OpenPullRequest {
-        OpenPullRequest {
-            pull_request: PullRequestKey {
-                account_id: 1,
-                id: id.to_string(),
-            },
-            ask: Some("ask-1".to_string()),
-        }
-    }
-
-    fn item(
-        title: &str,
-        reason: &str,
-        place: &str,
-        kind: AskKind,
-        opens: OpenPullRequest,
-    ) -> ShortlistItem {
-        ShortlistItem {
-            title: title.to_string(),
-            reason: reason.to_string(),
-            place: place.to_string(),
-            kind,
-            opens,
-        }
-    }
-
-    fn idle_status() -> SyncStatus {
-        SyncStatus {
-            account_id: 1,
-            phase: SyncPhase::Waiting,
-            last_synced_at: Some(100),
-            next_sync_at: Some(160),
-            progress: None,
-            problem: None,
-            unreadable: Vec::new(),
-            budget: None,
-        }
-    }
-
-    fn problem_status(problem: SyncProblem) -> SyncStatus {
-        SyncStatus {
-            problem: Some(problem),
-            ..idle_status()
-        }
-    }
-
-    fn whole_shortlist() -> Shortlist {
-        Shortlist {
-            new: Shortlisted {
-                items: vec![item(
-                    "Fix the token refresh & retry",
-                    "ada replied in auth.rs:42",
-                    "acme/web #482",
-                    AskKind::Reply,
-                    request("PR_1"),
-                )],
-                more: 4,
-            },
-            waiting: Shortlisted {
-                items: vec![item(
-                    "Add a limit to the export",
-                    "ben asked you to review",
-                    "acme/api #77",
-                    AskKind::ReviewRequested,
-                    request("PR_2"),
-                )],
-                more: 0,
-            },
-        }
-    }
 
     fn whole_content() -> Content {
         build(
-            &whole_shortlist(),
-            &[problem_status(SyncProblem::SignedOut)],
+            &shortlist(1, 1),
+            &[status(Some(SyncProblem::SignedOut))],
             System::Linux,
+            samples::NOW,
         )
-    }
-
-    fn png(icon: Icon) -> Vec<u8> {
-        let path = format!(
-            "{}/icons/tray/{}.png",
-            env!("CARGO_MANIFEST_DIR"),
-            icon.name()
-        );
-        std::fs::read(path).expect("the icon file")
     }
 
     fn recorded() -> (Arc<Mutex<Vec<Choice>>>, ChoiceHandler) {
@@ -386,84 +286,25 @@ mod tests {
         (found.activate)(item);
     }
 
-    #[derive(Debug)]
-    enum Expected {
-        Standard {
-            label: &'static str,
-            enabled: bool,
-            icon: Option<Icon>,
-        },
-        Separator,
-    }
-
-    impl Expected {
-        fn standard(label: &'static str, enabled: bool, icon: Option<Icon>) -> Self {
-            Self::Standard {
-                label,
-                enabled,
-                icon,
-            }
-        }
-    }
-
     #[test]
-    fn the_menu_shows_a_whole_content_in_order() {
-        let content = whole_content();
-        let item = without_icon(content);
-        let menu = item.menu();
-        let expected = [
-            Expected::standard(
-                "Signed out · Open PRism to sign in again",
-                true,
-                Some(Icon::SignedOut),
-            ),
-            Expected::Separator,
-            Expected::standard("New", false, None),
-            Expected::standard(
-                "Fix the token refresh & retry · ada replied in auth.rs:42 · acme/web #482",
-                true,
-                Some(Icon::Reply),
-            ),
-            Expected::standard("4 more", true, None),
-            Expected::standard("Also waiting for you", false, None),
-            Expected::standard(
-                "Add a limit to the export · ben asked you to review · acme/api #77",
-                true,
-                Some(Icon::Eye),
-            ),
-            Expected::Separator,
-            Expected::standard("Open PRism", true, None),
-            Expected::standard("Sync now", true, None),
-            Expected::Separator,
-            Expected::standard("Quit PRism", true, None),
-        ];
-        assert_eq!(menu.len(), expected.len());
-        for (index, (actual, wanted)) in menu.iter().zip(expected).enumerate() {
-            match (actual, wanted) {
-                (
-                    ksni::MenuItem::Standard(standard),
-                    Expected::Standard {
-                        label,
-                        enabled,
-                        icon,
-                    },
-                ) => {
-                    assert_eq!(standard.label, label, "item {index}");
-                    assert_eq!(standard.enabled, enabled, "item {index}");
-                    match icon {
-                        Some(icon) => assert_eq!(standard.icon_data, png(icon), "item {index}"),
-                        None => assert!(standard.icon_data.is_empty(), "item {index}"),
-                    }
-                }
-                (ksni::MenuItem::Separator, Expected::Separator) => {}
-                _ => panic!("unexpected menu item {index}"),
-            }
-        }
+    fn a_problem_has_its_picture_and_its_words() {
+        let menu = without_icon(whole_content()).menu();
+        let Some(ksni::MenuItem::Standard(problem)) = menu.first() else {
+            panic!("the first item is a standard item");
+        };
+        assert_eq!(problem.label, "Signed out · Open PRism to sign in again");
+        assert_eq!(problem.icon_data, Icon::SignedOut.png());
+        assert!(problem.enabled);
     }
 
     #[test]
     fn a_line_that_cannot_be_chosen_is_disabled() {
-        let content = build(&Shortlist::default(), &[idle_status()], System::Linux);
+        let content = build(
+            &Shortlist::default(),
+            &[status(None)],
+            System::Linux,
+            samples::NOW,
+        );
         let menu = without_icon(content).menu();
         let Some(ksni::MenuItem::Standard(standard)) = menu.first() else {
             panic!("the first item is a standard item");
@@ -473,46 +314,13 @@ mod tests {
     }
 
     #[test]
-    fn every_menu_picture_is_the_png_of_its_name() {
-        let icons = [
-            Icon::AtSign,
-            Icon::Reply,
-            Icon::MessageSquare,
-            Icon::Eye,
-            Icon::Pencil,
-            Icon::Users,
-            Icon::Hand,
-            Icon::CircleX,
-            Icon::TriangleAlert,
-            Icon::ArrowDownToLine,
-            Icon::Lock,
-            Icon::CircleCheck,
-            Icon::Offline,
-            Icon::Outage,
-            Icon::RateLimited,
-            Icon::SignedOut,
-            Icon::Keychain,
-            Icon::Unexpected,
-        ];
-        for icon in icons {
-            assert_eq!(icon_png(icon), png(icon), "{icon:?}");
-        }
-    }
-
-    #[test]
     fn choosing_an_item_or_clicking_the_icon_hands_over_its_choice() {
-        let first = request("PR_1");
-        let content = whole_content();
         let (choices, choose) = recorded();
-        let mut item = Item::new(content, choose, Arc::new(Mutex::new(None)));
+        let mut item = Item::new(whole_content(), choose, Arc::new(Mutex::new(None)));
         let menu = item.menu();
+        let label = "Pull request 1 · ada replied in auth.rs:42 · acme/web #1";
 
-        choose_from(
-            &menu,
-            "Fix the token refresh & retry · ada replied in auth.rs:42 · acme/web #482",
-            &mut item,
-        );
-        choose_from(&menu, "4 more", &mut item);
+        choose_from(&menu, label, &mut item);
         choose_from(&menu, "Sync now", &mut item);
         choose_from(&menu, "Quit PRism", &mut item);
         item.activate(0, 0);
@@ -520,8 +328,7 @@ mod tests {
         assert_eq!(
             *lock(&choices),
             vec![
-                Choice::Open(Some(first)),
-                Choice::Open(None),
+                Choice::Open(Some(opens(1))),
                 Choice::SyncNow,
                 Choice::Quit,
                 Choice::Open(None),
@@ -567,8 +374,7 @@ mod tests {
 
     #[test]
     fn a_new_icon_waits_for_its_first_menu() {
-        let app = mock_app();
-        let native = Native::new(app.handle().clone(), Arc::new(OnceLock::new()));
+        let native = Native::new(Arc::new(|_| {}));
         assert!(!native.must_wait());
 
         let item = Item::new(

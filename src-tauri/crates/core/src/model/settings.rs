@@ -8,6 +8,7 @@ use super::{AskKind, Section};
 
 pub const SYNC_SECONDS: std::ops::RangeInclusive<i64> = 30..=3600;
 pub const MAX_DAYS: i64 = 365;
+pub const MENU_ROWS: std::ops::RangeInclusive<i64> = 5..=30;
 const MAX_VIEWS: usize = 50;
 const MAX_TEXT: usize = 500;
 
@@ -25,6 +26,7 @@ pub struct Settings {
     /// Show PRism's icon in the menu bar, or in the notification area on Windows
     /// and Linux.
     pub tray_icon: bool,
+    pub tray_menu: TrayMenu,
     /// Windows and Linux: the person was told that closing the window doesn't
     /// end PRism.
     pub told_it_keeps_running: bool,
@@ -58,6 +60,46 @@ pub struct Signals {
     /// Failed checks, conflicts, and anything else that blocks a merge.
     pub problems: bool,
     pub ready: bool,
+}
+
+/// How the menu of PRism's icon lists pull requests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(default)]
+pub struct TrayMenu {
+    pub layout: TrayLayout,
+    /// The row says who wants what and where, too. macOS puts that on a second
+    /// line, Windows and Linux at the end of the only one.
+    pub full_rows: bool,
+    /// What stands at the end of a row while `full_rows` is off.
+    pub row_end: TrayRowEnd,
+    /// How many pull requests the menu shows at once. The others open from a row
+    /// of their own.
+    pub limit: i64,
+}
+
+/// What the menu is made of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum TrayLayout {
+    /// What's new, and a row for each section, which opens its pull requests.
+    Folded,
+    /// The sections of the inbox with their pull requests.
+    Sections,
+    /// What's new, and then what waits.
+    List,
+}
+
+/// What stands at the end of a row in the menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum TrayRowEnd {
+    /// The repository and the number, such as `web #482`.
+    Place,
+    /// Who asks.
+    Person,
+    /// How long ago that was.
+    Age,
+    Nothing,
 }
 
 /// A saved search.
@@ -114,6 +156,7 @@ impl Default for Settings {
             signals: Signals::default(),
             notifications: true,
             tray_icon: true,
+            tray_menu: TrayMenu::default(),
             told_it_keeps_running: false,
             views: Vec::new(),
             archive_after_days: 30,
@@ -133,6 +176,17 @@ impl Default for Signals {
             changes_requested: true,
             problems: true,
             ready: true,
+        }
+    }
+}
+
+impl Default for TrayMenu {
+    fn default() -> Self {
+        Self {
+            layout: TrayLayout::Folded,
+            full_rows: false,
+            row_end: TrayRowEnd::Place,
+            limit: 15,
         }
     }
 }

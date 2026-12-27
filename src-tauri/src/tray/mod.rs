@@ -2,35 +2,58 @@
 //! and a menu that lists them. On Windows and Linux it's in the notification
 //! area.
 
+#![allow(dead_code, reason = "until every part of the compact menu is in")]
+
 mod content;
+mod icons;
 #[cfg(target_os = "linux")]
 mod linux;
-#[cfg(not(target_os = "linux"))]
-mod native;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(test)]
+mod samples;
+#[cfg(target_os = "windows")]
+mod windows;
 
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
-use prism_core::model::{OpenPullRequest, SyncStatus};
+use prism_core::clock::{Clock, system_clock};
+use prism_core::model::{OpenPullRequest, SyncStatus, Timestamp};
 use prism_core::outlet::Shortlist;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
 
-use content::{Content, System};
+use self::content::{Content, System};
 #[cfg(target_os = "linux")]
-use linux::Native;
-#[cfg(not(target_os = "linux"))]
-use native::Native;
+use self::linux::Native;
+#[cfg(target_os = "macos")]
+use self::macos::Native;
+#[cfg(target_os = "windows")]
+use self::windows::Native;
 
 const TRAY_ID: &str = "prism";
 const RETRY_DELAY: Duration = Duration::from_millis(500);
 
 /// What someone chose, in the menu or by clicking the icon.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Choice {
     /// `None` opens the window where it was.
     Open(Option<OpenPullRequest>),
     SyncNow,
     Quit,
+}
+
+/// A row of a native menu carries its choice as text.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+impl Choice {
+    pub fn id(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        serde_json::from_str(id).ok()
+    }
 }
 
 pub(super) type ChoiceHandler = Arc<dyn Fn(Choice) + Send + Sync>;
@@ -86,10 +109,10 @@ impl State {
         }
     }
 
-    fn desired(&self, system: System) -> Option<Content> {
+    fn desired(&self, system: System, now: Timestamp) -> Option<Content> {
         self.list
             .as_ref()
-            .map(|list| content::build(list, &self.statuses, system))
+            .map(|list| content::build(list, &self.statuses, system, now))
     }
 
     fn unchanged(&self, desired: Option<&Content>) -> bool {
@@ -104,13 +127,15 @@ impl State {
 struct Engine {
     state: Mutex<State>,
     surface: Arc<dyn Surface>,
+    clock: Clock,
 }
 
 impl Engine {
-    fn new(surface: Arc<dyn Surface>) -> Self {
+    fn new(surface: Arc<dyn Surface>, clock: Clock) -> Self {
         Self {
             state: Mutex::new(State::default()),
             surface,
+            clock,
         }
     }
 
@@ -148,7 +173,7 @@ impl Engine {
                 if !state.requested {
                     return Outcome::Done;
                 }
-                let desired = state.desired(system);
+                let desired = state.desired(system, (self.clock)());
                 if state.unchanged(desired.as_ref()) {
                     state.requested = false;
                     return Outcome::Done;
@@ -197,28 +222,23 @@ pub struct SystemTray<R: Runtime> {
 impl<R: Runtime> SystemTray<R> {
     pub fn new(app: AppHandle<R>) -> Self {
         let choices = Arc::new(OnceLock::new());
-        let native = Arc::new(Native::new(app.clone(), Arc::clone(&choices)));
+        let choose = chooser(app.clone(), Arc::clone(&choices));
+        #[cfg(target_os = "linux")]
+        let native = Arc::new(Native::new(choose));
+        #[cfg(not(target_os = "linux"))]
+        let native = Arc::new(Native::new(app.clone(), choose));
         Self {
             app,
-            engine: Arc::new(Engine::new(native)),
+            engine: Arc::new(Engine::new(native, system_clock())),
             choices,
         }
     }
 
     /// Calls `on_choice` on the main thread for everything someone chooses.
     pub fn listen(&self, on_choice: impl Fn(Choice) + Send + Sync + 'static) {
-        #[cfg(target_os = "macos")]
-        native::watch_menu_choices();
-        let handler: ChoiceHandler = Arc::new(on_choice);
-        if self.choices.set(Arc::clone(&handler)).is_err() {
+        if self.choices.set(Arc::new(on_choice)).is_err() {
             tracing::warn!("the icon in the menu bar was already listening for choices");
         }
-        #[cfg(not(target_os = "linux"))]
-        self.app.on_menu_event(move |app, event| {
-            if let Some(choice) = content::choice_from_id(event.id().0.as_str()) {
-                deliver(app, &handler, choice);
-            }
-        });
     }
 
     fn request_update(&self) {
@@ -233,7 +253,7 @@ impl<R: Runtime> SystemTray<R> {
 }
 
 fn run_update<R: Runtime>(engine: Arc<Engine>, app: AppHandle<R>) {
-    if engine.update(System::current()) == Outcome::Wait {
+    if engine.update(System::CURRENT) == Outcome::Wait {
         wait_and_retry(engine, app);
     }
 }
@@ -251,11 +271,17 @@ fn wait_and_retry<R: Runtime>(engine: Arc<Engine>, app: AppHandle<R>) {
     });
 }
 
-pub(super) fn deliver<R: Runtime>(app: &AppHandle<R>, handler: &ChoiceHandler, choice: Choice) {
-    let handler = Arc::clone(handler);
-    if let Err(err) = app.run_on_main_thread(move || handler(choice)) {
-        tracing::warn!(%err, "couldn't hand over a choice from the icon in the menu bar");
-    }
+/// What a native menu calls for the row someone chose. It never waits for the
+/// main thread.
+fn chooser<R: Runtime>(app: AppHandle<R>, choices: Arc<OnceLock<ChoiceHandler>>) -> ChoiceHandler {
+    Arc::new(move |choice| {
+        let Some(handler) = choices.get().cloned() else {
+            return;
+        };
+        if let Err(err) = app.run_on_main_thread(move || handler(choice)) {
+            tracing::warn!(%err, "couldn't hand over a choice from the icon in the menu bar");
+        }
+    })
 }
 
 /// The app icon with the number on it, cut out of a strip that has it eleven
@@ -315,8 +341,7 @@ impl Tray for NoTray {
 mod tests {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-    use prism_core::outlet::{ShortlistItem, Shortlisted};
-
+    use super::samples::shortlist;
     use super::*;
 
     #[derive(Default)]
@@ -373,38 +398,16 @@ mod tests {
         }
     }
 
-    fn sample() -> Shortlist {
-        Shortlist {
-            new: Shortlisted {
-                items: vec![ShortlistItem {
-                    title: "Fix the token refresh".to_string(),
-                    reason: "ada replied in auth.rs:42".to_string(),
-                    place: "acme/web #482".to_string(),
-                    kind: prism_core::model::AskKind::Reply,
-                    opens: OpenPullRequest {
-                        pull_request: prism_core::model::PullRequestKey {
-                            account_id: 1,
-                            id: "PR_1".to_string(),
-                        },
-                        ask: None,
-                    },
-                }],
-                more: 0,
-            },
-            waiting: Shortlisted::default(),
-        }
-    }
-
     fn engine() -> (Arc<Engine>, Arc<FakeSurface>) {
         let surface = Arc::new(FakeSurface::default());
-        let engine = Arc::new(Engine::new(surface.clone()));
+        let engine = Arc::new(Engine::new(surface.clone(), Arc::new(|| samples::NOW)));
         (engine, surface)
     }
 
     #[test]
     fn many_calls_ask_for_one_update() {
         let (engine, _) = engine();
-        let list = sample();
+        let list = shortlist(1, 0);
 
         assert!(engine.note_list(Some(&list)));
         for _ in 0..20 {
@@ -419,7 +422,7 @@ mod tests {
     #[test]
     fn the_same_content_asks_for_nothing_on_the_icon() {
         let (engine, surface) = engine();
-        let list = sample();
+        let list = shortlist(1, 0);
 
         assert!(engine.note_list(Some(&list)));
         assert_eq!(engine.update(System::Windows), Outcome::Done);
@@ -437,7 +440,7 @@ mod tests {
     #[test]
     fn none_takes_the_icon_away() {
         let (engine, surface) = engine();
-        let list = sample();
+        let list = shortlist(1, 0);
 
         assert!(engine.note_list(Some(&list)));
         assert_eq!(engine.update(System::Windows), Outcome::Done);
@@ -469,7 +472,7 @@ mod tests {
     #[test]
     fn a_menu_that_must_wait_is_tried_again() {
         let (engine, surface) = engine();
-        let list = sample();
+        let list = shortlist(1, 0);
         surface.wait.store(true, Ordering::SeqCst);
 
         assert!(engine.note_list(Some(&list)));
@@ -485,7 +488,7 @@ mod tests {
     #[test]
     fn a_failure_tries_again_on_the_next_call() {
         let (engine, surface) = engine();
-        let list = sample();
+        let list = shortlist(1, 0);
         surface.fail_create.store(true, Ordering::SeqCst);
 
         assert!(engine.note_list(Some(&list)));
@@ -500,7 +503,7 @@ mod tests {
         assert_eq!(surface.creates(), 1);
 
         surface.fail_update.store(true, Ordering::SeqCst);
-        let changed = sample_with_more(4);
+        let changed = shortlist(5, 0);
         assert!(engine.note_list(Some(&changed)));
         assert_eq!(engine.update(System::Windows), Outcome::Done);
         assert_eq!(surface.updates(), 1);
@@ -514,8 +517,8 @@ mod tests {
     #[test]
     fn an_update_only_changes_what_is_different_from_the_shown_content() {
         let (engine, surface) = engine();
-        let first = sample();
-        let second = sample_with_more(3);
+        let first = shortlist(1, 0);
+        let second = shortlist(4, 0);
 
         assert!(engine.note_list(Some(&first)));
         assert_eq!(engine.update(System::Windows), Outcome::Done);
@@ -531,7 +534,7 @@ mod tests {
     #[test]
     fn an_icon_that_did_not_take_its_content_is_not_visible() {
         let (engine, surface) = engine();
-        let list = sample();
+        let list = shortlist(1, 0);
         surface.fail_update.store(true, Ordering::SeqCst);
 
         assert!(engine.note_list(Some(&list)));
@@ -563,11 +566,5 @@ mod tests {
         assert_eq!(ten.rgba(), many.rgba());
         assert_ne!(zero.rgba(), ten.rgba());
         assert_ne!(nine.rgba(), ten.rgba());
-    }
-
-    fn sample_with_more(more: usize) -> Shortlist {
-        let mut list = sample();
-        list.new.more = more;
-        list
     }
 }
