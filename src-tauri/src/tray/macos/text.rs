@@ -72,11 +72,14 @@ fn short(
         Some(_) => format!("{}\t", cut_title.text),
         None => cut_title.text,
     };
-    let text = attributed_mutable(&first, &title_attributes(title_font, &style));
-    if let Some(end) = end {
-        let right = attributed(end, &grey_attributes(small_font, &style));
-        text.appendAttributedString(&right);
-    }
+    let title_attrs = title_attributes(title_font, &style);
+    let text = match end {
+        Some(end) => {
+            let right_attrs = grey_attributes(small_font, &style);
+            attributed(&[(&first, &title_attrs), (end, &right_attrs)])
+        }
+        None => attributed(&[(&first, &title_attrs)]),
+    };
     let tooltip = short_tooltip(title, was_cut, tip);
     (text, tooltip)
 }
@@ -101,35 +104,24 @@ fn full(
 ) -> (Retained<NSMutableAttributedString>, Option<String>) {
     let style = paragraph_style(false, true);
     let cut_title = cut(title, title_font, ACROSS);
-    let (below, below_cut) = below(reason, place, small_font);
+    let below = below(reason, place, small_font);
     let first = format!("{}\n", cut_title.text);
-    let text = attributed_mutable(&first, &title_attributes(title_font, &style));
-    let detail = attributed(&below, &grey_attributes(small_font, &style));
-    text.appendAttributedString(&detail);
+    let title_attrs = title_attributes(title_font, &style);
+    let detail_attrs = grey_attributes(small_font, &style);
+    let text = attributed(&[(&first, &title_attrs), (&below.text, &detail_attrs)]);
     let tooltip =
-        (cut_title.cut || below_cut).then(|| format!("{title}\n{reason}{SEPARATOR}{place}"));
+        (cut_title.cut || below.cut).then(|| format!("{title}\n{reason}{SEPARATOR}{place}"));
     (text, tooltip)
 }
 
-fn below(reason: &str, place: &str, font: &NSFont) -> (String, bool) {
-    let whole = format!("{reason}{SEPARATOR}{place}");
-    if width(&whole, font) <= ACROSS {
-        return (whole, false);
-    }
-    if width(place, font) <= ACROSS {
-        let gap = format!("{SEPARATOR}{place}");
-        let room = ACROSS - width(&gap, font);
-        if room >= width(ELLIPSIS, font) {
-            let cut_reason = cut(reason, font, room);
-            let line = format!("{}{gap}", cut_reason.text);
-            if width(&line, font) <= ACROSS {
-                return (line, true);
-            }
-        } else {
-            return (place.to_string(), true);
-        }
-    }
-    (cut(&whole, font, ACROSS).text, true)
+fn below(reason: &str, place: &str, font: &NSFont) -> Cut {
+    let gap = format!("{SEPARATOR}{place}");
+    let room = ACROSS - width(&gap, font);
+    let reason = cut(reason, font, room);
+    let line = format!("{}{gap}", reason.text);
+    let mut line = cut(&line, font, ACROSS);
+    line.cut |= reason.cut;
+    line
 }
 
 fn label(title: &str, dot: bool, detail: &Detail) -> String {
@@ -141,6 +133,11 @@ fn label(title: &str, dot: bool, detail: &Detail) -> String {
         Detail::Short { end, tip } => {
             if let Some(tip) = tip {
                 parts.push(tip.replace(SEPARATOR, ", "));
+                if let Some(end) = end
+                    && !tip.contains(end.as_str())
+                {
+                    parts.push(end.clone());
+                }
             } else if let Some(end) = end {
                 parts.push(end.clone());
             }
@@ -161,17 +158,16 @@ pub(super) fn columns(title: &str, right: &str) -> Retained<NSMutableAttributedS
     let room = ACROSS - width(right, &small_font) - BEFORE_END;
     let cut_title = cut(title, &title_font, room);
     let first = format!("{}\t", cut_title.text);
-    let text = attributed_mutable(&first, &title_attributes(&title_font, &style));
-    let end = attributed(right, &grey_attributes(&small_font, &style));
-    text.appendAttributedString(&end);
-    text
+    let title_attrs = title_attributes(&title_font, &style);
+    let right_attrs = grey_attributes(&small_font, &style);
+    attributed(&[(&first, &title_attrs), (right, &right_attrs)])
 }
 
 pub(super) fn submenu_label(title: &str, count: usize) -> String {
     format!("{title}, {count}")
 }
 
-pub(super) fn heading(text: &str) -> Retained<NSAttributedString> {
+pub(super) fn heading(text: &str) -> Retained<NSMutableAttributedString> {
     let font = NSFont::menuFontOfSize(11.0);
     let colour = NSColor::secondaryLabelColor();
     let font: &AnyObject = font.as_ref();
@@ -182,7 +178,7 @@ pub(super) fn heading(text: &str) -> Retained<NSAttributedString> {
         }],
         &[font, colour],
     );
-    attributed(text, &attrs)
+    attributed(&[(text, &attrs)])
 }
 
 pub(super) fn width(text: &str, font: &NSFont) -> f64 {
@@ -196,12 +192,6 @@ fn measure(text: &str, attrs: &NSDictionary<NSAttributedStringKey, AnyObject>) -
 }
 
 pub(super) fn cut(text: &str, font: &NSFont, room: f64) -> Cut {
-    if text.is_empty() {
-        return Cut {
-            text: String::new(),
-            cut: false,
-        };
-    }
     let attrs = font_attributes(font);
     if measure(text, &attrs) <= room {
         return Cut {
@@ -211,34 +201,15 @@ pub(super) fn cut(text: &str, font: &NSFont, room: f64) -> Cut {
     }
     let string = NSString::from_str(text);
     let ends = cluster_ends(&string);
-    let fits = |count: usize| -> bool {
-        let prefix = string.substringToIndex(ends[count]).to_string();
+    let fits = |end: usize| -> bool {
+        let prefix = string.substringToIndex(end).to_string();
         let kept = prefix.trim_end();
         measure(&format!("{kept}{ELLIPSIS}"), &attrs) <= room
     };
-    if !fits(0) {
-        return Cut {
-            text: ELLIPSIS.to_string(),
-            cut: true,
-        };
-    }
-    if fits(ends.len() - 1) {
-        return Cut {
-            text: format!("{}{ELLIPSIS}", text.trim_end()),
-            cut: true,
-        };
-    }
-    let mut low = 0usize;
-    let mut high = ends.len() - 1;
-    while low + 1 < high {
-        let middle = low + (high - low) / 2;
-        if fits(middle) {
-            low = middle;
-        } else {
-            high = middle;
-        }
-    }
-    let prefix = string.substringToIndex(ends[low]).to_string();
+    let index = ends.partition_point(|&end| fits(end));
+    let prefix = string
+        .substringToIndex(ends[index.saturating_sub(1)])
+        .to_string();
     Cut {
         text: format!("{}{ELLIPSIS}", prefix.trim_end()),
         cut: true,
@@ -322,31 +293,21 @@ fn grey_attributes(
 }
 
 fn attributed(
-    text: &str,
-    attrs: &NSDictionary<NSAttributedStringKey, AnyObject>,
-) -> Retained<NSAttributedString> {
-    // SAFETY: the attributes dictionary has the types AppKit expects.
-    unsafe {
-        NSAttributedString::initWithString_attributes(
-            NSAttributedString::alloc(),
-            &NSString::from_str(text),
-            Some(attrs),
-        )
-    }
-}
-
-fn attributed_mutable(
-    text: &str,
-    attrs: &NSDictionary<NSAttributedStringKey, AnyObject>,
+    pieces: &[(&str, &NSDictionary<NSAttributedStringKey, AnyObject>)],
 ) -> Retained<NSMutableAttributedString> {
-    // SAFETY: the attributes dictionary has the types AppKit expects.
-    unsafe {
-        NSMutableAttributedString::initWithString_attributes(
-            NSMutableAttributedString::alloc(),
-            &NSString::from_str(text),
-            Some(attrs),
-        )
+    let text = NSMutableAttributedString::new();
+    for &(piece, attrs) in pieces {
+        // SAFETY: the attributes dictionary has the types AppKit expects.
+        let part = unsafe {
+            NSAttributedString::initWithString_attributes(
+                NSAttributedString::alloc(),
+                &NSString::from_str(piece),
+                Some(attrs),
+            )
+        };
+        text.appendAttributedString(&part);
     }
+    text
 }
 
 #[cfg(test)]

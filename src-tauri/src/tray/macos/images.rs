@@ -12,37 +12,15 @@ use objc2_foundation::{NSCopying, NSData, NSInteger, NSRect, NSSize};
 
 use crate::tray::icons::Icon;
 
-const ICONS: [Icon; 19] = [
-    Icon::AtSign,
-    Icon::Reply,
-    Icon::MessageSquare,
-    Icon::Eye,
-    Icon::Pencil,
-    Icon::Users,
-    Icon::Hand,
-    Icon::CircleX,
-    Icon::TriangleAlert,
-    Icon::ArrowDownToLine,
-    Icon::Lock,
-    Icon::CircleCheck,
-    Icon::MessageSquareReply,
-    Icon::Offline,
-    Icon::Outage,
-    Icon::RateLimited,
-    Icon::SignedOut,
-    Icon::Keychain,
-    Icon::Unexpected,
-];
-
 thread_local! {
     static PICTURES: RefCell<HashMap<Icon, Retained<NSImage>>> = RefCell::new(HashMap::new());
     static DOT: RefCell<Option<Retained<NSImage>>> = const { RefCell::new(None) };
 }
 
-/// The row's tag is the icon's place in `ICONS`, counting from one, so that
+/// The row's tag is the icon's place in `Icon::ALL`, counting from one, so that
 /// zero means the row has no picture.
 pub(super) fn icon_tag(icon: Icon) -> NSInteger {
-    ICONS
+    Icon::ALL
         .iter()
         .position(|&candidate| candidate == icon)
         .map_or(0, |index| index as NSInteger + 1)
@@ -52,7 +30,7 @@ fn icon_from_tag(tag: NSInteger) -> Option<Icon> {
     let index = tag.checked_sub(1)?;
     usize::try_from(index)
         .ok()
-        .and_then(|index| ICONS.get(index).copied())
+        .and_then(|index| Icon::ALL.get(index).copied())
 }
 
 /// 16 by 16 points, made from the 36 by 36 pixel picture of the icon.

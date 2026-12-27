@@ -9,7 +9,7 @@ macro_rules! icons {
         }
 
         impl Icon {
-            #[cfg(test)]
+            #[cfg(any(test, target_os = "macos"))]
             pub const ALL: &[Self] = &[$(Self::$icon),+];
 
             #[cfg(test)]

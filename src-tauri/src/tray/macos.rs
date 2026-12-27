@@ -3,6 +3,8 @@
 mod images;
 mod menu;
 mod target;
+#[cfg(test)]
+mod tests;
 mod text;
 
 use std::sync::Arc;

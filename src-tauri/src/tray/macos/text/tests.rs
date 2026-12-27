@@ -149,7 +149,7 @@ fn short_long_title_is_cut_before_the_end() {
     assert_eq!(words.tooltip, Some(format!("{title}\n{tip}")));
     assert_eq!(
         words.label,
-        format!("{title}, new, ben replied in worker.rs, acme/web #482")
+        format!("{title}, new, ben replied in worker.rs, acme/web #482, {end}")
     );
     assert_eq!(words.title.string().to_string().split('\t').count(), 2);
 }
@@ -185,7 +185,7 @@ fn short_tooltip_and_label_use_the_tip_or_the_end() {
         },
     );
     assert_eq!(words.tooltip, Some("Why · Where".to_string()));
-    assert_eq!(words.label, format!("{title}, Why, Where"));
+    assert_eq!(words.label, format!("{title}, Why, Where, Open PRism"));
 
     let words = entry(
         title,
@@ -197,6 +197,32 @@ fn short_tooltip_and_label_use_the_tip_or_the_end() {
     );
     assert_eq!(words.tooltip, None);
     assert_eq!(words.label, format!("{title}, new, Open PRism"));
+
+    let words = entry(
+        title,
+        true,
+        &Detail::Short {
+            end: Some("3h".to_string()),
+            tip: Some("ben asked you to review · acme/web #482".to_string()),
+        },
+    );
+    assert_eq!(
+        words.label,
+        format!("{title}, new, ben asked you to review, acme/web #482, 3h")
+    );
+
+    let words = entry(
+        title,
+        true,
+        &Detail::Short {
+            end: Some("web #482".to_string()),
+            tip: Some("ben asked you to review · acme/web #482".to_string()),
+        },
+    );
+    assert_eq!(
+        words.label,
+        format!("{title}, new, ben asked you to review, acme/web #482")
+    );
 }
 
 #[test]
@@ -288,6 +314,32 @@ fn full_title_cut_alone_still_shows_the_tooltip() {
 }
 
 #[test]
+fn full_long_reason_alone_still_shows_the_tooltip() {
+    let title = "Fix the cache";
+    let reason = "ben-okafor replied in worker.rs:142, and there is a lot more to say about it";
+    let place = "acme/web #482";
+    let words = entry(
+        title,
+        false,
+        &Detail::Full {
+            reason: reason.to_string(),
+            place: place.to_string(),
+        },
+    );
+
+    let shown = lines(&words.title);
+    assert_eq!(shown.len(), 2);
+    assert_eq!(shown[0], title);
+    assert!(shown[1].ends_with(place));
+    assert!(
+        shown[1]
+            .trim_end_matches(place)
+            .ends_with(&format!("{ELLIPSIS} · "))
+    );
+    assert_eq!(words.tooltip, Some(format!("{title}\n{reason} · {place}")));
+}
+
+#[test]
 fn full_place_that_is_too_long_is_cut_too() {
     let title = "Fix the cache";
     let reason = "2 checks failed";
@@ -306,6 +358,7 @@ fn full_place_that_is_too_long_is_cut_too() {
     assert_eq!(shown.len(), 2);
     assert!(width(&shown[1], &small_font()) <= ACROSS);
     assert!(shown[1].ends_with(ELLIPSIS));
+    assert!(shown[1].starts_with(&format!("{ELLIPSIS} · ")));
     assert_ne!(shown[1], place);
     assert_eq!(words.tooltip, Some(format!("{title}\n{reason} · {place}")));
     assert_eq!(words.label, format!("{title}, {reason}, {place}"));

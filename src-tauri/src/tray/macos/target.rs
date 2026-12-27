@@ -14,7 +14,7 @@ use crate::tray::{Choice, ChoiceHandler};
 use super::images;
 
 pub(super) struct Ivars {
-    choose: RefCell<Option<ChoiceHandler>>,
+    choose: RefCell<ChoiceHandler>,
 }
 
 define_class!(
@@ -50,9 +50,7 @@ define_class!(
                 bring_to_front();
             }
             let handler = self.ivars().choose.borrow().clone();
-            if let Some(handler) = handler {
-                handler(choice);
-            }
+            handler(choice);
         }
     }
 );
@@ -60,14 +58,14 @@ define_class!(
 impl Target {
     fn new(mtm: MainThreadMarker, choose: ChoiceHandler) -> Retained<Self> {
         let this = Self::alloc(mtm).set_ivars(Ivars {
-            choose: RefCell::new(Some(choose)),
+            choose: RefCell::new(choose),
         });
         // SAFETY: The superclass is NSObject and the ivars are set.
         unsafe { msg_send![super(this), init] }
     }
 
     fn set_chooser(&self, choose: ChoiceHandler) {
-        *self.ivars().choose.borrow_mut() = Some(choose);
+        *self.ivars().choose.borrow_mut() = choose;
     }
 }
 
@@ -116,12 +114,10 @@ fn bring_to_front() {
         return;
     };
     let application = NSApplication::sharedApplication(mtm);
-    if objc2::available!(macos = 14.0) {
-        application.activate();
-    } else {
-        #[allow(deprecated)]
-        application.activateIgnoringOtherApps(true);
-    }
+    // macOS only allows this while the app handles the click, and the handler
+    // answers later.
+    #[allow(deprecated)]
+    application.activateIgnoringOtherApps(true);
 }
 
 fn highlight_menu(menu: &NSMenu, selected: Option<&NSMenuItem>) {
@@ -155,15 +151,10 @@ mod tests {
     use objc2_app_kit::NSMenu;
 
     use super::super::menu;
+    use super::super::tests::marker;
     use super::*;
     use crate::tray::content::{Detail, Entry, MenuItem, Submenu};
     use crate::tray::icons::Icon;
-
-    fn marker() -> MainThreadMarker {
-        // SAFETY: AppKit makes menus and pictures on any thread, and nothing
-        // here is ever shown.
-        unsafe { MainThreadMarker::new_unchecked() }
-    }
 
     fn chooser() -> ChoiceHandler {
         Arc::new(|_| {})
