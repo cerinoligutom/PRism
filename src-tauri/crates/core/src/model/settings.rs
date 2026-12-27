@@ -238,6 +238,10 @@ impl Settings {
                 .sync_seconds
                 .clamp(*SYNC_SECONDS.start(), *SYNC_SECONDS.end());
         }
+        self.tray_menu.limit = self
+            .tray_menu
+            .limit
+            .clamp(*MENU_ROWS.start(), *MENU_ROWS.end());
         self.views.truncate(MAX_VIEWS);
         for view in &mut self.views {
             shorten(&mut view.name);
@@ -271,6 +275,13 @@ mod tests {
     }
 
     #[test]
+    fn a_document_without_a_tray_menu_gets_its_defaults() {
+        let settings: Settings = serde_json::from_str(r#"{"tray_icon": false}"#).unwrap();
+
+        assert_eq!(settings.tray_menu, TrayMenu::default());
+    }
+
+    #[test]
     fn every_section_is_kept_exactly_once() {
         let hidden_drafts = SectionSetting {
             section: Section::Drafts,
@@ -299,6 +310,22 @@ mod tests {
         assert_eq!(settings.recent_days, 0);
         assert_eq!(settings.archive_after_days, 365);
         assert_eq!(settings.sync_seconds, 30);
+    }
+
+    #[test]
+    fn the_menu_limit_is_kept_in_range() {
+        for (limit, expected) in [(-1, 5), (4, 5), (5, 5), (30, 30), (31, 30)] {
+            let settings = Settings {
+                tray_menu: TrayMenu {
+                    limit,
+                    ..TrayMenu::default()
+                },
+                ..Settings::default()
+            }
+            .checked();
+
+            assert_eq!(settings.tray_menu.limit, expected, "limit {limit}");
+        }
     }
 
     #[test]

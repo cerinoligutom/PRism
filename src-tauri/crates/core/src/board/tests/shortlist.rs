@@ -2,7 +2,7 @@ use super::*;
 use crate::board::{shortlist, wording};
 use crate::model::{Inbox, OpenPullRequest, SectionSetting};
 
-fn ask_at(key: &str, kind: AskKind, at: Timestamp, is_new: bool) -> Ask {
+pub(super) fn ask_at(key: &str, kind: AskKind, at: Timestamp, is_new: bool) -> Ask {
     Ask {
         at,
         is_new,
@@ -10,7 +10,7 @@ fn ask_at(key: &str, kind: AskKind, at: Timestamp, is_new: bool) -> Ask {
     }
 }
 
-fn list_for(rows: Vec<Row>, settings: &Settings) -> Shortlist {
+pub(super) fn list_for(rows: Vec<Row>, settings: &Settings) -> Shortlist {
     let inbox = Inbox {
         revision: 1,
         rows,
@@ -33,7 +33,7 @@ fn hidden(section: Section) -> Settings {
     }
 }
 
-fn settings_with(order: [Section; 8], hidden: &[Section]) -> Settings {
+pub(super) fn settings_with(order: [Section; 8], hidden: &[Section]) -> Settings {
     Settings {
         sections: order
             .iter()

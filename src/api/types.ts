@@ -592,8 +592,8 @@ full_rows: boolean,
  */
 row_end: TrayRowEnd, 
 /**
- * The menu shows this many pull requests at most. The others open from its
- * last row.
+ * How many pull requests the menu shows at once. The others open from a row
+ * of their own.
  */
 limit: number, };
 

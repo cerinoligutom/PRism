@@ -13,6 +13,7 @@ use crate::store::{NewAccount, Store};
 use crate::testing::{YOU, comment, person, pull_request, thread};
 
 mod notices;
+mod sections;
 mod settings;
 mod shortlist;
 
