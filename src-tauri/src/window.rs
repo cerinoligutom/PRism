@@ -180,14 +180,13 @@ fn asks_again(until: Option<Instant>, now: Instant, maximised: bool) -> bool {
 /// frame isn't maximised, and GNOME takes that for the window inside it, a
 /// moment after having maximised it. PRism only sees a window that was never
 /// maximised. So for a moment after the window appears, it asks again whenever
-/// its size or state changes and it isn't. Other desktops never take the state
-/// away, so nothing is asked there.
+/// its state changes and it isn't. Other desktops never take the state away, so
+/// nothing is asked there.
 #[cfg(target_os = "linux")]
 pub fn keep_maximised<R: Runtime>(window: &WebviewWindow<R>) {
     use std::cell::Cell;
     use std::rc::Rc;
 
-    use gtk::glib::Propagation;
     use gtk::prelude::*;
 
     let Ok(gtk_window) = window.gtk_window() else {
@@ -208,18 +207,19 @@ pub fn keep_maximised<R: Runtime>(window: &WebviewWindow<R>) {
         let until = Rc::clone(&until);
         gtk_window.connect_unmap(move |_| until.set(None));
     }
+    // After GTK's own handler, which notes that the window isn't maximised any
+    // more. A change of size can't be watched this way: GTK's handler for it
+    // ends the signal, and before that handler GTK still holds the size back.
     {
         let until = Rc::clone(&until);
-        gtk_window.connect_window_state_event(move |gtk_window, _| {
-            ask_to_maximise_again(gtk_window, &until);
-            Propagation::Proceed
-        });
-    }
-    {
-        let until = Rc::clone(&until);
-        gtk_window.connect_configure_event(move |gtk_window, _| {
-            ask_to_maximise_again(gtk_window, &until);
-            false
+        gtk_window.connect_local("window-state-event", true, move |values| {
+            if let Some(gtk_window) = values
+                .first()
+                .and_then(|value| value.get::<gtk::ApplicationWindow>().ok())
+            {
+                ask_to_maximise_again(&gtk_window, &until);
+            }
+            Some(false.to_value())
         });
     }
 }
@@ -239,6 +239,11 @@ fn ask_to_maximise_again(
     };
     let maximised = surface.state().contains(gtk::gdk::WindowState::MAXIMIZED);
     if asks_again(until.get(), Instant::now(), maximised) {
+        // A window that was hidden while maximised still has that size, and GTK
+        // holds back the size it should have while it believes the window is
+        // maximised. GNOME must get that size first, or it goes back to the
+        // wrong one when the window is unmaximised.
+        gtk_window.check_resize();
         gtk_window.maximize();
     }
 }
