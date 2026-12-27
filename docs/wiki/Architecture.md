@@ -95,7 +95,7 @@ GitHub's HTML is cleaned before it's shown, links open in the browser, and the w
 
 Closing the window doesn't quit PRism. It goes on looking for changes and sends notifications, because they matter most while you're doing something else. On macOS that's always so, as with other apps there, and Cmd+Q or **Quit PRism** in the icon's menu quits it. On Windows and Linux it's so while the icon can be seen. Without the icon nobody could open or quit PRism any more, so closing the window quits it. A notification says on those two that PRism keeps running, once, after the first closing.
 
-The icon shows how many pull requests have a dot, and its menu lists them. [The inbox](Inbox#what-gets-a-dot) says what's in it. The core decides that in `board/shortlist.rs`, from the same result as everything else.
+The icon shows how many pull requests have a dot, and its menu lists them. [The inbox](Inbox#what-gets-a-dot) says what's in it. The core decides that in `board/shortlist.rs`, from the same result as everything else. It hands over everything in its order, and the app decides how much of it fits (`src-tauri/src/tray/content.rs`). On macOS the rows are made with AppKit, because the menus of Tauri have no grey words at the end, no tooltips and no dots.
 
 Opening PRism when you log in is off until you turn it on. The system keeps that setting and PRism asks for it each time, so it's the same switch as in the system's own settings. PRism then starts without its window. On Windows and Linux the window opens when the icon is turned off, or when none can be seen after 20 seconds, so that PRism never runs out of reach.
 

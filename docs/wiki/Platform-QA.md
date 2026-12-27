@@ -152,8 +152,10 @@ Tested on the latest two major macOS versions. Test both Apple Silicon and Intel
 
 - [ ] Under **Settings -> Inbox and notifications**, in **In the background**, turn **Icon in the menu bar** off and on. With it on, the icon appears in the menu bar and shows how many pull requests have something new; with it off, it disappears.
 - [ ] Look at the icon and its menu in light and dark mode. The number and the menu are readable in both.
-- [ ] Click the icon. The menu opens and lists the 10 newest pull requests with a dot, then the first 5 that wait for you without anything new, in the order of the inbox. Those leave out hidden sections, and what the inbox folds away comes last.
+- [ ] Click the icon. The menu opens with the newest pull requests that have a dot, 15 at most, and a line below them says how many more there are, such as **5 more**. Then comes a line for each section that needs you, in the order of the inbox, without the hidden and the empty ones, with the same number as in the inbox. Opening a section shows all its pull requests, with a dot on what's new and what the inbox folds away comes last. Each row has the icon that says what's wanted, its title, and its repository and number at the end.
 - [ ] Choose an entry in the menu. PRism opens that pull request at the place it's about. Choose **Sync now** and it syncs; with the network off, the menu says why PRism can't look for changes.
+- [ ] Point at a row in the menu. Its tooltip says who wants what, and the icon of the selected row is white.
+- [ ] Under **Settings -> Inbox and notifications**, in **In the background**, change **Layout**, **Rows**, **At the end of a row** and **Show at most** one at a time, and open the menu again. It has changed each time.
 - [ ] Close the window. PRism keeps running, looking for changes and sending notifications. Quit it with Cmd+Q, or with **Quit PRism** in the icon's menu.
 - [ ] Close the window while it's in full screen. It leaves full screen and closes; opening it again from the icon or the Dock shows it in the same place, out of full screen.
 - [ ] Turn **Open PRism when you log in** on with the icon shown, then log out and back in. PRism starts without its window, with its icon in the menu bar.
@@ -218,8 +220,9 @@ Tested on Windows 10 and Windows 11. Requires the WebView2 runtime; install it i
 ### In the background
 
 - [ ] Under **Settings -> Inbox and notifications**, in **In the background**, check **Icon next to the clock** and its menu in light and dark mode. The icon shows how many pull requests have something new, and the number is readable at each display scale.
-- [ ] Right-click the icon. The menu opens and lists the 10 newest pull requests with a dot, then the first 5 that wait for you without anything new, in the order of the inbox. Those leave out hidden sections, and what the inbox folds away comes last.
+- [ ] Right-click the icon. The menu opens with the newest pull requests that have a dot, 15 at most, and a line below them says how many more there are, such as **5 more**. Then comes a line for each section that needs you, in the order of the inbox, without the hidden and the empty ones, with the same number as in the inbox. Opening a section shows all its pull requests, with **new** in front of what's new instead of a dot, and what the inbox folds away comes last. Each row has the icon that says what's wanted, its title, and its repository and number at the end.
 - [ ] Choose an entry in the menu. PRism opens that pull request at the place it's about. Choose **Sync now** and it syncs; with the network off, the menu says why PRism can't look for changes.
+- [ ] Under **Settings -> Inbox and notifications**, in **In the background**, change **Layout**, **Rows**, **At the end of a row** and **Show at most** one at a time, and open the menu again. It has changed each time.
 - [ ] Click the icon. PRism opens its window.
 - [ ] Close the window with the icon shown. PRism keeps running, looking for changes and sending notifications, and it says once after the first closing that it keeps running. Close it again and the message doesn't appear again. Quit it with **Quit PRism** in the icon's menu.
 - [ ] Turn **Icon next to the clock** off. Closing the window now quits PRism, with no message about keeping running. Start PRism again; it has no icon, and closing it quits it again.
@@ -285,8 +288,9 @@ Tested on the latest Ubuntu LTS and one rolling distribution such as Arch or Fed
 ### In the background
 
 - [ ] Under **Settings -> Inbox and notifications**, in **In the background**, check **Icon in the top bar or panel** and its menu in light and dark mode on KDE, Xfce, Cinnamon and Ubuntu. On GNOME it only appears with an extension such as AppIndicator.
-- [ ] Right-click the icon. The menu opens and lists the 10 newest pull requests with a dot, then the first 5 that wait for you without anything new, in the order of the inbox. Those leave out hidden sections, and what the inbox folds away comes last.
+- [ ] Right-click the icon. The menu opens with the newest pull requests that have a dot, 15 at most, and a line below them says how many more there are, such as **5 more**. Then comes a line for each section that needs you, in the order of the inbox, without the hidden and the empty ones, with the same number as in the inbox. Opening a section shows all its pull requests, with **new** in front of what's new instead of a dot, and what the inbox folds away comes last. Each row has the icon that says what's wanted, its title, and its repository and number at the end.
 - [ ] Choose an entry in the menu. PRism opens that pull request at the place it's about. Choose **Sync now** and it syncs; with the network off, the menu says why PRism can't look for changes.
+- [ ] Under **Settings -> Inbox and notifications**, in **In the background**, change **Layout**, **Rows**, **At the end of a row** and **Show at most** one at a time, and open the menu again. It has changed each time.
 - [ ] On GNOME, lock the screen, unlock it and open the menu. Every line has its words, and choosing one works.
 - [ ] Click the icon. PRism opens its window.
 - [ ] Close the window with the icon shown. PRism keeps running, looking for changes and sending notifications, and it says once after the first closing that it keeps running. Close it again and the message doesn't appear again. Quit it with **Quit PRism** in the icon's menu.
