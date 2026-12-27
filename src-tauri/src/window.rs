@@ -4,6 +4,8 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+#[cfg(any(target_os = "linux", test))]
+use std::time::Instant;
 
 use prism_core::model::CommandError;
 use serde::Deserialize;
@@ -160,6 +162,84 @@ fn allow_focus<R: Runtime>(window: &WebviewWindow<R>) {
         }
         Err(_) if gtk_window.is_visible() && !gtk_window.is_active() => gtk_window.hide(),
         Err(_) => {}
+    }
+}
+
+/// How long after the window appears it asks to be maximised again.
+#[cfg(any(target_os = "linux", test))]
+const KEEPS_MAXIMISED_FOR: Duration = Duration::from_secs(1);
+
+/// Whether a window that asked to be maximised as it appeared asks again now.
+#[cfg(any(target_os = "linux", test))]
+fn asks_again(until: Option<Instant>, now: Instant, maximised: bool) -> bool {
+    !maximised && until.is_some_and(|until| now < until)
+}
+
+/// Keeps a window maximised that asked for it as it appeared. On X11, GNOME has
+/// a helper draw the title bar. As the helper shows its frame it says that the
+/// frame isn't maximised, and GNOME takes that for the window inside it, a
+/// moment after having maximised it. PRism only sees a window that was never
+/// maximised. So for a moment after the window appears, it asks again whenever
+/// its size or state changes and it isn't. Other desktops never take the state
+/// away, so nothing is asked there.
+#[cfg(target_os = "linux")]
+pub fn keep_maximised<R: Runtime>(window: &WebviewWindow<R>) {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use gtk::glib::Propagation;
+    use gtk::prelude::*;
+
+    let Ok(gtk_window) = window.gtk_window() else {
+        return;
+    };
+    let until = Rc::new(Cell::new(None));
+    {
+        let until = Rc::clone(&until);
+        gtk_window.connect_map(move |gtk_window| {
+            let maximised = gtk_window.window().is_some_and(|surface| {
+                surface.downcast_ref::<gdkx11::X11Window>().is_some()
+                    && surface.state().contains(gtk::gdk::WindowState::MAXIMIZED)
+            });
+            until.set(maximised.then(|| Instant::now() + KEEPS_MAXIMISED_FOR));
+        });
+    }
+    {
+        let until = Rc::clone(&until);
+        gtk_window.connect_unmap(move |_| until.set(None));
+    }
+    {
+        let until = Rc::clone(&until);
+        gtk_window.connect_window_state_event(move |gtk_window, _| {
+            ask_to_maximise_again(gtk_window, &until);
+            Propagation::Proceed
+        });
+    }
+    {
+        let until = Rc::clone(&until);
+        gtk_window.connect_configure_event(move |gtk_window, _| {
+            ask_to_maximise_again(gtk_window, &until);
+            false
+        });
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn ask_to_maximise_again(
+    gtk_window: &gtk::ApplicationWindow,
+    until: &std::rc::Rc<std::cell::Cell<Option<Instant>>>,
+) {
+    use gtk::prelude::*;
+
+    if !gtk_window.is_mapped() {
+        return;
+    }
+    let Some(surface) = gtk_window.window() else {
+        return;
+    };
+    let maximised = surface.state().contains(gtk::gdk::WindowState::MAXIMIZED);
+    if asks_again(until.get(), Instant::now(), maximised) {
+        gtk_window.maximize();
     }
 }
 
@@ -360,7 +440,7 @@ pub fn save_state<R: Runtime>(app: &AppHandle<R>) {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     use serde_json::json;
     use tauri::test::mock_app;
@@ -401,6 +481,27 @@ mod tests {
         assert!(normal.contains(StateFlags::POSITION));
         assert!(normal.contains(StateFlags::MAXIMIZED));
         assert!(!normal.contains(StateFlags::VISIBLE));
+    }
+
+    #[test]
+    fn the_window_asks_to_be_maximised_again_only_inside_the_time() {
+        let now = Instant::now();
+        let inside = Some(now + KEEPS_MAXIMISED_FOR);
+        let cases = [
+            ("maximised inside the time", inside, true, false),
+            ("not maximised inside the time", inside, false, true),
+            ("not maximised at the time", Some(now), false, false),
+            (
+                "not maximised after the time",
+                Some(now - Duration::from_millis(1)),
+                false,
+                false,
+            ),
+            ("never asked", None, false, false),
+        ];
+        for (case, until, maximised, expected) in cases {
+            assert_eq!(asks_again(until, now, maximised), expected, "{case}");
+        }
     }
 
     #[tokio::test(start_paused = true)]
