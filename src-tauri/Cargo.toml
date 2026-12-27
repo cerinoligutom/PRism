@@ -70,33 +70,51 @@ tauri-plugin-notification = "2.8.1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "0.6"
-# The menu of the icon in the menu bar. Tauri's own menus don't give macOS the
-# second line of an item. This has to be the version that Tauri uses.
+# The icon in the menu bar takes a `muda::Menu`. Its rows are AppKit's own,
+# because muda's menu items have no grey words, tooltips or dots. This has to
+# be the version that Tauri uses.
 muda = "0.22"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [
     "std",
     "NSAccessibilityProtocols",
     "NSApplication",
+    "NSAttributedString",
+    "NSBezierPath",
     "NSButton",
+    "NSCell",
+    "NSColor",
     "NSControl",
+    "NSFont",
+    "NSImage",
     "NSMenu",
     "NSMenuItem",
+    "NSParagraphStyle",
     "NSResponder",
     "NSStatusBarButton",
     "NSStatusItem",
+    "NSStringDrawing",
+    "NSText",
     "NSView",
     "NSWindow",
+    "block2",
+    "objc2-core-foundation",
 ] }
 objc2-foundation = { version = "0.3", default-features = false, features = [
     "std",
     "NSAppleEventDescriptor",
     "NSAppleEventManager",
+    "NSArray",
+    "NSAttributedString",
+    "NSData",
     "NSDictionary",
     "NSError",
+    "NSGeometry",
     "NSNotification",
     "NSObjCRuntime",
+    "NSObject",
     "NSOperation",
+    "NSRange",
     "NSRunLoop",
     "NSString",
     "block2",

@@ -1,6 +1,9 @@
 //! The icon in the menu bar of macOS.
 
+mod images;
 mod menu;
+mod target;
+mod text;
 
 use std::sync::Arc;
 
