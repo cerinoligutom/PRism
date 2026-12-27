@@ -45,6 +45,7 @@ function settings(overrides: Partial<Settings> = {}): Settings {
     sync_seconds: 60,
     check_for_updates: false,
     tray_icon: true,
+    tray_menu: { layout: "folded", full_rows: false, row_end: "place", limit: 15 },
     told_it_keeps_running: false,
     last_seen_version: null,
     ...overrides,
@@ -379,6 +380,19 @@ describe("InboxPanel", () => {
     expect(backendMock.saveSettings).toHaveBeenCalledWith(
       expect.objectContaining({ tray_icon: false }),
     );
+  });
+
+  it("shows the menu options only while the icon is on", async () => {
+    const { wrapper } = await setup();
+    expect(wrapper.findAll(".option--part")).toHaveLength(4);
+    expect(wrapper.text()).toContain("Show at most");
+    await wrapper.get('button[aria-label="Icon in the menu bar"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll(".option--part")).toHaveLength(0);
+    expect(wrapper.text()).not.toContain("Show at most");
+    await wrapper.get('button[aria-label="Icon in the menu bar"]').trigger("click");
+    await flushPromises();
+    expect(wrapper.findAll(".option--part")).toHaveLength(4);
   });
 
   it.each<OsName>(["macos", "windows", "linux"])(

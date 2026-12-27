@@ -25,11 +25,13 @@ interface Props {
   ariaLabel?: string;
   ariaLabelledby?: string;
   placeholder?: string;
+  disabled?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   size: "md",
   placeholder: "",
+  disabled: false,
 });
 
 const emit = defineEmits<{
@@ -42,7 +44,11 @@ function onChange(value: unknown): void {
 </script>
 
 <template>
-  <SelectRoot :model-value="modelValue" @update:model-value="onChange">
+  <SelectRoot
+    :model-value="modelValue"
+    :disabled="props.disabled"
+    @update:model-value="onChange"
+  >
     <SelectTrigger
       class="select"
       :class="{ 'select--sm': props.size === 'sm' }"
@@ -95,9 +101,15 @@ function onChange(value: unknown): void {
   white-space: nowrap;
 }
 
-.select:hover {
+.select:hover:not(:disabled):not([data-disabled]) {
   background: var(--bg-4);
   border-color: var(--border-3);
+}
+
+.select:disabled,
+.select[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .select--sm {

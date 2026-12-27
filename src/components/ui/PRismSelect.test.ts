@@ -44,4 +44,12 @@ describe("PRismSelect", () => {
     const wrapper = mountSelect({ size: "sm" });
     expect(wrapper.get(".select").classes()).toContain("select--sm");
   });
+
+  it("disables the trigger and keeps the chosen option", async () => {
+    const wrapper = mountSelect({ disabled: true });
+    await nextTick();
+    const trigger = wrapper.get(".select");
+    expect(trigger.attributes("disabled")).toBeDefined();
+    expect(trigger.text()).toContain("Recently updated");
+  });
 });

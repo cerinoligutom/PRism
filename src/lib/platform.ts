@@ -78,6 +78,32 @@ export function trayIconOptionText(os: OsName): string {
   }
 }
 
+export function trayRowsOptionLabels(os: OsName): readonly [string, string] {
+  return os === "macos" ? ["One line", "Two lines"] : ["Short", "Full"];
+}
+
+export function trayRowsOptionText(os: OsName, fullRows: boolean): string {
+  if (os === "macos") {
+    return fullRows
+      ? "With who wants what in the second line"
+      : "The title, and a few words at the end";
+  }
+  return fullRows
+    ? "With who wants what, and where"
+    : "The title, and a few words behind it";
+}
+
+export function trayRowEndOptionText(os: OsName, fullRows: boolean): string {
+  if (fullRows) {
+    return os === "macos"
+      ? "With two lines, it's in the second one"
+      : "Full rows say it already";
+  }
+  return os === "macos"
+    ? "Point at a row to see who wants what"
+    : "Choose full rows to see who wants what";
+}
+
 export function atLoginOptionText(
   os: OsName,
   state: AtLogin,

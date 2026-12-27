@@ -6,6 +6,9 @@ import {
   keyLabel,
   trayIconOptionName,
   trayIconOptionText,
+  trayRowEndOptionText,
+  trayRowsOptionLabels,
+  trayRowsOptionText,
   type OsName,
 } from "./platform";
 
@@ -49,6 +52,48 @@ describe("trayIconOptionText", () => {
     expect(trayIconOptionText("linux")).toBe(
       `${base}. Without it, PRism quits when you close its window. GNOME only shows it with an extension such as AppIndicator.`,
     );
+  });
+});
+
+describe("trayRowsOptionLabels", () => {
+  it.each<[OsName, readonly string[]]>([
+    ["macos", ["One line", "Two lines"]],
+    ["windows", ["Short", "Full"]],
+    ["linux", ["Short", "Full"]],
+  ])("names the row choices on %s", (os, labels) => {
+    expect(trayRowsOptionLabels(os)).toEqual(labels);
+  });
+});
+
+describe("trayRowsOptionText", () => {
+  it("describes one and two line rows on macOS", () => {
+    expect(trayRowsOptionText("macos", false)).toBe("The title, and a few words at the end");
+    expect(trayRowsOptionText("macos", true)).toBe(
+      "With who wants what in the second line",
+    );
+  });
+
+  it.each<OsName>(["windows", "linux"])("describes short and full rows on %s", (os) => {
+    expect(trayRowsOptionText(os, false)).toBe("The title, and a few words behind it");
+    expect(trayRowsOptionText(os, true)).toBe("With who wants what, and where");
+  });
+});
+
+describe("trayRowEndOptionText", () => {
+  it("points at the tooltip on macOS", () => {
+    expect(trayRowEndOptionText("macos", false)).toBe(
+      "Point at a row to see who wants what",
+    );
+    expect(trayRowEndOptionText("macos", true)).toBe(
+      "With two lines, it's in the second one",
+    );
+  });
+
+  it.each<OsName>(["windows", "linux"])("asks for full rows on %s", (os) => {
+    expect(trayRowEndOptionText(os, false)).toBe(
+      "Choose full rows to see who wants what",
+    );
+    expect(trayRowEndOptionText(os, true)).toBe("Full rows say it already");
   });
 });
 

@@ -9,6 +9,7 @@ export interface NumberChoice {
 const RECENT_DAYS: readonly number[] = [7, 14, 30, 60, 90, 0];
 const ARCHIVE_DAYS: readonly number[] = [7, 14, 30, 90, 0];
 const SYNC_SECONDS: readonly number[] = [30, 60, 120, 300, 900, 1800, 3600, 0];
+const TRAY_LIMITS: readonly number[] = [5, 10, 15, 20, 30];
 
 function daysLabel(days: number): string {
   if (days === 0) return "Never";
@@ -59,6 +60,12 @@ export function archiveDaysChoices(current: number): NumberChoice[] {
 
 export function syncIntervalChoices(current: number): NumberChoice[] {
   return withCustom(SYNC_SECONDS, current, syncSecondsLabel);
+}
+
+export function trayLimitChoices(current: number): NumberChoice[] {
+  return withCustom(TRAY_LIMITS, current, (value) =>
+    value === 1 ? "1 pull request" : `${value} pull requests`,
+  );
 }
 
 export function isDefaultSectionOrder(sections: readonly SectionSetting[]): boolean {
