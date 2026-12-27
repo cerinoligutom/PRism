@@ -48,6 +48,8 @@ pub struct Notifications<R: Runtime> {
 
 impl<R: Runtime> Notifications<R> {
     pub fn new(app: AppHandle<R>) -> Self {
+        #[cfg(target_os = "macos")]
+        super::banner::show_while_in_front();
         Self { app }
     }
 

@@ -7,6 +7,8 @@
 
 use prism_core::outlet::Notice;
 
+#[cfg(target_os = "macos")]
+mod banner;
 #[cfg(not(target_os = "windows"))]
 mod plugin;
 #[cfg(target_os = "windows")]
