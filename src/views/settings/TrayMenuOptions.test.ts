@@ -129,7 +129,7 @@ describe("TrayMenuOptions", () => {
       "macos",
       true,
       ["One line", "Two lines"],
-      "With who wants what in the second line",
+      "The title, and who wants what in a second line",
       "With two lines, it's in the second one",
     ],
     [
@@ -143,7 +143,7 @@ describe("TrayMenuOptions", () => {
       "windows",
       true,
       ["Short", "Full"],
-      "With who wants what, and where",
+      "The title, and who wants what behind it",
       "Full rows say it already",
     ],
     [
@@ -157,7 +157,7 @@ describe("TrayMenuOptions", () => {
       "linux",
       true,
       ["Short", "Full"],
-      "With who wants what, and where",
+      "The title, and who wants what behind it",
       "Full rows say it already",
     ],
   ])(

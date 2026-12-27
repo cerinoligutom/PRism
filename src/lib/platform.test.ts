@@ -69,13 +69,13 @@ describe("trayRowsOptionText", () => {
   it("describes one and two line rows on macOS", () => {
     expect(trayRowsOptionText("macos", false)).toBe("The title, and a few words at the end");
     expect(trayRowsOptionText("macos", true)).toBe(
-      "With who wants what in the second line",
+      "The title, and who wants what in a second line",
     );
   });
 
   it.each<OsName>(["windows", "linux"])("describes short and full rows on %s", (os) => {
     expect(trayRowsOptionText(os, false)).toBe("The title, and a few words behind it");
-    expect(trayRowsOptionText(os, true)).toBe("With who wants what, and where");
+    expect(trayRowsOptionText(os, true)).toBe("The title, and who wants what behind it");
   });
 });
 

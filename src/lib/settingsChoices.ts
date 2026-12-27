@@ -63,9 +63,7 @@ export function syncIntervalChoices(current: number): NumberChoice[] {
 }
 
 export function trayLimitChoices(current: number): NumberChoice[] {
-  return withCustom(TRAY_LIMITS, current, (value) =>
-    value === 1 ? "1 pull request" : `${value} pull requests`,
-  );
+  return withCustom(TRAY_LIMITS, current, (value) => `${value} pull requests`);
 }
 
 export function isDefaultSectionOrder(sections: readonly SectionSetting[]): boolean {

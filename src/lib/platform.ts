@@ -85,11 +85,11 @@ export function trayRowsOptionLabels(os: OsName): readonly [string, string] {
 export function trayRowsOptionText(os: OsName, fullRows: boolean): string {
   if (os === "macos") {
     return fullRows
-      ? "With who wants what in the second line"
+      ? "The title, and who wants what in a second line"
       : "The title, and a few words at the end";
   }
   return fullRows
-    ? "With who wants what, and where"
+    ? "The title, and who wants what behind it"
     : "The title, and a few words behind it";
 }
 

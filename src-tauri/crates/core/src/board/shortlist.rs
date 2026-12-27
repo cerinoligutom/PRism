@@ -73,31 +73,36 @@ fn waiting_list(inbox: &Inbox, settings: &Settings, now: Timestamp) -> Vec<Short
 }
 
 fn sections(inbox: &Inbox, settings: &Settings, now: Timestamp) -> Vec<ShortlistSection> {
-    let mut built: Vec<ShortlistSection> = Vec::new();
-    for setting in &settings.sections {
-        let section = setting.section;
-        if !setting.visible
-            || !NEEDS_YOU_SECTIONS.contains(&section)
-            || built.iter().any(|seen| seen.section == section)
-        {
-            continue;
-        }
-        let mut rows: Vec<&Row> = inbox
-            .rows
-            .iter()
-            .filter(|row| !row.is_duplicate && row.section == Some(section))
-            .collect();
-        rows.sort_by(|a, b| {
-            is_folded(a, settings.recent_days, now)
-                .cmp(&is_folded(b, settings.recent_days, now))
-                .then_with(|| latest_ask_first(a, b))
-        });
-        let items: Vec<ShortlistItem> = rows.into_iter().filter_map(item_for_row).collect();
-        if !items.is_empty() {
-            built.push(ShortlistSection { section, items });
-        }
-    }
-    built
+    settings
+        .sections
+        .iter()
+        .map(|setting| setting.section)
+        .filter(|section| wanted_section(settings, *section))
+        .map(|section| ShortlistSection {
+            section,
+            items: section_items(inbox, settings, section, now),
+        })
+        .filter(|section| !section.items.is_empty())
+        .collect()
+}
+
+fn section_items(
+    inbox: &Inbox,
+    settings: &Settings,
+    section: Section,
+    now: Timestamp,
+) -> Vec<ShortlistItem> {
+    let mut rows: Vec<&Row> = inbox
+        .rows
+        .iter()
+        .filter(|row| !row.is_duplicate && row.section == Some(section))
+        .collect();
+    rows.sort_by(|a, b| {
+        is_folded(a, settings.recent_days, now)
+            .cmp(&is_folded(b, settings.recent_days, now))
+            .then_with(|| latest_ask_first(a, b))
+    });
+    rows.into_iter().filter_map(item_for_row).collect()
 }
 
 fn latest_ask_first(a: &Row, b: &Row) -> std::cmp::Ordering {
