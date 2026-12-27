@@ -226,7 +226,7 @@ function setRecentDays(value: string): void {
           v-for="(setting, index) in sections"
           :key="setting.section"
           v-bind="rowAttrs(index)"
-          class="bg-surface-panel"
+          class="bg-surface-panel forced-colors:not-last:border-b"
         >
           <SettingsOption
             :name="sectionName(setting.section)"

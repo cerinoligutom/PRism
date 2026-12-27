@@ -1,4 +1,5 @@
 import { nextTick, onScopeDispose, shallowRef, watch, type Ref } from "vue";
+import { useRafFn } from "@vueuse/core";
 
 import { prefersReducedMotion } from "@/lib/motion";
 import {
@@ -75,7 +76,7 @@ function canStartFrom(event: PointerEvent): boolean {
   const target = event.target;
   if (!(target instanceof Element)) return false;
   const handle = target.closest(GRIP_SELECTOR);
-  if (event.pointerType === "touch") return handle !== null;
+  if (event.pointerType !== "mouse") return handle !== null;
   const control = target.closest(CONTROL_SELECTOR);
   return control === null || control === handle;
 }
@@ -84,13 +85,14 @@ function canStartFrom(event: PointerEvent): boolean {
 export function useReorder(options: ReorderOptions): {
   /** What each row needs, for `v-bind`: classes, `style` and `onPointerdown`. */
   rowAttrs(index: number): RowAttrs;
-  /** Runs `change` and lets every row glide from where it was to where it is then. */
-  glide(change: () => void): Promise<void>;
+  /**
+   * Runs `change` and lets every row glide from where it was to where it is
+   * then; `above` is the row to keep above the others, by its old index.
+   */
+  glide(change: () => void, above?: number): Promise<void>;
 } {
   const drag = shallowRef<DragState | null>(null);
-  let listening = false;
-  let frame: number | null = null;
-  let lastFrameTime: number | null = null;
+  let controller: AbortController | null = null;
 
   function scrollDelta(state: DragState): number {
     if (state.scroller === null) return 0;
@@ -103,81 +105,39 @@ export function useReorder(options: ReorderOptions): {
 
   function finish(): void {
     const current = drag.value;
-    unlisten();
-    stopFrames();
+    controller?.abort();
+    controller = null;
+    pause();
     drag.value = null;
     if (current !== null) document.documentElement.classList.remove("is-grabbing");
   }
 
-  function unlisten(): void {
-    if (!listening) return;
-    listening = false;
-    window.removeEventListener("pointermove", onPointerMove, true);
-    window.removeEventListener("pointerup", onPointerUp, true);
-    window.removeEventListener("pointercancel", onPointerCancel, true);
-    window.removeEventListener("keydown", onKeyDown, true);
-  }
-
-  function listen(): void {
-    if (listening) return;
-    listening = true;
-    window.addEventListener("pointermove", onPointerMove, true);
-    window.addEventListener("pointerup", onPointerUp, true);
-    window.addEventListener("pointercancel", onPointerCancel, true);
-    window.addEventListener("keydown", onKeyDown, true);
-  }
-
-  function stopFrames(): void {
-    if (frame !== null) {
-      window.cancelAnimationFrame(frame);
-      frame = null;
-    }
-    lastFrameTime = null;
-  }
-
-  function startFrames(state: DragState): void {
-    if (frame !== null || state.scroller === null) return;
-    lastFrameTime = null;
-    frame = window.requestAnimationFrame(onFrame);
-  }
-
-  function scrollFor(state: DragState, dt: number): void {
+  function scrollFor(state: DragState, delta: number): void {
     const scroller = state.scroller;
     if (scroller === null) return;
     const box = scroller.getBoundingClientRect();
     const listRect = state.list.getBoundingClientRect();
     const speed = scrollSpeed(state.y, box.top, box.bottom);
-    if (speed === 0) return;
-    const requested = (speed * dt) / 1000;
-    const before = scroller.scrollTop;
-    if (requested > 0) {
-      const room = Math.max(0, listRect.bottom - box.bottom);
-      const limit = Math.max(0, scroller.scrollHeight - scroller.clientHeight - before);
-      const delta = Math.min(requested, room, limit);
-      if (delta > 0) scroller.scrollTop = before + delta;
-      return;
-    }
-    const room = Math.max(0, box.top - listRect.top);
-    const limit = Math.max(0, before);
-    const delta = Math.min(-requested, room, limit);
-    if (delta > 0) scroller.scrollTop = before - delta;
+    const step = (speed * Math.min(FRAME_MS, delta)) / 1000;
+    if (step === 0) return;
+    const edge = step > 0 ? listRect.bottom - box.bottom : box.top - listRect.top;
+    const distance = Math.min(Math.abs(step), Math.max(0, edge));
+    if (distance > 0) scroller.scrollTop += step > 0 ? distance : -distance;
   }
 
-  function onFrame(time: number): void {
-    frame = null;
-    const current = drag.value;
-    if (current === null || !current.held || current.scroller === null) return;
-    const dt =
-      lastFrameTime === null ? 0 : Math.min(FRAME_MS, Math.max(0, time - lastFrameTime));
-    lastFrameTime = time;
-    if (dt > 0) scrollFor(current, dt);
-    const offset = offsetFor(current, current.y);
-    const to = placeAt(current.rows, current.from, offset);
-    if (offset !== current.offset || to !== current.to) {
-      drag.value = { ...current, offset, to };
-    }
-    frame = window.requestAnimationFrame(onFrame);
-  }
+  const { resume, pause } = useRafFn(
+    ({ delta }) => {
+      const current = drag.value;
+      if (current === null || !current.held || current.scroller === null) return;
+      scrollFor(current, delta);
+      const offset = offsetFor(current, current.y);
+      const to = placeAt(current.rows, current.from, offset);
+      if (offset !== current.offset || to !== current.to) {
+        drag.value = { ...current, offset, to };
+      }
+    },
+    { immediate: false },
+  );
 
   function cancel(): void {
     const current = drag.value;
@@ -186,16 +146,17 @@ export function useReorder(options: ReorderOptions): {
       finish();
       return;
     }
-    void glide(finish);
+    void glide(finish, current.from);
   }
 
   function onKeyDown(event: KeyboardEvent): void {
-    if (event.key !== "Escape") return;
     const current = drag.value;
     if (current === null || !current.held) return;
+    // The held row still has its old index in the order, so letting another key
+    // move a section now would make letting go move the wrong one.
     event.preventDefault();
     event.stopImmediatePropagation();
-    cancel();
+    if (event.key === "Escape") cancel();
   }
 
   function onPointerMove(event: PointerEvent): void {
@@ -212,7 +173,7 @@ export function useReorder(options: ReorderOptions): {
     if (!current.held) {
       document.documentElement.classList.add("is-grabbing");
       drag.value = next;
-      startFrames(next);
+      if (next.scroller !== null) resume();
       return;
     }
     drag.value = next;
@@ -232,7 +193,7 @@ export function useReorder(options: ReorderOptions): {
     void glide(() => {
       finish();
       if (to !== from) move(from, to);
-    });
+    }, from);
   }
 
   function onPointerCancel(event: PointerEvent): void {
@@ -250,6 +211,8 @@ export function useReorder(options: ReorderOptions): {
     const rows = measureRows(list);
     if (rows[index] === undefined) return;
     const scroller = findScroller(list);
+    controller = new AbortController();
+    const signal = controller.signal;
     drag.value = {
       pointerId: event.pointerId,
       startY: event.clientY,
@@ -263,25 +226,40 @@ export function useReorder(options: ReorderOptions): {
       offset: 0,
       to: index,
     };
-    listen();
+    window.addEventListener("pointermove", onPointerMove, { capture: true, signal });
+    window.addEventListener("pointerup", onPointerUp, { capture: true, signal });
+    window.addEventListener("pointercancel", onPointerCancel, { capture: true, signal });
+    window.addEventListener("keydown", onKeyDown, { capture: true, signal });
   }
 
-  async function glide(change: () => void): Promise<void> {
-    const tops = prefersReducedMotion() ? null : rememberTops(options.list.value);
+  async function glide(change: () => void, above?: number): Promise<void> {
+    const list = options.list.value;
+    const reduced = prefersReducedMotion();
+    const tops = reduced || list === null ? null : rememberTops(list);
+    const raised =
+      reduced || list === null || above === undefined ? null : (list.children[above] ?? null);
     change();
     await nextTick();
     if (tops === null) return;
-    const list = options.list.value;
-    if (list === null) return;
-    for (const row of Array.from(list.children)) {
+    const currentList = options.list.value;
+    if (currentList === null) return;
+    for (const row of Array.from(currentList.children)) {
       const oldTop = tops.get(row);
       if (oldTop === undefined) continue;
       const difference = oldTop - row.getBoundingClientRect().top;
       if (Math.abs(difference) < 1) continue;
-      if (typeof row.animate !== "function") continue;
+      const frames: Keyframe[] =
+        row === raised
+          ? [
+              { transform: `translateY(${difference}px)`, zIndex: 1 },
+              { transform: "none", zIndex: 1 },
+            ]
+          : [{ transform: `translateY(${difference}px)` }, { transform: "none" }];
+      // A new glide can start while one is still running. "add" adds it to the
+      // running one, so the row starts where it is on the screen.
       row.animate(
-        [{ transform: `translateY(${difference}px)` }, { transform: "none" }],
-        { duration: GLIDE_MS, easing: "ease-out" },
+        frames,
+        { duration: GLIDE_MS, easing: "ease-out", composite: "add" },
       );
     }
   }

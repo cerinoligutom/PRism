@@ -1,7 +1,7 @@
 import { nextTick } from "vue";
 import { mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Settings } from "@/api/types";
 import { SECTION_ORDER } from "@/lib/sections";
@@ -131,6 +131,12 @@ describe("ViewOptionsPopover", () => {
     backendMock.saveSettings.mockImplementation(async (settings) => settings);
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.innerHTML = "";
+    document.documentElement.classList.remove("is-grabbing");
+  });
+
   it("changes the density", async () => {
     const { wrapper, appearance } = await openPopover();
     bodyButton("Compact").click();
@@ -204,7 +210,10 @@ describe("ViewOptionsPopover", () => {
     wrapper.unmount();
   });
 
-  it("moves sections with the arrow keys on the handle and announces the position", async () => {
+  it("moves sections with the arrow keys on the handle, glides and announces the position", async () => {
+    const animate = vi
+      .spyOn(HTMLElement.prototype, "animate")
+      .mockReturnValue({} as Animation);
     const { wrapper, settings } = await openPopover();
     const handle = document.body.querySelector<HTMLButtonElement>(
       'button[data-grip="drafts"]',
@@ -216,6 +225,20 @@ describe("ViewOptionsPopover", () => {
     await settle();
     expect(event.defaultPrevented).toBe(true);
     expect(backendMock.saveSettings).toHaveBeenCalledOnce();
+    expect(animate).toHaveBeenCalledTimes(2);
+    expect(animate).toHaveBeenNthCalledWith(
+      1,
+      [
+        { transform: "translateY(53px)", zIndex: 1 },
+        { transform: "none", zIndex: 1 },
+      ],
+      { duration: 150, easing: "ease-out", composite: "add" },
+    );
+    expect(animate).toHaveBeenNthCalledWith(
+      2,
+      [{ transform: "translateY(-53px)" }, { transform: "none" }],
+      { duration: 150, easing: "ease-out", composite: "add" },
+    );
     expect(settings.settings.sections.map((item) => item.section)).toEqual([
       "needs_reply",
       "needs_review",
@@ -238,6 +261,7 @@ describe("ViewOptionsPopover", () => {
     await nextTick();
     await settle();
     expect(backendMock.saveSettings).toHaveBeenCalledOnce();
+    expect(animate).toHaveBeenCalledTimes(2);
     expect(document.activeElement?.getAttribute("data-grip")).toBe("needs_reply");
     wrapper.unmount();
   });

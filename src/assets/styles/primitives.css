@@ -360,6 +360,9 @@ kbd {
   position: relative;
   -webkit-user-select: none;
   user-select: none;
+  /* main.css shortens every transition for reduced motion, which holds a
+   * removed transform for one frame. The aside rows set their own transition. */
+  transition: none;
 }
 .sortable__row--aside { transition: transform 0.15s ease; }
 .sortable__row--held {

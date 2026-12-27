@@ -27,31 +27,29 @@ export function useSections(container: Ref<HTMLElement | null>) {
     );
   }
 
-  async function place(section: Section, target: number): Promise<void> {
+  async function place(from: number, to: number): Promise<void> {
     const current = sections.value;
-    const index = current.findIndex((item) => item.section === section);
-    if (index < 0 || target < 0 || target >= current.length || target === index) return;
-    const next = moveItem(current, index, target);
-    announcement.value = movedSectionAnnouncement(next, section);
+    const moving = current[from];
+    if (moving === undefined || to < 0 || to >= current.length || from === to) return;
+    const next = moveItem(current, from, to);
+    announcement.value = movedSectionAnnouncement(next, moving.section);
     void settings.save({ sections: next });
     await nextTick();
-    moveFocus(grip(section));
+    moveFocus(grip(moving.section));
   }
 
   const { rowAttrs, glide } = useReorder({
     list: container,
     move: (from, to) => {
-      const section = sections.value[from]?.section;
-      if (section !== undefined) void place(section, to);
+      void place(from, to);
     },
   });
 
   async function step(section: Section, direction: -1 | 1): Promise<void> {
-    const current = sections.value;
-    const index = current.findIndex((item) => item.section === section);
-    const target = index + direction;
-    if (index < 0 || target < 0 || target >= current.length) return;
-    await place(section, target);
+    const from = sections.value.findIndex((item) => item.section === section);
+    await glide(() => {
+      void place(from, from + direction);
+    }, from);
   }
 
   function setVisible(section: Section, visible: boolean): void {

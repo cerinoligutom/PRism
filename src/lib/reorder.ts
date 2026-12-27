@@ -7,10 +7,6 @@ export interface RowBox {
 const SCROLL_EDGE = 48;
 const SCROLL_LIMIT = 600;
 
-function inRange(index: number, length: number): boolean {
-  return Number.isInteger(index) && index >= 0 && index < length;
-}
-
 function gapBetween(rows: readonly RowBox[]): number {
   const first = rows[0];
   const second = rows[1];
@@ -21,20 +17,21 @@ function gapBetween(rows: readonly RowBox[]): number {
 /** The items with the one at `from` put at `to`. */
 export function moveItem<T>(items: readonly T[], from: number, to: number): T[] {
   const next = items.slice();
-  if (!inRange(from, items.length) || !inRange(to, items.length) || from === to) {
+  const moving = items[from];
+  if (moving === undefined || items[to] === undefined || from === to) {
     return next;
   }
-  next.splice(to, 0, ...next.splice(from, 1));
+  next.splice(from, 1);
+  next.splice(to, 0, moving);
   return next;
 }
 
 /** `offset`, but no further than to the first or the last place. */
 export function limitOffset(rows: readonly RowBox[], from: number, offset: number): number {
-  if (!inRange(from, rows.length)) return offset;
-  const first = rows[0];
-  const last = rows[rows.length - 1];
   const row = rows[from];
-  if (first === undefined || last === undefined || row === undefined) return offset;
+  if (row === undefined) return offset;
+  const first = rows[0] ?? row;
+  const last = rows.at(-1) ?? row;
   const lowest = first.top - row.top;
   const highest = last.top + last.height - (row.top + row.height);
   return Math.min(highest, Math.max(lowest, offset));
@@ -42,30 +39,16 @@ export function limitOffset(rows: readonly RowBox[], from: number, offset: numbe
 
 /** The place a row takes when it's held `offset` pixels from where it lay. */
 export function placeAt(rows: readonly RowBox[], from: number, offset: number): number {
-  if (!inRange(from, rows.length)) return from;
   const row = rows[from];
   if (row === undefined) return from;
-  if (offset > 0) {
-    const bottom = row.top + row.height + offset;
-    let place = from;
-    for (let index = from + 1; index < rows.length; index += 1) {
-      const other = rows[index];
-      if (other === undefined) continue;
-      if (bottom <= other.top + other.height / 2) break;
-      place = index;
-    }
-    return place;
-  }
   if (offset < 0) {
     const top = row.top + offset;
-    let place = from;
-    for (let index = from - 1; index >= 0; index -= 1) {
-      const other = rows[index];
-      if (other === undefined) continue;
-      if (top >= other.top + other.height / 2) break;
-      place = index;
-    }
-    return place;
+    return rows.findIndex((other) => other.top + other.height / 2 > top);
+  }
+  if (offset > 0) {
+    const bottom = row.top + row.height + offset;
+    const stop = rows.findIndex((other) => other.top + other.height / 2 >= bottom);
+    return stop < 0 ? rows.length - 1 : stop - 1;
   }
   return from;
 }
@@ -77,16 +60,9 @@ export function roomFor(
   to: number,
   index: number,
 ): number {
-  if (
-    !inRange(from, rows.length) ||
-    !inRange(to, rows.length) ||
-    !inRange(index, rows.length)
-  ) {
-    return 0;
-  }
-  if (from === to || index === from) return 0;
   const held = rows[from];
-  if (held === undefined) return 0;
+  if (held === undefined || rows[to] === undefined || rows[index] === undefined) return 0;
+  if (from === to || index === from) return 0;
   const step = held.height + gapBetween(rows);
   if (to > from && index > from && index <= to) return -step;
   if (to < from && index >= to && index < from) return step;

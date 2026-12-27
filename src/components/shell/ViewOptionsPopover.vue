@@ -120,8 +120,7 @@ function onDensityChange(value: string): void {
 }
 
 .view-popover__name {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 1 0 auto;
   white-space: nowrap;
   font-size: var(--fs-11);
   color: var(--text);

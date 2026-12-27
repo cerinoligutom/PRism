@@ -243,6 +243,13 @@ describe("useReorder", () => {
     expect(root().classList.contains("is-grabbing")).toBe(false);
     expect(rows[0]?.style.transform).toBe("");
     expect(animate).toHaveBeenCalledOnce();
+    expect(animate).toHaveBeenCalledWith(
+      [
+        { transform: "translateY(10px)", zIndex: 1 },
+        { transform: "none", zIndex: 1 },
+      ],
+      { duration: 150, easing: "ease-out", composite: "add" },
+    );
   });
 
   it("puts the row back on Escape and stops the event before the document sees it", async () => {
@@ -264,6 +271,33 @@ describe("useReorder", () => {
     expect(rows[0]?.style.transform).toBe("");
     expect(rows[1]?.style.transform).toBe("");
   });
+
+  it.each(["ArrowDown", "ArrowUp", "Tab", "a"])(
+    "swallows %s while a row is held and lets go with the original place",
+    async (key) => {
+      const { list, moves } = await setup();
+      const rows = rowsOf(list);
+      down(at(rows, 0), 100);
+      moveTo(130);
+      await nextTick();
+      const seen = vi.fn();
+      document.addEventListener("keydown", seen);
+      const event = new KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      });
+      document.body.dispatchEvent(event);
+      document.removeEventListener("keydown", seen);
+      expect(event.defaultPrevented).toBe(true);
+      expect(seen).not.toHaveBeenCalled();
+      expect(root().classList.contains("is-grabbing")).toBe(true);
+      up(130);
+      await flushPromises();
+      expect(moves).toHaveBeenCalledOnce();
+      expect(moves).toHaveBeenCalledWith(0, 1);
+    },
+  );
 
   it("lets Escape through when no row is held", async () => {
     const seen = vi.fn();
@@ -382,26 +416,26 @@ describe("useReorder", () => {
     expect(moves).toHaveBeenCalledWith(0, 1);
   });
 
-  it("does not drag a finger from the row", async () => {
+  it.each(["touch", "pen"])("does not drag a %s from the row", async (pointerType) => {
     const { list } = await setup();
     const rows = rowsOf(list);
-    down(at(rows, 0), 100, { pointerType: "touch" });
-    moveTo(130, { pointerType: "touch" });
+    down(at(rows, 0), 100, { pointerType });
+    moveTo(130, { pointerType });
     await nextTick();
     expect(root().classList.contains("is-grabbing")).toBe(false);
     expect(rows[0]?.className).toBe("sortable__row");
   });
 
-  it("drags a finger from the handle", async () => {
+  it.each(["touch", "pen"])("drags a %s from the handle", async (pointerType) => {
     const { list, moves } = await setup();
     const rows = rowsOf(list);
     const handle = rows[0]?.querySelector("[data-grip]");
     if (handle === undefined || handle === null) throw new Error("missing handle");
-    down(handle, 100, { pointerType: "touch" });
-    moveTo(130, { pointerType: "touch" });
+    down(handle, 100, { pointerType });
+    moveTo(130, { pointerType });
     await nextTick();
     expect(rows[0]?.classList.contains("sortable__row--held")).toBe(true);
-    up(130, { pointerType: "touch" });
+    up(130, { pointerType });
     await flushPromises();
     expect(moves).toHaveBeenCalledWith(0, 1);
   });
@@ -465,22 +499,29 @@ describe("useReorder", () => {
   it("cleans up listeners and the grabbing class when the component goes away", async () => {
     const { wrapper, list } = await setup();
     const add = vi.spyOn(window, "addEventListener");
-    const remove = vi.spyOn(window, "removeEventListener");
     const rows = rowsOf(list);
     down(at(rows, 0), 100);
     moveTo(130);
     await nextTick();
     expect(root().classList.contains("is-grabbing")).toBe(true);
-    wrapper.unmount();
-    expect(root().classList.contains("is-grabbing")).toBe(false);
     const added = add.mock.calls.filter((call) =>
       POINTER_TYPES.includes(call[0] as (typeof POINTER_TYPES)[number]),
     );
-    const removed = remove.mock.calls.filter((call) =>
-      POINTER_TYPES.includes(call[0] as (typeof POINTER_TYPES)[number]),
-    );
-    expect(added.length).toBeGreaterThan(0);
-    for (const call of added) expect(removed).toContainEqual(call);
+    const signals: AbortSignal[] = [];
+    for (const call of added) {
+      const options = call[2];
+      if (typeof options !== "object" || options === null) {
+        throw new Error("missing listener options");
+      }
+      const signal = "signal" in options ? options.signal : undefined;
+      if (!(signal instanceof AbortSignal)) throw new Error("missing listener signal");
+      signals.push(signal);
+    }
+    expect(signals).toHaveLength(4);
+    for (const signal of signals) expect(signal.aborted).toBe(false);
+    wrapper.unmount();
+    expect(root().classList.contains("is-grabbing")).toBe(false);
+    for (const signal of signals) expect(signal.aborted).toBe(true);
     const event = escape();
     expect(event.defaultPrevented).toBe(false);
   });
@@ -517,12 +558,36 @@ describe("useReorder", () => {
     expect(animate).toHaveBeenNthCalledWith(
       1,
       [{ transform: "translateY(44px)" }, { transform: "none" }],
-      { duration: 150, easing: "ease-out" },
+      { duration: 150, easing: "ease-out", composite: "add" },
     );
     expect(animate).toHaveBeenNthCalledWith(
       2,
       [{ transform: "translateY(-44px)" }, { transform: "none" }],
-      { duration: 150, easing: "ease-out" },
+      { duration: 150, easing: "ease-out", composite: "add" },
+    );
+  });
+
+  it("keeps the moved row above the others on its way", async () => {
+    const animate = vi
+      .spyOn(HTMLElement.prototype, "animate")
+      .mockReturnValue({} as Animation);
+    const { api, items } = await setup();
+    await api.glide(() => {
+      items.value = moveItem(items.value, 0, 1);
+    }, 0);
+    expect(animate).toHaveBeenCalledTimes(2);
+    expect(animate).toHaveBeenNthCalledWith(
+      1,
+      [{ transform: "translateY(44px)" }, { transform: "none" }],
+      { duration: 150, easing: "ease-out", composite: "add" },
+    );
+    expect(animate).toHaveBeenNthCalledWith(
+      2,
+      [
+        { transform: "translateY(-44px)", zIndex: 1 },
+        { transform: "none", zIndex: 1 },
+      ],
+      { duration: 150, easing: "ease-out", composite: "add" },
     );
   });
 
@@ -546,12 +611,12 @@ describe("useReorder", () => {
     expect(animate).toHaveBeenNthCalledWith(
       1,
       [{ transform: "translateY(1px)" }, { transform: "none" }],
-      { duration: 150, easing: "ease-out" },
+      { duration: 150, easing: "ease-out", composite: "add" },
     );
     expect(animate).toHaveBeenNthCalledWith(
       2,
       [{ transform: "translateY(-1px)" }, { transform: "none" }],
-      { duration: 150, easing: "ease-out" },
+      { duration: 150, easing: "ease-out", composite: "add" },
     );
   });
 

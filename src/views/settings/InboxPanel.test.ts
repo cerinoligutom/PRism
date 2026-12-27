@@ -139,6 +139,8 @@ function pressKey(
 describe("InboxPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // The fixed clock makes Vue take a pointer event for a repeat of its listener.
+    vi.useRealTimers();
     platformMock.os = "macos";
     window.localStorage.clear();
     backendMock.saveSettings.mockImplementation(async (next) => next);
@@ -151,6 +153,7 @@ describe("InboxPanel", () => {
     while (mounted.length > 0) mounted.pop()?.unmount();
     document.body.innerHTML = "";
     document.documentElement.classList.remove("is-grabbing");
+    vi.restoreAllMocks();
   });
 
   it("drags sections, keeps the switches and announces the position", async () => {
@@ -183,7 +186,10 @@ describe("InboxPanel", () => {
     expect(wrapper.text()).toContain("Back to the usual order");
   });
 
-  it("moves sections with the arrow keys on the handle and announces the position", async () => {
+  it("moves sections with the arrow keys on the handle, glides and announces the position", async () => {
+    const animate = vi
+      .spyOn(HTMLElement.prototype, "animate")
+      .mockReturnValue({} as Animation);
     const { wrapper, store } = await setup();
     const handle = wrapper.get('button[data-grip="needs_action"]');
     (handle.element as HTMLButtonElement).focus();
@@ -200,6 +206,45 @@ describe("InboxPanel", () => {
     expect(document.activeElement?.getAttribute("data-grip")).toBe("needs_action");
     expect(wrapper.text()).toContain("Needs action is now second of 8");
     expect(wrapper.text()).toContain("Back to the usual order");
+    expect(animate).toHaveBeenCalledTimes(2);
+    expect(animate).toHaveBeenNthCalledWith(
+      1,
+      [
+        { transform: "translateY(53px)", zIndex: 1 },
+        { transform: "none", zIndex: 1 },
+      ],
+      { duration: 150, easing: "ease-out", composite: "add" },
+    );
+    expect(animate).toHaveBeenNthCalledWith(
+      2,
+      [{ transform: "translateY(-53px)" }, { transform: "none" }],
+      { duration: 150, easing: "ease-out", composite: "add" },
+    );
+  });
+
+  it("blocks other keys while a row is held and lets go with the right section", async () => {
+    const { wrapper, store } = await setup();
+    const handle = wrapper.get('button[data-grip="needs_action"]');
+    (handle.element as HTMLButtonElement).focus();
+    handle.element.dispatchEvent(pointer("pointerdown", { clientY: 100 }));
+    window.dispatchEvent(pointer("pointermove", { clientY: 60 }));
+    await flushPromises();
+    expect(document.documentElement.classList.contains("is-grabbing")).toBe(true);
+    const keyEvent = pressKey(handle.element, "ArrowDown");
+    expect(keyEvent.defaultPrevented).toBe(true);
+    await flushPromises();
+    expect(order(store)).toEqual(SECTION_ORDER);
+    expect(backendMock.saveSettings).not.toHaveBeenCalled();
+    window.dispatchEvent(pointer("pointerup", { clientY: 60 }));
+    await flushPromises();
+    expect(order(store).slice(0, 3)).toEqual([
+      "needs_reply",
+      "needs_action",
+      "needs_review",
+    ]);
+    expect(backendMock.saveSettings).toHaveBeenCalledOnce();
+    expect(document.activeElement?.getAttribute("data-grip")).toBe("needs_action");
+    expect(wrapper.text()).toContain("Needs action is now second of 8");
   });
 
   it("does nothing at the first and last place and leaves modified arrow keys alone", async () => {
