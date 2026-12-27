@@ -62,5 +62,6 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - With a contrast theme on Windows, the icons, the labels, the bars, the switches and the current page stay visible.
 - On Windows, the number on the taskbar icon is there right after a start.
 - On Windows, a click on a notification opens its pull request in the notification centre too, even after PRism was quit.
+- On macOS, a notification also shows a banner while PRism is still the app in front, after you closed or minimised its window.
 
 ### Security
