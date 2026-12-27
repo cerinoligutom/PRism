@@ -1,6 +1,10 @@
 //! The main window: made hidden, shown once the page is ready and the window
 //! is wanted, hidden when closed, and brought back when something opens PRism.
 
+#[cfg(target_os = "linux")]
+use std::cell::Cell;
+#[cfg(target_os = "linux")]
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -175,49 +179,81 @@ fn asks_again(until: Option<Instant>, now: Instant, maximised: bool) -> bool {
     !maximised && until.is_some_and(|until| now < until)
 }
 
+#[cfg(target_os = "linux")]
+const GNOME_WINDOW_MANAGER: &str = "GNOME Shell";
+
+/// What the GNOME handlers share about the window's maximise request.
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+struct MaximiseState {
+    wanted: Cell<bool>,
+    waits_for_frame: Cell<bool>,
+    until: Cell<Option<Instant>>,
+}
+
 /// Keeps a window maximised that asked for it as it appeared. On X11, GNOME has
-/// a helper draw the title bar. As the helper shows its frame it says that the
-/// frame isn't maximised, and GNOME takes that for the window inside it, a
-/// moment after having maximised it. PRism only sees a window that was never
-/// maximised. So for a moment after the window appears, it asks again whenever
-/// its state changes and it isn't. Other desktops never take the state away, so
-/// nothing is asked there.
+/// a helper draw the title bar. A window that appears maximised can lose that
+/// state a moment later, because the helper says its frame isn't maximised and
+/// GNOME takes that for the window. And when GNOME maximises the window before
+/// the title bar is attached, it remembers a size without the title bar, so the
+/// window is that much shorter once it's unmaximised. So a request to maximise
+/// the hidden window is taken away, the window appears in its normal size, and
+/// it's maximised once it has its title bar. For a moment after that it asks
+/// again whenever it loses the state. Other window managers do none of this, so
+/// nothing changes there.
 #[cfg(target_os = "linux")]
 pub fn keep_maximised<R: Runtime>(window: &WebviewWindow<R>) {
-    use std::cell::Cell;
-    use std::rc::Rc;
-
     use gtk::prelude::*;
 
     let Ok(gtk_window) = window.gtk_window() else {
         return;
     };
-    let until = Rc::new(Cell::new(None));
+    let Some(screen) = gtk::prelude::GtkWindowExt::screen(&gtk_window) else {
+        return;
+    };
+    let Some(screen) = screen.downcast_ref::<gdkx11::X11Screen>() else {
+        return;
+    };
+    if screen.window_manager_name().as_deref() != Some(GNOME_WINDOW_MANAGER) {
+        return;
+    }
+    // Until a window is realised, GTK only remembers a request to maximise and
+    // tells nobody. Realised, it reports the request as a state event while the
+    // window is still hidden, so the handler can take it away.
+    gtk_window.realize();
+    gtk_window.add_events(gtk::gdk::EventMask::PROPERTY_CHANGE_MASK);
+    let state = Rc::new(MaximiseState::default());
+    connect_gnome_handlers(&gtk_window, &state);
+}
+
+#[cfg(target_os = "linux")]
+fn connect_gnome_handlers(gtk_window: &gtk::ApplicationWindow, state: &Rc<MaximiseState>) {
+    use gtk::prelude::*;
+
     {
-        let until = Rc::clone(&until);
-        gtk_window.connect_map(move |gtk_window| {
-            let maximised = gtk_window.window().is_some_and(|surface| {
-                surface.downcast_ref::<gdkx11::X11Window>().is_some()
-                    && surface.state().contains(gtk::gdk::WindowState::MAXIMIZED)
-            });
-            until.set(maximised.then(|| Instant::now() + KEEPS_MAXIMISED_FOR));
+        let state = Rc::clone(state);
+        gtk_window.connect_map(move |gtk_window| on_gnome_map(gtk_window, &state));
+    }
+    {
+        let state = Rc::clone(state);
+        gtk_window.connect_unmap(move |gtk_window| on_gnome_unmap(gtk_window, &state));
+    }
+    {
+        let state = Rc::clone(state);
+        gtk_window.connect_property_notify_event(move |gtk_window, event| {
+            on_gnome_property(gtk_window, event, &state)
         });
     }
-    {
-        let until = Rc::clone(&until);
-        gtk_window.connect_unmap(move |_| until.set(None));
-    }
     // After GTK's own handler, which notes that the window isn't maximised any
-    // more. A change of size can't be watched this way: GTK's handler for it
-    // ends the signal, and before that handler GTK still holds the size back.
+    // more.
     {
-        let until = Rc::clone(&until);
+        let state = Rc::clone(state);
         gtk_window.connect_local("window-state-event", true, move |values| {
             if let Some(gtk_window) = values
                 .first()
                 .and_then(|value| value.get::<gtk::ApplicationWindow>().ok())
             {
-                ask_to_maximise_again(&gtk_window, &until);
+                on_gnome_state(&gtk_window, &state);
             }
             Some(false.to_value())
         });
@@ -225,27 +261,98 @@ pub fn keep_maximised<R: Runtime>(window: &WebviewWindow<R>) {
 }
 
 #[cfg(target_os = "linux")]
-fn ask_to_maximise_again(
-    gtk_window: &gtk::ApplicationWindow,
-    until: &std::rc::Rc<std::cell::Cell<Option<Instant>>>,
-) {
+fn on_gnome_state(gtk_window: &gtk::ApplicationWindow, state: &Rc<MaximiseState>) {
     use gtk::prelude::*;
 
-    if !gtk_window.is_mapped() {
-        return;
-    }
     let Some(surface) = gtk_window.window() else {
         return;
     };
     let maximised = surface.state().contains(gtk::gdk::WindowState::MAXIMIZED);
-    if asks_again(until.get(), Instant::now(), maximised) {
-        // A window that was hidden while maximised still has that size, and GTK
-        // holds back the size it should have while it believes the window is
-        // maximised. GNOME must get that size first, or it goes back to the
-        // wrong one when the window is unmaximised.
-        gtk_window.check_resize();
-        gtk_window.maximize();
+    if !gtk_window.is_mapped() {
+        if maximised {
+            state.wanted.set(true);
+            gtk_window.unmaximize();
+        } else if state.wanted.get() {
+            // A hidden window keeps the size it had, GTK sends the new one only
+            // after the window is shown, and GNOME maximises a window by itself
+            // that appears as big as the screen.
+            let (x, y) = gtk_window.position();
+            let (width, height) = gtk_window.size();
+            surface.move_resize(x, y, width, height);
+        }
+    } else if !state.waits_for_frame.get()
+        && asks_again(state.until.get(), Instant::now(), maximised)
+    {
+        maximise(gtk_window);
     }
+}
+
+#[cfg(target_os = "linux")]
+fn on_gnome_map(gtk_window: &gtk::ApplicationWindow, state: &Rc<MaximiseState>) {
+    use gtk::prelude::*;
+
+    if state.wanted.get() {
+        state.wanted.set(false);
+        state.waits_for_frame.set(true);
+        let deadline = Instant::now() + KEEPS_MAXIMISED_FOR;
+        state.until.set(Some(deadline));
+        let window = gtk_window.clone();
+        let shared = Rc::clone(state);
+        // A window that never gets a title bar must still be maximised.
+        gtk::glib::timeout_add_local_once(KEEPS_MAXIMISED_FOR, move || {
+            if shared.waits_for_frame.get() && shared.until.get() == Some(deadline) {
+                shared.waits_for_frame.set(false);
+                maximise(&window);
+            }
+        });
+        return;
+    }
+    let maximised = gtk_window
+        .window()
+        .is_some_and(|surface| surface.state().contains(gtk::gdk::WindowState::MAXIMIZED));
+    state
+        .until
+        .set(maximised.then(|| Instant::now() + KEEPS_MAXIMISED_FOR));
+}
+
+#[cfg(target_os = "linux")]
+fn on_gnome_property(
+    gtk_window: &gtk::ApplicationWindow,
+    event: &gtk::gdk::EventProperty,
+    state: &Rc<MaximiseState>,
+) -> gtk::glib::Propagation {
+    use gtk::prelude::*;
+
+    if state.waits_for_frame.get() && gtk_window.is_mapped() {
+        // The frame is the title bar, so a taller frame means it's attached.
+        let framed = event.atom().name() == "_NET_FRAME_EXTENTS"
+            && gtk_window
+                .window()
+                .is_some_and(|surface| surface.frame_extents().height() > surface.height());
+        if framed {
+            state.waits_for_frame.set(false);
+            maximise(gtk_window);
+        }
+    }
+    gtk::glib::Propagation::Proceed
+}
+
+#[cfg(target_os = "linux")]
+fn on_gnome_unmap(_gtk_window: &gtk::ApplicationWindow, state: &Rc<MaximiseState>) {
+    state.waits_for_frame.set(false);
+    state.until.set(None);
+}
+
+#[cfg(target_os = "linux")]
+fn maximise(gtk_window: &gtk::ApplicationWindow) {
+    use gtk::prelude::*;
+
+    // A window that was hidden while maximised still has that size, and GTK
+    // holds back the size it should have while it believes the window is
+    // maximised. GNOME must get that size first, or it goes back to the wrong
+    // one when the window is unmaximised.
+    gtk_window.check_resize();
+    gtk_window.maximize();
 }
 
 /// Hides the main window, and on macOS waits for it to leave full screen first.
