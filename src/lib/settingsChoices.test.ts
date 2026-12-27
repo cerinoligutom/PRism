@@ -5,7 +5,6 @@ import { SECTION_ORDER } from "@/lib/sections";
 import {
   archiveDaysChoices,
   isDefaultSectionOrder,
-  moveSection,
   movedSectionAnnouncement,
   ordinalWord,
   recentDaysChoices,
@@ -13,6 +12,7 @@ import {
   setSectionVisible,
   syncIntervalChoices,
 } from "./settingsChoices";
+import { moveItem } from "./reorder";
 
 function sections(): SectionSetting[] {
   return SECTION_ORDER.map((section) => ({ section, visible: true }));
@@ -22,7 +22,7 @@ describe("section order", () => {
   it("moves one step and keeps the switches", () => {
     const input = sections();
     input[2] = { section: "needs_action", visible: false };
-    const moved = moveSection(input, "needs_action", -1);
+    const moved = moveItem(input, 2, 1);
     expect(moved.map((item) => item.section).slice(0, 3)).toEqual([
       "needs_reply",
       "needs_action",
@@ -31,22 +31,12 @@ describe("section order", () => {
     expect(moved[1]?.visible).toBe(false);
   });
 
-  it("does not move the first up or the last down", () => {
-    const input = sections();
-    expect(moveSection(input, "needs_reply", -1).map((item) => item.section)).toEqual(
-      SECTION_ORDER,
-    );
-    expect(moveSection(input, "merging", 1).map((item) => item.section)).toEqual(
-      SECTION_ORDER,
-    );
-  });
-
   it("knows the usual order and resets only the order", () => {
     const hidden = sections().map((item) =>
       item.section === "drafts" ? { ...item, visible: false } : item,
     );
     expect(isDefaultSectionOrder(hidden)).toBe(true);
-    const changed = moveSection(hidden, "merging", -1);
+    const changed = moveItem(hidden, 7, 6);
     expect(isDefaultSectionOrder(changed)).toBe(false);
     const reset = resetSectionOrder(changed);
     expect(reset.map((item) => item.section)).toEqual(SECTION_ORDER);
@@ -60,7 +50,7 @@ describe("section order", () => {
   });
 
   it("announces the new position", () => {
-    const input = moveSection(sections(), "needs_action", -1);
+    const input = moveItem(sections(), 2, 1);
     expect(movedSectionAnnouncement(input, "needs_action")).toBe(
       "Needs action is now second of 8",
     );

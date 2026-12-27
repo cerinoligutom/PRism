@@ -1,5 +1,7 @@
 import { onBeforeUnmount, ref, watch, type Ref } from "vue";
 
+import { prefersReducedMotion } from "@/lib/motion";
+
 export interface JumpTarget {
   readonly id: string;
 }
@@ -18,10 +20,6 @@ export interface JumpScrollController {
   jumpHeight(): number;
   cancelProgrammaticScroll(): void;
   stop(): void;
-}
-
-function prefersReducedMotion(): boolean {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /** The section currently on screen, and scrolling to one of them. */

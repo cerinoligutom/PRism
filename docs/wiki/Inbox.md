@@ -35,7 +35,7 @@ These are GitHub's inbox sections with "Needs your reply" added. PRism differs f
 - A check counts by its latest run. GitHub shows a pull request as failed when a run was cancelled, even if a newer one passed. A run that was skipped doesn't replace one that ran.
 - After a push, checks have two minutes to start. Until then a pull request without checks is waiting for them, and not ready to merge.
 
-The order of the sections on the page is up to you, and so is which ones are shown. Neither changes which section a pull request is in.
+The order of the sections on the page is up to you, and so is which ones are shown. In the view options of the inbox and in the settings, drag a section to move it, or switch it off. Neither changes which section a pull request is in.
 
 Each section starts with the pull request that asked something of you last, and that time is on the row. Labels, bots and pushes change nothing about it. Where nothing is asked of you, such as in "Your drafts", the one updated last comes first.
 

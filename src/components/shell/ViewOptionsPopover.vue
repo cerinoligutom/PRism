@@ -2,10 +2,11 @@
 import { ref } from "vue";
 import { SlidersHorizontal } from "@lucide/vue";
 
-import SectionControls from "@/components/shell/SectionControls.vue";
+import SectionGrip from "@/components/shell/SectionGrip.vue";
 import PRismIconButton from "@/components/ui/PRismIconButton.vue";
 import PRismPopover from "@/components/ui/PRismPopover.vue";
 import PRismSegmented from "@/components/ui/PRismSegmented.vue";
+import PRismSwitch from "@/components/ui/PRismSwitch.vue";
 import { useSections } from "@/composables/useSections";
 import { sectionName } from "@/lib/sections";
 import { useAppearanceStore, type Density } from "@/stores/appearance";
@@ -16,7 +17,7 @@ const props = withDefaults(defineProps<{ showSections?: boolean }>(), {
 
 const appearance = useAppearanceStore();
 const sectionList = ref<HTMLElement | null>(null);
-const { sections, announcement, move, setVisible } = useSections(sectionList);
+const { sections, announcement, rowAttrs, step, setVisible } = useSections(sectionList);
 
 const DENSITIES: readonly { value: Density; label: string }[] = [
   { value: "comfortable", label: "Comfortable" },
@@ -52,16 +53,18 @@ function onDensityChange(value: string): void {
             <li
               v-for="(setting, index) in sections"
               :key="setting.section"
+              v-bind="rowAttrs(index)"
               class="view-popover__row"
             >
-              <span class="view-popover__name">{{ sectionName(setting.section) }}</span>
-              <SectionControls
+              <SectionGrip
                 :section="setting.section"
-                :index="index"
-                :total="sections.length"
-                :visible="setting.visible"
-                @move="move"
-                @visible="setVisible"
+                @step="(direction) => step(setting.section, direction)"
+              />
+              <span class="view-popover__name">{{ sectionName(setting.section) }}</span>
+              <PRismSwitch
+                :model-value="setting.visible"
+                :aria-label="`Show ${sectionName(setting.section)}`"
+                @update:model-value="(value) => setVisible(setting.section, value)"
               />
             </li>
           </ul>
@@ -111,6 +114,9 @@ function onDensityChange(value: string): void {
   align-items: center;
   gap: 8px;
   min-height: 24px;
+  padding: 0 var(--s-1);
+  margin: 0 calc(var(--s-1) * -1);
+  border-radius: var(--r-1);
 }
 
 .view-popover__name {

@@ -63,6 +63,8 @@ async function setup(overrides: Partial<Settings> = {}) {
   });
   mounted.push(wrapper);
   await flushPromises();
+  await new Promise((resolve) => setTimeout(resolve, 1));
+  layoutSections();
   return { wrapper, store };
 }
 
@@ -80,9 +82,73 @@ function deferred<T>() {
 
 const mounted: Array<{ unmount: () => void }> = [];
 
+function sectionRows(): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>("li.sortable__row"));
+}
+
+function resetButton(): HTMLButtonElement {
+  const found = Array.from(document.querySelectorAll("button")).find((button) =>
+    button.textContent?.includes("Back to the usual order"),
+  );
+  if (found === undefined) throw new Error("missing reset button");
+  return found;
+}
+
+function layoutSections(): void {
+  for (const row of sectionRows()) {
+    const indexOf = (): number => sectionRows().indexOf(row);
+    Object.defineProperty(row, "offsetTop", {
+      configurable: true,
+      get: () => indexOf() * 53,
+    });
+    Object.defineProperty(row, "offsetHeight", { configurable: true, get: () => 52 });
+    row.getBoundingClientRect = () => {
+      const transform = /translateY\((-?[\d.]+)px\)/.exec(row.style.transform)?.[1];
+      const shift = transform === undefined ? 0 : Number(transform);
+      return new DOMRect(0, indexOf() * 53 + shift, 600, 52);
+    };
+  }
+}
+
+function pointer(type: string, init: PointerEventInit): PointerEvent {
+  return new PointerEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "mouse",
+    button: 0,
+    buttons: 1,
+    ...init,
+  });
+}
+
+function drag(row: HTMLElement, fromY: number, toY: number): void {
+  row.dispatchEvent(pointer("pointerdown", { clientY: fromY }));
+  window.dispatchEvent(pointer("pointermove", { clientY: toY }));
+  window.dispatchEvent(pointer("pointerup", { clientY: toY }));
+}
+
+function pressKey(
+  element: Element,
+  key: string,
+  init: KeyboardEventInit = {},
+): KeyboardEvent {
+  const event = new KeyboardEvent("keydown", {
+    key,
+    bubbles: true,
+    cancelable: true,
+    ...init,
+  });
+  element.dispatchEvent(event);
+  return event;
+}
+
 describe("InboxPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // The fixed clock makes Vue take a pointer event for a repeat of its listener.
+    vi.useRealTimers();
     platformMock.os = "macos";
     window.localStorage.clear();
     backendMock.saveSettings.mockImplementation(async (next) => next);
@@ -94,13 +160,24 @@ describe("InboxPanel", () => {
   afterEach(() => {
     while (mounted.length > 0) mounted.pop()?.unmount();
     document.body.innerHTML = "";
+    document.documentElement.classList.remove("is-grabbing");
+    vi.restoreAllMocks();
   });
 
-  it("moves sections, keeps focus on the pressed arrow and announces the position", async () => {
-    const { wrapper, store } = await setup();
+  it("drags sections, keeps the switches and announces the position", async () => {
+    const { wrapper, store } = await setup({
+      sections: SECTION_ORDER.map((section) => ({
+        section,
+        visible: section !== "team_review",
+      })),
+    });
     expect(wrapper.text()).not.toContain("Back to the usual order");
-    const up = wrapper.get('button[data-section="needs_action"][data-dir="up"]');
-    await up.trigger("click");
+    expect(wrapper.text()).toContain(
+      "The inbox shows them in this order. Drag a section to move it.",
+    );
+    const row = sectionRows()[2];
+    if (row === undefined) throw new Error("missing section row");
+    drag(row, 100, 60);
     await flushPromises();
     expect(order(store).slice(0, 3)).toEqual([
       "needs_reply",
@@ -108,43 +185,120 @@ describe("InboxPanel", () => {
       "needs_review",
     ]);
     expect(store.settings.sections[1]?.visible).toBe(true);
-    expect(document.activeElement?.getAttribute("data-section")).toBe("needs_action");
-    expect(document.activeElement?.getAttribute("data-dir")).toBe("up");
+    expect(store.settings.sections.find((item) => item.section === "team_review")?.visible).toBe(
+      false,
+    );
+    expect(backendMock.saveSettings).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(document.body);
     expect(wrapper.text()).toContain("Needs action is now second of 8");
     expect(wrapper.text()).toContain("Back to the usual order");
   });
 
-  it("does not move the first up or the last down, and keeps those arrows focusable", async () => {
+  it("moves sections with the arrow keys on the handle, glides and announces the position", async () => {
+    const animate = vi
+      .spyOn(HTMLElement.prototype, "animate")
+      .mockReturnValue({} as Animation);
     const { wrapper, store } = await setup();
-    const first = wrapper.get('button[data-section="needs_reply"][data-dir="up"]');
-    expect(first.attributes("aria-disabled")).toBe("true");
+    const handle = wrapper.get('button[data-grip="needs_action"]');
+    (handle.element as HTMLButtonElement).focus();
+    const event = pressKey(handle.element, "ArrowUp");
+    await flushPromises();
+    expect(event.defaultPrevented).toBe(true);
+    expect(order(store).slice(0, 3)).toEqual([
+      "needs_reply",
+      "needs_action",
+      "needs_review",
+    ]);
+    expect(store.settings.sections[1]?.visible).toBe(true);
+    expect(backendMock.saveSettings).toHaveBeenCalledOnce();
+    expect(document.activeElement?.getAttribute("data-grip")).toBe("needs_action");
+    expect(wrapper.text()).toContain("Needs action is now second of 8");
+    expect(wrapper.text()).toContain("Back to the usual order");
+    expect(animate).toHaveBeenCalledTimes(2);
+    expect(animate).toHaveBeenCalledWith(
+      [
+        { transform: "translateY(53px)", zIndex: 1 },
+        { transform: "none", zIndex: 1 },
+      ],
+      { duration: 150, easing: "ease-out", composite: "add" },
+    );
+    expect(animate).toHaveBeenCalledWith(
+      [{ transform: "translateY(-53px)" }, { transform: "none" }],
+      { duration: 150, easing: "ease-out", composite: "add" },
+    );
+  });
+
+  it("blocks other keys while a row is held and lets go with the right section", async () => {
+    const { wrapper, store } = await setup();
+    const handle = wrapper.get('button[data-grip="needs_action"]');
+    (handle.element as HTMLButtonElement).focus();
+    handle.element.dispatchEvent(pointer("pointerdown", { clientY: 100 }));
+    window.dispatchEvent(pointer("pointermove", { clientY: 60 }));
+    await flushPromises();
+    expect(document.documentElement.classList.contains("is-grabbing")).toBe(true);
+    const keyEvent = pressKey(handle.element, "ArrowDown");
+    expect(keyEvent.defaultPrevented).toBe(true);
+    await flushPromises();
+    expect(order(store)).toEqual(SECTION_ORDER);
+    expect(backendMock.saveSettings).not.toHaveBeenCalled();
+    window.dispatchEvent(pointer("pointerup", { clientY: 60 }));
+    await flushPromises();
+    expect(order(store).slice(0, 3)).toEqual([
+      "needs_reply",
+      "needs_action",
+      "needs_review",
+    ]);
+    expect(backendMock.saveSettings).toHaveBeenCalledOnce();
+    expect(document.activeElement?.getAttribute("data-grip")).toBe("needs_action");
+    expect(wrapper.text()).toContain("Needs action is now second of 8");
+  });
+
+  it("does nothing at the first and last place and leaves modified arrow keys alone", async () => {
+    const { wrapper, store } = await setup();
+    const first = wrapper.get('button[data-grip="needs_reply"]');
+    const last = wrapper.get('button[data-grip="merging"]');
     expect(first.attributes("disabled")).toBeUndefined();
     (first.element as HTMLButtonElement).focus();
     expect(document.activeElement).toBe(first.element);
-    await first.trigger("click");
+    expect(pressKey(first.element, "ArrowUp").defaultPrevented).toBe(true);
+    await flushPromises();
     expect(order(store)).toEqual(SECTION_ORDER);
-    const last = wrapper.get('button[data-section="merging"][data-dir="down"]');
-    expect(last.attributes("aria-disabled")).toBe("true");
-    expect(last.attributes("disabled")).toBeUndefined();
-    await last.trigger("click");
+    expect(backendMock.saveSettings).not.toHaveBeenCalled();
+    expect(document.activeElement?.getAttribute("data-grip")).toBe("needs_reply");
+    expect(pressKey(first.element, "ArrowDown", { ctrlKey: true }).defaultPrevented).toBe(false);
+    await flushPromises();
     expect(order(store)).toEqual(SECTION_ORDER);
+    expect(backendMock.saveSettings).not.toHaveBeenCalled();
+    (last.element as HTMLButtonElement).focus();
+    expect(pressKey(last.element, "ArrowDown").defaultPrevented).toBe(true);
+    await flushPromises();
+    expect(order(store)).toEqual(SECTION_ORDER);
+    expect(backendMock.saveSettings).not.toHaveBeenCalled();
+    expect(document.activeElement?.getAttribute("data-grip")).toBe("merging");
   });
 
-  it("uses the same controls in the order name, up, down and switch", async () => {
+  it("puts the handle first in the row, then the name, then the switch", async () => {
     const { wrapper } = await setup();
     const row = wrapper.findAll(".option").find((option) =>
       option.text().includes("Needs action"),
     );
-    const controls = row?.get(".section-controls");
-    const buttons = controls?.findAll("button") ?? [];
-    expect(buttons.map((button) => button.attributes("data-dir") ?? button.attributes("role"))).toEqual([
-      "up",
-      "down",
-      "switch",
-    ]);
-    expect(row?.text().indexOf("Needs action")).toBeLessThan(
-      row?.html().indexOf("section-controls") ?? -1,
-    );
+    if (row === undefined) throw new Error("missing row");
+    const grip = row.get(".sortable__grip");
+    expect(grip.classes()).toContain("-mx-1");
+    expect(grip.find("svg").exists()).toBe(true);
+    expect(grip.attributes("data-grip")).toBe("needs_action");
+    expect(grip.attributes("aria-label")).toBe("Move Needs action");
+    expect(grip.attributes("aria-keyshortcuts")).toBe("ArrowUp ArrowDown");
+    expect(grip.attributes("tabindex")).toBe("0");
+    const parts = Array.from(row.element.querySelectorAll("button, .option__name"));
+    expect(
+      parts.map((part) => {
+        if (part.classList.contains("option__name")) return "name";
+        if (part.getAttribute("data-grip") !== null) return "grip";
+        if (part.getAttribute("role") === "switch") return "switch";
+        return "other";
+      }),
+    ).toEqual(["grip", "name", "switch"]);
   });
 
   it("hides a section and resetting keeps the switches alone", async () => {
@@ -155,22 +309,34 @@ describe("InboxPanel", () => {
     expect(store.settings.sections.find((item) => item.section === "team_review")?.visible).toBe(
       false,
     );
-    await wrapper.get('button[data-section="merging"][data-dir="up"]').trigger("click");
+    const handle = wrapper.get('button[data-grip="merging"]');
+    (handle.element as HTMLButtonElement).focus();
+    pressKey(handle.element, "ArrowUp");
     await flushPromises();
+    expect(order(store).slice(-3)).toEqual(["waiting", "merging", "drafts"]);
     expect(store.settings.sections.find((item) => item.section === "team_review")?.visible).toBe(
       false,
     );
-    const reset = wrapper.findAll("button").find((button) =>
-      button.text().includes("Back to the usual order"),
-    );
-    await reset?.trigger("click");
+    const reset = resetButton();
+    reset.focus();
+    reset.click();
     await flushPromises();
     expect(order(store)).toEqual(SECTION_ORDER);
     expect(store.settings.sections.find((item) => item.section === "team_review")?.visible).toBe(
       false,
     );
-    expect(document.activeElement?.getAttribute("data-dir")).toBe("down");
-    expect(document.activeElement?.getAttribute("data-section")).toBe(SECTION_ORDER[0]);
+    expect(document.activeElement?.getAttribute("data-grip")).toBe(SECTION_ORDER[0]);
+    expect(wrapper.text()).toContain("Sections are back in the usual order");
+  });
+
+  it("leaves the focus alone when the click on the reset didn't focus it, as on macOS", async () => {
+    const { store } = await setup({
+      sections: [...SECTION_ORDER].reverse().map((section) => ({ section, visible: true })),
+    });
+    resetButton().click();
+    await flushPromises();
+    expect(order(store)).toEqual(SECTION_ORDER);
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("saves notifications and says where to allow them if none arrive", async () => {

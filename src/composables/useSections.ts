@@ -1,10 +1,11 @@
 import { computed, nextTick, ref, type Ref } from "vue";
 
 import type { Section, SectionSetting } from "@/api/types";
+import { useReorder } from "@/composables/useReorder";
 import { moveFocus } from "@/lib/focus";
+import { moveItem } from "@/lib/reorder";
 import {
   isDefaultSectionOrder,
-  moveSection,
   movedSectionAnnouncement,
   resetSectionOrder,
   setSectionVisible,
@@ -18,24 +19,40 @@ export function useSections(container: Ref<HTMLElement | null>) {
   const sections = computed<readonly SectionSetting[]>(() => settings.settings.sections);
   const defaultOrder = computed<boolean>(() => isDefaultSectionOrder(sections.value));
 
-  function arrow(section: Section, direction: "up" | "down"): HTMLButtonElement | null {
+  function grip(section: Section | undefined): HTMLButtonElement | null {
+    if (section === undefined) return null;
     return (
-      container.value?.querySelector<HTMLButtonElement>(
-        `button[data-section="${section}"][data-dir="${direction}"]`,
-      ) ?? null
+      container.value?.querySelector<HTMLButtonElement>(`button[data-grip="${section}"]`) ??
+      null
     );
   }
 
-  async function move(section: Section, direction: -1 | 1): Promise<void> {
+  async function place(from: number, to: number): Promise<void> {
     const current = sections.value;
-    const index = current.findIndex((item) => item.section === section);
-    const target = index + direction;
-    if (index < 0 || target < 0 || target >= current.length) return;
-    const next = moveSection(current, section, direction);
-    announcement.value = movedSectionAnnouncement(next, section);
+    const moving = current[from];
+    if (moving === undefined || current[to] === undefined) return;
+    const next = moveItem(current, from, to);
+    const handle = grip(moving.section);
+    const focused = handle === document.activeElement;
+    announcement.value = movedSectionAnnouncement(next, moving.section);
     void settings.save({ sections: next });
     await nextTick();
-    moveFocus(arrow(section, direction === -1 ? "up" : "down"));
+    // A row that moves in the page loses the focus.
+    if (focused) moveFocus(handle);
+  }
+
+  const { rowAttrs, glide } = useReorder({
+    list: container,
+    move: (from, to) => {
+      void place(from, to);
+    },
+  });
+
+  async function step(section: Section, direction: -1 | 1): Promise<void> {
+    const from = sections.value.findIndex((item) => item.section === section);
+    await glide(() => {
+      void place(from, from + direction);
+    }, from);
   }
 
   function setVisible(section: Section, visible: boolean): void {
@@ -45,11 +62,14 @@ export function useSections(container: Ref<HTMLElement | null>) {
   }
 
   async function reset(): Promise<void> {
-    void settings.save({ sections: resetSectionOrder(sections.value) });
-    announcement.value = "Sections are back in the usual order";
-    await nextTick();
-    moveFocus(container.value?.querySelector<HTMLButtonElement>('button[data-dir="down"]'));
+    const focused = document.activeElement;
+    await glide(() => {
+      void settings.save({ sections: resetSectionOrder(sections.value) });
+      announcement.value = "Sections are back in the usual order";
+    });
+    // The button is gone now, and the focus with it if the button had it.
+    if (focused?.isConnected === false) moveFocus(grip(sections.value[0]?.section));
   }
 
-  return { sections, defaultOrder, announcement, move, setVisible, reset };
+  return { sections, defaultOrder, announcement, rowAttrs, step, setVisible, reset };
 }
