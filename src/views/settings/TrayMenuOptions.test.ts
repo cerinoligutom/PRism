@@ -109,9 +109,9 @@ describe("TrayMenuOptions", () => {
   });
 
   it.each<[TrayMenu["layout"], string]>([
-    ["folded", "What's new on top, and a line for each section that opens its pull requests"],
-    ["sections", "The sections of the inbox, with what's new marked"],
-    ["list", "What's new first, then what waits for you"],
+    ["folded", "What's new, then a line per section"],
+    ["sections", "All sections, with what's new marked"],
+    ["list", "What's new, then what waits for you"],
   ])("describes the %s layout", async (layout, text) => {
     const { wrapper } = await setup("macos", { layout });
     expect(wrapper.text()).toContain(text);
@@ -129,7 +129,7 @@ describe("TrayMenuOptions", () => {
       "macos",
       true,
       ["One line", "Two lines"],
-      "The title, and who wants what in a second line",
+      "The title, and who wants what below it",
       "With two lines, it's in the second one",
     ],
     [

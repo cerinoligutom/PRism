@@ -23,9 +23,9 @@ const LAYOUT_OPTIONS = [
 ] as const;
 
 const LAYOUT_TEXT: Record<TrayLayout, string> = {
-  folded: "What's new on top, and a line for each section that opens its pull requests",
-  sections: "The sections of the inbox, with what's new marked",
-  list: "What's new first, then what waits for you",
+  folded: "What's new, then a line per section",
+  sections: "All sections, with what's new marked",
+  list: "What's new, then what waits for you",
 };
 
 const ROW_END_OPTIONS = [
@@ -139,7 +139,7 @@ function setLimit(value: string): void {
   <SettingsOption
     part
     name="Show at most"
-    text='The others are one step away, under a line such as "5 more"'
+    text='The others open from a line such as "5 more"'
   >
     <template #control>
       <PRismSelect
