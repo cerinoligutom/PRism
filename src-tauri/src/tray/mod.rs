@@ -81,6 +81,10 @@ trait Surface: Send + Sync {
     fn remove(&self);
     /// Whether the menu has to stay as it is for now.
     fn must_wait(&self) -> bool;
+    /// How many rows the menu has room for, where it can't scroll.
+    fn room(&self) -> Option<usize> {
+        None
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,10 +112,10 @@ impl State {
         }
     }
 
-    fn desired(&self, system: System, now: Timestamp) -> Option<Content> {
+    fn desired(&self, system: System, now: Timestamp, room: Option<usize>) -> Option<Content> {
         self.list
             .as_ref()
-            .map(|list| content::build(list, &self.statuses, system, now))
+            .map(|list| content::build_with_room(list, &self.statuses, system, now, room))
     }
 
     fn unchanged(&self, desired: Option<&Content>) -> bool {
@@ -183,12 +187,13 @@ impl Engine {
 
     fn update(&self, system: System) -> Outcome {
         loop {
+            let room = self.surface.room();
             let (desired, shown, tray) = {
                 let mut state = self.lock();
                 if !state.requested {
                     return Outcome::Done;
                 }
-                let desired = state.desired(system, (self.clock)());
+                let desired = state.desired(system, (self.clock)(), room);
                 if state.unchanged(desired.as_ref()) {
                     state.requested = false;
                     return Outcome::Done;
@@ -238,9 +243,6 @@ impl<R: Runtime> SystemTray<R> {
     pub fn new(app: AppHandle<R>) -> Self {
         let choices = Arc::new(OnceLock::new());
         let choose = chooser(app.clone(), Arc::clone(&choices));
-        #[cfg(target_os = "linux")]
-        let native = Arc::new(Native::new(choose));
-        #[cfg(not(target_os = "linux"))]
         let native = Arc::new(Native::new(app.clone(), choose));
         let engine = Arc::new(Engine::new(native, system_clock()));
         start_age_updates(Arc::downgrade(&engine), app.clone());
@@ -387,6 +389,7 @@ mod tests {
         wait: AtomicBool,
         fail_create: AtomicBool,
         fail_update: AtomicBool,
+        room: Mutex<Option<usize>>,
         last_previous: Mutex<Option<Option<Content>>>,
         last_next: Mutex<Option<Content>>,
     }
@@ -430,6 +433,10 @@ mod tests {
 
         fn must_wait(&self) -> bool {
             self.wait.load(Ordering::SeqCst)
+        }
+
+        fn room(&self) -> Option<usize> {
+            *self.room.lock().unwrap()
         }
     }
 
@@ -662,6 +669,26 @@ mod tests {
         now.store(samples::NOW + 3600, Ordering::SeqCst);
         assert!(engine.minute_passed());
         assert_eq!(engine.update(System::MacOs), Outcome::Done);
+        assert_eq!(surface.updates(), 2);
+    }
+
+    #[test]
+    fn a_room_shortens_the_menu_and_a_new_room_draws_it_again() {
+        let (engine, surface) = engine();
+        let list = shortlist(15, 0);
+        *surface.room.lock().unwrap() = Some(10);
+
+        assert!(engine.note_list(Some(&list)));
+        assert_eq!(engine.update(System::Linux), Outcome::Done);
+        let next = surface.last_next.lock().unwrap().clone().unwrap();
+        assert_eq!(next.items.len(), 10);
+        assert_eq!(surface.updates(), 1);
+
+        *surface.room.lock().unwrap() = Some(20);
+        assert!(engine.note_list(Some(&list)));
+        assert_eq!(engine.update(System::Linux), Outcome::Done);
+        let next = surface.last_next.lock().unwrap().clone().unwrap();
+        assert_eq!(next.items.len(), 20);
         assert_eq!(surface.updates(), 2);
     }
 }

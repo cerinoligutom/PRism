@@ -97,7 +97,7 @@ The menu is for a quick look, so it shows as many pull requests as it can in lit
 | Layout | Folded shows what's new on top and a line for each section that opens its pull requests. Sections shows the sections of the inbox, with what's new marked. List shows what's new first, then what waits for you | Folded |
 | Rows | One line has the title and a few words at the end. With two lines, the second one says who wants what, and where. On Windows and Linux, which have only one line, the choices are Short and Full | One line on macOS, Short on Windows and Linux |
 | At the end of a row | The few words of a row with one line: the repository and number, the person, the age or nothing | Repository and number |
-| Show at most | How many pull requests the menu shows at once. The others open from a line below, such as "5 more" | 15 pull requests |
+| Show at most | How many pull requests the menu shows at once. The others open from a line below, such as "5 more". On GNOME it's fewer on a small screen, because the menu can't scroll there | 15 pull requests |
 
 ## State, label and colours
 

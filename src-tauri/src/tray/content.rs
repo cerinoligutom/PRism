@@ -138,6 +138,28 @@ pub fn build(
     }
 }
 
+/// Builds the menu with fewer pull requests when the system has room for fewer
+/// rows than the person asked for.
+pub fn build_with_room(
+    shortlist: &Shortlist,
+    statuses: &[SyncStatus],
+    system: System,
+    now: Timestamp,
+    room: Option<usize>,
+) -> Content {
+    let Some(room) = room else {
+        return build(shortlist, statuses, system, now);
+    };
+    let mut list = shortlist.clone();
+    list.look.limit = list.look.limit.max(1);
+    let mut content = build(&list, statuses, system, now);
+    while content.items.len() > room && list.look.limit > 1 {
+        list.look.limit -= 1;
+        content = build(&list, statuses, system, now);
+    }
+    content
+}
+
 fn push_actions(items: &mut Vec<MenuItem>) {
     items.push(MenuItem::Separator);
     for (text, choice) in [

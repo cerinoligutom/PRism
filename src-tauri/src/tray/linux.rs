@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use ksni::blocking::TrayMethods;
 use ksni::menu::{StandardItem, SubMenu};
+use tauri::{AppHandle, Runtime};
 
 use super::content::labels::{entry_label, escape, submenu_label};
 use super::content::{Content, MenuItem, System};
@@ -16,15 +17,25 @@ use super::{Choice, ChoiceHandler, Surface, TRAY_ID, numbered};
 const FIRST_MENU_STAYS: Duration = Duration::from_secs(3);
 const MISSING_ICON: &str = "the icon in the menu bar isn't there";
 
-pub(super) struct Native {
+/// GNOME's menu does not scroll and opens a section inside itself, below its
+/// row. A row there is 39 pixels high, with a pixel between rows, 60 pixels are
+/// for the bar and the edges, and three rows stay free for an opened section.
+const ROW_HEIGHT: f64 = 39.0;
+const ROW_STEP: f64 = ROW_HEIGHT + 1.0;
+const BAR_AND_EDGES: f64 = 60.0;
+const OPEN_SECTION_ROWS: f64 = 3.0;
+
+pub(super) struct Native<R: Runtime> {
+    app: AppHandle<R>,
     choose: ChoiceHandler,
     handle: Mutex<Option<ksni::blocking::Handle<Item>>>,
     registered: Arc<Mutex<Option<Instant>>>,
 }
 
-impl Native {
-    pub(super) fn new(choose: ChoiceHandler) -> Self {
+impl<R: Runtime> Native<R> {
+    pub(super) fn new(app: AppHandle<R>, choose: ChoiceHandler) -> Self {
         Self {
+            app,
             choose,
             handle: Mutex::new(None),
             registered: Arc::new(Mutex::new(None)),
@@ -32,7 +43,7 @@ impl Native {
     }
 }
 
-impl Surface for Native {
+impl<R: Runtime> Surface for Native<R> {
     fn create(&self, content: &Content) -> Result<(), String> {
         let item = Item::new(
             content.clone(),
@@ -73,6 +84,38 @@ impl Surface for Native {
     fn must_wait(&self) -> bool {
         lock(&self.registered).is_some_and(|made| made.elapsed() < FIRST_MENU_STAYS)
     }
+
+    fn room(&self) -> Option<usize> {
+        let desktops = std::env::var("XDG_CURRENT_DESKTOP").ok()?;
+        if !is_gnome(&desktops) {
+            return None;
+        }
+        Some(rows_for_height(screen_height(&self.app)?))
+    }
+}
+
+fn is_gnome(desktops: &str) -> bool {
+    desktops.split(':').any(|desktop| desktop == "GNOME")
+}
+
+fn rows_for_height(height: f64) -> usize {
+    let rows = ((height - BAR_AND_EDGES) / ROW_STEP - OPEN_SECTION_ROWS).floor();
+    if rows <= 0.0 { 0 } else { rows as usize }
+}
+
+fn logical_height(monitor: &tauri::Monitor) -> f64 {
+    f64::from(monitor.size().height) / monitor.scale_factor()
+}
+
+fn screen_height<R: Runtime>(app: &AppHandle<R>) -> Option<f64> {
+    if let Some(monitor) = app.primary_monitor().ok().flatten() {
+        return Some(logical_height(&monitor));
+    }
+    app.available_monitors()
+        .ok()?
+        .iter()
+        .map(logical_height)
+        .min_by(|a, b| a.total_cmp(b))
 }
 
 struct Item {
@@ -404,7 +447,8 @@ mod tests {
 
     #[test]
     fn a_new_icon_waits_for_its_first_menu() {
-        let native = Native::new(Arc::new(|_| {}));
+        let app = tauri::test::mock_app();
+        let native = Native::new(app.handle().clone(), Arc::new(|_| {}));
         assert!(!native.must_wait());
 
         let item = Item::new(
@@ -424,5 +468,39 @@ mod tests {
         item.watcher_online();
         native.remove();
         assert!(!native.must_wait());
+    }
+
+    #[test]
+    fn the_rows_fit_the_screen() {
+        for (height, rows) in [
+            (768.0, 14),
+            (800.0, 15),
+            (864.0, 17),
+            (1080.0, 22),
+            (1440.0, 31),
+        ] {
+            assert_eq!(rows_for_height(height), rows, "{height}");
+        }
+        assert_eq!(rows_for_height(59.0), 0);
+        assert_eq!(rows_for_height(0.0), 0);
+    }
+
+    #[test]
+    fn only_gnome_needs_its_menu_shortened() {
+        for desktops in ["GNOME", "ubuntu:GNOME", "GNOME:ubuntu", "KDE:GNOME"] {
+            assert!(is_gnome(desktops), "{desktops:?}");
+        }
+        for desktops in [
+            "",
+            "KDE",
+            "XFCE",
+            "ubuntu",
+            "gnome",
+            "GNOMEX",
+            "KDE:XFCE",
+            "GNOME2:ubuntu",
+        ] {
+            assert!(!is_gnome(desktops), "{desktops:?}");
+        }
     }
 }
