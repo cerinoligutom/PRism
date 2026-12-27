@@ -77,7 +77,10 @@ function canStartFrom(event: PointerEvent): boolean {
  */
 function preventSelection(event: MouseEvent): void {
   const target = event.target;
-  if (target instanceof Element && target.closest(GRIP_SELECTOR) === null) event.preventDefault();
+  if (!(target instanceof Element) || target.closest(GRIP_SELECTOR) !== null) return;
+  event.preventDefault();
+  // A press on any other text takes the focus away, and its ring.
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 }
 
 /** Scrolls while the pointer is near an edge, but no further than the list goes. */

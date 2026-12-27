@@ -509,6 +509,16 @@ describe("useReorder", () => {
     expect(press(at(rowsOf(list), 0)).defaultPrevented).toBe(true);
   });
 
+  it("takes the focus from a handle when a mouse presses another row", async () => {
+    const { list } = await setup();
+    const rows = rowsOf(list);
+    const handle = rows[0]?.querySelector<HTMLElement>("[data-grip]");
+    handle?.focus();
+    expect(document.activeElement).toBe(handle);
+    press(at(rows, 1));
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it.each([
     ["the handle", "[data-grip]"],
     ["another button", ".other"],
