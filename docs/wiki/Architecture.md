@@ -9,6 +9,7 @@ GitHub -> github -> store -> derive -> board -> window
           fetch     keep     decide    publish  show
                                          |
                                          |-> number on the app icon
+                                         |-> icon in the menu bar
                                          '-> notifications
 ```
 
@@ -22,10 +23,10 @@ Data flows one way, and each step does one thing:
 | `board` | Runs `derive` after every change and publishes the result. | `crates/core/src/board` |
 | `sync` | Decides what to fetch and when, for each account. | `crates/core/src/sync` |
 | `auth` | Signs in with GitHub and keeps tokens in the keychain. | `crates/core/src/auth` |
-| App | The window, commands, notifications, app icon and updates. | `src-tauri/src` |
+| App | The window, commands, notifications, the icon in the menu bar, the number on the app icon, opening at login and updates. | `src-tauri/src` |
 | Window | Shows what `board` published. | `src` |
 
-**`derive` is the only place that decides what needs you.** It's a pure function: facts, marks and settings go in, rows come out. It has no clock, no database and no network, so every rule has a plain test. The list, the dots, the number on the app icon, the counts in the sidebar and the notifications all read its result, so they can't disagree.
+**`derive` is the only place that decides what needs you.** It's a pure function: facts, marks and settings go in, rows come out. It has no clock, no database and no network, so every rule has a plain test. The list, the dots, the number on the app icon, the icon in the menu bar, the counts in the sidebar and the notifications all read its result, so they can't disagree.
 
 Everything except the app and the window is in the crate `prism-core`, which doesn't know about Tauri. It compiles in seconds and its tests need neither a window nor a network.
 
@@ -63,7 +64,7 @@ What can go wrong, and what happens then:
 | The sign-in no longer works | Asks you to sign in again. Other accounts carry on. |
 | An organisation blocks PRism | Names the pull requests it can't read, and shows the rest. |
 | One pull request can't be read | Keeps its last copy and tries again in the next round. |
-| PRism is closed in the middle of a round | Nothing is half-written. The next round picks up where it stopped. |
+| PRism is quit in the middle of a round | Nothing is half-written. The next round picks up where it stopped. |
 
 ### Past pull requests
 
@@ -90,9 +91,23 @@ The page Guide and "What the icons mean" explain what's on screen with the real 
 
 GitHub's HTML is cleaned before it's shown, links open in the browser, and the window can't navigate away from PRism.
 
+## In the background
+
+Closing the window doesn't quit PRism. It goes on looking for changes and sends notifications, because they matter most while you're doing something else. On macOS that's always so, as with other apps there, and Cmd+Q or **Quit PRism** in the icon's menu quits it. On Windows and Linux it's so while the icon can be seen. Without the icon nobody could open or quit PRism any more, so closing the window quits it. A notification says on those two that PRism keeps running, once, after the first closing.
+
+The icon shows how many pull requests have a dot, and its menu lists them. [The inbox](Inbox#what-gets-a-dot) says what's in it. The core decides that in `board/shortlist.rs`, from the same result as everything else.
+
+Opening PRism when you log in is off until you turn it on. The system keeps that setting and PRism asks for it each time, so it's the same switch as in the system's own settings. PRism then starts without its window. On Windows and Linux the window opens when the icon is turned off, or when none can be seen after 20 seconds, so that PRism never runs out of reach.
+
+When an account is signed out, a notification says so, because nobody may be looking at the window.
+
+On Linux the icon needs a desktop that shows one. KDE, Xfce, Cinnamon and Ubuntu do. GNOME needs an extension such as AppIndicator. PRism makes the icon there with `ksni` instead of Tauri, because GNOME sometimes shows Tauri's icon without its menu, and Tauri would make the packages require a library PRism doesn't use.
+
 ## Links
 
 `prism://pr/<owner>/<repo>/<number>` opens a pull request in PRism. If PRism doesn't have it, the link opens on GitHub.
+
+Notifications on Windows carry a link of their own, `prism://open`, with the account, the pull request and what it asks of you. Windows tells PRism about a click only while the notification is on the screen. The link also works in the notification centre, and it starts PRism when it was quit.
 
 ## From version 1
 

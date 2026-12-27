@@ -25,8 +25,19 @@ pub struct Update {
     pub notes: Option<String>,
 }
 
-/// Sent to the window when someone clicks a notification or follows a
-/// `prism://` link.
+/// Whether the system opens PRism when the person logs in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum AtLogin {
+    Off,
+    On,
+    /// Turned on in PRism, but macOS doesn't allow it until the person does so in
+    /// the system's settings.
+    Blocked,
+}
+
+/// Sent to the window when someone clicks a notification, picks a pull request
+/// from the icon in the menu bar, or follows a `prism://` link.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct OpenPullRequest {
     pub pull_request: PullRequestKey,

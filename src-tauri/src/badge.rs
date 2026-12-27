@@ -6,6 +6,14 @@ use tauri::{AppHandle, Runtime};
 /// Anything past three digits is illegible in a dock badge.
 pub(crate) const BADGE_MAX: i64 = 999;
 
+/// Puts the number back whenever Windows makes a new button for the window on
+/// the taskbar, which it does each time the window is shown and when the
+/// taskbar starts again.
+#[cfg(target_os = "windows")]
+pub fn keep_on_taskbar<R: Runtime>(window: &tauri::WebviewWindow<R>) {
+    windows::keep_on_taskbar(window);
+}
+
 fn clamped(count: i64) -> i64 {
     count.clamp(0, BADGE_MAX)
 }
@@ -13,7 +21,11 @@ fn clamped(count: i64) -> i64 {
 /// Pushes `count` onto the platform's badge surface. Runs on the caller's
 /// thread and logs failures rather than returning them.
 pub fn update_badge<R: Runtime>(app: &AppHandle<R>, count: i64) {
-    apply_badge(app, clamped(count));
+    let count = clamped(count);
+    #[cfg(target_os = "windows")]
+    windows::update(app, count);
+    #[cfg(not(target_os = "windows"))]
+    apply_badge(app, count);
 }
 
 #[cfg(target_os = "macos")]
@@ -58,11 +70,21 @@ fn apply_badge<R: Runtime>(_app: &AppHandle<R>, _count: i64) {}
 
 #[cfg(target_os = "windows")]
 mod windows {
+    use std::sync::{LazyLock, Mutex, PoisonError};
+
     use tauri::image::Image;
+    use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
+    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+    use windows_sys::Win32::UI::WindowsAndMessaging::RegisterWindowMessageW;
 
     const TILE: u32 = 16;
     const ACCENT: [u8; 4] = [0xE5, 0x4C, 0x4C, 0xFF];
     const WHITE: [u8; 4] = [0xFF, 0xFF, 0xFF, 0xFF];
+
+    /// Held while the number is put on the taskbar, so that an older one never
+    /// follows a newer one.
+    static LAST_COUNT: Mutex<i64> = Mutex::new(0);
 
     const GLYPH_3X5: [(char, [u8; 5]); 11] = [
         ('0', [0b111, 0b101, 0b101, 0b101, 0b111]),
@@ -77,6 +99,66 @@ mod windows {
         ('9', [0b111, 0b101, 0b111, 0b001, 0b111]),
         ('+', [0b000, 0b010, 0b111, 0b010, 0b000]),
     ];
+
+    pub(super) fn update<R: Runtime>(app: &AppHandle<R>, count: i64) {
+        let mut last = LAST_COUNT.lock().unwrap_or_else(PoisonError::into_inner);
+        *last = count;
+        super::apply_badge(app, count);
+    }
+
+    pub(super) fn keep_on_taskbar<R: Runtime>(window: &WebviewWindow<R>) {
+        let app = window.app_handle().clone();
+        on_taskbar_button(window, move || {
+            let app = app.clone();
+            // Changing the taskbar from inside the window's own procedure locks up.
+            std::thread::spawn(move || {
+                let last = LAST_COUNT.lock().unwrap_or_else(PoisonError::into_inner);
+                super::apply_badge(&app, *last);
+            });
+        });
+    }
+
+    /// Calls `made` each time Windows makes a button for this window on the
+    /// taskbar.
+    fn on_taskbar_button<R: Runtime>(
+        window: &WebviewWindow<R>,
+        made: impl Fn() + Send + Sync + 'static,
+    ) {
+        type Made = Box<dyn Fn() + Send + Sync>;
+
+        static MESSAGE: LazyLock<u32> = LazyLock::new(|| {
+            // SAFETY: the text ends with a zero.
+            unsafe { RegisterWindowMessageW(windows_sys::core::w!("TaskbarButtonCreated")) }
+        });
+
+        unsafe extern "system" fn listen(
+            window: HWND,
+            message: u32,
+            w: WPARAM,
+            l: LPARAM,
+            _id: usize,
+            made: usize,
+        ) -> LRESULT {
+            if message == *MESSAGE {
+                // SAFETY: the pointer from below, which is never freed.
+                unsafe { (*(made as *const Made))() };
+            }
+            // SAFETY: passes on what it got.
+            unsafe { DefSubclassProc(window, message, w, l) }
+        }
+
+        let Ok(handle) = window.hwnd() else {
+            return;
+        };
+        // The window lives as long as the app, and so does this.
+        let made: *mut Made = Box::into_raw(Box::new(Box::new(made)));
+        // SAFETY: this is the thread that made the window.
+        let added =
+            unsafe { SetWindowSubclass(handle.0 as HWND, Some(listen), 0x7052, made as usize) };
+        if added == 0 {
+            tracing::warn!("couldn't listen for the taskbar button");
+        }
+    }
 
     pub(super) fn render_overlay_tile(count: i64) -> Image<'static> {
         let label = format_label(count);
@@ -170,8 +252,10 @@ mod windows {
             draw_circle(&mut circle, ACCENT);
             draw_label(&mut label, &format_label(BADGE_MAX), WHITE);
             let outside = label
-                .chunks_exact(4)
-                .zip(circle.chunks_exact(4))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(circle.as_chunks::<4>().0)
                 .filter(|(glyph, disc)| glyph[3] != 0 && disc[3] == 0)
                 .count();
             assert_eq!(outside, 0);

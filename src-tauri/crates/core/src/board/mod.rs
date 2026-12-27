@@ -13,6 +13,8 @@ use crate::outlet::Outlet;
 use crate::store::{Store, StoreError, Stored};
 
 mod notices;
+mod shortlist;
+mod wording;
 
 #[cfg(test)]
 mod tests;
@@ -60,6 +62,7 @@ impl Board {
             inbox = derive_inbox(&self.store, &settings, revision)?;
         }
         let notices = notices::build(&inbox, &raised, &settings, &as_seen, now);
+        let shortlist = shortlist::build(&inbox, &settings, now);
         let new_count = inbox.new_count;
         let inbox = Arc::new(inbox);
         {
@@ -67,7 +70,8 @@ impl Board {
             published.revision = revision;
             published.inbox = Arc::clone(&inbox);
         }
-        self.outlet.inbox_changed(revision, new_count);
+        self.outlet
+            .inbox_changed(revision, new_count, shortlist.as_ref());
         if !notices.is_empty() {
             self.outlet.notify(&notices);
         }
@@ -171,9 +175,30 @@ impl Board {
     }
 
     pub fn save_settings(&self, settings: Settings) -> Result<Settings, StoreError> {
-        let saved = self.store.save_settings(settings)?;
+        let saved = {
+            let _guard = lock(&self.gate);
+            let stored = self.store.settings()?;
+            let mut settings = settings;
+            // The window sends back everything it read, which can be from before
+            // the person was told.
+            settings.told_it_keeps_running |= stored.told_it_keeps_running;
+            self.store.save_settings(settings)?
+        };
         self.publish()?;
         Ok(saved)
+    }
+
+    /// Whether to tell the person now that closing the window doesn't end PRism.
+    /// Remembers it when the answer is yes.
+    pub fn tell_it_keeps_running(&self) -> Result<bool, StoreError> {
+        let _guard = lock(&self.gate);
+        let mut settings = self.store.settings()?;
+        if settings.told_it_keeps_running || !settings.notifications {
+            return Ok(false);
+        }
+        settings.told_it_keeps_running = true;
+        self.store.save_settings(settings)?;
+        Ok(true)
     }
 
     fn accounts_without_a_completed_sync(&self) -> Result<HashSet<AccountId>, StoreError> {

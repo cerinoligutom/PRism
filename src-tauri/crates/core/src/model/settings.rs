@@ -22,6 +22,12 @@ pub struct Settings {
     pub signals: Signals,
     /// Show a desktop notification for everything in `signals`.
     pub notifications: bool,
+    /// Show PRism's icon in the menu bar, or in the notification area on Windows
+    /// and Linux.
+    pub tray_icon: bool,
+    /// Windows and Linux: the person was told that closing the window doesn't
+    /// end PRism.
+    pub told_it_keeps_running: bool,
     pub views: Vec<View>,
     /// Closed and merged pull requests go to the archive after this many days
     /// without an update. 0 turns that off.
@@ -107,6 +113,8 @@ impl Default for Settings {
             recent_days: 30,
             signals: Signals::default(),
             notifications: true,
+            tray_icon: true,
+            told_it_keeps_running: false,
             views: Vec::new(),
             archive_after_days: 30,
             sync_seconds: 60,

@@ -4,14 +4,17 @@ use std::sync::{Arc, Mutex};
 use crate::board::Board;
 use crate::clock::Clock;
 use crate::model::{
-    Account, AccountId, Ask, AskKind, Bodies, Comment, Fetched, HistoryStatus, Person, PullRequest,
-    PullRequestKey, Settings, State, SyncStatus, Timestamp,
+    Account, AccountId, Ask, AskKind, Bodies, CheckCounts, Comment, Fetched, HistoryStatus, Lists,
+    Person, PullRequest, PullRequestKey, Row, Section, Settings, State, Status, SyncStatus,
+    ThreadCounts, Timestamp,
 };
-use crate::outlet::{Notice, Outlet};
+use crate::outlet::{Notice, Outlet, Shortlist};
 use crate::store::{NewAccount, Store};
 use crate::testing::{YOU, comment, person, pull_request, thread};
 
 mod notices;
+mod settings;
+mod shortlist;
 
 const BASE: Timestamp = 1_000_000;
 
@@ -26,10 +29,12 @@ pub(super) enum Event {
 #[derive(Default)]
 pub(super) struct RecordingOutlet {
     pub(super) events: Mutex<Vec<Event>>,
+    shortlist: Mutex<Option<Option<Shortlist>>>,
 }
 
 impl Outlet for RecordingOutlet {
-    fn inbox_changed(&self, revision: i64, new_count: i64) {
+    fn inbox_changed(&self, revision: i64, new_count: i64, shortlist: Option<&Shortlist>) {
+        *self.shortlist.lock().unwrap() = Some(shortlist.cloned());
         self.events.lock().unwrap().push(Event::InboxChanged {
             revision,
             new_count,
@@ -65,6 +70,10 @@ impl RecordingOutlet {
 
     pub(super) fn events(&self) -> Vec<Event> {
         self.events.lock().unwrap().clone()
+    }
+
+    pub(super) fn last_shortlist(&self) -> Option<Shortlist> {
+        self.shortlist.lock().unwrap().clone().flatten()
     }
 }
 
@@ -164,6 +173,53 @@ pub(super) fn ask(key: &str, kind: AskKind) -> Ask {
         count: 1,
         names: Vec::new(),
         url: "https://github.com/acme/web/pull/1".into(),
+    }
+}
+
+pub(super) fn row(id: &str, title: &str, asks: Vec<Ask>) -> Row {
+    Row {
+        key: key(1, id),
+        owner: "acme".into(),
+        repo: "web".into(),
+        number: 482,
+        url: "https://github.com/acme/web/pull/482".into(),
+        title: title.into(),
+        author: None,
+        is_yours: false,
+        section: Some(Section::NeedsReview),
+        asks,
+        is_new: true,
+        waiting: Vec::new(),
+        state: State::Open,
+        status: Status::InReview,
+        status_since: 0,
+        lists: Lists::default(),
+        reviewers: Vec::new(),
+        threads: ThreadCounts::default(),
+        checks: CheckCounts {
+            state: crate::model::CheckState::None,
+            total: 0,
+            passed: 0,
+            failed: 0,
+            running: 0,
+        },
+        has_conflicts: false,
+        auto_merge: false,
+        queue: None,
+        stack: None,
+        labels: Vec::new(),
+        assignees: Vec::new(),
+        base_branch: "main".into(),
+        head_branch: "branch".into(),
+        additions: 0,
+        deletions: 0,
+        changed_files: 0,
+        comments: 0,
+        opened_at: 0,
+        updated_at: 0,
+        closed_at: None,
+        archived_at: None,
+        is_duplicate: false,
     }
 }
 

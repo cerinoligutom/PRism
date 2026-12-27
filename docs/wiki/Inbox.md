@@ -71,7 +71,7 @@ Everything else leaves the list when the pull request changes: you review it, pu
 
 ## What gets a dot
 
-The dot, the number on the app icon and the notifications always go together. In the settings you choose what they're for:
+The dot, the numbers on PRism's icons and the notifications always go together. In the settings you choose what they're for:
 
 | Setting | What it's for | Default |
 | --- | --- | --- |
@@ -83,6 +83,10 @@ The dot, the number on the app icon and the notifications always go together. In
 | Ready to merge | Nothing is left but to merge your pull request | On |
 
 What's off still shows in the inbox, without a dot. So does a review you haven't submitted, because you started it yourself.
+
+The icon in the menu bar, which is next to the clock on Windows and in the top bar or panel on Linux, shows how many pull requests have a dot. On macOS a click opens its menu. On Windows and Linux a click opens the window, and a right click the menu.
+
+The menu lists the 10 newest pull requests with a dot. Below them are the first 5 that wait for you without anything new, in the order of the inbox. Those leave out the sections you've hidden, and what the inbox folds away comes last. Choosing one opens it at the place it's about. The menu also has **Sync now** and **Quit PRism**, and says why PRism can't look for changes when it can't.
 
 ## State, label and colours
 

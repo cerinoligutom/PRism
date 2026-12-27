@@ -37,6 +37,18 @@ PRism works with github.com only. Enterprise Cloud organisations on github.com w
 
 PRism looks for changes every minute by default, and also when you come back to the window. In **Settings -> Sync** you can choose another interval between 30 seconds and 1 hour, or Manual, where PRism only syncs when you press Cmd+R (Ctrl+R on Windows and Linux) or choose **Sync now**. The line at the bottom of the sidebar says how long ago PRism last synced, or what went wrong.
 
+## Does PRism keep running when I close its window?
+
+Yes. It goes on looking for changes and sends notifications. To quit it, choose **Quit PRism** in the menu of its icon, or press Cmd+Q on macOS.
+
+On Windows and Linux, PRism only keeps running while its icon can be seen, because without the icon you couldn't open or quit it any more. If you'd rather have it quit when you close the window, turn the icon off in **Settings -> Inbox and notifications**, under **In the background**. GNOME shows such icons only with an extension such as AppIndicator, so without one closing the window quits PRism there.
+
+## How do I open PRism when I log in?
+
+Turn on **Open PRism when you log in** in **Settings -> Inbox and notifications**, under **In the background**. PRism then starts without its window. On Windows and Linux it starts with its window when its icon is turned off or can't be seen.
+
+The system keeps this setting, so you can also change it there: on macOS in **System Settings -> General -> Login Items**, on Windows in the Task Manager under **Startup apps**, and on Linux in your desktop's settings for autostart. If macOS doesn't allow it, PRism says so and has a button that opens the right page.
+
 ## Why is a pull request in another section than on GitHub?
 
 PRism has its own rules for what happens next, including a "Needs your reply" section and different handling of ready to merge, new review requests, checks and merge permissions. [The inbox](Inbox#sections) lists the differences.

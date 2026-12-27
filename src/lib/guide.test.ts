@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { ASK_ICONS, ASK_TONE } from "./asks";
+import { ASK_ICONS, ASK_TONE } from "./askIcons";
 import {
   GUIDE_ASKS,
   GUIDE_ASK_BOXES,
   GUIDE_CHECKS,
   GUIDE_CHECK_ORDER,
   GUIDE_CHECK_SKIPPED,
-  GUIDE_NEW_SEEN,
   GUIDE_PANE_STATS,
   GUIDE_PARTS,
   GUIDE_PART_ORDER,
@@ -25,6 +24,7 @@ import {
   GUIDE_WORK_BOXES,
   GUIDE_WORK_STATS,
   guideAskEntry,
+  guideNewSeen,
   guideReviewerEntry,
   plainGuideText,
   splitGuideText,
@@ -148,7 +148,44 @@ describe("guide maps", () => {
   });
 
   it("has every new and seen line and every pane stat", () => {
-    expect(GUIDE_NEW_SEEN.map((line) => line.id)).toEqual(["new", "number", "seen"]);
+    for (const os of ["macos", "windows", "linux"] as const) {
+      expect(guideNewSeen(os).map((line) => line.id)).toEqual([
+        "new",
+        "number",
+        "icon",
+        "seen",
+      ]);
+    }
     expect(Object.keys(GUIDE_PANE_STATS)).toHaveLength(8);
   });
+
+  it.each([
+    [
+      "macos",
+      "in the menu bar",
+      "A click lists these pull requests",
+      "right click",
+    ],
+    [
+      "windows",
+      "next to the clock",
+      "A right click lists these pull requests",
+      "A click lists",
+    ],
+    [
+      "linux",
+      "in the top bar or panel",
+      "A right click lists these pull requests",
+      "A click lists",
+    ],
+  ] as const)(
+    "has the right icon words on %s",
+    (os, place, clickWords, absentWords) => {
+      const line = guideNewSeen(os).find((entry) => entry.id === "icon");
+      expect(line?.text).toBe(
+        `**The icon** ${place} shows the same number. ${clickWords}, and the ones that wait for you.`,
+      );
+      expect(line?.text).not.toContain(absentWords);
+    },
+  );
 });

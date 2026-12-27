@@ -6,6 +6,7 @@ import type {
   AppInfo,
   Ask,
   AskKind,
+  AtLogin,
   CommandError,
   HistoryStatus,
   Inbox,
@@ -169,6 +170,7 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
   let releaseSignIn: (() => void) | null = null;
   const holdSignIn = search?.get("signin") === "wait";
   const declineSignIn = search?.get("signin") === "declined";
+  const loginBlocked = search?.get("login") === "blocked";
   const demoUpdate = search?.has("update") === true;
   let loadedSince: number | null = null;
   const DEMO_UPDATE: Update = {
@@ -560,6 +562,20 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
 
     async getHistoryStatus(): Promise<HistoryStatus[]> {
       return historyStatuses(state, loadedSince);
+    },
+
+    async getAtLogin(): Promise<AtLogin> {
+      return state.atLogin;
+    },
+
+    async setAtLogin(on): Promise<AtLogin> {
+      if (!on) state.atLogin = "off";
+      else state.atLogin = loginBlocked ? "blocked" : "on";
+      return state.atLogin;
+    },
+
+    async openLoginSettings(): Promise<void> {
+      return undefined;
     },
 
     async getAppInfo(): Promise<AppInfo> {

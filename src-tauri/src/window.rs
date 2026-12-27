@@ -1,5 +1,5 @@
-//! The main window: shown once the page says it is ready, or after three
-//! seconds, and brought back to the front when a link or a notification asks.
+//! The main window: made hidden, shown once the page is ready and the window
+//! is wanted, hidden when closed, and brought back when something opens PRism.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,50 +10,71 @@ use serde::Deserialize;
 use tauri::plugin::TauriPlugin;
 use tauri::window::Color;
 use tauri::{AppHandle, Manager, Runtime, Theme, WebviewWindow};
+#[cfg(target_os = "linux")]
+use tauri_plugin_window_state::WindowExt;
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 pub(crate) const MAIN_WINDOW: &str = "main";
 
-const SHOW_DEADLINE: Duration = Duration::from_secs(3);
+const PAGE_READY_DEADLINE: Duration = Duration::from_secs(3);
 
-/// Shows the main window once, whichever of `page_ready` or the deadline
-/// arrives first.
+/// Shows the main window once, once both the page is ready and the window is
+/// wanted. The deadline counts as the page being ready.
 pub struct InitialShow {
-    shown: AtomicBool,
+    ready: AtomicBool,
+    wanted: AtomicBool,
     in_front: AtomicBool,
+    shown: AtomicBool,
 }
 
 impl InitialShow {
     pub fn new() -> Self {
         Self {
-            shown: AtomicBool::new(false),
+            ready: AtomicBool::new(false),
+            wanted: AtomicBool::new(false),
             in_front: AtomicBool::new(false),
+            shown: AtomicBool::new(false),
         }
     }
 
-    /// Shows the window in front of the others. Windows leaves it behind them
-    /// when an installer starts PRism, as it does after an update.
-    pub fn in_front(&self) {
+    /// Shows the window once the page is ready. At once if it is.
+    pub fn want<R: Runtime>(&self, app: &AppHandle<R>) {
+        self.wanted.store(true, Ordering::SeqCst);
+        self.show_if_ready(app);
+    }
+
+    /// The same, and in front of the other windows. Windows leaves it behind
+    /// them when an installer starts PRism, as it does after an update.
+    pub fn want_in_front<R: Runtime>(&self, app: &AppHandle<R>) {
         self.in_front.store(true, Ordering::SeqCst);
+        self.want(app);
+    }
+
+    /// The page has its first content, or the wait for it is over.
+    pub fn page_is_ready<R: Runtime>(&self, app: &AppHandle<R>) {
+        self.ready.store(true, Ordering::SeqCst);
+        self.show_if_ready(app);
     }
 
     pub fn is_shown(&self) -> bool {
         self.shown.load(Ordering::SeqCst)
     }
 
-    pub fn show<R: Runtime>(&self, app: &AppHandle<R>) {
+    fn show_if_ready<R: Runtime>(&self, app: &AppHandle<R>) {
+        if !self.ready.load(Ordering::SeqCst) || !self.wanted.load(Ordering::SeqCst) {
+            return;
+        }
         let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
             return;
         };
         if self.shown.swap(true, Ordering::SeqCst) {
             return;
         }
+        let focus = cfg!(target_os = "macos") || self.in_front.load(Ordering::SeqCst);
         if let Err(err) = window.show() {
             tracing::warn!(%err, "couldn't show the main window");
         }
-        if self.in_front.load(Ordering::SeqCst)
-            && let Err(err) = window.set_focus()
-        {
+        if focus && let Err(err) = window.set_focus() {
             tracing::warn!(%err, "couldn't focus the main window");
         }
     }
@@ -65,35 +86,178 @@ impl Default for InitialShow {
     }
 }
 
-/// Shows the window even if the page never reports that it is ready.
-pub async fn show_after<R: Runtime>(app: AppHandle<R>, show: Arc<InitialShow>, delay: Duration) {
+/// Counts the page as ready even if it never reports so.
+pub async fn page_ready_after<R: Runtime>(
+    app: AppHandle<R>,
+    show: Arc<InitialShow>,
+    delay: Duration,
+) {
     tokio::time::sleep(delay).await;
-    show.show(&app);
+    show.page_is_ready(&app);
 }
 
-pub fn spawn_show_deadline<R: Runtime>(app: AppHandle<R>, show: Arc<InitialShow>) {
-    tauri::async_runtime::spawn(show_after(app, show, SHOW_DEADLINE));
+pub fn spawn_page_ready_deadline<R: Runtime>(app: AppHandle<R>, show: Arc<InitialShow>) {
+    tauri::async_runtime::spawn(page_ready_after(app, show, PAGE_READY_DEADLINE));
 }
 
 /// Brings the main window forward, whether it was minimised or buried.
-/// Does nothing until the window has been shown for the first time, so a link
-/// or notification that arrives early cannot show a white page.
+/// Before the first show it wants the window in front, so opening a PRism that
+/// started in the background never shows a white page.
 pub fn bring_to_front<R: Runtime>(app: &AppHandle<R>, show: &InitialShow) {
     if !show.is_shown() {
+        show.want_in_front(app);
         return;
     }
-    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
-        return;
-    };
+    let handle = app.clone();
+    let asked = app.run_on_main_thread(move || {
+        if let Some(window) = handle.get_webview_window(MAIN_WINDOW) {
+            show_in_front(&window);
+        }
+    });
+    if let Err(err) = asked {
+        tracing::warn!(%err, "couldn't ask the main thread to bring the main window forward");
+    }
+}
+
+/// Runs on the main thread, because Linux allows `allow_focus` nowhere else.
+fn show_in_front<R: Runtime>(window: &WebviewWindow<R>) {
     if let Err(err) = window.unminimize() {
         tracing::warn!(%err, "couldn't unminimise the main window");
     }
+    // Tauri's test runtime panics when it's asked for the GTK window.
+    #[cfg(all(target_os = "linux", not(test)))]
+    allow_focus(window);
     if let Err(err) = window.show() {
         tracing::warn!(%err, "couldn't show the main window");
     }
     if let Err(err) = window.set_focus() {
         tracing::warn!(%err, "couldn't focus the main window");
     }
+}
+
+/// GNOME refuses the focus to a window whose last user action is older than the
+/// one in the window in front. For PRism that's always so, because the click was
+/// on its icon. So the window gets the time of the click. Wayland has no such
+/// time and only gives the focus to a new window, so there it's hidden first.
+#[cfg(all(target_os = "linux", not(test)))]
+fn allow_focus<R: Runtime>(window: &WebviewWindow<R>) {
+    use gtk::glib::translate::ToGlibPtr;
+    use gtk::prelude::*;
+    let Ok(gtk_window) = window.gtk_window() else {
+        return;
+    };
+    let Some(surface) = gtk_window.window() else {
+        return;
+    };
+    match surface.downcast::<gdkx11::X11Window>() {
+        Ok(surface) => {
+            // SAFETY: the window belongs to this thread and lives through the call.
+            let now = unsafe { gdkx11::ffi::gdk_x11_get_server_time(surface.to_glib_none().0) };
+            surface.set_user_time(now);
+            if gtk_window.is_visible() {
+                gtk_window.present_with_time(now);
+            }
+        }
+        Err(_) if gtk_window.is_visible() && !gtk_window.is_active() => gtk_window.hide(),
+        Err(_) => {}
+    }
+}
+
+/// Hides the main window, and on macOS waits for it to leave full screen first.
+#[derive(Default)]
+pub struct Hider {
+    #[cfg(target_os = "macos")]
+    closed_in_full_screen: AtomicBool,
+}
+
+impl Hider {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Hides the main window and saves its place. Runs on the main thread, for
+    /// the reason in `save_state`.
+    pub fn hide<R: Runtime>(&self, app: &AppHandle<R>) {
+        let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+            return;
+        };
+        #[cfg(target_os = "macos")]
+        if window.is_fullscreen().unwrap_or(false) {
+            self.closed_in_full_screen.store(true, Ordering::SeqCst);
+            if let Err(err) = window.set_fullscreen(false) {
+                tracing::warn!(%err, "couldn't leave full screen");
+            }
+            return;
+        }
+        hide_window(&window);
+    }
+
+    /// Forgets a close that waited for full screen to end, when PRism opens
+    /// again in between.
+    pub fn forget_close(&self) {
+        #[cfg(target_os = "macos")]
+        self.closed_in_full_screen.store(false, Ordering::SeqCst);
+    }
+
+    /// Hides the main window when it leaves full screen, if it was closed
+    /// there. macOS shows a window again if it was hidden before that.
+    #[cfg(target_os = "macos")]
+    pub fn watch_full_screen_exit<R: Runtime>(self: &Arc<Self>, window: &WebviewWindow<R>) {
+        use objc2_app_kit::NSWindowDidExitFullScreenNotification;
+        use objc2_foundation::{NSNotification, NSNotificationCenter};
+
+        let Ok(ns_window) = window.ns_window() else {
+            return;
+        };
+        let window = window.clone();
+        let hider = Arc::clone(self);
+        let left = block2::RcBlock::new(move |_: std::ptr::NonNull<NSNotification>| {
+            if hider.closed_in_full_screen.swap(false, Ordering::SeqCst) {
+                hide_window(&window);
+            }
+        });
+        // SAFETY: the window lives as long as the app, and the block runs on the main thread.
+        unsafe {
+            let object = ns_window.cast::<objc2::runtime::AnyObject>().as_ref();
+            let _ = NSNotificationCenter::defaultCenter()
+                .addObserverForName_object_queue_usingBlock(
+                    Some(NSWindowDidExitFullScreenNotification),
+                    object,
+                    None,
+                    &left,
+                );
+        }
+    }
+}
+
+fn hide_window<R: Runtime>(window: &WebviewWindow<R>) {
+    #[cfg(target_os = "linux")]
+    let maximised = window.is_maximized().unwrap_or(false);
+    save_state(window.app_handle());
+    if let Err(err) = window.hide() {
+        tracing::warn!(%err, "couldn't hide the main window");
+    }
+    // Linux puts a hidden window wherever it likes when it's shown again, and
+    // forgets that it was maximised. So it's given its place now, as at a
+    // start. GNOME ignores that once the window is about to be shown.
+    #[cfg(target_os = "linux")]
+    if let Err(err) = window.restore_state(hide_flags(maximised)) {
+        tracing::warn!(%err, "couldn't restore the window's place");
+    }
+}
+
+/// Ends PRism. Linux doesn't know the place of a hidden window, and the
+/// window-state plugin would save a wrong one at a normal exit. The right one
+/// was saved when it was hidden.
+pub fn quit<R: Runtime>(app: &AppHandle<R>) {
+    #[cfg(target_os = "linux")]
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW)
+        && !window.is_visible().unwrap_or(true)
+    {
+        app.cleanup_before_exit();
+        std::process::exit(0);
+    }
+    app.exit(0);
 }
 
 /// The theme chosen in PRism.
@@ -155,6 +319,20 @@ pub fn state_flags() -> StateFlags {
     StateFlags::all() & !StateFlags::VISIBLE
 }
 
+/// The flags that give the window its place back after hiding it on Linux. On
+/// Wayland the size it saved includes the title bar and the shadow GTK draws,
+/// and the size it sets doesn't, so the window grows
+/// (https://github.com/tauri-apps/tao/issues/1464). GTK remembers the size of a
+/// hidden window by itself, except when it was maximised.
+#[cfg(any(target_os = "linux", test))]
+fn hide_flags(maximised: bool) -> StateFlags {
+    if maximised {
+        state_flags()
+    } else {
+        state_flags() & !StateFlags::SIZE
+    }
+}
+
 pub fn state_plugin<R: Runtime>() -> TauriPlugin<R> {
     tauri_plugin_window_state::Builder::new()
         .with_state_flags(state_flags())
@@ -189,6 +367,18 @@ mod tests {
 
     use super::*;
 
+    fn main_window(
+        app: &tauri::App<tauri::test::MockRuntime>,
+    ) -> WebviewWindow<tauri::test::MockRuntime> {
+        tauri::WebviewWindowBuilder::new(
+            app,
+            MAIN_WINDOW,
+            tauri::WebviewUrl::App("index.html".into()),
+        )
+        .build()
+        .unwrap()
+    }
+
     #[test]
     fn the_plugin_restores_size_and_position_but_not_visibility() {
         let flags = state_flags();
@@ -198,19 +388,28 @@ mod tests {
         assert!(flags.contains(StateFlags::MAXIMIZED));
     }
 
+    #[test]
+    fn hiding_leaves_out_the_size_unless_the_window_is_maximised() {
+        let maximised = hide_flags(true);
+        assert!(maximised.contains(StateFlags::SIZE));
+        assert!(maximised.contains(StateFlags::POSITION));
+        assert!(maximised.contains(StateFlags::MAXIMIZED));
+        assert!(!maximised.contains(StateFlags::VISIBLE));
+
+        let normal = hide_flags(false);
+        assert!(!normal.contains(StateFlags::SIZE));
+        assert!(normal.contains(StateFlags::POSITION));
+        assert!(normal.contains(StateFlags::MAXIMIZED));
+        assert!(!normal.contains(StateFlags::VISIBLE));
+    }
+
     #[tokio::test(start_paused = true)]
-    async fn the_deadline_shows_the_window_at_three_seconds() {
+    async fn the_deadline_counts_as_the_page_being_ready() {
         let app = mock_app();
-        let _window = tauri::WebviewWindowBuilder::new(
-            &app,
-            MAIN_WINDOW,
-            tauri::WebviewUrl::App("index.html".into()),
-        )
-        .build()
-        .unwrap();
+        let _window = main_window(&app);
         let show = Arc::new(InitialShow::new());
 
-        let task = tokio::spawn(show_after(
+        let task = tokio::spawn(page_ready_after(
             app.handle().clone(),
             Arc::clone(&show),
             Duration::from_secs(3),
@@ -221,24 +420,66 @@ mod tests {
 
         tokio::time::advance(Duration::from_millis(1)).await;
         task.await.unwrap();
+        assert!(!show.is_shown(), "the deadline alone does not show it");
+
+        show.want(app.handle());
         assert!(show.is_shown());
     }
 
     #[test]
-    fn showing_twice_only_shows_once() {
+    fn the_page_being_ready_alone_does_not_show_the_window() {
         let app = mock_app();
-        let _window = tauri::WebviewWindowBuilder::new(
-            &app,
-            MAIN_WINDOW,
-            tauri::WebviewUrl::App("index.html".into()),
-        )
-        .build()
-        .unwrap();
+        let _window = main_window(&app);
         let show = InitialShow::new();
 
-        show.show(app.handle());
-        show.show(app.handle());
+        show.page_is_ready(app.handle());
+        assert!(!show.is_shown());
 
+        show.want(app.handle());
+        assert!(show.is_shown());
+    }
+
+    #[test]
+    fn ready_then_wanted_shows_the_window_once() {
+        let app = mock_app();
+        let _window = main_window(&app);
+        let show = InitialShow::new();
+
+        show.page_is_ready(app.handle());
+        assert!(!show.is_shown());
+        show.want(app.handle());
+        assert!(show.is_shown());
+
+        show.want_in_front(app.handle());
+        show.page_is_ready(app.handle());
+        assert!(show.is_shown());
+    }
+
+    #[test]
+    fn wanted_then_ready_shows_the_window_once() {
+        let app = mock_app();
+        let _window = main_window(&app);
+        let show = InitialShow::new();
+
+        show.want(app.handle());
+        assert!(!show.is_shown());
+        show.page_is_ready(app.handle());
+        assert!(show.is_shown());
+
+        show.page_is_ready(app.handle());
+        show.want_in_front(app.handle());
+        assert!(show.is_shown());
+    }
+
+    #[test]
+    fn bringing_the_window_forward_before_it_is_shown_wants_it() {
+        let app = mock_app();
+        let _window = main_window(&app);
+        let show = InitialShow::new();
+
+        bring_to_front(app.handle(), &show);
+        assert!(!show.is_shown());
+        show.page_is_ready(app.handle());
         assert!(show.is_shown());
     }
 

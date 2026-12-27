@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AskKind, CheckOutcome, ThreadDetail } from "@/api/types";
-import { ASK_ICONS } from "./asks";
+import { ASK_ICONS } from "./askIcons";
 import { DAY, formatExactTime, HOUR } from "./format";
 import { GUIDE_STANDING_ORDER, GUIDE_STATE_ORDER } from "./guide";
 import { sampleStandingRow } from "./guideSample";

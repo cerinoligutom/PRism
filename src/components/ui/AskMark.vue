@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AskKind } from "@/api/types";
 import AskIcon from "@/components/ui/AskIcon.vue";
-import { ASK_ICONS, ASK_TONE } from "@/lib/asks";
+import { ASK_ICONS, ASK_TONE } from "@/lib/askIcons";
 
 const props = withDefaults(
   defineProps<{

@@ -6,6 +6,7 @@ import type {
   Account,
   ActivityItem,
   AppInfo,
+  AtLogin,
   HistoryStatus,
   Inbox,
   OpenPullRequest,
@@ -69,6 +70,10 @@ export function createTauriBackend(): Backend {
       invoke<WorkStats>("get_work_stats", { accountId, span }),
     loadHistory: (since) => invoke<void>("load_history", { since }),
     getHistoryStatus: () => invoke<HistoryStatus[]>("get_history_status"),
+
+    getAtLogin: () => invoke<AtLogin>("get_at_login"),
+    setAtLogin: (on) => invoke<AtLogin>("set_at_login", { on }),
+    openLoginSettings: () => invoke<void>("open_login_settings"),
 
     getAppInfo: () => invoke<AppInfo>("get_app_info"),
     checkForUpdate: () => invoke<Update | null>("check_for_update"),

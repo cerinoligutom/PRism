@@ -39,6 +39,7 @@ Each one also says what GitHub leaves out:
 - **The conversation.** The threads that wait for you, in full and with the code they're about, next to the list.
 - **How it's going.** Its state, reviewers and checks, open and resolved threads, how long it waited for a review, and how fast answers come.
 - **How you're doing.** What you merged and reviewed in the last week, month, quarter or year, how long it took, and how that compares with the time before.
+- **In the background.** Closing the window doesn't quit PRism. It goes on looking for changes and sends notifications, and an icon in the menu bar shows how many pull requests have something new and lists them. PRism can also open when you log in.
 
 Point at an icon to see what it means. The guide in the app explains every icon, label and colour.
 

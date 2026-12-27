@@ -43,6 +43,8 @@ function settings(views: Settings["views"]): Settings {
     archive_after_days: 30,
     sync_seconds: 60,
     check_for_updates: false,
+    tray_icon: true,
+    told_it_keeps_running: false,
     last_seen_version: null,
   };
 }

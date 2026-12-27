@@ -9,7 +9,7 @@ use crate::model::{
     Account, AccountId, Bodies, Fetched, Found, HistoryStatus, Person, PullRequest, PullRequestKey,
     Settings, SyncStatus, Timestamp,
 };
-use crate::outlet::{Notice, Outlet};
+use crate::outlet::{Notice, Outlet, Shortlist};
 use crate::store::{NewAccount, Store};
 use crate::sync::GitHub;
 
@@ -20,6 +20,7 @@ mod plan;
 mod problems;
 mod round;
 mod round_failures;
+mod signed_out;
 mod tasks;
 
 pub(crate) use fake::{Call, Fake, Fault, Step};
@@ -42,7 +43,7 @@ pub(crate) struct RecordingOutlet {
 }
 
 impl Outlet for RecordingOutlet {
-    fn inbox_changed(&self, revision: i64, new_count: i64) {
+    fn inbox_changed(&self, revision: i64, new_count: i64, _shortlist: Option<&Shortlist>) {
         self.events.lock().unwrap().push(Event::InboxChanged {
             revision,
             new_count,

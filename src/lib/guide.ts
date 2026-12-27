@@ -1,4 +1,5 @@
 import type { AskKind, CheckState, ReviewerProgress } from "@/api/types";
+import type { OsName } from "./platform";
 import type { PaneStatId } from "./pullRequestStats";
 import type { StateKind, StandingKind } from "./signals";
 import type { Tone } from "./tones";
@@ -103,7 +104,8 @@ export const GUIDE_SECTIONS: readonly GuideSection[] = [
     id: "new-seen",
     jump: "New and seen",
     heading: "New and seen",
-    intro: "The dot, the number on the app icon and the notifications always go together.",
+    intro:
+      "The dot, the numbers on PRism's icons and the notifications always go together.",
   },
   {
     id: "signals",
@@ -334,28 +336,54 @@ export const GUIDE_WAITING_BOX = {
 } as const;
 
 export interface GuideNewSeenLine {
-  readonly id: "new" | "number" | "seen";
+  readonly id: "new" | "number" | "icon" | "seen";
   readonly short: string;
   readonly text: string;
 }
 
-export const GUIDE_NEW_SEEN: readonly GuideNewSeenLine[] = [
-  {
-    id: "new",
-    short: "New",
-    text: "**The dot** and a bold title are there while something is new.",
-  },
-  {
-    id: "number",
-    short: "Inbox",
-    text: "**The number** beside Inbox and on the app icon is how many pull requests have a dot.",
-  },
-  {
-    id: "seen",
-    short: "Seen",
-    text: "**Seen**: opening a pull request is enough. A conversation has to be on screen for a moment. It stays in the list until it's answered or done.",
-  },
-];
+export function guideNewSeen(os: OsName): readonly GuideNewSeenLine[] {
+  return [
+    {
+      id: "new",
+      short: "New",
+      text: "**The dot** and a bold title are there while something is new.",
+    },
+    {
+      id: "number",
+      short: "Inbox",
+      text: "**The number** beside Inbox and on the app icon is how many pull requests have a dot.",
+    },
+    iconLine(os),
+    {
+      id: "seen",
+      short: "Seen",
+      text: "**Seen**: opening a pull request is enough. A conversation has to be on screen for a moment. It stays in the list until it's answered or done.",
+    },
+  ];
+}
+
+function iconLine(os: OsName): GuideNewSeenLine {
+  switch (os) {
+    case "macos":
+      return {
+        id: "icon",
+        short: "Icon",
+        text: "**The icon** in the menu bar shows the same number. A click lists these pull requests, and the ones that wait for you.",
+      };
+    case "windows":
+      return {
+        id: "icon",
+        short: "Icon",
+        text: "**The icon** next to the clock shows the same number. A right click lists these pull requests, and the ones that wait for you.",
+      };
+    case "linux":
+      return {
+        id: "icon",
+        short: "Icon",
+        text: "**The icon** in the top bar or panel shows the same number. A right click lists these pull requests, and the ones that wait for you.",
+      };
+  }
+}
 
 export const GUIDE_NEW_SEEN_FOOT = {
   text: "What gets a dot is up to you:",

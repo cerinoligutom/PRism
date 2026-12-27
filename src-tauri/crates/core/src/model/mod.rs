@@ -24,7 +24,7 @@ pub use account::{
     Account, AccountError, AccountId, Repository, SignInPrompt, SignInTarget, Viewer,
 };
 pub use activity::{ActivityItem, ActivityState};
-pub use app::{AppInfo, CommandError, OpenPullRequest, Update};
+pub use app::{AppInfo, AtLogin, CommandError, OpenPullRequest, Update};
 pub use detail::{
     CommentDetail, PullRequestDetail, Stats, StreamEntry, StreamKind, ThreadDetail, ThreadState,
 };

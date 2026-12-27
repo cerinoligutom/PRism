@@ -2,7 +2,7 @@
 import type { AskKind } from "@/api/types";
 import AskMark from "@/components/ui/AskMark.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
-import { ASK_TONE } from "@/lib/asks";
+import { ASK_TONE } from "@/lib/askIcons";
 import { askTip } from "@/lib/tips";
 
 const props = withDefaults(
