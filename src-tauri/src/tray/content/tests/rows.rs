@@ -4,21 +4,6 @@ use prism_core::outlet::ShortlistItem;
 use super::super::*;
 use super::support::*;
 
-fn pull(number: i64, is_new: bool) -> ShortlistItem {
-    ShortlistItem {
-        title: format!("Pull request {number}"),
-        reason: "ada replied in auth.rs:42".to_string(),
-        owner: "acme".to_string(),
-        repo: "web".to_string(),
-        number,
-        person: Some("ada".to_string()),
-        at: NOW - 3600,
-        is_new,
-        kind: AskKind::Reply,
-        opens: request(number),
-    }
-}
-
 fn custom_look(row_end: TrayRowEnd, full_rows: bool) -> TrayMenu {
     TrayMenu {
         layout: TrayLayout::Folded,
@@ -50,7 +35,7 @@ fn end_of(entry: &Entry) -> Option<String> {
 
 #[test]
 fn a_row_has_its_choice_picture_and_normalised_title() {
-    let mut item = pull(482, true);
+    let mut item = pr(482, true);
     item.title = "Fix  the\t\ntoken  refresh".to_string();
     item.reason = "ada  replied\tin auth.rs:42".to_string();
     item.kind = AskKind::Mention;
@@ -73,7 +58,7 @@ fn a_row_has_its_choice_picture_and_normalised_title() {
 
 #[test]
 fn full_rows_show_the_reason_and_place_instead() {
-    let mut item = pull(482, true);
+    let mut item = pr(482, true);
     item.title = "Fix  the token".to_string();
     item.reason = "ada  replied\tin auth.rs:42".to_string();
 
@@ -102,7 +87,7 @@ fn every_row_end_says_what_it_should() {
         (TrayRowEnd::Nothing, None),
     ];
     for (row_end, expected) in cases {
-        let entry = entry_for(custom_look(row_end, false), pull(482, true), NOW);
+        let entry = entry_for(custom_look(row_end, false), pr(482, true), NOW);
         assert_eq!(
             entry.detail,
             Detail::Short {
@@ -116,7 +101,7 @@ fn every_row_end_says_what_it_should() {
 
 #[test]
 fn a_person_end_is_nothing_when_nobody_asks() {
-    let mut item = pull(482, true);
+    let mut item = pr(482, true);
     item.person = None;
     let entry = entry_for(custom_look(TrayRowEnd::Person, false), item, NOW);
     assert_eq!(end_of(&entry), None);
@@ -124,18 +109,18 @@ fn a_person_end_is_nothing_when_nobody_asks() {
 
 #[test]
 fn a_long_repository_or_login_is_cut_at_twenty() {
-    let mut item = pull(123_456_789, true);
+    let mut item = pr(123_456_789, true);
     item.repo = "abcdefghijklmnopqrstuvwxyz".to_string();
     let entry = entry_for(custom_look(TrayRowEnd::Place, false), item, NOW);
     let cut = format!("{}… #123456789", &"abcdefghijklmnopqrstuvwxyz"[..19]);
     assert_eq!(end_of(&entry), Some(cut));
 
-    let mut item = pull(7, true);
+    let mut item = pr(7, true);
     item.repo = "abcdefghijklmnopqrst".to_string();
     let entry = entry_for(custom_look(TrayRowEnd::Place, false), item, NOW);
     assert_eq!(end_of(&entry), Some("abcdefghijklmnopqrst #7".to_string()));
 
-    let mut item = pull(7, true);
+    let mut item = pr(7, true);
     item.person = Some("user-with-a-very-long-login".to_string());
     let entry = entry_for(custom_look(TrayRowEnd::Person, false), item, NOW);
     assert_eq!(
@@ -143,7 +128,7 @@ fn a_long_repository_or_login_is_cut_at_twenty() {
         Some(format!("{}…", &"user-with-a-very-long-login"[..19]))
     );
 
-    let mut item = pull(7, true);
+    let mut item = pr(7, true);
     item.person = Some("abcdefghijklmnopqrst".to_string());
     let entry = entry_for(custom_look(TrayRowEnd::Person, false), item, NOW);
     assert_eq!(end_of(&entry), Some("abcdefghijklmnopqrst".to_string()));
@@ -163,13 +148,13 @@ fn ages_follow_the_short_time_table() {
         (2 * 365 * 86_400, "2y"),
     ];
     for (elapsed, expected) in cases {
-        let mut item = pull(1, true);
+        let mut item = pr(1, true);
         item.at = NOW - elapsed;
         let entry = entry_for(custom_look(TrayRowEnd::Age, false), item, NOW);
         assert_eq!(end_of(&entry).as_deref(), Some(expected), "{elapsed}");
     }
 
-    let mut item = pull(1, true);
+    let mut item = pr(1, true);
     item.at = NOW + 500;
     let entry = entry_for(custom_look(TrayRowEnd::Age, false), item, NOW);
     assert_eq!(end_of(&entry).as_deref(), Some("now"));
@@ -186,7 +171,7 @@ fn ages_change_their_unit_at_the_boundaries() {
         (365 * 86_400, "1y"),
     ];
     for (elapsed, expected) in cases {
-        let mut item = pull(1, true);
+        let mut item = pr(1, true);
         item.at = NOW - elapsed;
         let entry = entry_for(custom_look(TrayRowEnd::Age, false), item, NOW);
         assert_eq!(end_of(&entry).as_deref(), Some(expected), "{elapsed}");

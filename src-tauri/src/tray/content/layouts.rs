@@ -1,186 +1,171 @@
 //! The middle of the menu, in the layout the person chose.
 
 use prism_core::model::{Timestamp, TrayLayout, TrayMenu};
-use prism_core::outlet::{Shortlist, ShortlistItem, ShortlistSection};
+use prism_core::outlet::{Shortlist, ShortlistItem};
 
 use super::rows::entry;
-use super::{MenuItem, Submenu, section_icon, section_name};
+use super::{Icon, MenuItem, Submenu, section_icon, section_name};
 use crate::tray::Choice;
 
+/// A longer submenu wouldn't fit on a small screen.
 const SUBMENU_LIMIT: usize = 30;
 
 pub(super) fn build(shortlist: &Shortlist, now: Timestamp) -> Vec<MenuItem> {
+    let layout = Layout {
+        look: shortlist.look,
+        now,
+    };
     match shortlist.look.layout {
-        TrayLayout::Folded => folded(shortlist, now),
-        TrayLayout::Sections => sections(shortlist, now),
-        TrayLayout::List => list(shortlist, now),
+        TrayLayout::Folded => layout.folded(shortlist),
+        TrayLayout::Sections => layout.sections(shortlist),
+        TrayLayout::List => layout.list(shortlist),
     }
 }
 
-fn folded(shortlist: &Shortlist, now: Timestamp) -> Vec<MenuItem> {
-    let look = shortlist.look;
-    let mut items = Vec::new();
-    if !shortlist.new.is_empty() {
-        items.push(MenuItem::Heading("New".to_string()));
-        let shown = limit(look).min(shortlist.new.len());
-        for item in &shortlist.new[..shown] {
-            items.push(entry(item, look, now, false));
-        }
-        if shortlist.new.len() > shown {
-            let rest: Vec<&ShortlistItem> = shortlist.new[shown..].iter().collect();
-            items.push(more(&rest, look, now, false));
-        }
-    }
-    let sections: Vec<&ShortlistSection> = shortlist
-        .sections
-        .iter()
-        .filter(|section| !section.items.is_empty())
-        .collect();
-    if !sections.is_empty() {
-        if !shortlist.new.is_empty() {
+/// Which rows get a dot. Where the heading says that all of them are new, a dot
+/// would only repeat it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Dots {
+    None,
+    OnNew,
+}
+
+struct Layout {
+    look: TrayMenu,
+    now: Timestamp,
+}
+
+impl Layout {
+    fn folded(&self, shortlist: &Shortlist) -> Vec<MenuItem> {
+        let new: Vec<&ShortlistItem> = shortlist.new.iter().collect();
+        let (shown, others) = self.cut(&new);
+        let mut items = self.group("New", shown, Dots::None);
+        items.extend(self.more(others, Dots::None));
+        if !items.is_empty() && !shortlist.sections.is_empty() {
             items.push(MenuItem::Separator);
         }
-        for section in sections {
-            items.push(section_menu(section, look, now));
-        }
+        items.extend(shortlist.sections.iter().map(|section| {
+            let rows: Vec<&ShortlistItem> = section.items.iter().collect();
+            self.submenu(
+                section_icon(section.section),
+                section_name(section.section).to_string(),
+                Some(rows.len()),
+                &rows,
+                Dots::OnNew,
+            )
+        }));
+        items
     }
-    items
-}
 
-fn sections(shortlist: &Shortlist, now: Timestamp) -> Vec<MenuItem> {
-    let look = shortlist.look;
-    let combined: Vec<&ShortlistItem> = shortlist.new.iter().chain(&shortlist.waiting).collect();
-    let shown_count = limit(look).min(combined.len());
-    let (shown, rest) = combined.split_at(shown_count);
-    let mut items = Vec::new();
-    let mut any_section = false;
-    for section in &shortlist.sections {
-        let matching: Vec<&ShortlistItem> = section
-            .items
+    fn sections(&self, shortlist: &Shortlist) -> Vec<MenuItem> {
+        let all: Vec<&ShortlistItem> = shortlist.new.iter().chain(&shortlist.waiting).collect();
+        let (shown, others) = self.cut(&all);
+        let mut items = Vec::new();
+        for section in &shortlist.sections {
+            let rows: Vec<&ShortlistItem> = section
+                .items
+                .iter()
+                .filter(|item| contains(shown, item))
+                .collect();
+            let count = section.items.len();
+            let heading = format!("{} · {count}", section_name(section.section));
+            items.extend(self.group(&heading, &rows, Dots::OnNew));
+        }
+        // What's new in a section that's hidden, or in none.
+        let elsewhere: Vec<&ShortlistItem> = shown
             .iter()
-            .filter(|item| shown.iter().any(|shown| same_pull_request(shown, item)))
-            .collect();
-        if matching.is_empty() {
-            continue;
-        }
-        any_section = true;
-        items.push(MenuItem::Heading(format!(
-            "{} · {}",
-            section_name(section.section),
-            section.items.len()
-        )));
-        for item in matching {
-            items.push(entry(item, look, now, item.is_new));
-        }
-    }
-    let unmatched_new: Vec<&ShortlistItem> = shown
-        .iter()
-        .copied()
-        .filter(|item| item.is_new)
-        .filter(|item| {
-            !shortlist.sections.iter().any(|section| {
-                section
-                    .items
+            .copied()
+            .filter(|item| {
+                !shortlist
+                    .sections
                     .iter()
-                    .any(|section_item| same_pull_request(section_item, item))
+                    .any(|section| section.items.iter().any(|other| is_same(other, item)))
             })
+            .collect();
+        let heading = if items.is_empty() { "New" } else { "Also new" };
+        items.extend(self.group(heading, &elsewhere, Dots::None));
+        items.extend(self.more(others, Dots::OnNew));
+        items
+    }
+
+    fn list(&self, shortlist: &Shortlist) -> Vec<MenuItem> {
+        let all: Vec<&ShortlistItem> = shortlist.new.iter().chain(&shortlist.waiting).collect();
+        let (shown, others) = self.cut(&all);
+        let (new, waiting) = shown.split_at(shown.len().min(shortlist.new.len()));
+        let mut items = self.group("New", new, Dots::None);
+        items.extend(self.group("Waiting for you", waiting, Dots::None));
+        items.extend(self.more(others, Dots::OnNew));
+        items
+    }
+
+    /// As many as the person wants to see at once, and the others.
+    fn cut<'a, 'b>(
+        &self,
+        all: &'a [&'b ShortlistItem],
+    ) -> (&'a [&'b ShortlistItem], &'a [&'b ShortlistItem]) {
+        let limit = usize::try_from(self.look.limit).unwrap_or_default();
+        all.split_at(limit.min(all.len()))
+    }
+
+    fn rows(&self, items: &[&ShortlistItem], dots: Dots) -> Vec<MenuItem> {
+        items
+            .iter()
+            .map(|item| {
+                entry(
+                    item,
+                    self.look,
+                    self.now,
+                    dots == Dots::OnNew && item.is_new,
+                )
+            })
+            .collect()
+    }
+
+    /// Nothing at all for a group without rows.
+    fn group(&self, heading: &str, items: &[&ShortlistItem], dots: Dots) -> Vec<MenuItem> {
+        if items.is_empty() {
+            return Vec::new();
+        }
+        let mut group = vec![MenuItem::Heading(heading.to_string())];
+        group.extend(self.rows(items, dots));
+        group
+    }
+
+    /// The row that opens the others.
+    fn more(&self, others: &[&ShortlistItem], dots: Dots) -> Option<MenuItem> {
+        let title = format!("{} more", others.len());
+        (!others.is_empty()).then(|| self.submenu(None, title, None, others, dots))
+    }
+
+    fn submenu(
+        &self,
+        icon: Option<Icon>,
+        title: String,
+        count: Option<usize>,
+        items: &[&ShortlistItem],
+        dots: Dots,
+    ) -> MenuItem {
+        let (shown, others) = items.split_at(items.len().min(SUBMENU_LIMIT));
+        let mut rows = self.rows(shown, dots);
+        if !others.is_empty() {
+            rows.push(MenuItem::Text {
+                text: format!("{} more in PRism", others.len()),
+                choice: Some(Choice::Open(None)),
+            });
+        }
+        MenuItem::Submenu(Submenu {
+            icon,
+            title,
+            count,
+            items: rows,
         })
-        .collect();
-    if !unmatched_new.is_empty() {
-        let heading = if any_section { "Also new" } else { "New" };
-        items.push(MenuItem::Heading(heading.to_string()));
-        for item in unmatched_new {
-            items.push(entry(item, look, now, false));
-        }
-    }
-    if !rest.is_empty() {
-        items.push(more(rest, look, now, true));
-    }
-    items
-}
-
-fn list(shortlist: &Shortlist, now: Timestamp) -> Vec<MenuItem> {
-    let look = shortlist.look;
-    let combined: Vec<(&ShortlistItem, bool)> = shortlist
-        .new
-        .iter()
-        .map(|item| (item, true))
-        .chain(shortlist.waiting.iter().map(|item| (item, false)))
-        .collect();
-    let shown_count = limit(look).min(combined.len());
-    let (shown, rest) = combined.split_at(shown_count);
-    let mut items = Vec::new();
-    let new_shown: Vec<&ShortlistItem> = shown
-        .iter()
-        .filter(|(_, is_new)| *is_new)
-        .map(|(item, _)| *item)
-        .collect();
-    let waiting_shown: Vec<&ShortlistItem> = shown
-        .iter()
-        .filter(|(_, is_new)| !*is_new)
-        .map(|(item, _)| *item)
-        .collect();
-    if !new_shown.is_empty() {
-        items.push(MenuItem::Heading("New".to_string()));
-        for item in new_shown {
-            items.push(entry(item, look, now, false));
-        }
-    }
-    if !waiting_shown.is_empty() {
-        items.push(MenuItem::Heading("Waiting for you".to_string()));
-        for item in waiting_shown {
-            items.push(entry(item, look, now, false));
-        }
-    }
-    if !rest.is_empty() {
-        let rest_items: Vec<&ShortlistItem> = rest.iter().map(|(item, _)| *item).collect();
-        items.push(more(&rest_items, look, now, true));
-    }
-    items
-}
-
-fn section_menu(section: &ShortlistSection, look: TrayMenu, now: Timestamp) -> MenuItem {
-    let mut items = Vec::new();
-    for item in section.items.iter().take(SUBMENU_LIMIT) {
-        items.push(entry(item, look, now, item.is_new));
-    }
-    push_overflow(&mut items, section.items.len());
-    MenuItem::Submenu(Submenu {
-        icon: section_icon(section.section),
-        title: section_name(section.section).to_string(),
-        count: Some(section.items.len()),
-        items,
-    })
-}
-
-fn more(items: &[&ShortlistItem], look: TrayMenu, now: Timestamp, dots: bool) -> MenuItem {
-    let mut submenu_items = Vec::new();
-    for item in items.iter().take(SUBMENU_LIMIT) {
-        submenu_items.push(entry(item, look, now, dots && item.is_new));
-    }
-    push_overflow(&mut submenu_items, items.len());
-    MenuItem::Submenu(Submenu {
-        icon: None,
-        title: format!("{} more", items.len()),
-        count: None,
-        items: submenu_items,
-    })
-}
-
-fn push_overflow(items: &mut Vec<MenuItem>, total: usize) {
-    if total > SUBMENU_LIMIT {
-        items.push(MenuItem::Text {
-            text: format!("{} more in PRism", total - SUBMENU_LIMIT),
-            choice: Some(Choice::Open(None)),
-        });
     }
 }
 
-fn same_pull_request(a: &ShortlistItem, b: &ShortlistItem) -> bool {
+fn is_same(a: &ShortlistItem, b: &ShortlistItem) -> bool {
     a.opens.pull_request == b.opens.pull_request
-        || (a.owner == b.owner && a.repo == b.repo && a.number == b.number)
 }
 
-fn limit(look: TrayMenu) -> usize {
-    usize::try_from(look.limit).unwrap_or(0)
+fn contains(items: &[&ShortlistItem], wanted: &ShortlistItem) -> bool {
+    items.iter().any(|item| is_same(item, wanted))
 }

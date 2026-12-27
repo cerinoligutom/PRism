@@ -86,18 +86,18 @@ What's off still shows in the inbox, without a dot. So does a review you haven't
 
 The icon in the menu bar, which is next to the clock on Windows and in the top bar or panel on Linux, shows how many pull requests have a dot. On macOS a click opens its menu. On Windows and Linux a click opens the window, and a right click the menu.
 
-The menu starts with the pull requests that have a dot, the newest first, 15 at most. The others are in a line below, such as "5 more". Then a line for each section that needs you, in the order of the inbox, without the hidden and the empty ones, with the same number as in the inbox. It opens and shows all pull requests of the section, with a dot on what's new. What the inbox folds away comes last there.
+The menu starts with the pull requests that have a dot, the newest first, 15 at most. The others open from a line below, such as "5 more". Then comes a line for each section that needs you, in the order of the inbox and with the same number, without the hidden and the empty ones. It opens the pull requests of the section, with a dot on what's new. What the inbox folds away comes last. A menu that opens this way has room for 30 pull requests, and its last line opens PRism for the rest.
 
-A pull request has one line: the icon that says what's wanted, its title, and its repository and number at the end. On macOS, pointing at it shows who wants what. Windows and Linux have no tooltips in menus and no dots, so the word "new" stands there. Choosing a pull request opens it at the place it's about. The menu also has **Sync now** and **Quit PRism**, and says why PRism can't look for changes when it can't.
+A pull request has one line: the icon that says what's wanted, its title, and its repository and number at the end. On macOS, pointing at it shows who wants what. The menus of Windows and Linux have no tooltips and no dots, so the word "new" stands behind the title instead of a dot. Choosing a pull request opens it at the place it's about. The menu also has **Sync now** and **Quit PRism**, and says why PRism can't look for changes when it can't.
 
 The menu is for a quick look, so it shows as many pull requests as it can in little room. The settings under **Settings -> Inbox and notifications**, in **In the background**, change it:
 
 | Setting | What it's for | Default |
 | --- | --- | --- |
 | Layout | Folded shows what's new on top and a line for each section that opens its pull requests. Sections shows the sections of the inbox, with what's new marked. List shows what's new first, then what waits for you | Folded |
-| Rows | One line shows the title and a few words at the end. Two lines shows who wants what in the second line. On Windows and Linux the choices are Short and Full, with who wants what, and where, at the end | One line on macOS, Short on Windows and Linux |
-| At the end of a row | While rows are one line, what stands at the end: Repository and number, Person, Age or Nothing. With full rows, it says who wants what instead | Repository and number |
-| Show at most | How many pull requests the menu shows at once. The others are in a line below, such as "5 more" | 15 pull requests |
+| Rows | One line has the title and a few words at the end. With two lines, the second one says who wants what, and where. On Windows and Linux, which have only one line, the choices are Short and Full | One line on macOS, Short on Windows and Linux |
+| At the end of a row | The few words of a row with one line: the repository and number, the person, the age or nothing | Repository and number |
+| Show at most | How many pull requests the menu shows at once. The others open from a line below, such as "5 more" | 15 pull requests |
 
 ## State, label and colours
 
