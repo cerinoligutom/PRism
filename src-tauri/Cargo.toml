@@ -138,7 +138,7 @@ crc32fast = "1.5"
 tempfile = "3"
 gtk = "0.19"
 gdkx11 = "0.19"
-ksni = { version = "0.3.9", default-features = false, features = ["async-io", "blocking"] }
+ksni = { version = "0.4", default-features = false, features = ["zruntime", "blocking"] }
 
 # What Tauri doesn't tell: whether a menu is open, and when the taskbar has a
 # button for the window. `windows-sys` has no notifications, so `windows` makes
