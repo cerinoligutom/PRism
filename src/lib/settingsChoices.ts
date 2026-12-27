@@ -77,23 +77,6 @@ export function resetSectionOrder(sections: readonly SectionSetting[]): SectionS
   }));
 }
 
-export function moveSection(
-  sections: readonly SectionSetting[],
-  section: Section,
-  direction: -1 | 1,
-): SectionSetting[] {
-  const index = sections.findIndex((setting) => setting.section === section);
-  const target = index + direction;
-  if (index < 0 || target < 0 || target >= sections.length) return sections.slice();
-  const next = sections.slice();
-  const moving = next[index];
-  const other = next[target];
-  if (moving === undefined || other === undefined) return sections.slice();
-  next[index] = other;
-  next[target] = moving;
-  return next;
-}
-
 export function setSectionVisible(
   sections: readonly SectionSetting[],
   section: Section,

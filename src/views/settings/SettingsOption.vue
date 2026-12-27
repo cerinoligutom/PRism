@@ -16,7 +16,9 @@ withDefaults(defineProps<Props>(), {
 
 <template>
   <div class="option" :class="{ 'option--short': short }">
-    <component :is="icon" v-if="icon" class="icon" aria-hidden="true" />
+    <slot name="start">
+      <component :is="icon" v-if="icon" class="icon" aria-hidden="true" />
+    </slot>
     <div class="option__main">
       <div class="option__name"><slot name="name">{{ name }}</slot></div>
       <div v-if="text || $slots.text" class="option__text">

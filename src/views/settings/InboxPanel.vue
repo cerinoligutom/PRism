@@ -14,7 +14,7 @@ import {
 } from "@lucide/vue";
 
 import type { Signals } from "@/api/types";
-import SectionControls from "@/components/shell/SectionControls.vue";
+import SectionGrip from "@/components/shell/SectionGrip.vue";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismSelect from "@/components/ui/PRismSelect.vue";
 import PRismSwitch from "@/components/ui/PRismSwitch.vue";
@@ -90,7 +90,8 @@ const {
   openSettings: openLoginSettings,
 } = useAtLogin();
 const sectionList = ref<HTMLElement | null>(null);
-const { sections, defaultOrder, announcement, move, setVisible, reset } = useSections(sectionList);
+const { sections, defaultOrder, announcement, rowAttrs, step, setVisible, reset } =
+  useSections(sectionList);
 const notificationsText = computed(() => notificationOptionText(currentOs));
 const atLoginText = computed(() =>
   atLoginOptionText(currentOs, atLoginState.value ?? "off", settings.settings.tray_icon),
@@ -211,8 +212,8 @@ function setRecentDays(value: string): void {
 
   <SettingsGroup title="Sections">
     <template #text>
-      The inbox shows them in this order. A pull request in a hidden section is still in the
-      lists on the left.
+      The inbox shows them in this order. Drag a section to move it. A pull request in a hidden
+      section is still in the lists on the left.
     </template>
     <template v-if="!defaultOrder" #side>
       <PRismButton variant="ghost" size="sm" @click="reset">
@@ -220,25 +221,34 @@ function setRecentDays(value: string): void {
       </PRismButton>
     </template>
     <SettingsOptions>
-      <div ref="sectionList">
-        <SettingsOption
+      <ul ref="sectionList" class="flex flex-col gap-px bg-border-faint">
+        <li
           v-for="(setting, index) in sections"
           :key="setting.section"
-          :name="sectionName(setting.section)"
-          :text="SECTION_INFO[setting.section].explanation"
+          v-bind="rowAttrs(index)"
+          class="bg-surface-panel"
         >
-          <template #control>
-            <SectionControls
-              :section="setting.section"
-              :index="index"
-              :total="sections.length"
-              :visible="setting.visible"
-              @move="move"
-              @visible="setVisible"
-            />
-          </template>
-        </SettingsOption>
-      </div>
+          <SettingsOption
+            :name="sectionName(setting.section)"
+            :text="SECTION_INFO[setting.section].explanation"
+          >
+            <template #start>
+              <SectionGrip
+                :section="setting.section"
+                class="-mx-1"
+                @step="(direction) => step(setting.section, direction)"
+              />
+            </template>
+            <template #control>
+              <PRismSwitch
+                :model-value="setting.visible"
+                :aria-label="`Show ${sectionName(setting.section)}`"
+                @update:model-value="(value) => setVisible(setting.section, value)"
+              />
+            </template>
+          </SettingsOption>
+        </li>
+      </ul>
     </SettingsOptions>
     <p class="sr-only" role="status" aria-live="polite">{{ announcement }}</p>
   </SettingsGroup>

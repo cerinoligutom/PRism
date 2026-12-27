@@ -51,11 +51,61 @@ function bodyButton(text: string): HTMLButtonElement {
   return found;
 }
 
-async function openPopover(showSections = true) {
+function popoverRows(): HTMLElement[] {
+  return Array.from(document.querySelectorAll<HTMLElement>(".view-popover__row"));
+}
+
+function layoutRows(): void {
+  for (const row of popoverRows()) {
+    const indexOf = (): number => popoverRows().indexOf(row);
+    Object.defineProperty(row, "offsetTop", {
+      configurable: true,
+      get: () => indexOf() * 53,
+    });
+    Object.defineProperty(row, "offsetHeight", { configurable: true, get: () => 52 });
+    row.getBoundingClientRect = () => {
+      const transform = /translateY\((-?[\d.]+)px\)/.exec(row.style.transform)?.[1];
+      const shift = transform === undefined ? 0 : Number(transform);
+      return new DOMRect(0, indexOf() * 53 + shift, 264, 52);
+    };
+  }
+}
+
+function pointer(type: string, init: PointerEventInit): PointerEvent {
+  return new PointerEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "mouse",
+    button: 0,
+    buttons: 1,
+    ...init,
+  });
+}
+
+async function drag(row: HTMLElement, fromY: number, toY: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  row.dispatchEvent(pointer("pointerdown", { clientY: fromY }));
+  window.dispatchEvent(pointer("pointermove", { clientY: toY }));
+  window.dispatchEvent(pointer("pointerup", { clientY: toY }));
+}
+
+function pressKey(element: Element, key: string): KeyboardEvent {
+  const event = new KeyboardEvent("keydown", {
+    key,
+    bubbles: true,
+    cancelable: true,
+  });
+  element.dispatchEvent(event);
+  return event;
+}
+
+async function openPopover(showSections = true, overrides: Partial<Settings> = {}) {
   const pinia = createPinia();
   setActivePinia(pinia);
   const settings = useSettingsStore();
-  settings.settings = defaultSettings();
+  settings.settings = { ...defaultSettings(), ...overrides };
   settings.loaded = true;
   const appearance = useAppearanceStore();
   appearance.density = "comfortable";
@@ -67,12 +117,16 @@ async function openPopover(showSections = true) {
   await wrapper.get('button[aria-label="View options"]').trigger("click");
   await nextTick();
   await settle();
+  await new Promise((resolve) => setTimeout(resolve, 1));
+  layoutRows();
   return { wrapper, settings, appearance };
 }
 
 describe("ViewOptionsPopover", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // The fixed clock makes Vue take a pointer event for a repeat of its listener.
+    vi.useRealTimers();
     document.body.innerHTML = "";
     backendMock.saveSettings.mockImplementation(async (settings) => settings);
   });
@@ -92,35 +146,41 @@ describe("ViewOptionsPopover", () => {
     wrapper.unmount();
   });
 
-  it("uses the same controls in the order name, up, down and switch", async () => {
+  it("puts the handle first in each row, then the name, then the switch", async () => {
     const { wrapper } = await openPopover();
-    const row = document.body.querySelector<HTMLElement>(".view-popover__row");
-    const name = row?.querySelector(".view-popover__name")?.textContent ?? "";
-    const controls = row?.querySelector(".section-controls");
-    const buttons = Array.from(controls?.querySelectorAll("button") ?? []);
-    expect(name.length).toBeGreaterThan(0);
-    expect(
-      buttons.map(
-        (button) => button.getAttribute("data-dir") ?? button.getAttribute("role"),
-      ),
-    ).toEqual(["up", "down", "switch"]);
-    expect(
-      row?.innerHTML.indexOf("view-popover__name") ?? -1,
-    ).toBeLessThan(row?.innerHTML.indexOf("section-controls") ?? -1);
+    const rows = popoverRows();
+    expect(rows).toHaveLength(8);
+    for (const row of rows) {
+      const parts = Array.from(row.querySelectorAll("button, .view-popover__name"));
+      expect(
+        parts.map((part) => {
+          if (part.classList.contains("view-popover__name")) return "name";
+          if (part.getAttribute("data-grip") !== null) return "grip";
+          if (part.getAttribute("role") === "switch") return "switch";
+          return "other";
+        }),
+      ).toEqual(["grip", "name", "switch"]);
+      expect(row.querySelectorAll("button")).toHaveLength(2);
+      const grip = row.querySelector<HTMLElement>("[data-grip]");
+      expect(grip?.getAttribute("aria-label")).toMatch(/^Move /);
+      expect(grip?.getAttribute("aria-keyshortcuts")).toBe("ArrowUp ArrowDown");
+    }
     wrapper.unmount();
   });
 
-  it("moves sections, saves the order and keeps the focus on the pressed arrow", async () => {
-    const { wrapper, settings } = await openPopover();
-    const moveUp = document.body.querySelector<HTMLButtonElement>(
-      'button[aria-label="Move Your drafts up"]',
-    );
-    expect(moveUp).not.toBeNull();
-    moveUp?.focus();
-    moveUp?.click();
+  it("drags sections, saves once and keeps the focus on the handle", async () => {
+    const { wrapper, settings } = await openPopover(true, {
+      sections: SECTION_ORDER.map((section) => ({
+        section,
+        visible: section !== "drafts",
+      })),
+    });
+    const row = popoverRows()[6];
+    if (row === undefined) throw new Error("missing row");
+    await drag(row, 100, 60);
     await nextTick();
     await settle();
-    expect(backendMock.saveSettings).toHaveBeenCalled();
+    expect(backendMock.saveSettings).toHaveBeenCalledOnce();
     expect(settings.settings.sections.map((item) => item.section)).toEqual([
       "needs_reply",
       "needs_review",
@@ -131,9 +191,54 @@ describe("ViewOptionsPopover", () => {
       "waiting",
       "merging",
     ]);
-    expect(document.activeElement?.getAttribute("data-section")).toBe("drafts");
-    expect(document.activeElement?.getAttribute("data-dir")).toBe("up");
+    expect(
+      settings.settings.sections.find((item) => item.section === "drafts")?.visible,
+    ).toBe(false);
+    expect(
+      settings.settings.sections
+        .filter((item) => item.section !== "drafts")
+        .every((item) => item.visible),
+    ).toBe(true);
+    expect(document.activeElement?.getAttribute("data-grip")).toBe("drafts");
     expect(document.body.textContent).toContain("Your drafts is now sixth of 8");
+    wrapper.unmount();
+  });
+
+  it("moves sections with the arrow keys on the handle and announces the position", async () => {
+    const { wrapper, settings } = await openPopover();
+    const handle = document.body.querySelector<HTMLButtonElement>(
+      'button[data-grip="drafts"]',
+    );
+    if (handle === null) throw new Error("missing handle");
+    handle.focus();
+    const event = pressKey(handle, "ArrowUp");
+    await nextTick();
+    await settle();
+    expect(event.defaultPrevented).toBe(true);
+    expect(backendMock.saveSettings).toHaveBeenCalledOnce();
+    expect(settings.settings.sections.map((item) => item.section)).toEqual([
+      "needs_reply",
+      "needs_review",
+      "needs_action",
+      "ready_to_merge",
+      "team_review",
+      "drafts",
+      "waiting",
+      "merging",
+    ]);
+    expect(settings.settings.sections.every((item) => item.visible)).toBe(true);
+    expect(document.activeElement?.getAttribute("data-grip")).toBe("drafts");
+    expect(document.body.textContent).toContain("Your drafts is now sixth of 8");
+    const first = document.body.querySelector<HTMLButtonElement>(
+      'button[data-grip="needs_reply"]',
+    );
+    if (first === null) throw new Error("missing first handle");
+    first.focus();
+    expect(pressKey(first, "ArrowUp").defaultPrevented).toBe(true);
+    await nextTick();
+    await settle();
+    expect(backendMock.saveSettings).toHaveBeenCalledOnce();
+    expect(document.activeElement?.getAttribute("data-grip")).toBe("needs_reply");
     wrapper.unmount();
   });
 

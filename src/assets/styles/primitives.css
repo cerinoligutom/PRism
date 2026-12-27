@@ -355,6 +355,25 @@ kbd {
 }
 .text-button:hover { color: var(--text); text-decoration: underline; }
 
+/* ------ Rows of a list that can be dragged into another order ------ */
+.sortable__row {
+  position: relative;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.sortable__row--aside { transition: transform 0.15s ease; }
+.sortable__row--held {
+  z-index: 1;
+  background: var(--bg-4);
+  box-shadow: var(--shadow-2);
+}
+.sortable__grip { cursor: grab; touch-action: none; }
+.sortable__grip:active { cursor: grabbing; }
+/* Over whatever is under the pointer, including a control with its own cursor. */
+.is-grabbing,
+.is-grabbing * { cursor: grabbing !important; }
+.is-grabbing .prism-tooltip__content { display: none; }
+
 /* ------ Contrast themes of Windows ------ */
 @media (forced-colors: active) {
   /* What says something with its shape or its fill. */
@@ -417,6 +436,7 @@ kbd {
 
   /* A reviewer without a picture loses the disc behind the initials. */
   .face .avatar { outline: 1px solid; outline-offset: -1px; }
+  .sortable__row--held { outline: 1px solid; outline-offset: -1px; }
 
   /* Text has a plate behind it there. It covers the edge of a label, and the ring
    * around the line above. */

@@ -468,7 +468,7 @@ export const GUIDE_SECTION_BOXES = {
   needsYou: { head: "They need you" },
   others: {
     head: "Nothing to do for you yet",
-    foot: "Their order, and which of them you see, is up to you: open the view options of the inbox.",
+    foot: "Their order, and which of them you see, is up to you. Open the view options of the inbox, drag a section to move it, and switch off what you don't need.",
   },
 } as const;
 

@@ -28,6 +28,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - An icon in the menu bar shows how many pull requests have something new, and its menu lists them. It's next to the clock on Windows, and in the top bar or panel on Linux. The settings can turn it off.
 - PRism can open when you log in, without its window. The switch is in **Settings -> Inbox and notifications**, under **In the background**.
 - A notification says when GitHub has signed an account out, because nobody may be looking at the window.
+- The sections of the inbox can be dragged into another order, and each of them can be switched off: in the view options of the inbox, and in the settings.
 
 ### Changed
 
