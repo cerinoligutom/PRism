@@ -120,6 +120,7 @@ Tested on the latest two major macOS versions. Test both Apple Silicon and Intel
 - [ ] Deny notifications, then trigger an event. The dot and the number still appear. **Settings -> Inbox and notifications** says where to allow them, and after allowing them there the next event shows one.
 - [ ] Allow notifications and trigger an event. The notification appears and choosing it opens the pull request at the right place.
 - [ ] Close the window with Cmd+W and trigger an event without switching to another app. A banner appears. Do the same with the window minimised. With the window open and focused, none appears.
+- [ ] Quit PRism, open it again, close its window with Cmd+W and trigger an event without switching to another app. This first notification shows a banner too.
 
 ### Number on the app icon
 

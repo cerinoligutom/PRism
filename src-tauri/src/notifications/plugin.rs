@@ -80,9 +80,15 @@ impl<R: Runtime> Notifier for Notifications<R> {
         if let Some(opens) = &notice.opens {
             builder = builder.extra(OPENS_KEY, opens);
         }
-        if let Err(err) = builder.show() {
-            tracing::warn!(%err, "couldn't show a notification");
-        }
+        let send = move || {
+            if let Err(err) = builder.show() {
+                tracing::warn!(%err, "couldn't show a notification");
+            }
+        };
+        #[cfg(target_os = "macos")]
+        super::banner::send_after_pause(send);
+        #[cfg(not(target_os = "macos"))]
+        send();
     }
 }
 
