@@ -71,6 +71,15 @@ function canStartFrom(event: PointerEvent): boolean {
   return control === null || control === handle;
 }
 
+/**
+ * WebKit would select the texts that the pointer passes outside the list, and scroll
+ * to them. A press on the handle can't do that, and has to give the handle the focus.
+ */
+function preventSelection(event: MouseEvent): void {
+  const target = event.target;
+  if (target instanceof Element && target.closest(GRIP_SELECTOR) === null) event.preventDefault();
+}
+
 /** Scrolls while the pointer is near an edge, but no further than the list goes. */
 function scrollAlong({ scroller, list, y }: DragState, milliseconds: number): void {
   if (scroller === null) return;
@@ -194,6 +203,7 @@ export function useReorder(options: ReorderOptions): {
     };
     controller = new AbortController();
     const listening = { capture: true, signal: controller.signal };
+    window.addEventListener("mousedown", preventSelection, listening);
     window.addEventListener("pointermove", onPointerMove, listening);
     window.addEventListener("pointerup", onPointerUp, listening);
     window.addEventListener("pointercancel", onPointerCancel, listening);

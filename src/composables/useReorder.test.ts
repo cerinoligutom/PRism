@@ -8,7 +8,7 @@ import { useReorder } from "./useReorder";
 const ROW_HEIGHT = 40;
 const GAP = 4;
 const LIST_HEIGHT = ROW_HEIGHT * 4 + GAP * 3;
-const POINTER_TYPES = ["pointermove", "pointerup", "pointercancel", "keydown"] as const;
+const LISTENED = ["mousedown", "pointermove", "pointerup", "pointercancel", "keydown"] as const;
 
 const wrappers: VueWrapper[] = [];
 
@@ -64,6 +64,14 @@ function pointer(type: string, init: PointerEventInit): PointerEvent {
 
 function down(target: Element, clientY = 100, init: PointerEventInit = {}): void {
   target.dispatchEvent(pointer("pointerdown", { clientY, ...init }));
+}
+
+/** What a mouse sends when its button goes down. */
+function press(target: Element): MouseEvent {
+  down(target);
+  const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+  target.dispatchEvent(event);
+  return event;
 }
 
 function moveTo(clientY: number, init: PointerEventInit = {}): void {
@@ -496,6 +504,22 @@ describe("useReorder", () => {
     );
   });
 
+  it("selects no text from a press on the row", async () => {
+    const { list } = await setup();
+    expect(press(at(rowsOf(list), 0)).defaultPrevented).toBe(true);
+  });
+
+  it.each([
+    ["the handle", "[data-grip]"],
+    ["another button", ".other"],
+    ["an input", ".field"],
+  ])("lets a press give the focus to %s", async (_name, selector) => {
+    const { list } = await setup();
+    const target = rowsOf(list)[0]?.querySelector(selector);
+    if (target === undefined || target === null) throw new Error("missing control");
+    expect(press(target).defaultPrevented).toBe(false);
+  });
+
   it("cleans up listeners and the grabbing class when the component goes away", async () => {
     const { wrapper, list } = await setup();
     const add = vi.spyOn(window, "addEventListener");
@@ -505,7 +529,7 @@ describe("useReorder", () => {
     await nextTick();
     expect(root().classList.contains("is-grabbing")).toBe(true);
     const added = add.mock.calls.filter((call) =>
-      POINTER_TYPES.includes(call[0] as (typeof POINTER_TYPES)[number]),
+      LISTENED.includes(call[0] as (typeof LISTENED)[number]),
     );
     const signals: AbortSignal[] = [];
     for (const call of added) {
@@ -517,7 +541,7 @@ describe("useReorder", () => {
       if (!(signal instanceof AbortSignal)) throw new Error("missing listener signal");
       signals.push(signal);
     }
-    expect(signals).toHaveLength(4);
+    expect(signals).toHaveLength(LISTENED.length);
     for (const signal of signals) expect(signal.aborted).toBe(false);
     wrapper.unmount();
     expect(root().classList.contains("is-grabbing")).toBe(false);

@@ -86,7 +86,7 @@ The first part is the same on every platform and needs one platform only. The se
 
 ### Settings
 
-- [ ] Under **Settings -> Inbox and notifications**, drag a section to another place, and hide one. The row stays under the pointer and the others make room. Escape puts it back. After a click on a handle, the up and down arrow keys move its section. Then choose **Back to the usual order**. The inbox follows the order, and hidden sections' pull requests still appear in the lists on the left. The view options of the inbox work the same.
+- [ ] Under **Settings -> Inbox and notifications**, drag a section to another place, and hide one. The row stays under the pointer and the others make room. Drag one by its name beyond both ends of the list: no text gets selected, and the page scrolls no further than the list. Escape puts it back. After a click on a handle, the up and down arrow keys move its section. Then choose **Back to the usual order**. The inbox follows the order, and hidden sections' pull requests still appear in the lists on the left. The view options of the inbox work the same.
 - [ ] Change **Fold away pull requests without an update** to a shorter period. Older pull requests fold away under their section with a count, and **Show** opens them.
 - [ ] Under **Settings -> Accounts**, look at an account whose sign-in GitHub rejected. The card and the banner say that GitHub doesn't accept it any more. **Sign in again** opens a dialog with a new code, and approving it resumes the sync.
 - [ ] Under **Settings -> Repositories**, search for a repository and switch it on. Every open pull request in it, up to 200, appears under **Tracked**; switch it off and its pull requests leave **Tracked** at once. Choose refresh and the list updates.
