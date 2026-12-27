@@ -70,6 +70,19 @@ impl<R: Runtime> Surface for Native<R> {
         let Some(handle) = handle else {
             return Err(MISSING_ICON.to_string());
         };
+        if is_desktop(&self.desktops, "GNOME") {
+            // On GNOME, the AppIndicator extension leaves a row that moved in its old
+            // place and stops the arrow keys working after a closed menu changes. A
+            // first update that clears the rows gives the next update new ids, unless
+            // the menu is open and only the words change, keeping its sections open.
+            handle
+                .update(|item| {
+                    if item.needs_new_ids(&next.items) {
+                        item.content.items.clear();
+                    }
+                })
+                .ok_or_else(|| MISSING_ICON.to_string())?;
+        }
         handle
             .update(|item| item.content = next.clone())
             .ok_or_else(|| MISSING_ICON.to_string())?;
@@ -100,6 +113,23 @@ fn is_desktop(desktops: &str, name: &str) -> bool {
     desktops.split(':').any(|desktop| desktop == name)
 }
 
+fn same_kinds(left: &[MenuItem], right: &[MenuItem]) -> bool {
+    left.len() == right.len()
+        && left
+            .iter()
+            .zip(right)
+            .all(|(left, right)| match (left, right) {
+                (MenuItem::Heading(_), MenuItem::Heading(_))
+                | (MenuItem::Separator, MenuItem::Separator)
+                | (MenuItem::Entry(_), MenuItem::Entry(_))
+                | (MenuItem::Text { .. }, MenuItem::Text { .. }) => true,
+                (MenuItem::Submenu(left), MenuItem::Submenu(right)) => {
+                    same_kinds(&left.items, &right.items)
+                }
+                _ => false,
+            })
+}
+
 fn rows_for_height(height: f64) -> usize {
     // The cast rounds down, and makes 0 of a negative number.
     ((height - BAR_AND_EDGES) / ROW - OPEN_SECTION_ROWS) as usize
@@ -128,6 +158,7 @@ struct Item {
     registered: Arc<Mutex<Option<Instant>>>,
     kde: bool,
     hidden_row: bool,
+    menu_open: bool,
 }
 
 type Activate = Box<dyn Fn(&mut Item, Option<String>) + Send>;
@@ -145,7 +176,12 @@ impl Item {
             registered,
             kde,
             hidden_row: false,
+            menu_open: false,
         }
+    }
+
+    fn needs_new_ids(&self, next: &[MenuItem]) -> bool {
+        self.content.items != next && !(self.menu_open && same_kinds(&self.content.items, next))
     }
 
     fn menu_item(&self, item: &MenuItem) -> ksni::MenuItem<Self> {
@@ -249,6 +285,14 @@ impl ksni::Tray for Item {
         if self.kde {
             self.hidden_row = !self.hidden_row;
         }
+    }
+
+    fn menu_open(&mut self) {
+        self.menu_open = true;
+    }
+
+    fn menu_close(&mut self) {
+        self.menu_open = false;
     }
 
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
@@ -507,6 +551,99 @@ mod tests {
         assert_eq!(submenus(&item), before);
         item.menu_about_to_show();
         assert_eq!(submenus(&item), before);
+    }
+
+    #[test]
+    fn gnome_rows_need_new_ids_unless_the_open_menu_keeps_the_same_kinds() {
+        fn text(label: &str) -> MenuItem {
+            MenuItem::Text {
+                text: label.to_string(),
+                choice: None,
+            }
+        }
+        fn submenu(title: &str, items: Vec<MenuItem>) -> MenuItem {
+            MenuItem::Submenu(ContentSubmenu {
+                icon: None,
+                title: title.to_string(),
+                count: None,
+                items,
+            })
+        }
+        let rows = || vec![text("one"), text("two")];
+        let cases = [
+            ("same rows, closed", rows(), rows(), false, false),
+            ("same rows, open", rows(), rows(), true, false),
+            (
+                "other words, closed",
+                rows(),
+                vec![text("one"), text("three")],
+                false,
+                true,
+            ),
+            (
+                "other words, open",
+                rows(),
+                vec![text("one"), text("three")],
+                true,
+                false,
+            ),
+            (
+                "row more at the top, closed",
+                rows(),
+                vec![text("new"), text("one"), text("two")],
+                false,
+                true,
+            ),
+            (
+                "row more at the top, open",
+                rows(),
+                vec![text("new"), text("one"), text("two")],
+                true,
+                true,
+            ),
+            (
+                "row less in a submenu only, closed",
+                vec![text("top"), submenu("section", rows())],
+                vec![text("top"), submenu("section", vec![text("one")])],
+                false,
+                true,
+            ),
+            (
+                "row less in a submenu only, open",
+                vec![text("top"), submenu("section", rows())],
+                vec![text("top"), submenu("section", vec![text("one")])],
+                true,
+                true,
+            ),
+            (
+                "other kinds in other places, closed",
+                rows(),
+                vec![MenuItem::Separator, MenuItem::Separator],
+                false,
+                true,
+            ),
+            (
+                "other kinds in other places, open",
+                rows(),
+                vec![MenuItem::Separator, MenuItem::Separator],
+                true,
+                true,
+            ),
+        ];
+        for (name, shown, next, open, expected) in cases {
+            let content = Content {
+                number: 0,
+                tooltip: String::new(),
+                accessibility: String::new(),
+                items: shown,
+            };
+            let mut item = item_with(content, false);
+            item.menu_open();
+            if !open {
+                item.menu_close();
+            }
+            assert_eq!(item.needs_new_ids(&next), expected, "{name}");
+        }
     }
 
     #[test]
