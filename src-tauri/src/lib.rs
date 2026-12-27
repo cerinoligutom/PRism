@@ -226,6 +226,8 @@ fn watch_window(main: &tauri::WebviewWindow, desktop: &Arc<desktop::Desktop<taur
     desktop.watch_full_screen_exit(main);
     #[cfg(target_os = "windows")]
     badge::keep_on_taskbar(main);
+    #[cfg(target_os = "linux")]
+    window::keep_maximised(main);
 }
 
 fn open_prism(
