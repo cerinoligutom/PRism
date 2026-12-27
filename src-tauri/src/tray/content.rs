@@ -151,7 +151,6 @@ pub fn build_with_room(
         return build(shortlist, statuses, system, now);
     };
     let mut list = shortlist.clone();
-    list.look.limit = list.look.limit.max(1);
     let mut content = build(&list, statuses, system, now);
     while content.items.len() > room && list.look.limit > 1 {
         list.look.limit -= 1;

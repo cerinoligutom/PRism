@@ -17,11 +17,10 @@ use super::{Choice, ChoiceHandler, Surface, TRAY_ID, numbered};
 const FIRST_MENU_STAYS: Duration = Duration::from_secs(3);
 const MISSING_ICON: &str = "the icon in the menu bar isn't there";
 
-/// GNOME's menu does not scroll and opens a section inside itself, below its
-/// row. A row there is 39 pixels high, with a pixel between rows, 60 pixels are
-/// for the bar and the edges, and three rows stay free for an opened section.
-const ROW_HEIGHT: f64 = 39.0;
-const ROW_STEP: f64 = ROW_HEIGHT + 1.0;
+/// GNOME's menu doesn't scroll, and it opens a section inside itself, below its
+/// row. A row takes 40 pixels there, and the bar and the edges take 60. Three
+/// rows stay free for an opened section, which does scroll.
+const ROW: f64 = 40.0;
 const BAR_AND_EDGES: f64 = 60.0;
 const OPEN_SECTION_ROWS: f64 = 3.0;
 
@@ -99,8 +98,8 @@ fn is_gnome(desktops: &str) -> bool {
 }
 
 fn rows_for_height(height: f64) -> usize {
-    let rows = ((height - BAR_AND_EDGES) / ROW_STEP - OPEN_SECTION_ROWS).floor();
-    if rows <= 0.0 { 0 } else { rows as usize }
+    // The cast rounds down, and makes 0 of a negative number.
+    ((height - BAR_AND_EDGES) / ROW - OPEN_SECTION_ROWS) as usize
 }
 
 fn logical_height(monitor: &tauri::Monitor) -> f64 {
