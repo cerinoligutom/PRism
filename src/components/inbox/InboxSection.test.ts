@@ -160,7 +160,7 @@ describe("InboxSection", () => {
       group: group([row("fresh", 1), row("old", 40)]),
     });
     expect(wrapper.get(".group-head__count").text()).toBe("2");
-    await wrapper.get('[data-open-all="github"]').trigger("click");
+    await wrapper.get("[data-open-all]").trigger("click");
     await settle();
     expect(backendMock.openUrl.mock.calls.map((call) => call[0])).toEqual([
       "https://github.com/acme/web/pull/1",
@@ -168,7 +168,7 @@ describe("InboxSection", () => {
 
     backendMock.openUrl.mockClear();
     await wrapper.get(".inbox-section__older button").trigger("click");
-    await wrapper.get('[data-open-all="github"]').trigger("click");
+    await wrapper.get("[data-open-all]").trigger("click");
     await settle();
     expect(backendMock.openUrl.mock.calls.map((call) => call[0])).toEqual([
       "https://github.com/acme/web/pull/1",
@@ -182,10 +182,10 @@ describe("InboxSection", () => {
       folded: true,
     });
     expect(wrapper.find("ul.list-rows").exists()).toBe(false);
-    await wrapper.get('[data-open-all="unravel"]').trigger("click");
+    await wrapper.get("[data-open-all]").trigger("click");
     await settle();
     expect(backendMock.openUrl).toHaveBeenCalledWith(
-      "https://www.unravel.sh/acme/web/pull/1",
+      "https://github.com/acme/web/pull/1",
     );
   });
 

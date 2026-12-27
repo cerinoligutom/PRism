@@ -36,12 +36,3 @@ export function parsePullRequestUrl(href: string): PullRequestLink | null {
   if (!Number.isSafeInteger(number) || number <= 0) return null;
   return { owner, repo, number };
 }
-
-/** The same pull request on Unravel, whose addresses have the shape of GitHub's. */
-export function unravelUrl(pullRequest: {
-  readonly owner: string;
-  readonly repo: string;
-  readonly number: number;
-}): string {
-  return `https://www.unravel.sh/${pullRequest.owner}/${pullRequest.repo}/pull/${pullRequest.number}`;
-}

@@ -39,7 +39,7 @@ The order of the sections on the page is up to you, and so is which ones are sho
 
 Each section starts with the pull request that asked something of you last, and that time is on the row. Labels, bots and pushes change nothing about it. Where nothing is asked of you, such as in "Your drafts", the one updated last comes first.
 
-The two buttons on the right of a section's head open all of its pull requests, on Unravel or on GitHub. PRism asks first when that's more than 15 tabs.
+**Open all** at the right of a section opens its pull requests on GitHub, each in a tab of its own. PRism asks first when that's more than 15.
 
 ## Conversations
 
@@ -156,11 +156,12 @@ You can archive an open pull request yourself. It stays there until you take it 
 | `j` and `k`, or the arrows | Move through the list |
 | `Enter` and `Esc` | Open and close the pull request next to the list |
 | `o` | Open it on GitHub |
-| `u` | Open it on Unravel |
-| `Shift+O` and `Shift+U` | Open all pull requests of its group, on GitHub or on Unravel |
+| `Shift+O` | Open all pull requests of its group on GitHub |
 | `d` | Mark a conversation as done: the one with the focus, otherwise the first |
 | `e` | Archive it |
 | Cmd+Z, on Windows and Linux Ctrl+Z | Take back the last `d` or `e`, as long as its message is on screen |
 | `/` | Search or filter. `Enter` goes to the first result. |
 
 `?` lists all of them.
+
+With the mouse, a click opens a pull request next to the list. With Cmd held down, on Windows and Linux Ctrl, it opens on GitHub. So does a middle click.

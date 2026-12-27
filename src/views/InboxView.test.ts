@@ -385,10 +385,11 @@ describe("InboxView", () => {
     expect(backendMock.openUrl).toHaveBeenCalledTimes(2);
 
     await wrapper.get("article.row").trigger("mouseenter");
-    const unravel = wrapper.get('button[aria-label="Open on Unravel"]');
-    await unravel.trigger("click");
+    const openOnGitHub = wrapper.get('button[aria-label="Open on GitHub"]');
+    await openOnGitHub.trigger("click");
+    expect(backendMock.openUrl).toHaveBeenCalledTimes(3);
     expect(backendMock.openUrl).toHaveBeenLastCalledWith(
-      "https://www.unravel.sh/acme/web/pull/1",
+      "https://github.com/acme/web/pull/1",
     );
     const archive = wrapper.get('button[aria-label="Archive"]');
     await archive.trigger("click");

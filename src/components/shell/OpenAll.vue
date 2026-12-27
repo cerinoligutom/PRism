@@ -1,43 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, type Component } from "vue";
+import { computed, ref } from "vue";
+import { ExternalLink } from "@lucide/vue";
 
 import type { Row } from "@/api/types";
-import GitHubIcon from "@/components/ui/GitHubIcon.vue";
+import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismConfirmDialog from "@/components/ui/PRismConfirmDialog.vue";
-import PRismIconButton from "@/components/ui/PRismIconButton.vue";
-import UnravelIcon from "@/components/ui/UnravelIcon.vue";
+import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { useOpenLink } from "@/composables/useOpenLink";
-import { unravelUrl } from "@/lib/links";
-
-interface OpenTarget {
-  readonly id: "unravel" | "github";
-  readonly name: string;
-  readonly icon: Component;
-  readonly address: (row: Row) => string;
-}
-
-const TARGETS: readonly OpenTarget[] = [
-  {
-    id: "unravel",
-    name: "Unravel",
-    icon: UnravelIcon,
-    address: (row) => unravelUrl(row),
-  },
-  {
-    id: "github",
-    name: "GitHub",
-    icon: GitHubIcon,
-    address: (row) => row.url,
-  },
-];
 
 const MAX_UNASKED_ADDRESSES = 15;
-
-interface TargetOption {
-  readonly target: OpenTarget;
-  readonly addresses: readonly string[];
-  readonly label: string;
-}
 
 const props = defineProps<{
   rows: readonly Row[];
@@ -49,34 +20,23 @@ const asking = ref(false);
 /** What the question is about. It stays after the answer, so the title doesn't change while the dialog fades. */
 const asked = ref<readonly string[]>([]);
 
-function uniqueAddresses(target: OpenTarget): string[] {
-  const seen = new Set<string>();
-  const addresses: string[] = [];
-  for (const row of props.rows) {
-    const address = target.address(row);
-    if (seen.has(address)) continue;
-    seen.add(address);
-    addresses.push(address);
-  }
-  return addresses;
-}
+/** Two accounts can have the same pull request. */
+const addresses = computed<readonly string[]>(() => [
+  ...new Set(props.rows.map((row) => row.url)),
+]);
 
-function labelFor(name: string, count: number): string {
-  return count === 1 ? `Open on ${name}` : `Open all ${count} on ${name}`;
-}
-
-const options = computed<TargetOption[]>(() =>
-  TARGETS.map((target) => {
-    const addresses = uniqueAddresses(target);
-    return { target, addresses, label: labelFor(target.name, addresses.length) };
-  }),
+const label = computed(() =>
+  addresses.value.length === 1
+    ? "Open on GitHub"
+    : `Open all ${addresses.value.length} on GitHub`,
 );
+const words = computed(() => (addresses.value.length === 1 ? "Open" : "Open all"));
 
-async function openAddresses(addresses: readonly string[]): Promise<void> {
+async function openAddresses(toOpen: readonly string[]): Promise<void> {
   if (opening.value) return;
   opening.value = true;
   try {
-    for (const address of addresses) {
+    for (const address of toOpen) {
       if (!(await openLink(address))) return;
     }
   } finally {
@@ -84,14 +44,14 @@ async function openAddresses(addresses: readonly string[]): Promise<void> {
   }
 }
 
-function onClick(option: TargetOption): void {
+function onClick(): void {
   if (opening.value || asking.value) return;
-  if (option.addresses.length > MAX_UNASKED_ADDRESSES) {
-    asked.value = option.addresses;
+  if (addresses.value.length > MAX_UNASKED_ADDRESSES) {
+    asked.value = addresses.value;
     asking.value = true;
     return;
   }
-  void openAddresses(option.addresses);
+  void openAddresses(addresses.value);
 }
 
 function onConfirm(): void {
@@ -101,19 +61,18 @@ function onConfirm(): void {
 </script>
 
 <template>
-  <div v-if="props.rows.length > 0" class="open-all">
-    <PRismIconButton
-      v-for="option in options"
-      :key="option.target.id"
-      :label="option.label"
+  <PRismTooltip v-if="props.rows.length > 0" :text="label" :as-child="true">
+    <PRismButton
+      variant="ghost"
       size="sm"
-      quiet
-      :data-open-all="option.target.id"
-      @click="onClick(option)"
+      :aria-label="label"
+      data-open-all
+      @click="onClick"
     >
-      <component :is="option.target.icon" class="icon icon--sm icon--filled" />
-    </PRismIconButton>
-  </div>
+      <span class="open-all__word">{{ words }}</span>
+      <ExternalLink class="icon icon--xs" aria-hidden="true" />
+    </PRismButton>
+  </PRismTooltip>
   <PRismConfirmDialog
     v-if="asked.length > 0"
     v-model:open="asking"
@@ -126,9 +85,10 @@ function onConfirm(): void {
 </template>
 
 <style scoped>
-.open-all {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
+/* Below this the longest name of a section would be cut. */
+@container list (width < 430px) {
+  .open-all__word {
+    display: none;
+  }
 }
 </style>

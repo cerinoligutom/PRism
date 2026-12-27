@@ -9,7 +9,6 @@ import PRismStanding from "@/components/ui/PRismStanding.vue";
 import PRismState from "@/components/ui/PRismState.vue";
 import PRismTooltip from "@/components/ui/PRismTooltip.vue";
 import { formatExactTime } from "@/lib/format";
-import { unravelUrl } from "@/lib/links";
 import { DELETED_ACCOUNT } from "@/lib/names";
 import type { StateKind } from "@/lib/signals";
 import { makeTestAsk, makeTestPerson, makeTestRow, makeTestWaiting } from "@/lib/testFixtures";
@@ -135,7 +134,6 @@ describe("InboxRow", () => {
     const article = wrapper.get("article");
     expect(article.attributes("data-row-key")).toBe("1:PR_1");
     expect(article.attributes("data-row-url")).toBe("https://github.com/acme/web/pull/482");
-    expect(article.attributes("data-row-unravel")).toBeUndefined();
     expect(article.attributes("data-row-done-ask")).toBeUndefined();
   });
 
@@ -396,7 +394,6 @@ describe("InboxRow", () => {
     const buttons = wrapper.findAll(".row__action");
     expect(buttons.map((button) => button.attributes("aria-label"))).toEqual([
       "Archive",
-      "Open on Unravel",
       "Open on GitHub",
     ]);
     expect(wrapper.get("article").classes()).toContain("row--active");
@@ -411,10 +408,8 @@ describe("InboxRow", () => {
     expect(wrapper.findComponent(PRismAge).props("active")).toBe(true);
     expect(wrapper.get(".row__state").attributes("aria-label")).toBe("Open");
 
-    await wrapper.get('button[aria-label="Open on Unravel"]').trigger("click");
-    expect(wrapper.emitted("open-url")?.[0]).toEqual([unravelUrl(sampleRow())]);
     await wrapper.get('button[aria-label="Open on GitHub"]').trigger("click");
-    expect(wrapper.emitted("open-url")?.[1]).toEqual([
+    expect(wrapper.emitted("open-url")?.[0]).toEqual([
       "https://github.com/acme/web/pull/482",
     ]);
     await wrapper.get('button[aria-label="Archive"]').trigger("click");

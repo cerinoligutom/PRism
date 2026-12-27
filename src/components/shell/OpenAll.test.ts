@@ -4,12 +4,13 @@ import { createPinia, setActivePinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Row } from "@/api/types";
+import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismConfirmDialog from "@/components/ui/PRismConfirmDialog.vue";
-import PRismIconButton from "@/components/ui/PRismIconButton.vue";
 import { makeTestRow } from "@/lib/testFixtures";
 import { useToastStore } from "@/stores/toast";
 
 import { backendMock } from "@/testing/backendMock";
+import { tooltipOf } from "@/testing/tooltips";
 
 vi.mock("@/api", async () => {
   const { backendMock } = await import("@/testing/backendMock");
@@ -67,7 +68,7 @@ function dialogButton(text: string): HTMLButtonElement {
 }
 
 async function openQuestion(wrapper: VueWrapper): Promise<void> {
-  await wrapper.get('[data-open-all="github"]').trigger("click");
+  await wrapper.get("[data-open-all]").trigger("click");
   await nextTick();
   await settle();
 }
@@ -86,34 +87,33 @@ describe("OpenAll", () => {
     document.body.innerHTML = "";
   });
 
-  it("renders Unravel then GitHub with the count in the label and tooltip", () => {
+  it("renders one button with its words, arrow, label and tooltip", () => {
     const four = mountOpenAll(rowsOf(4));
-    expect(
-      four.wrapper.findAll("[data-open-all]").map((button) => button.attributes("data-open-all")),
-    ).toEqual(["unravel", "github"]);
-    expect(four.wrapper.get('[data-open-all="unravel"]').attributes("aria-label")).toBe(
-      "Open all 4 on Unravel",
-    );
-    expect(four.wrapper.get('[data-open-all="github"]').attributes("aria-label")).toBe(
-      "Open all 4 on GitHub",
-    );
-    expect(
-      four.wrapper.findAllComponents(PRismIconButton).map((button) => button.props("label")),
-    ).toEqual(["Open all 4 on Unravel", "Open all 4 on GitHub"]);
-    expect(
-      four.wrapper.findAllComponents(PRismIconButton).every((button) => button.props("size") === "sm"),
-    ).toBe(true);
+    expect(four.wrapper.findAll("[data-open-all]")).toHaveLength(1);
+    expect(four.wrapper.findAll("button")).toHaveLength(1);
+    const fourButton = four.wrapper.get("[data-open-all]");
+    expect(fourButton.attributes("data-open-all")).toBe("");
+    expect(fourButton.text()).toBe("Open all");
+    expect(fourButton.attributes("aria-label")).toBe("Open all 4 on GitHub");
+    expect(tooltipOf(four.wrapper, "[data-open-all]")).toMatchObject({
+      text: "Open all 4 on GitHub",
+      asChild: true,
+    });
+    const arrow = fourButton.get("svg");
+    expect(arrow.classes()).toEqual(expect.arrayContaining(["icon", "icon--xs"]));
+    expect(arrow.attributes("aria-hidden")).toBe("true");
+    const button = four.wrapper.getComponent(PRismButton);
+    expect(button.props("variant")).toBe("ghost");
+    expect(button.props("size")).toBe("sm");
+    expect(button.props("quiet")).toBeFalsy();
 
     const one = mountOpenAll(rowsOf(1));
-    expect(one.wrapper.get('[data-open-all="unravel"]').attributes("aria-label")).toBe(
-      "Open on Unravel",
-    );
-    expect(one.wrapper.get('[data-open-all="github"]').attributes("aria-label")).toBe(
-      "Open on GitHub",
-    );
-    expect(
-      one.wrapper.findAllComponents(PRismIconButton).map((button) => button.props("label")),
-    ).toEqual(["Open on Unravel", "Open on GitHub"]);
+    const oneButton = one.wrapper.get("[data-open-all]");
+    expect(oneButton.text()).toBe("Open");
+    expect(oneButton.attributes("aria-label")).toBe("Open on GitHub");
+    expect(tooltipOf(one.wrapper, "[data-open-all]")).toMatchObject({
+      text: "Open on GitHub",
+    });
   });
 
   it("renders nothing with no rows", () => {
@@ -132,7 +132,7 @@ describe("OpenAll", () => {
         }),
     );
     const { wrapper } = mountOpenAll(rowsOf(2));
-    await wrapper.get('[data-open-all="github"]').trigger("click");
+    await wrapper.get("[data-open-all]").trigger("click");
     expect(backendMock.openUrl).toHaveBeenCalledTimes(1);
     expect(backendMock.openUrl).toHaveBeenLastCalledWith(
       "https://github.com/acme/web/pull/1",
@@ -149,17 +149,6 @@ describe("OpenAll", () => {
     expect(backendMock.markSeen).not.toHaveBeenCalled();
   });
 
-  it("opens every Unravel address in order", async () => {
-    const { wrapper } = mountOpenAll(rowsOf(3));
-    await wrapper.get('[data-open-all="unravel"]').trigger("click");
-    await settle();
-    expect(backendMock.openUrl.mock.calls.map((call) => call[0])).toEqual([
-      "https://www.unravel.sh/acme/web/pull/1",
-      "https://www.unravel.sh/acme/web/pull/2",
-      "https://www.unravel.sh/acme/web/pull/3",
-    ]);
-  });
-
   it("opens a repeated address once and counts addresses in the label", async () => {
     const rows = [
       makeRow("one-a", 1, 1),
@@ -167,10 +156,10 @@ describe("OpenAll", () => {
       makeRow("two", 2, 1),
     ];
     const { wrapper } = mountOpenAll(rows);
-    expect(wrapper.get('[data-open-all="github"]').attributes("aria-label")).toBe(
+    expect(wrapper.get("[data-open-all]").attributes("aria-label")).toBe(
       "Open all 2 on GitHub",
     );
-    await wrapper.get('[data-open-all="github"]').trigger("click");
+    await wrapper.get("[data-open-all]").trigger("click");
     await settle();
     expect(backendMock.openUrl.mock.calls.map((call) => call[0])).toEqual([
       "https://github.com/acme/web/pull/1",
@@ -184,7 +173,7 @@ describe("OpenAll", () => {
       .mockRejectedValueOnce(new Error("no browser"))
       .mockResolvedValueOnce(undefined);
     const { wrapper, toast } = mountOpenAll(rowsOf(3));
-    await wrapper.get('[data-open-all="github"]').trigger("click");
+    await wrapper.get("[data-open-all]").trigger("click");
     await settle();
     expect(backendMock.openUrl).toHaveBeenCalledTimes(2);
     expect(toast.toasts).toHaveLength(1);
@@ -197,7 +186,7 @@ describe("OpenAll", () => {
   it("uses the single-link message when the only address fails", async () => {
     backendMock.openUrl.mockRejectedValueOnce(new Error("no browser"));
     const { wrapper, toast } = mountOpenAll(rowsOf(1));
-    await wrapper.get('[data-open-all="github"]').trigger("click");
+    await wrapper.get("[data-open-all]").trigger("click");
     await settle();
     expect(toast.toasts).toHaveLength(1);
     expect(toast.toasts[0]).toMatchObject({
@@ -215,9 +204,9 @@ describe("OpenAll", () => {
         }),
     );
     const { wrapper } = mountOpenAll(rowsOf(2));
-    await wrapper.get('[data-open-all="github"]').trigger("click");
-    await wrapper.get('[data-open-all="unravel"]').trigger("click");
-    await wrapper.get('[data-open-all="github"]').trigger("click");
+    await wrapper.get("[data-open-all]").trigger("click");
+    await wrapper.get("[data-open-all]").trigger("click");
+    await wrapper.get("[data-open-all]").trigger("click");
     expect(backendMock.openUrl).toHaveBeenCalledTimes(1);
     releases.shift()?.();
     await settle();
@@ -228,7 +217,7 @@ describe("OpenAll", () => {
 
   it("opens 15 addresses without asking", async () => {
     const { wrapper } = mountOpenAll(rowsOf(15));
-    await wrapper.get('[data-open-all="github"]').trigger("click");
+    await wrapper.get("[data-open-all]").trigger("click");
     await settle();
     expect(dialog()).toBeNull();
     expect(backendMock.openUrl).toHaveBeenCalledTimes(15);

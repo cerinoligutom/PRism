@@ -12,7 +12,6 @@ import {
 import { useRowActions } from "@/composables/useRowActions";
 import { isConversationKind } from "@/lib/asks";
 import { keyFromText, sameKey } from "@/lib/keys";
-import { parsePullRequestUrl, unravelUrl } from "@/lib/links";
 import { focusPaneScroll, focusTitle, titleForRow } from "@/lib/rowElements";
 import { useArchiveStore } from "@/stores/archive";
 import { useInboxStore } from "@/stores/inbox";
@@ -154,12 +153,10 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
     return findRowElement(key, current.value?.ask ?? null);
   }
 
-  function openGroupFromCurrentRow(target: "github" | "unravel"): boolean {
+  function openGroupFromCurrentRow(): boolean {
     const row = currentPageRow();
     const group = row?.closest<HTMLElement>("[data-row-group]") ?? null;
-    const button = group?.querySelector<HTMLElement>(
-      `[data-open-all="${target}"]`,
-    );
+    const button = group?.querySelector<HTMLElement>("[data-open-all]");
     if (button === null || button === undefined) return false;
     button.click();
     return true;
@@ -358,23 +355,16 @@ export function useKeyboardShortcuts(options: KeyboardShortcutOptions): void {
 
   function handleRowKey(event: KeyboardEvent): boolean {
     const key = event.key.toLowerCase();
-    if (key === "o" || key === "u") {
+    if (key === "o") {
       if (event.shiftKey) {
-        if (!openGroupFromCurrentRow(key === "o" ? "github" : "unravel")) return false;
+        if (!openGroupFromCurrentRow()) return false;
         event.preventDefault();
         return true;
       }
       const info = currentRow();
-      if (key === "o") {
-        if (info?.url == null) return false;
-        event.preventDefault();
-        void openLink(info.url);
-        return true;
-      }
-      const link = info?.url == null ? null : parsePullRequestUrl(info.url);
-      if (link === null) return false;
+      if (info?.url == null) return false;
       event.preventDefault();
-      void openLink(unravelUrl(link));
+      void openLink(info.url);
       return true;
     }
     if (key === "d") {

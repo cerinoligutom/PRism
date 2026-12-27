@@ -4,9 +4,7 @@ import { Archive, ArchiveRestore, ExternalLink, Link, X } from "@lucide/vue";
 import type { Row } from "@/api/types";
 import PRismButton from "@/components/ui/PRismButton.vue";
 import PRismIconButton from "@/components/ui/PRismIconButton.vue";
-import UnravelIcon from "@/components/ui/UnravelIcon.vue";
 import { useOpenLink } from "@/composables/useOpenLink";
-import { unravelUrl } from "@/lib/links";
 import { useToastStore } from "@/stores/toast";
 
 const props = defineProps<{
@@ -24,11 +22,6 @@ const { openLink } = useOpenLink();
 
 const archiveLabel = (): string =>
   props.archived ? "Take out of the archive" : "Archive";
-
-function openUnravel(): void {
-  if (props.row === null) return;
-  void openLink(unravelUrl(props.row));
-}
 
 async function copyLink(): Promise<void> {
   if (props.row === null) return;
@@ -52,9 +45,6 @@ async function copyLink(): Promise<void> {
         <PRismIconButton :label="archiveLabel()" @click="emit('archive')">
           <ArchiveRestore v-if="archived" class="icon" aria-hidden="true" />
           <Archive v-else class="icon" aria-hidden="true" />
-        </PRismIconButton>
-        <PRismIconButton label="Open on Unravel" @click="openUnravel">
-          <UnravelIcon class="icon icon--filled" />
         </PRismIconButton>
         <PRismButton @click="openLink(row.url)">
           Open on GitHub

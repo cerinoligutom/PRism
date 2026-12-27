@@ -436,15 +436,6 @@ describe("PullRequestPane", () => {
     });
   });
 
-  it("opens the pull request on Unravel from the bar", async () => {
-    const { wrapper } = await mountPane();
-    await settle();
-    await wrapper.get('button[aria-label="Open on Unravel"]').trigger("click");
-    expect(backendMock.openUrl).toHaveBeenCalledWith(
-      "https://www.unravel.sh/acme/web/pull/482",
-    );
-  });
-
   it("makes the scroll area a named, keyboard-focusable region", async () => {
     const { wrapper } = await mountPane();
     await settle();

@@ -1,16 +1,13 @@
 <script setup lang="ts">
-import { Archive, ArchiveRestore } from "@lucide/vue";
+import { Archive, ArchiveRestore, ExternalLink } from "@lucide/vue";
 
 import type { PullRequestKey } from "@/api/types";
-import GitHubIcon from "@/components/ui/GitHubIcon.vue";
 import PRismIconButton from "@/components/ui/PRismIconButton.vue";
-import UnravelIcon from "@/components/ui/UnravelIcon.vue";
 
 const props = withDefaults(
   defineProps<{
     rowKey: PullRequestKey;
     url: string;
-    unravel: string;
     archived?: boolean;
   }>(),
   { archived: false },
@@ -46,22 +43,13 @@ const emit = defineEmits<{
       <Archive class="icon icon--sm" aria-hidden="true" />
     </PRismIconButton>
     <PRismIconButton
-      label="Open on Unravel"
-      size="sm"
-      quiet
-      class="row__action"
-      @click="emit('open-url', props.unravel)"
-    >
-      <UnravelIcon class="icon icon--sm icon--filled" />
-    </PRismIconButton>
-    <PRismIconButton
       label="Open on GitHub"
       size="sm"
       quiet
       class="row__action"
       @click="emit('open-url', props.url)"
     >
-      <GitHubIcon class="icon icon--sm icon--filled" />
+      <ExternalLink class="icon icon--sm" aria-hidden="true" />
     </PRismIconButton>
   </div>
 </template>

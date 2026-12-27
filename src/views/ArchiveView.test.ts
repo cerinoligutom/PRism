@@ -305,29 +305,21 @@ describe("ArchiveView", () => {
     wrapper.unmount();
   });
 
-  it("has a head and its buttons open the archived pull requests", async () => {
+  it("has a head and its button opens the archived pull requests", async () => {
     const { wrapper } = await setup();
     expect(wrapper.findAll("[data-row-group]")).toHaveLength(1);
     expect(wrapper.get(".group-head__title").text()).toBe("Pull requests");
     expect(wrapper.get(".group-head__count").text()).toBe("2");
     expect(wrapper.find(".group-head__toggle").exists()).toBe(false);
-    expect(wrapper.get('[data-open-all="github"]').attributes("aria-label")).toBe(
+    expect(wrapper.get("[data-open-all]").attributes("aria-label")).toBe(
       "Open all 2 on GitHub",
     );
 
-    await wrapper.get('[data-open-all="github"]').trigger("click");
+    await wrapper.get("[data-open-all]").trigger("click");
     await settle();
     expect(backendMock.openUrl.mock.calls.map((call) => call[0])).toEqual([
       "https://github.com/acme/web/pull/1",
       "https://github.com/acme/web/pull/4",
-    ]);
-
-    backendMock.openUrl.mockClear();
-    await wrapper.get('[data-open-all="unravel"]').trigger("click");
-    await settle();
-    expect(backendMock.openUrl.mock.calls.map((call) => call[0])).toEqual([
-      "https://www.unravel.sh/acme/web/pull/1",
-      "https://www.unravel.sh/acme/web/pull/4",
     ]);
     wrapper.unmount();
   });
