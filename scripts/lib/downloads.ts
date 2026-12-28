@@ -1,7 +1,7 @@
 // The files on the website's download list, from the releases on GitHub.
 
 import { offers, type Release, versionOf } from "./updates.ts";
-import { PRERELEASE_LIST, RELEASE_LIST } from "./versions.ts";
+import { isPrerelease, PRERELEASE_LIST, RELEASE_LIST } from "./versions.ts";
 
 const FILES = {
   "macos-arm": (version: string) => `PRism_${version}_aarch64.dmg`,
@@ -29,11 +29,15 @@ export interface Downloads {
 }
 
 /** The newest release for everyone. As long as there's none, the newest pre-release. */
-export function downloads(releases: readonly Release[]): Downloads {
+export function offered(releases: readonly Release[]): Release {
   const lists = offers(releases);
-  const finished = lists.get(RELEASE_LIST);
-  const release = finished ?? lists.get(PRERELEASE_LIST);
+  const release = lists.get(RELEASE_LIST) ?? lists.get(PRERELEASE_LIST);
   if (release === undefined) throw new Error("There's no release to download");
+  return release;
+}
+
+export function downloads(releases: readonly Release[]): Downloads {
+  const release = offered(releases);
   const version = versionOf(release);
   const file = (kind: DownloadKind): DownloadFile => {
     const name = FILES[kind](version);
@@ -43,7 +47,7 @@ export function downloads(releases: readonly Release[]): Downloads {
   };
   return {
     version,
-    prerelease: finished === undefined,
+    prerelease: release.prerelease || isPrerelease(version),
     files: {
       "macos-arm": file("macos-arm"),
       "macos-intel": file("macos-intel"),
