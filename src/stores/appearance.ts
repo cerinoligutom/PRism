@@ -135,7 +135,11 @@ export const useAppearanceStore = defineStore("appearance", () => {
       textSize: textSize.value,
       accent: { ...accent.value },
     };
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Storage may be off; the look still holds for this session.
+    }
   }
 
   function hydrate(): void {

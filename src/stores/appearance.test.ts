@@ -26,6 +26,7 @@ describe("appearance store", () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     window.localStorage.clear();
   });
 
@@ -44,6 +45,18 @@ describe("appearance store", () => {
     expect(document.documentElement.dataset.density).toBe("compact");
     expect(document.documentElement.style.getPropertyValue("--accent-h")).toBe("270");
     expect(document.documentElement.style.getPropertyValue("--accent-c")).toBe("0.18");
+  });
+
+  it("starts, and keeps a choice until the window closes, when the browser blocks storage", async () => {
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new DOMException("Storage is blocked", "SecurityError");
+    });
+    const store = useAppearanceStore();
+    store.hydrate();
+    expect(document.documentElement.dataset.density).toBe("comfortable");
+    store.setMode("dark");
+    await nextTick();
+    expect(document.documentElement.dataset.theme).toBe("dark");
   });
 
   it("maps version 1's tight and roomy densities to compact and comfortable", () => {
