@@ -1,0 +1,16 @@
+/* How the website moves: three speeds and one curve, so everything belongs together.
+ *
+ * What moves stands in `@media (prefers-reduced-motion: no-preference)`. What follows
+ * the scrolling also asks `@supports (animation-timeline: view())` and `screen`, so
+ * other browsers and a printer get the page as it is at the end. */
+
+:root {
+  /* What answers to the pointer: a colour, an underline, an arrow. */
+  --quick: 0.14s;
+  /* What opens, closes or goes to another place. */
+  --calm: 0.24s;
+  /* What comes in. */
+  --arrive: 0.7s;
+  /* Fast at first, then a soft stop. */
+  --settle: cubic-bezier(0.22, 1, 0.36, 1);
+}
