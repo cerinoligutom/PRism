@@ -103,6 +103,24 @@ jobs:
       - name: Build frontend bundle
         run: pnpm build
 
+      - name: Build the website
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WEBSITE_URL: https://cerinoligutom.github.io/PRism
+        run: pnpm website:build
+
+      - name: Check the demo is in try and stays out of the app bundle
+        run: |
+          id=kwDO_mock
+          if ! grep -rq "$id" website/public/try; then
+            echo "::error::$id is missing from website/public/try: the demo did not build there."
+            exit 1
+          fi
+          if grep -rq "$id" dist; then
+            echo "::error::$id is in dist: the demo's made-up data got into the app bundle."
+            exit 1
+          fi
+
   rust-lint:
     name: Rust — fmt + clippy
     runs-on: ubuntu-latest

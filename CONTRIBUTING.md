@@ -28,7 +28,7 @@ We follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1
 |---|---|
 | `feat` | New user-visible functionality |
 | `fix` | Bug fix |
-| `docs` | Documentation only (README, wiki, comments) |
+| `docs` | Documentation only (README, website docs, wiki, comments) |
 | `style` | Whitespace / formatting only - no logic change |
 | `refactor` | Code change that doesn't alter behaviour |
 | `perf` | Performance improvement |
@@ -80,7 +80,7 @@ build(tauri): bump tauri to 2.13.1
 4. Open a PR. The PR title is a Conventional Commit (e.g. `feat(ui): save a search as a view`). Set the assignee and apply labels at creation time - see [PR assignees and labels](#pr-assignees-and-labels) below.
 5. Fill in every section of the [PR template](.github/PULL_REQUEST_TEMPLATE.md). Empty test plans get bounced.
 6. If the change makes a decision, change the wiki page that describes it in the same PR and give the reason there; see [Decisions](#decisions).
-7. If the change adds, removes or alters an icon, label, colour, count, section or stat, or what one of them means, update the guide (`src/lib/guide.ts`) in the same PR.
+7. If the change adds, removes or alters an icon, label, colour, count, section or stat, or what one of them means, update the guide (`src/lib/guide.ts`) and the website's docs in `website/docs/` in the same PR.
 8. Resolve all review threads before merging.
 9. Merge via **Squash and merge**. The PR title and body become the squash commit message - no further editing needed.
 
@@ -163,7 +163,10 @@ pnpm check-version
 pnpm typecheck
 pnpm test
 pnpm build
+pnpm website:build
 ```
+
+`pnpm website:build` asks GitHub for the newest release through `gh`, so sign in with `gh auth login` first.
 
 Rust, for the whole workspace including `prism-core`:
 
@@ -183,6 +186,6 @@ CI also checks that the PR title is a Conventional Commit and scans for secrets 
 
 - Architecture: [Architecture](https://github.com/cerinoligutom/PRism/wiki/Architecture).
 - Running PRism from source: [DEVELOPMENT.md](DEVELOPMENT.md).
-- Using PRism: [wiki](https://github.com/cerinoligutom/PRism/wiki).
+- Using PRism: [the website](https://prism.zeferinix.com/).
 - Roadmap and planning: the [kanban board](https://github.com/users/cerinoligutom/projects/7) and issues.
 - Bugs and feature ideas: GitHub issues.

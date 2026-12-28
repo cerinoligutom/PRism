@@ -101,13 +101,35 @@ Run it after changing the logo, one of those icons, or a colour or a text in tho
 ## The pictures of PRism
 
 ```bash
-pnpm screenshots           # all of them
-pnpm screenshots stats     # only this one
+pnpm screenshots                 # every picture, and the social card
+pnpm screenshots stats window    # only the named pictures
 ```
 
-It opens the window with its made-up data in the Google Chrome on your computer, without showing it, and writes each picture to `docs/screenshots/` twice, for a dark and for a light page. The list of pictures is at the top of `scripts/screenshots.ts`. The clock stands still while it runs, so a picture only changes when what it shows has changed. Look at the new ones before you commit them.
+It opens the window with its made-up data in the Google Chrome on your computer, without showing it, and takes every picture twice, for a dark and for a light page. The list of pictures is in `scripts/lib/shotPictures.ts`. The clock stands still while it runs, so a picture only changes when what it shows has changed. Look at the new ones before you commit them.
 
-`menu` and `notification` aren't in that list, because a browser can't show them. They're the real app on macOS with made-up pull requests, at double resolution and 880 points wide. When the menu or the notifications change, take them again by hand. This repository is public, so nobody's real pull requests may be in them.
+- `docs/screenshots/overview-<theme>.webp` is for the README, with a coloured backdrop behind the window.
+- `website/public/shots/<name>-<theme>.webp` are the website's pictures: bare cuts with no backdrop, at double resolution as WebP with quality 92. The website shows them through `SitePicture.vue`, which picks the theme. Their sizes, in CSS points, are in `website/.vitepress/shots.json`, sorted by name. The script writes that file and fails when dark and light don't come out the same size. Naming pictures runs only those; for the website pictures it changes only their entries in `shots.json`.
+- `website/public/social.png` is the 1200 by 630 dark card that other sites show for a link to PRism. A full run draws it from the dark `window` cut, with the logo, "See where you're needed." in Mona Sans from `@fontsource-variable/mona-sans`, and the window cut off by the right and bottom edges. It stays below 400 KB.
+
+`menu`, `menu-list` and `note` are in `website/public/shots/` and `shots.json` too, but a browser can't take them, so the script leaves them alone. They're the real app on macOS with made-up pull requests, at double resolution: the menu bar with the open menu, the menu by itself, and a notification. When the menu or the notifications change, take them again by hand. This repository is public, so nobody's real pull requests may be in them.
+
+## The website
+
+The public website lives in `website/`: a home page that shows what PRism can do, and the docs for the people who use it. It's built with VitePress 2 and a theme of our own, and published at <https://prism.zeferinix.com/>.
+
+```bash
+pnpm website:dev      # builds the demo and serves the website at http://localhost:5173
+pnpm website:build    # builds the demo and the website into website/.vitepress/dist, then checks it
+pnpm website:preview  # serves the built website at http://localhost:4173
+```
+
+The pages are Markdown in `website/`, with the docs in `website/docs/` and their order in `website/.vitepress/pages.ts`. The components are in `website/.vitepress/theme/`, with the home page in `home/`, the frame in `shell/`, the docs components in `docs/`, their CSS in `styles/doc.css`, and shared parts in `ui/`. The pictures are in `website/public/shots/`, with their sizes in `website/.vitepress/shots.json`.
+
+People search for words the docs don't use, such as "shortcuts" for the page **Keyboard**. A comment below a heading gives them to the search, and isn't on the page: `<!-- also: shortcuts, hotkeys -->`.
+
+The live app on the home page is the demo that `pnpm website:demo` builds into `website/public/try/`. Building the website needs `gh` signed in (`gh auth login`), because it asks GitHub for the newest version; CI sets `GH_TOKEN`.
+
+`scripts/check-website.ts` checks the built pages for dead links, missing anchors and files, files from another server, addresses that leave the site's base, and pages that aren't in `DOCS`. `pnpm website:build` runs it at the end. `.github/workflows/pages.yml` publishes the website when a release is published or changed, when a push to `main` changes `website/`, `CHANGELOG.md` or the scripts, and by hand with `gh workflow run pages.yml`. It writes the lists that PRism reads for updates into the built site, then publishes the website and the lists together on GitHub Pages, because a deployment replaces everything that was there.
 
 ## Where to go from here
 

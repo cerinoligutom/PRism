@@ -86,7 +86,9 @@ rm -r ~/prism-certificate ~/Downloads/developerID_application.cer ~/Downloads/Au
 Both are set for the official repository, so this is for a fork:
 
 - **Settings -> Actions -> General -> Allow GitHub Actions to create and approve pull requests**: on. `prepare-release.yml` opens the release PR.
-- **Settings -> Pages -> Source**: **GitHub Actions**. PRism looks for updates there. GitHub then creates the environment `github-pages`, where only `main` may publish. Add the tag rule `v*` under **Settings -> Environments -> github-pages -> Deployment branches and tags**, because `update-lists.yml` runs at the tag of the release.
+- **Settings -> Pages -> Source**: **GitHub Actions**. PRism looks for updates there. GitHub then creates the environment `github-pages`, where only `main` may publish. Add the tag rule `v*` under **Settings -> Environments -> github-pages -> Deployment branches and tags**, because `pages.yml` runs at the tag of the release.
+
+The official website also has a domain of its own, which a fork doesn't need. **Settings -> Pages -> Custom domain** is `prism.zeferinix.com`, with **Enforce HTTPS**, and the domain's DNS has a CNAME record from `prism` to `cerinoligutom.github.io`. Nothing in the code names the domain: `pages.yml` asks GitHub where the website will be. PRism itself keeps looking for updates below `cerinoligutom.github.io/PRism/`, which leads to the same files. So if the domain is ever given up, take it out of that setting, run `pages.yml` again, and installed versions carry on.
 
 ### 4. Register the OAuth app
 
@@ -159,10 +161,12 @@ Open the draft in the GitHub UI and:
 
 ### 6. Click Publish
 
-Publishing the draft starts `update-lists.yml`. It reads all published releases, writes the lists where PRism looks for updates, and puts them on GitHub Pages:
+Publishing the draft starts `pages.yml`. It builds the website and writes the lists that PRism reads for updates into the same folder, then publishes the website and the lists on GitHub Pages in one deployment, because a deployment replaces everything that was there:
 
 - <https://cerinoligutom.github.io/PRism/latest.json> offers the newest release. Releases look here.
 - <https://cerinoligutom.github.io/PRism/prerelease.json> offers the newest version of any kind. Pre-releases look here.
+
+The same files are at <https://prism.zeferinix.com/>, the website's own domain.
 
 A list has an entry for every kind of installation: `darwin-aarch64-app`, `darwin-x86_64-app`, `windows-x86_64-nsis`, `windows-x86_64-msi`, `linux-x86_64-appimage`, `linux-x86_64-deb` and `linux-x86_64-rpm`. So an update is always the same kind of file that was installed. There are no entries for a system alone, such as `linux-x86_64`, because those would give a `.deb` installation an AppImage.
 
@@ -219,15 +223,15 @@ It names what's missing, or which files another key signed. Don't publish the dr
 
 ### The lists are wrong after publishing
 
-The release itself is fine, but PRism doesn't offer it. See what `update-lists.yml` says in the Actions UI, fix it, and run it again. It always writes both lists from the releases as they are:
+The release itself is fine, but PRism doesn't offer it. See what `pages.yml` says in the Actions UI, fix it, and run it again. It builds the website and writes the lists from the releases as they are, then publishes both together:
 
 ```bash
-gh workflow run update-lists.yml
+gh workflow run pages.yml
 ```
 
 ### Need to pull a release
 
-`gh release delete vX.Y.Z --cleanup-tag` removes both the release and the tag. Run `update-lists.yml` afterwards, and the lists offer the newest version that's left. People who have the pulled version already stay on it until a higher one is out, because PRism never goes back.
+`gh release delete vX.Y.Z --cleanup-tag` removes both the release and the tag. Run `gh workflow run pages.yml` afterwards, and the lists offer the newest version that's left. People who have the pulled version already stay on it until a higher one is out, because PRism never goes back.
 
 ## Outstanding follow-ups
 

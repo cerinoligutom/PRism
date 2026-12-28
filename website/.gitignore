@@ -1,0 +1,6 @@
+# Written by the build.
+/.vitepress/cache
+/.vitepress/.temp
+/.vitepress/dist
+# The app with made-up data, from `pnpm website:demo`.
+/public/try
