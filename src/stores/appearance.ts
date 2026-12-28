@@ -1,8 +1,8 @@
 import { defineStore } from "pinia";
 import { ref, watch } from "vue";
-import { usePreferredDark } from "@vueuse/core";
 
 import { backend } from "@/api";
+import { useSystemDark } from "@/composables/useSystemDark";
 
 export type ThemeMode = "dark" | "light" | "system";
 export type Density = "comfortable" | "compact";
@@ -107,7 +107,7 @@ export const useAppearanceStore = defineStore("appearance", () => {
   const textSize = ref<TextSize>(DEFAULT_STATE.textSize);
   const accent = ref<AccentHue>({ ...DEFAULT_STATE.accent });
   const previewHue = ref<number | null>(null);
-  const osPrefersDark = usePreferredDark();
+  const osPrefersDark = useSystemDark();
   let lastWindowTheme: ThemeMode | null = null;
 
   function effectiveTheme(): "dark" | "light" {

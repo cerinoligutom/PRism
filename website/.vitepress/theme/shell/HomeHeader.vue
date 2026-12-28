@@ -3,6 +3,7 @@ import { ArrowUpRight } from "@lucide/vue";
 import { withBase } from "vitepress";
 import { LINKS } from "../../pages";
 import HomeLink from "./HomeLink.vue";
+import ThemeSwitch from "./ThemeSwitch.vue";
 </script>
 
 <template>
@@ -19,12 +20,14 @@ import HomeLink from "./HomeLink.vue";
       GitHub
       <ArrowUpRight class="i" aria-hidden="true" />
     </a>
+    <ThemeSwitch />
     <a class="button button--small" href="#get">Download</a>
   </header>
 </template>
 
 <style scoped>
 .nav {
+  --header-height: 4.75rem;
   display: flex;
   align-items: center;
   gap: 2rem;
@@ -32,6 +35,7 @@ import HomeLink from "./HomeLink.vue";
 }
 
 .nav__home {
+  flex: none;
   margin-right: auto;
 }
 
@@ -39,7 +43,9 @@ import HomeLink from "./HomeLink.vue";
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
+  flex: none;
   font-size: 0.9375rem;
+  white-space: nowrap;
   color: var(--text-mute);
   text-decoration: none;
   transition: color var(--quick) var(--settle);
@@ -59,18 +65,36 @@ import HomeLink from "./HomeLink.vue";
   }
 }
 
+.nav .button {
+  flex: none;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .nav { view-transition-name: header; }
 }
 
 @media (max-width: 40rem) {
   .nav {
+    --header-height: 4rem;
     gap: 1.1rem;
     height: 4rem;
   }
 
   .nav__link--extra {
     display: none;
+  }
+}
+
+@media (width < 22.5rem) {
+  .nav {
+    gap: 0.55rem;
+  }
+
+  .nav__home {
+    gap: 0;
+    width: 1.75rem;
+    overflow: hidden;
+    white-space: nowrap;
   }
 }
 </style>

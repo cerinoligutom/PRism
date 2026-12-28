@@ -6,7 +6,7 @@ description: How PRism sorts your pull requests, and when something leaves the l
 
 The inbox shows every open pull request that involves you, in the section that says what happens next. Each one is in one section only.
 
-<SitePicture name="sections" alt="The inbox with the section Needs your reply open and the others folded, each with the number of its pull requests" eager />
+<SitePicture name="sections" alt="The inbox with the section Needs your reply open and the others folded, each with the number of its pull requests" />
 
 ## They need you {#need-you}
 

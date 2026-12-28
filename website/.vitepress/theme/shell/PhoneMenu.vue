@@ -3,6 +3,7 @@ import { ref, watch } from "vue";
 import { useData, withBase } from "vitepress";
 import { LINKS } from "../../pages";
 import SiteSidebar from "./SiteSidebar.vue";
+import ThemeChoice from "./ThemeChoice.vue";
 
 defineProps<{ current?: "docs" | "whats-new" }>();
 
@@ -22,7 +23,7 @@ watch(() => page.value.relativePath, close);
 </script>
 
 <template>
-  <div id="docs-menu" ref="menu" popover class="menu" @click="onClick">
+  <div id="docs-menu" ref="menu" popover class="menu pop" @click="onClick">
     <SiteSidebar variant="menu" />
     <nav class="menu__links" aria-label="More">
       <a
@@ -34,6 +35,9 @@ watch(() => page.value.relativePath, close);
       <a :href="LINKS.repository" target="_blank" rel="noreferrer">GitHub</a>
       <a :href="withBase('/#get')">Download</a>
     </nav>
+    <div class="menu__theme needs-js">
+      <ThemeChoice class="choice--row" />
+    </div>
   </div>
 </template>
 
@@ -45,39 +49,7 @@ watch(() => page.value.relativePath, close);
   max-height: calc(100dvh - 5rem);
   margin: 0;
   padding: 0.75rem;
-  border: 1px solid var(--border-1);
-  border-radius: 10px;
-  background: var(--bg-1);
-  color: var(--text);
-  box-shadow: var(--shadow-3);
   overflow-y: auto;
-  opacity: 0;
-  transition:
-    opacity 0.12s var(--settle),
-    translate 0.12s var(--settle),
-    display 0.12s var(--settle),
-    overlay 0.12s var(--settle);
-  transition-behavior: allow-discrete;
-}
-
-.menu:popover-open {
-  opacity: 1;
-  transition-duration: 0.16s;
-}
-
-@starting-style {
-  .menu:popover-open {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .menu { translate: 0 -6px; }
-  .menu:popover-open { translate: 0 0; }
-
-  @starting-style {
-    .menu:popover-open { translate: 0 -6px; }
-  }
 }
 
 .menu__links {
@@ -105,6 +77,12 @@ watch(() => page.value.relativePath, close);
   background: var(--bg-3);
   color: var(--text-strong);
   font-weight: 600;
+}
+
+.menu__theme {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-1);
 }
 
 @media (min-width: 56.0625rem) {

@@ -4,6 +4,7 @@ import { withBase } from "vitepress";
 import { LINKS } from "../../pages";
 import HomeLink from "./HomeLink.vue";
 import PhoneMenu from "./PhoneMenu.vue";
+import ThemeSwitch from "./ThemeSwitch.vue";
 
 defineProps<{ current?: "docs" | "whats-new" }>();
 const emit = defineEmits<{ search: [] }>();
@@ -45,7 +46,8 @@ const emit = defineEmits<{ search: [] }>();
         >
           What's new
         </a>
-        <a :href="LINKS.repository" target="_blank" rel="noreferrer">GitHub</a>
+        <a class="top__github" :href="LINKS.repository" target="_blank" rel="noreferrer">GitHub</a>
+        <ThemeSwitch />
         <a class="button" :href="withBase('/#get')">Download</a>
       </nav>
     </div>
@@ -83,6 +85,7 @@ const emit = defineEmits<{ search: [] }>();
 }
 
 .top__in {
+  --header-height: 4.25rem;
   display: grid;
   grid-template-columns: 15rem minmax(0, 1fr) auto;
   gap: 3rem;
@@ -186,6 +189,7 @@ const emit = defineEmits<{ search: [] }>();
 
 @media (max-width: 56rem) {
   .top__in {
+    --header-height: 3.75rem;
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 0.75rem;
     height: 3.75rem;
@@ -206,6 +210,16 @@ const emit = defineEmits<{ search: [] }>();
   }
 
   .find kbd {
+    display: none;
+  }
+}
+
+@media (min-width: 56.0625rem) and (max-width: 68.75rem) {
+  .top__links {
+    gap: 1rem;
+  }
+
+  .top__github {
     display: none;
   }
 }

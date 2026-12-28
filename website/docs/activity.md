@@ -6,7 +6,7 @@ description: See what came up while you were away, newest first.
 
 **Activity** in the sidebar lists everything that needed you, day by day, newest first. It's the place to look after a holiday, or when a notification was gone too fast.
 
-<SitePicture name="activity" alt="The page Activity with what came up today and yesterday, each with who, where and when" eager />
+<SitePicture name="activity" alt="The page Activity with what came up today and yesterday, each with who, where and when" />
 
 - **Everything** also has what's over: what you answered, marked as done, or what was fixed.
 - **Still needs you** only has what's left.

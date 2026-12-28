@@ -6,7 +6,7 @@ description: What you see when you open a pull request in PRism, from the thread
 
 A click on a row opens it next to the list, or over it when the window is too narrow for both. What needs you comes first, with the code it's about, so you often know the answer before you're on GitHub.
 
-<SitePicture name="window" alt="PRism's window with the inbox on the left and an opened pull request on the right" eager />
+<SitePicture name="window" alt="PRism's window with the inbox on the left and an opened pull request on the right" />
 
 ## At a glance {#top}
 

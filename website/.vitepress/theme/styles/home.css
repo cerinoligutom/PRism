@@ -3,9 +3,9 @@
 /* A soft light on the page, in the colour of what it belongs to. Where it is, and how large, is
  * up to the part. The steps are those of a bell curve, so it has no edge. */
 .glow {
-  --l: 0.87;
-  --c: 0.1;
-  --strength: 0.62;
+  --l: 0.5;
+  --c: 0.17;
+  --strength: 0.34;
   position: absolute;
   z-index: -1;
   pointer-events: none;
@@ -20,12 +20,10 @@
   );
 }
 
-@media (prefers-color-scheme: dark) {
-  .glow {
-    --l: 0.5;
-    --c: 0.17;
-    --strength: 0.34;
-  }
+:root[data-theme="light"] .glow {
+  --l: 0.87;
+  --c: 0.1;
+  --strength: 0.62;
 }
 
 /* A light, or a row of them, gets strong while it's in the middle of the window, and weak again
