@@ -86,7 +86,7 @@ On macOS, Finder arranges the window of the disk image, so macOS asks the first 
 
 ## A build from source next to an installed PRism
 
-Both use the same database, the same settings and the same entries in the keychain. So they share the accounts, what you've seen, done and archived, and everything else. [Getting Started](docs/wiki/Getting-Started.md#your-data) says where all of that is.
+Both use the same database, the same settings and the same entries in the keychain. So they share the accounts, what you've seen, done and archived, and everything else. [Your data](https://prism.zeferinix.com/docs/your-data#database) says where all of that is.
 
 On macOS, the keychain asks once for every new build from source, because only the released versions are signed with a certificate from Apple. Choose **Always Allow**. After **Allow**, it asks again at the next request to GitHub.
 
@@ -129,10 +129,12 @@ People search for words the docs don't use, such as "shortcuts" for the page **K
 
 The live app on the home page is the demo that `pnpm website:demo` builds into `website/public/try/`. Building the website needs `gh` signed in (`gh auth login`), because it asks GitHub for the newest version; CI sets `GH_TOKEN`.
 
-`scripts/check-website.ts` checks the built pages for dead links, missing anchors and files, files from another server, addresses that leave the site's base, and pages that aren't in `DOCS`. `pnpm website:build` runs it at the end. `.github/workflows/pages.yml` publishes the website when a release is published or changed, when a push to `main` changes `website/`, `CHANGELOG.md` or the scripts, and by hand with `gh workflow run pages.yml`. It writes the lists that PRism reads for updates into the built site, then publishes the website and the lists together on GitHub Pages, because a deployment replaces everything that was there.
+`scripts/check-website.ts` checks the built pages for dead links, missing anchors and files, files from another server, addresses that leave the site's base, and pages that aren't in `DOCS`. `pnpm website:build` runs it at the end. `pnpm test` checks the links to the website from the README, the wiki and other files here, so a page or a heading that gets a new name breaks none of them unnoticed.
+
+`.github/workflows/pages.yml` publishes the website when a release is published or changed, when a push to `main` changes `website/`, `CHANGELOG.md` or the scripts, and by hand with `gh workflow run pages.yml`. It writes the lists that PRism reads for updates into the built site, then publishes the website and the lists together on GitHub Pages, because a deployment replaces everything that was there.
 
 ## Where to go from here
 
 - [CLAUDE.md](CLAUDE.md) says where things go in the code, and which rules keep it reliable. It's written for coding agents and holds for everyone.
-- [The inbox](docs/wiki/Inbox.md) and [Stats](docs/wiki/Stats.md) have the rules behind what's on screen.
+- [How PRism decides](website/docs/rules.md) and [Stats about your work](website/docs/stats.md) have the rules behind what's on screen.
 - The [kanban board](https://github.com/users/cerinoligutom/projects/7) shows what's planned and in progress, and the [Roadmap](docs/wiki/Roadmap.md) what's out of scope.
