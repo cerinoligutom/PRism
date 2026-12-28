@@ -113,6 +113,7 @@ The website's docs in [`website/docs/`](website/docs/) say how to use PRism, and
 - Icons, labels, sections, stats and shortcuts take their names and sentences from the app, so only the text around them has to be changed by hand.
 - The home page has words of its own for the main features, in `website/.vitepress/theme/home/`.
 - If a picture shows what you changed, take it again. [DEVELOPMENT.md](DEVELOPMENT.md#the-pictures-of-prism) says how.
+- The website only changes with a release, and comes from the code of that release. So write about a change when you make it, although it isn't out yet.
 
 ### Wiki sync
 
