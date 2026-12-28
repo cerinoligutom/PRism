@@ -1,6 +1,6 @@
 import { defineLoader } from "vitepress";
-import { type Downloads, downloads } from "../../../scripts/lib/downloads";
-import { allReleases, PRISM } from "../../../scripts/lib/github";
+import { type Downloads, downloads } from "../../../scripts/lib/downloads.ts";
+import { allReleases, PRISM } from "../../../scripts/lib/github.ts";
 
 declare const data: Downloads;
 export { data };
