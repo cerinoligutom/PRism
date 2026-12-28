@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { Droplet, Rows3, SunMoon } from "@lucide/vue";
+import { ALargeSmall, Droplet, Rows3, SunMoon } from "@lucide/vue";
 import { RadioGroupItem, RadioGroupRoot, SliderRoot, SliderThumb } from "reka-ui";
 
 import PRismSegmented from "@/components/ui/PRismSegmented.vue";
@@ -28,6 +28,12 @@ const densityOptions = [
   { value: "compact", label: "Compact" },
 ];
 
+const textSizeOptions = [
+  { value: "default", label: "Default" },
+  { value: "large", label: "Large" },
+  { value: "extra-large", label: "Extra large" },
+];
+
 function onTheme(value: string): void {
   if (value === "system" || value === "light" || value === "dark") {
     appearance.setMode(value);
@@ -37,6 +43,12 @@ function onTheme(value: string): void {
 function onDensity(value: string): void {
   if (value === "comfortable" || value === "compact") {
     appearance.setDensity(value);
+  }
+}
+
+function onTextSize(value: string): void {
+  if (value === "default" || value === "large" || value === "extra-large") {
+    appearance.setTextSize(value);
   }
 }
 
@@ -91,6 +103,21 @@ watch(
             size="sm"
             aria-label="Theme"
             @update:model-value="onTheme"
+          />
+        </template>
+      </SettingsOption>
+      <SettingsOption
+        :icon="ALargeSmall"
+        name="Text size"
+        text="Icons and buttons grow with it"
+      >
+        <template #control>
+          <PRismSegmented
+            :model-value="appearance.textSize"
+            :options="textSizeOptions"
+            size="sm"
+            aria-label="Text size"
+            @update:model-value="onTextSize"
           />
         </template>
       </SettingsOption>

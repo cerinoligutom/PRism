@@ -20,6 +20,7 @@ describe("appearance store", () => {
     window.localStorage.clear();
     delete document.documentElement.dataset.theme;
     delete document.documentElement.dataset.density;
+    delete document.documentElement.dataset.textSize;
     document.documentElement.style.removeProperty("--accent-h");
     document.documentElement.style.removeProperty("--accent-c");
   });
@@ -63,6 +64,7 @@ describe("appearance store", () => {
     expect(persisted).toEqual({
       mode: "light",
       density: "compact",
+      textSize: "default",
       accent: { h: 320, c: 0.14 },
     });
 
@@ -80,7 +82,57 @@ describe("appearance store", () => {
     store.hydrate();
     expect(store.mode).toBe("system");
     expect(store.density).toBe("comfortable");
+    expect(store.textSize).toBe("default");
     expect(store.accent).toEqual({ h: 320, c: 0.14 });
+  });
+
+  it("puts a saved text size on the document after hydrate", () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        mode: "dark",
+        density: "comfortable",
+        textSize: "large",
+        accent: { h: 320, c: 0.14 },
+      }),
+    );
+    const store = useAppearanceStore();
+    store.hydrate();
+    expect(store.textSize).toBe("large");
+    expect(document.documentElement.dataset.textSize).toBe("large");
+  });
+
+  it("gives the default text size to an unknown value or a state from before the setting", () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        mode: "dark",
+        density: "comfortable",
+        textSize: "huge",
+        accent: { h: 320, c: 0.14 },
+      }),
+    );
+    const store = useAppearanceStore();
+    store.hydrate();
+    expect(store.textSize).toBe("default");
+    expect(document.documentElement.dataset.textSize).toBe("default");
+
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ mode: "dark", density: "comfortable", accent: { h: 320, c: 0.14 } }),
+    );
+    store.hydrate();
+    expect(store.textSize).toBe("default");
+  });
+
+  it("applies and saves a text size change", async () => {
+    const store = useAppearanceStore();
+    store.hydrate();
+    store.setTextSize("extra-large");
+    await nextTick();
+    expect(document.documentElement.dataset.textSize).toBe("extra-large");
+    const persisted: unknown = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "{}");
+    expect(persisted).toMatchObject({ textSize: "extra-large" });
   });
 
   it("persists and applies changes, clamping the accent hue", async () => {
@@ -98,6 +150,7 @@ describe("appearance store", () => {
     expect(persisted).toEqual({
       mode: "light",
       density: "compact",
+      textSize: "default",
       accent: { h: 350, c: 0.14 },
     });
   });

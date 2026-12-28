@@ -5,6 +5,11 @@
 @import "./tokens.css";
 @import "./primitives.css";
 
+/* "container" shows up in CSS and code, so Tailwind reads it as a class and
+ * writes its breakpoint utility. A media query doesn't follow the text size,
+ * and the app uses container queries instead. */
+@source not inline("container");
+
 /* Map design tokens to Tailwind v4 `@theme` so utilities like `bg-surface`,
  * `text-fg-mute`, `text-accent` resolve against the OKLCH-backed CSS vars
  * defined in tokens.css. Both light and dark themes update transparently

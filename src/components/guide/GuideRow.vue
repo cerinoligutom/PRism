@@ -20,6 +20,7 @@ import {
 } from "@/lib/guideParts";
 import { sampleRow } from "@/lib/guideSample";
 import { pullRequestName } from "@/lib/names";
+import { rem, textScale } from "@/lib/rem";
 import { plainTitle } from "@/lib/title";
 import {
   approvalsCount,
@@ -93,13 +94,13 @@ function partNumber(id: GuidePartId): number {
   return GUIDE_PART_ORDER.indexOf(id) + 1;
 }
 
-function rectBox(el: Element, origin: DOMRect): GuidePartRect {
+function rectBox(el: Element, origin: DOMRect, scale: number): GuidePartRect {
   const rect = el.getBoundingClientRect();
   return {
-    left: rect.left - origin.left,
-    top: rect.top - origin.top,
-    width: rect.width,
-    height: rect.height,
+    left: (rect.left - origin.left) / scale,
+    top: (rect.top - origin.top) / scale,
+    width: rect.width / scale,
+    height: rect.height / scale,
   };
 }
 
@@ -141,10 +142,16 @@ function lineSelectors(id: GuidePartId, selector: string): readonly string[] {
   }
 }
 
+/**
+ * WebKit rounds the height of a line of text to whole pixels, so at the larger text sizes
+ * a part that wrapped out of sight can still touch its line by a fraction of one.
+ */
+const TOUCHING = 1;
+
 function intersects(a: DOMRect, b: DOMRect): boolean {
   return (
-    Math.min(a.right, b.right) > Math.max(a.left, b.left) &&
-    Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)
+    Math.min(a.right, b.right) - Math.max(a.left, b.left) > TOUCHING &&
+    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > TOUCHING
   );
 }
 
@@ -182,6 +189,7 @@ function unionRects(rects: readonly GuidePartRect[]): GuidePartRect | null {
 
 function collectBoxes(stage: HTMLElement, root: HTMLElement): GuidePartBoxes {
   const origin = stage.getBoundingClientRect();
+  const scale = textScale();
   const boxes: GuidePartBoxes = {};
   for (const spec of PART_SPECS) {
     const rects: GuidePartRect[] = [];
@@ -189,7 +197,7 @@ function collectBoxes(stage: HTMLElement, root: HTMLElement): GuidePartBoxes {
       const line = firstLineBox(root, lineSelectors(spec.id, selector));
       for (const el of root.querySelectorAll<HTMLElement>(selector)) {
         if (!isVisiblePart(el, line)) continue;
-        rects.push(rectBox(el, origin));
+        rects.push(rectBox(el, origin, scale));
       }
     }
     const box = unionRects(rects);
@@ -233,15 +241,15 @@ function clearHover(id: GuidePartId): void {
 }
 
 function numberStyle(number: GuideNumber): Record<string, string> {
-  return { left: `${number.left}px`, top: `${number.top}px` };
+  return { left: rem(number.left), top: rem(number.top) };
 }
 
 function lineStyle(line: GuideLine | GuideOutline): Record<string, string> {
   return {
-    left: `${line.left}px`,
-    top: `${line.top}px`,
-    width: `${line.width}px`,
-    height: `${line.height}px`,
+    left: rem(line.left),
+    top: rem(line.top),
+    width: rem(line.width),
+    height: rem(line.height),
   };
 }
 
@@ -355,6 +363,21 @@ onBeforeUnmount(() => {
 
 .parts__row :deep(.row) {
   border-bottom: 0;
+}
+
+/* Leaves room for the number after the last part of this line. */
+.parts__row :deep(.row__meta) {
+  padding-right: 26px;
+}
+
+/* The signals are below the title here, and their lines come down beside it.
+ * So the title and its labels end before the first one, in the middle of the threads. */
+@container list (width < 780px) {
+  .parts__row :deep(.row__title) {
+    padding-right: calc(
+      var(--slot-threads) / 2 + var(--slot-reviewers) + var(--slot-checks) + 2 * var(--slot-gap) + 4px
+    );
+  }
 }
 
 .number {

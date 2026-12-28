@@ -43,11 +43,12 @@ Follow every open pull request of a repository, whether it involves you or not. 
 - **Last sync:** when PRism last looked, for each account, and how much of GitHub's allowance is left. **Sync now** looks at once.
 
 ## Appearance {#appearance}
-<!-- also: dark mode, light mode -->
+<!-- also: dark mode, light mode, font size, bigger text, zoom -->
 
-<SitePicture name="appearance" alt="The settings for the theme, the density and the accent colour" />
+<SitePicture name="appearance" alt="The settings for the theme, the text size, the density and the accent colour" />
 
 - **Theme:** light, dark, or like your system.
+- **Text size:** default, large or extra large. Icons, buttons and rows grow with the text.
 - **Density:** compact shows more pull requests at once.
 - **Accent colour:** the colour for what needs you and what's new.
 

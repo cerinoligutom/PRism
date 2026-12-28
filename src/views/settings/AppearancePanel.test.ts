@@ -13,6 +13,7 @@ describe("AppearancePanel", () => {
     window.localStorage.clear();
     delete document.documentElement.dataset.theme;
     delete document.documentElement.dataset.density;
+    delete document.documentElement.dataset.textSize;
     document.documentElement.style.removeProperty("--accent-h");
     document.documentElement.style.removeProperty("--accent-c");
   });
@@ -90,6 +91,17 @@ describe("AppearancePanel", () => {
     await thumb.trigger("keydown", { key: "End" });
     await nextTick();
     expect(appearance.accent.h).toBe(359);
+  });
+
+  it("changes the text size through the segmented choices", async () => {
+    const { wrapper, appearance } = await setup();
+    const extraLarge = wrapper.findAll('[role="radio"]').find((item) =>
+      item.text().includes("Extra large"),
+    );
+    await extraLarge?.trigger("click");
+    await nextTick();
+    expect(appearance.textSize).toBe("extra-large");
+    expect(document.documentElement.dataset.textSize).toBe("extra-large");
   });
 
   it("previews a hue while moving without saving until the commit", async () => {

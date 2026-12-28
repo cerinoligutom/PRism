@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, ref } from "vue";
 
 import type { Row } from "@/api/types";
 import PullRequestPane from "@/components/pull-request/PullRequestPane.vue";
 import { useOpenPullRequest } from "@/composables/useOpenPullRequest";
+import { useWidth } from "@/composables/useWidth";
 import { keyText, sameKey } from "@/lib/keys";
+import { rem, textScale } from "@/lib/rem";
 import { useInboxStore } from "@/stores/inbox";
 
 const props = withDefaults(
@@ -17,6 +19,11 @@ const props = withDefaults(
 
 const MIN_LIST = 380;
 const MIN_PANE = 440;
+/**
+ * With less room than this, the pull request covers the list. PRism's window is 1280px wide
+ * at first, which leaves 914px of the default size here at Large, so both fit in it.
+ */
+const MIN_BOTH = 896;
 const DEFAULT_RATIO = 5 / 11;
 const STEP = 16;
 const STORAGE_KEY = "prism:pane-split";
@@ -36,7 +43,7 @@ const row = computed<Row | null>(() => {
 });
 
 const pageEl = ref<HTMLElement | null>(null);
-const containerWidth = ref(0);
+const containerWidth = useWidth(pageEl);
 const ratio = ref(readRatio());
 const dragging = ref(false);
 
@@ -64,7 +71,7 @@ function writeRatio(value: number): void {
 
 const maxLeft = computed(() => {
   if (containerWidth.value <= 0) return MIN_LIST;
-  return Math.max(MIN_LIST, containerWidth.value - MIN_PANE);
+  return Math.max(MIN_LIST, Math.floor(containerWidth.value - MIN_PANE));
 });
 
 const leftWidth = computed<number | null>(() => {
@@ -74,9 +81,11 @@ const leftWidth = computed<number | null>(() => {
   return Math.min(maxLeft.value, Math.max(MIN_LIST, raw));
 });
 
+const covered = computed(() => containerWidth.value > 0 && containerWidth.value < MIN_BOTH);
+
 const splitStyle = computed<string>(() => {
   if (leftWidth.value === null) return "";
-  return `--split-left: ${leftWidth.value}px`;
+  return `--split-left: ${rem(leftWidth.value)}`;
 });
 
 function updateFromLeft(nextLeft: number): void {
@@ -86,39 +95,7 @@ function updateFromLeft(nextLeft: number): void {
   writeRatio(ratio.value);
 }
 
-function measure(): void {
-  const el = pageEl.value;
-  if (el === null) return;
-  const rect = el.getBoundingClientRect();
-  const width = rect.width > 0 ? rect.width : el.clientWidth ||
-    (typeof window === "undefined" ? 0 : window.innerWidth);
-  containerWidth.value = width;
-}
-
-let observer: ResizeObserver | null = null;
-
-function onWindowResize(): void {
-  measure();
-}
-
-onMounted(() => {
-  measure();
-  if (typeof ResizeObserver !== "undefined" && pageEl.value !== null) {
-    observer = new ResizeObserver(() => measure());
-    observer.observe(pageEl.value);
-  } else if (typeof window !== "undefined") {
-    window.addEventListener("resize", onWindowResize);
-  }
-});
-
-onBeforeUnmount(() => {
-  observer?.disconnect();
-  observer = null;
-  if (typeof window !== "undefined") {
-    window.removeEventListener("resize", onWindowResize);
-    stopDrag();
-  }
-});
+onBeforeUnmount(stopDrag);
 
 function onKeydown(event: KeyboardEvent): void {
   if (leftWidth.value === null) return;
@@ -140,7 +117,7 @@ function onKeydown(event: KeyboardEvent): void {
 function onPointerMove(event: PointerEvent): void {
   if (!dragging.value || pageEl.value === null) return;
   const rect = pageEl.value.getBoundingClientRect();
-  updateFromLeft(event.clientX - rect.left);
+  updateFromLeft((event.clientX - rect.left) / textScale());
 }
 
 function stopDrag(): void {
@@ -177,6 +154,7 @@ function onPointerDown(event: PointerEvent): void {
       'page--split': current !== null,
       'page--sized': current !== null && leftWidth !== null,
       'page--dragging': dragging,
+      'page--covered': current !== null && covered,
     }"
     :style="current !== null ? splitStyle : ''"
   >
@@ -193,7 +171,7 @@ function onPointerDown(event: PointerEvent): void {
         role="separator"
         aria-orientation="vertical"
         aria-label="Resize the pull request"
-        aria-valuemin="380"
+        :aria-valuemin="MIN_LIST"
         :aria-valuemax="maxLeft"
         :aria-valuenow="leftWidth ?? 0"
         tabindex="0"
@@ -259,27 +237,23 @@ function onPointerDown(event: PointerEvent): void {
   outline: none;
 }
 
-@media (max-width: 1159px) {
-  .page--split,
-  .page--split.page--sized {
-    grid-template-columns: minmax(0, 1fr);
-    position: relative;
-  }
+.page--split.page--covered {
+  grid-template-columns: minmax(0, 1fr);
+}
 
-  .page--split :slotted(*) {
-    visibility: hidden;
-  }
+.page--covered :slotted(*) {
+  visibility: hidden;
+}
 
-  .page--split :deep(.detail) {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    z-index: 5;
-  }
+.page--covered :deep(.detail) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  z-index: 5;
+}
 
-  .page__divider {
-    display: none;
-  }
+.page--covered .page__divider {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

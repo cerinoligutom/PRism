@@ -29,6 +29,7 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 - PRism can open when you log in, without its window. The switch is in **Settings -> Inbox and notifications**, under **In the background**.
 - A notification says when GitHub has signed an account out, because nobody may be looking at the window.
 - The sections of the inbox can be dragged into another order, and each of them can be switched off: in the view options of the inbox, and in the settings.
+- Text size, a setting under **Settings -> Appearance** with two sizes above the default. Icons, buttons and rows grow with the text.
 
 ### Changed
 

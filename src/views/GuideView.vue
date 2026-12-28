@@ -69,6 +69,7 @@ import {
 } from "@/lib/guideSample";
 import { pullRequestStats } from "@/lib/pullRequestStats";
 import { detectOs } from "@/lib/platform";
+import { rem } from "@/lib/rem";
 import { NEEDS_YOU_SECTIONS, SECTION_INFO, SECTION_ORDER } from "@/lib/sections";
 import {
   approvalsCount,
@@ -300,7 +301,7 @@ onMounted(() => {
                   :short="GUIDE_THREADS[kind].short"
                   :text="GUIDE_THREADS[kind].text"
                 >
-                  <PRismMeter :parts="threadParts(kind)" :style="{ width: '34px' }" />
+                  <PRismMeter :parts="threadParts(kind)" :style="{ width: rem(34) }" />
                 </GuideLine>
                 <GuideLine :short="GUIDE_THREADS_TOTAL.short" :text="GUIDE_THREADS_TOTAL.text">
                   <PRismCount v-if="sampleThreadCount !== null" :count="sampleThreadCount" />

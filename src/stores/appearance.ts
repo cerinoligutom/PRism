@@ -6,6 +6,7 @@ import { backend } from "@/api";
 
 export type ThemeMode = "dark" | "light" | "system";
 export type Density = "comfortable" | "compact";
+export type TextSize = "default" | "large" | "extra-large";
 
 export interface AccentHue {
   /** OKLCH hue in degrees (0-360). */
@@ -37,12 +38,14 @@ const STORAGE_KEY = "prism:appearance:v1";
 interface PersistedState {
   readonly mode: ThemeMode;
   readonly density: Density;
+  readonly textSize: TextSize;
   readonly accent: AccentHue;
 }
 
 const DEFAULT_STATE: PersistedState = {
   mode: "system",
   density: "comfortable",
+  textSize: "default",
   accent: DEFAULT_ACCENT,
 };
 
@@ -59,6 +62,11 @@ function clampHue(value: number): number {
 function normaliseDensity(value: unknown): Density {
   if (value === "compact" || value === "tight") return "compact";
   return "comfortable";
+}
+
+function normaliseTextSize(value: unknown): TextSize {
+  if (value === "large" || value === "extra-large") return value;
+  return "default";
 }
 
 function normaliseAccent(value: unknown): AccentHue {
@@ -85,6 +93,7 @@ function readPersisted(): PersistedState {
     return {
       mode,
       density: normaliseDensity(parsed.density),
+      textSize: normaliseTextSize(parsed.textSize),
       accent: normaliseAccent(parsed.accent),
     };
   } catch {
@@ -95,6 +104,7 @@ function readPersisted(): PersistedState {
 export const useAppearanceStore = defineStore("appearance", () => {
   const mode = ref<ThemeMode>(DEFAULT_STATE.mode);
   const density = ref<Density>(DEFAULT_STATE.density);
+  const textSize = ref<TextSize>(DEFAULT_STATE.textSize);
   const accent = ref<AccentHue>({ ...DEFAULT_STATE.accent });
   const previewHue = ref<number | null>(null);
   const osPrefersDark = usePreferredDark();
@@ -110,6 +120,7 @@ export const useAppearanceStore = defineStore("appearance", () => {
     const root = document.documentElement;
     root.dataset.theme = effectiveTheme();
     root.dataset.density = density.value;
+    root.dataset.textSize = textSize.value;
     root.style.setProperty(
       "--accent-h",
       String(previewHue.value ?? accent.value.h),
@@ -121,6 +132,7 @@ export const useAppearanceStore = defineStore("appearance", () => {
     const payload: PersistedState = {
       mode: mode.value,
       density: density.value,
+      textSize: textSize.value,
       accent: { ...accent.value },
     };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
@@ -130,6 +142,7 @@ export const useAppearanceStore = defineStore("appearance", () => {
     const stored = readPersisted();
     mode.value = stored.mode;
     density.value = stored.density;
+    textSize.value = stored.textSize;
     accent.value = { ...stored.accent };
     previewHue.value = null;
     applyToDocument();
@@ -144,7 +157,7 @@ export const useAppearanceStore = defineStore("appearance", () => {
   }
 
   watch(
-    [mode, density, accent],
+    [mode, density, textSize, accent],
     () => {
       applyToDocument();
       persist();
@@ -175,6 +188,10 @@ export const useAppearanceStore = defineStore("appearance", () => {
     density.value = next;
   }
 
+  function setTextSize(next: TextSize): void {
+    textSize.value = next;
+  }
+
   function setAccent(next: AccentHue): void {
     previewHue.value = null;
     accent.value = { h: clampHue(next.h), c: next.c };
@@ -194,10 +211,12 @@ export const useAppearanceStore = defineStore("appearance", () => {
   return {
     mode,
     density,
+    textSize,
     accent,
     hydrate,
     setMode,
     setDensity,
+    setTextSize,
     setAccent,
     setAccentHue,
     previewAccentHue,

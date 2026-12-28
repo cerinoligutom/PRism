@@ -85,6 +85,8 @@ It goes back 800 days at most, enough for 12 months and the 12 months before. It
 
 The window is a Vue app. It asks for the inbox when it opens and whenever `inbox-changed` arrives, and everything it shows comes from the database, so it's there at once and works offline.
 
+The text size in the settings is the font size of the root. Styles are written in px of the default size and the build turns them into rem, so everything grows together, breakpoints included. The webviews' own zoom was the other way: in WebKit, breakpoints and measured widths don't match any more once the page is zoomed, and the demo in a browser couldn't use it.
+
 It talks to the app through one interface, `src/api/backend.ts`. The types in `src/api/types.ts` are generated from the Rust ones, and a test fails when they're out of date. The same interface has a second implementation with made-up data, so `pnpm dev` runs in a normal browser without signing in.
 
 Searching, filtering, sorting and saved views work on the rows that are already there, so they're instant.

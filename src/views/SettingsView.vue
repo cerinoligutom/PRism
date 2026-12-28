@@ -11,6 +11,7 @@ import {
 } from "@lucide/vue";
 
 import PageHead from "@/components/shell/PageHead.vue";
+import { useWidth } from "@/composables/useWidth";
 import { useSettingsStore } from "@/stores/settings";
 import AboutPanel from "@/views/settings/AboutPanel.vue";
 import AccountsPanel from "@/views/settings/AccountsPanel.vue";
@@ -35,8 +36,15 @@ const PANELS: readonly SettingsPanel[] = [
   { id: "about", label: "About and updates", icon: Info, component: AboutPanel },
 ];
 
+/** With less room than this, the navigation is above the settings and not beside them. */
+const MIN_BESIDE = 720;
+
 const route = useRoute();
 const settings = useSettingsStore();
+
+const rootEl = ref<HTMLElement | null>(null);
+const width = useWidth(rootEl);
+const narrow = computed(() => width.value > 0 && width.value < MIN_BESIDE);
 
 const panelId = computed<string>(() => {
   const value = route.params.panel;
@@ -62,7 +70,7 @@ watch(
 </script>
 
 <template>
-  <main class="settings">
+  <main ref="rootEl" class="settings" :class="{ 'settings--narrow': narrow }">
     <PageHead title="Settings" />
     <div v-if="settings.loaded" class="settings__body">
       <nav class="settings__nav" aria-label="Settings">
@@ -121,5 +129,21 @@ watch(
   display: flex;
   flex-direction: column;
   gap: 32px;
+}
+
+.settings--narrow .settings__body {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.settings--narrow .settings__nav {
+  flex-flow: row wrap;
+  gap: 2px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-1);
+}
+
+.settings--narrow .settings__panel {
+  padding: 16px 20px 48px;
 }
 </style>

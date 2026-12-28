@@ -30,6 +30,7 @@ import {
   sampleReviewerFace,
   sampleYouFace,
 } from "@/lib/guideSample";
+import { rem } from "@/lib/rem";
 import type { Part } from "@/lib/signals";
 import LegendItem from "./LegendItem.vue";
 
@@ -86,7 +87,7 @@ function threadPart(kind: (typeof GUIDE_THREAD_ORDER)[number]): readonly Part[] 
           <h3>{{ GUIDE_LEGEND.headings.threads }}</h3>
           <div class="legend__grid">
             <LegendItem v-for="kind in GUIDE_THREAD_ORDER" :key="kind" :entry="GUIDE_THREADS[kind]">
-              <PRismMeter :parts="threadPart(kind)" :style="{ width: '16px' }" />
+              <PRismMeter :parts="threadPart(kind)" :style="{ width: rem(16) }" />
             </LegendItem>
           </div>
         </section>
