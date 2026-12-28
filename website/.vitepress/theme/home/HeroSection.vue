@@ -115,7 +115,8 @@ import PrismSplit from "./PrismSplit.vue";
   }
 }
 
-@media (max-width: 62rem) {
+/* The app further down is only there on a wider window, whatever the text size: see LiveWindow.vue. */
+@media (max-width: 992px) {
   .hero__more {
     display: none;
   }

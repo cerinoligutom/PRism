@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 import { useData, type Header } from "vitepress";
+import { textScale } from "@/lib/rem";
 import { useMarker } from "./useMarker";
 
-/** How far below the top of the window a heading counts as reached. The header covers 69 px of it. */
+/** How far below the top of the window a heading counts as reached, at the default text size. The header covers 69 px of it. */
 const REACHED = 128;
 
 const { page } = useData();
@@ -36,9 +37,10 @@ function update(): void {
     active.value = clicked || (headings.value.at(-1)?.slug ?? "");
     return;
   }
+  const limit = REACHED * textScale();
   const reached = headings.value.filter(({ slug }) => {
     const top = document.getElementById(slug)?.getBoundingClientRect().top;
-    return top !== undefined && top <= REACHED;
+    return top !== undefined && top <= limit;
   });
   active.value = (reached.at(-1) ?? headings.value[0])?.slug ?? "";
   if (wasAtEnd || active.value === clicked) clicked = "";
