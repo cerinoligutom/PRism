@@ -1,6 +1,6 @@
-// Takes the README's pictures of every feature into docs/screenshots, in dark
-// and light. The pictures `menu` and `notification` in that folder aren't in
-// the list below, because they show the real app on macOS.
+// Takes pictures of every feature into docs/screenshots, in dark and light. The
+// README shows `overview`. The pictures `menu` and `notification` in that folder
+// aren't in the list below, because they show the real app on macOS.
 //
 // Usage:
 //   pnpm screenshots              # all pictures

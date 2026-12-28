@@ -98,7 +98,7 @@ The logo is in `src/lib/logo.ts`. The window draws it from there, and `pnpm artw
 
 Run it after changing the logo, one of those icons, or a colour or a text in those pictures, and commit what it writes.
 
-## The pictures in the README
+## The pictures of PRism
 
 ```bash
 pnpm screenshots           # all of them

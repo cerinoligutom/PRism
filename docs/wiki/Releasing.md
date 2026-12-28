@@ -106,7 +106,7 @@ Keep the app once people are using it. Deleting it signs everyone out, and a new
 
 Walk [Platform-QA](Platform-QA) on macOS, Windows, and Linux before tagging.
 
-Run `pnpm screenshots`, and look at the README's pictures it changed. If what they show is right, merge them before the release.
+Run `pnpm screenshots`, and look at the pictures it changed. If what they show is right, merge them before the release.
 
 ### 2. Trigger `prepare-release.yml`
 
@@ -131,7 +131,7 @@ Check:
 - The correct version in `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.lock` (run `pnpm check-version`).
 - The changelog reads as you want users to see it. Its section becomes the notes of the release on GitHub, and what PRism shows under "What's new". Edit the file directly in the PR if needed; the workflow only seeded the first draft.
 - No surprises in the diff.
-- For 2.0.0, and only then: "Install" in the README no longer says that version 2 is in alpha.
+- For 2.0.0, and only then: "Status" in the README no longer says that version 2 is in alpha.
 
 Squash-merge to `main` and leave the title as it is. Then `tag-on-release-merge.yml` runs on the push:
 
