@@ -1,0 +1,474 @@
+/* What Markdown looks like in the docs. The measures come from the design's
+ * article.css; colours come from the app's tokens.css. */
+.doc { max-width: 45.5rem; margin-inline: auto; min-width: 0; }
+
+/* ------ Title and lead ------ */
+.doc h1 {
+  font-size: clamp(2.25rem, 1.5rem + 2vw, 3.25rem);
+  line-height: 1.05;
+  letter-spacing: -0.034em;
+  font-weight: 640;
+}
+
+.doc h1 + p, .doc > div > h1 + p, .doc .doc__lead {
+  margin-top: 1rem;
+  max-width: 36em;
+  font-size: 1.1875rem;
+  line-height: 1.5;
+  color: var(--text-mute);
+}
+
+/* ------ Headings ------ */
+.doc h1, .doc h2, .doc h3, .doc h4 { position: relative; }
+
+.doc h2 {
+  margin-top: 3.75rem;
+  font-size: 1.625rem;
+  line-height: 1.2;
+  letter-spacing: -0.022em;
+  font-weight: 620;
+  scroll-margin-top: 6rem;
+}
+
+.doc h3 {
+  margin-top: 2.25rem;
+  font-size: 1.25rem;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  font-weight: 620;
+  scroll-margin-top: 6rem;
+}
+
+.doc h4, .doc h5, .doc h6 {
+  margin-top: 1.75rem;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  font-weight: 620;
+}
+
+.doc .header-anchor {
+  position: absolute;
+  left: -0.85em;
+  top: 0;
+  color: var(--text-faint);
+  font-weight: 500;
+  text-decoration: none;
+  opacity: 0;
+  user-select: none;
+}
+
+.doc .header-anchor::before { content: "#"; }
+
+.doc h1:hover .header-anchor,
+.doc h2:hover .header-anchor,
+.doc h3:hover .header-anchor,
+.doc h4:hover .header-anchor,
+.doc .header-anchor:focus {
+  opacity: 1;
+}
+
+/* ------ Paragraphs and links ------ */
+.doc > div > p { margin-top: 1rem; max-width: 40em; }
+.doc h2 + p { margin-top: 0.6rem; max-width: 40em; color: var(--text-mute); }
+.doc h3 + p, .doc h4 + p { margin-top: 0.5rem; max-width: 40em; color: var(--text-mute); }
+.doc li p { margin-top: 0.35rem; }
+
+.doc :is(p, li, blockquote, td, th, .custom-block) a {
+  color: var(--text-strong);
+  font-weight: 560;
+  text-decoration: underline;
+  text-decoration-color: var(--border-3);
+  text-underline-offset: 0.25em;
+}
+
+.doc :is(p, li, blockquote, td, th, .custom-block) a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ------ Lists ------ */
+.doc > div > ul, .doc > div > ol {
+  margin-top: 1rem;
+  max-width: 40em;
+  padding-left: 1.4rem;
+}
+
+.doc > div > ul { list-style: disc; }
+.doc > div > ol { list-style: decimal; }
+.doc li > ul, .doc li > ol { margin-top: 0.35rem; padding-left: 1.4rem; }
+.doc li > ul { list-style: disc; }
+.doc li > ol { list-style: decimal; }
+.doc li + li { margin-top: 0.35rem; }
+.doc li::marker { color: var(--text-faint); }
+
+/* ------ Tables ------ */
+.doc table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin-top: 1.5rem;
+  border-collapse: collapse;
+  overflow-x: auto;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.doc th, .doc td {
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--border-1);
+  text-align: left;
+  vertical-align: top;
+}
+
+.doc th {
+  border-bottom-color: var(--border-2);
+  color: var(--text-strong);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.doc td { color: var(--text-mute); }
+
+/* ------ Inline code ------ */
+.doc :not(pre) > code {
+  padding: 0.12em 0.38em;
+  border: 1px solid var(--border-1);
+  border-radius: 5px;
+  background: var(--bg-2);
+  color: var(--text-strong);
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+
+/* ------ Code blocks ------ */
+.doc div[class*="language-"] {
+  position: relative;
+  margin-top: 1.4rem;
+  border: 1px solid var(--border-1);
+  border-radius: 10px;
+  background: var(--bg-2);
+  overflow: hidden;
+}
+
+.doc div[class*="language-"] pre {
+  margin: 0;
+  padding: 1rem 1.15rem;
+  max-width: 100%;
+  overflow-x: auto;
+  background: transparent;
+  color: var(--shiki-light);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  line-height: 1.65;
+  tab-size: 2;
+}
+
+.doc .shiki span { color: var(--shiki-light); }
+
+@media (prefers-color-scheme: dark) {
+  .doc div[class*="language-"] pre { color: var(--shiki-dark); }
+  .doc .shiki span { color: var(--shiki-dark); }
+}
+
+.doc div[class*="language-"] code {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: inherit;
+  line-height: inherit;
+  white-space: pre;
+}
+
+.doc div[class*="language-"] > button.copy {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  padding: 0;
+  border: 1px solid var(--border-2);
+  border-radius: 6px;
+  background: var(--bg-1);
+  color: var(--text-faint);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.doc div[class*="language-"] > button.copy::after {
+  content: "";
+  width: 1rem;
+  height: 1rem;
+  background-color: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='14' height='14' x='8' y='8' rx='2' ry='2'/%3E%3Cpath d='M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='14' height='14' x='8' y='8' rx='2' ry='2'/%3E%3Cpath d='M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.doc div[class*="language-"]:hover > button.copy,
+.doc div[class*="language-"]:focus-within > button.copy,
+.doc div[class*="language-"] > button.copy.copied {
+  opacity: 1;
+}
+
+.doc div[class*="language-"] > button.copy:hover,
+.doc div[class*="language-"] > button.copy:focus-visible {
+  border-color: var(--border-3);
+  color: var(--text-strong);
+}
+
+.doc div[class*="language-"] > button.copy.copied::after {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+.doc div[class*="language-"] > button.copy.copied::before {
+  content: attr(data-copied);
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 0.35rem);
+  transform: translateY(-50%);
+  padding: 0.15rem 0.4rem;
+  border: 1px solid var(--border-2);
+  border-radius: 5px;
+  background: var(--bg-1);
+  color: var(--text-mute);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.doc div[class*="language-"] > span.lang {
+  position: absolute;
+  top: 0.7rem;
+  right: 0.85rem;
+  z-index: 1;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  user-select: none;
+  transition: opacity 0.15s;
+}
+
+.doc div[class*="language-"]:hover > span.lang,
+.doc div[class*="language-"]:focus-within > span.lang {
+  opacity: 0;
+}
+
+@media (hover: none) {
+  .doc div[class*="language-"] > button.copy { opacity: 0.75; }
+  .doc div[class*="language-"] > span.lang { display: none; }
+}
+
+:root:not([data-js]) .doc div[class*="language-"] > button.copy { display: none; }
+
+/* ------ Tips and warnings ------ */
+.doc .custom-block {
+  margin-top: 1.6rem;
+  padding: 0.95rem 1.15rem;
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--accent) 9%, var(--bg-1));
+  color: var(--text);
+  font-size: 0.9688rem;
+  line-height: 1.55;
+}
+
+.doc .custom-block.warning {
+  border-left-color: var(--warning-mark);
+  background: color-mix(in oklab, var(--warning-mark) 9%, var(--bg-1));
+}
+
+.doc .custom-block.info {
+  border-left-color: var(--info);
+  background: color-mix(in oklab, var(--info) 9%, var(--bg-1));
+}
+
+.doc .custom-block.danger {
+  border-left-color: var(--danger);
+  background: color-mix(in oklab, var(--danger) 9%, var(--bg-1));
+}
+
+.doc .custom-block-title {
+  display: inline;
+  margin: 0;
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.doc .custom-block-title::after { content: " "; }
+
+.doc .custom-block-title + p {
+  display: inline;
+  margin: 0;
+  max-width: none;
+  color: inherit;
+}
+
+.doc .custom-block p + p { margin-top: 0.5rem; }
+.doc .custom-block strong { color: var(--text-strong); font-weight: 600; }
+
+.doc .custom-block ul, .doc .custom-block ol {
+  margin-top: 0.45rem;
+  padding-left: 1.4rem;
+}
+
+.doc .custom-block ul { list-style: disc; }
+.doc .custom-block ol { list-style: decimal; }
+
+/* ------ Pictures ------ */
+.doc > div > picture, .doc > div > p > picture:only-child, .doc > div > p > img:only-child {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--border-1);
+  border-radius: 10px;
+  background: var(--bg-1);
+}
+
+.doc > div > picture,
+.doc > div > p:has(> picture:only-child),
+.doc > div > p:has(> img:only-child) {
+  margin-top: 1.75rem;
+  margin-bottom: 1.75rem;
+  max-width: none;
+}
+
+.doc > div > p > img:only-child { margin-top: 1.75rem; margin-bottom: 1.75rem; }
+
+.doc > div > picture img, .doc > div > p > picture:only-child img {
+  display: block;
+  width: 100%;
+}
+
+/* ------ A quote and a rule ------ */
+.doc blockquote {
+  margin-top: 1.4rem;
+  padding: 0.15rem 0 0.15rem 1.1rem;
+  border-left: 3px solid var(--border-2);
+  color: var(--text-mute);
+}
+
+.doc blockquote p { margin: 0; max-width: none; }
+.doc blockquote p + p { margin-top: 0.5rem; }
+.doc hr { margin-top: 2.5rem; border: 0; border-top: 1px solid var(--border-2); }
+
+/* ------ A row, part by part ------ */
+.doc .doc__figure { margin-top: 2.25rem; }
+.doc .doc__figure img { width: 100%; }
+
+.doc .parts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.4rem 1.75rem;
+  max-width: none;
+  margin-top: 1.75rem;
+  padding: 0;
+  list-style: none;
+}
+
+.doc .parts li {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  gap: 0.7rem;
+  margin-top: 0;
+}
+
+.doc .parts i {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--text-strong);
+  color: var(--bg-1);
+  font-style: normal;
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.doc .parts b { color: var(--text-strong); font-size: 1rem; font-weight: 600; }
+
+.doc .parts p {
+  max-width: none;
+  color: var(--text-mute);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+/* ------ Lists of PRism's signs ------ */
+.doc .signs-group { min-width: 0; }
+.doc .signs { margin-top: 1.4rem; border-top: 1px solid var(--border-1); }
+
+.doc .signs > div {
+  display: grid;
+  grid-template-columns: 15.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+  padding: 0.72rem 0;
+  border-bottom: 1px solid var(--border-1);
+}
+
+.doc .signs dt {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  color: var(--text-strong);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.doc .signs dd { min-width: 0; color: var(--text-mute); font-size: 0.9688rem; }
+.doc .signs__sign { display: inline-flex; align-items: center; flex: none; zoom: 1.25; }
+.doc .signs__sign--seen { margin-right: 0.35rem; }
+
+.doc .signs__stat-icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.25;
+  color: var(--tone);
+}
+
+.doc .signs__meter { width: 2.125rem; }
+
+.doc .signs__swatch {
+  flex: none;
+  width: 1.0625rem;
+  height: 1.0625rem;
+  margin-right: 0.15rem;
+  border-radius: 5px;
+  background: var(--tone);
+}
+
+.doc .signs__foot {
+  margin-top: 0.85rem;
+  max-width: 40em;
+  color: var(--text-faint);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.doc .signs--keys dt.signs__keys {
+  flex-wrap: wrap;
+  gap: 0.35rem 0.45rem;
+  font-weight: 500;
+}
+
+.doc .signs--keys dd { color: var(--text); }
+.doc .signs__or { color: var(--text-faint); font-weight: 400; }
+
+/* The app fades the time to .85, which takes a few labels under 4.5 to 1. */
+.doc .standing .standing__time { opacity: 1; }
+
+@media (max-width: 48rem) {
+  .doc .parts { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .doc .signs > div { grid-template-columns: minmax(0, 1fr); }
+  .doc .doc__figure { margin-right: calc(-1 * var(--edge, 1.25rem)); overflow-x: auto; }
+  .doc .doc__figure img { width: 46rem; max-width: none; }
+}
