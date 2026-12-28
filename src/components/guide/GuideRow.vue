@@ -142,10 +142,16 @@ function lineSelectors(id: GuidePartId, selector: string): readonly string[] {
   }
 }
 
+/**
+ * WebKit rounds the height of a line of text to whole pixels, so at the larger text sizes
+ * a part that wrapped out of sight can still touch its line by a fraction of one.
+ */
+const TOUCHING = 1;
+
 function intersects(a: DOMRect, b: DOMRect): boolean {
   return (
-    Math.min(a.right, b.right) > Math.max(a.left, b.left) &&
-    Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)
+    Math.min(a.right, b.right) - Math.max(a.left, b.left) > TOUCHING &&
+    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > TOUCHING
   );
 }
 
@@ -362,6 +368,16 @@ onBeforeUnmount(() => {
 /* Leaves room for the number after the last part of this line. */
 .parts__row :deep(.row__meta) {
   padding-right: 26px;
+}
+
+/* The signals are below the title here, and their lines come down beside it.
+ * So the title and its labels end before the first one, in the middle of the threads. */
+@container list (width < 780px) {
+  .parts__row :deep(.row__title) {
+    padding-right: calc(
+      var(--slot-threads) / 2 + var(--slot-reviewers) + var(--slot-checks) + 2 * var(--slot-gap) + 4px
+    );
+  }
 }
 
 .number {

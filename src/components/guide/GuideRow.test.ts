@@ -73,12 +73,12 @@ function triggerResize(): void {
 
 const originalRect = HTMLElement.prototype.getBoundingClientRect;
 
-function useMockRects(on = true): void {
+function useMockRects(on = true, others: typeof RECTS = {}): void {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
     this: HTMLElement,
   ) {
     if (!on) return new DOMRect(0, 0, 0, 0);
-    for (const [selector, [x, y, width, height]] of Object.entries(RECTS)) {
+    for (const [selector, [x, y, width, height]] of Object.entries({ ...RECTS, ...others })) {
       if (this.matches(selector)) return new DOMRect(x, y, width, height);
     }
     return new DOMRect(0, 0, 0, 0);
@@ -183,6 +183,14 @@ describe("GuideRow", () => {
     await nextTick();
     expect(wrapper.findAll(".parts__number")).toHaveLength(9);
     Reflect.deleteProperty(document, "fonts");
+  });
+
+  it("leaves out a part that wrapped out of sight but still touches its line", async () => {
+    vi.restoreAllMocks();
+    useMockRects(true, { ".row__meta__size": [183, 83.5, 120, 18] });
+    const { wrapper } = await mountRow();
+    const about = wrapper.get('.parts__number[data-guide-part="about"]');
+    expect(about.attributes("style")).toContain("top: 4.125rem");
   });
 
   it("marks the explanation and outlines its part both ways", async () => {
