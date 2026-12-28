@@ -19,8 +19,12 @@ function readSelected(): number | null {
 }
 
 function writeSelected(id: number | null): void {
-  if (id === null) window.localStorage.removeItem(STORAGE_KEY);
-  else window.localStorage.setItem(STORAGE_KEY, String(id));
+  try {
+    if (id === null) window.localStorage.removeItem(STORAGE_KEY);
+    else window.localStorage.setItem(STORAGE_KEY, String(id));
+  } catch {
+    // Storage may be off; the choice still holds for this session.
+  }
 }
 
 export const useAccountsStore = defineStore("accounts", () => {
