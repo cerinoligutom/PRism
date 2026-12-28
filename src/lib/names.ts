@@ -1,5 +1,5 @@
 import type { PullRequestKey, Row } from "@/api/types";
-import { sameKey } from "@/lib/keys";
+import { sameKey } from "./keys";
 
 /** GitHub keeps what people wrote when their account goes, without a name. */
 export const DELETED_ACCOUNT = "A deleted account";

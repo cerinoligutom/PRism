@@ -50,6 +50,20 @@ kbd {
   margin-inline: auto;
 }
 
+/* Words for screen readers. The app's components use this name, which Tailwind
+ * has there. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* The first thing the tab key reaches, and visible only then. */
 .skip {
   position: fixed;

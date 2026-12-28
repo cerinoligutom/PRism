@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vitepress";
+import { withComponentTexts } from "./searchText.ts";
 import { systemTheme } from "./systemTheme.ts";
 
 /** Where the site will be, from actions/configure-pages. Without it, as in development, it's at the root. */
@@ -23,7 +24,14 @@ export default defineConfig({
   cleanUrls: true,
   appearance: false,
   markdown: { headers: { level: [2, 3] } },
-  themeConfig: { search: { provider: "local" } },
+  themeConfig: {
+    search: {
+      provider: "local",
+      options: {
+        _render: (source, env, md) => md.renderAsync(withComponentTexts(source), env),
+      },
+    },
+  },
   sitemap: { hostname: site },
   head: [
     ["link", { rel: "icon", type: "image/svg+xml", href: `${base}icon.svg` }],
