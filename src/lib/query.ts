@@ -4,9 +4,11 @@ import { plainTitle } from "./title";
 
 const STALE_SECONDS = 7 * 24 * 60 * 60;
 
-type SearchKey = "author" | "repo" | "label" | "reviewer" | "is";
+export const SEARCH_KEYS = ["author", "repo", "label", "reviewer", "is"] as const;
 
-const IS_VALUES: ReadonlySet<string> = new Set([
+type SearchKey = (typeof SEARCH_KEYS)[number];
+
+export const IS_VALUES: ReadonlySet<string> = new Set([
   "new",
   "draft",
   "approved",
@@ -108,16 +110,7 @@ function parseToken(rawToken: string): Token | null {
 }
 
 function asSearchKey(key: string): SearchKey | null {
-  switch (key) {
-    case "author":
-    case "repo":
-    case "label":
-    case "reviewer":
-    case "is":
-      return key;
-    default:
-      return null;
-  }
+  return SEARCH_KEYS.find((known) => known === key) ?? null;
 }
 
 function rowFields(row: Row): string[] {

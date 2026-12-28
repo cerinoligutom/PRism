@@ -80,7 +80,7 @@ build(tauri): bump tauri to 2.13.1
 4. Open a PR. The PR title is a Conventional Commit (e.g. `feat(ui): save a search as a view`). Set the assignee and apply labels at creation time - see [PR assignees and labels](#pr-assignees-and-labels) below.
 5. Fill in every section of the [PR template](.github/PULL_REQUEST_TEMPLATE.md). Empty test plans get bounced.
 6. If the change makes a decision, change the pages that describe it in the same PR and give the reason in the wiki; see [Decisions](#decisions).
-7. If the change adds, removes or alters an icon, label, colour, count, section or stat, or what one of them means, update the guide (`src/lib/guide.ts`) and the website's docs in `website/docs/` in the same PR.
+7. If people notice the change, update the website's docs in `website/docs/` in the same PR. [CLAUDE.md](CLAUDE.md#the-docs-stay-up-to-date) lists which page belongs to which part of the app. If it adds, removes or alters an icon, label, colour, count, section or stat, or what one of them means, update the guide (`src/lib/guide.ts`) too.
 8. Resolve all review threads before merging.
 9. Merge via **Squash and merge**. The PR title and body become the squash commit message - no further editing needed.
 

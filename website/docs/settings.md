@@ -10,9 +10,9 @@ description: What you can change in PRism, page by page.
 ## Inbox and notifications {#inbox}
 
 - **What gets a dot:** which kinds of news get a dot, a number on the icons and a notification. [Notifications and the menu](/docs/notifications#dot) lists them.
-- **Notifications:** turns all of them on or off.
+- **Desktop notifications:** turns all notifications on or off.
 - **Sections:** the order of the inbox. Drag a section to move it, and switch off the ones you don't need.
-- **Older pull requests:** when a pull request without an update is folded away at the end of its section. At first that's after 30 days.
+- **Fold away pull requests without an update:** after 30 days at first. A click at the end of their section shows them.
 
 ## The icon and its menu {#background}
 
@@ -53,4 +53,6 @@ Follow every open pull request of a repository, whether it involves you or not. 
 
 ## About and updates {#about}
 
-Look for a new version, let PRism do that by itself, read what changed, or report a problem. [Install](/docs/install#updates) says how updates work.
+- **Check for updates automatically:** off at first. Without it, choose **Check now** to look for a new version. [Install](/docs/install#updates) says how updates work.
+
+You can also read what changed in each version here, or report a problem.

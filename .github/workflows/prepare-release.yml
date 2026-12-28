@@ -366,6 +366,7 @@ jobs:
             echo "## Checklist"
             echo ""
             echo "- [ ] CHANGELOG section under \`[${SECTION}]\` accurately reflects user-visible changes; it becomes the notes of the release"
+            echo "- [ ] The website's docs are right about everything new; step 1 of \`docs/wiki/Releasing.md\` says how to go through it"
             echo "- [ ] Version files and \`Cargo.lock\` agree (\`pnpm check-version\` runs in CI)"
           } > "$BODY_FILE"
 
