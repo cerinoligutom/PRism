@@ -88,7 +88,7 @@ Both are set for the official repository, so this is for a fork:
 - **Settings -> Actions -> General -> Allow GitHub Actions to create and approve pull requests**: on. `prepare-release.yml` opens the release PR.
 - **Settings -> Pages -> Source**: **GitHub Actions**. PRism looks for updates there. GitHub then creates the environment `github-pages`, where only `main` may publish. Add the tag rule `v*` under **Settings -> Environments -> github-pages -> Deployment branches and tags**, because `pages.yml` runs at the tag of the release.
 
-The official website also has a domain of its own, which a fork doesn't need. **Settings -> Pages -> Custom domain** is `prism.zeferinix.com`, with **Enforce HTTPS**, and the domain's DNS has a CNAME record from `prism` to `cerinoligutom.github.io`. Nothing in the code names the domain: `pages.yml` asks GitHub where the website will be. PRism itself keeps looking for updates below `cerinoligutom.github.io/PRism/`, which leads to the same files. So if the domain is ever given up, take it out of that setting, run `pages.yml` again, and installed versions carry on.
+The official website also has a domain of its own, which a fork doesn't need. **Settings -> Pages -> Custom domain** is `prism.zeferinix.com`, with **Enforce HTTPS**, and the domain's DNS has a CNAME record from `prism` to `cerinoligutom.github.io`. The website itself doesn't name the domain: `pages.yml` asks GitHub where it will be. PRism itself keeps looking for updates below `cerinoligutom.github.io/PRism/`, which leads to the same files. So if the domain is ever given up, take it out of that setting, run `pages.yml` again, and installed versions carry on. The links to it in the README, this wiki and the other documents then have to change too.
 
 ### 4. Register the OAuth app
 
@@ -156,7 +156,7 @@ Open the draft in the GitHub UI and:
 
 - Confirm each platform's artefacts are present and named correctly.
 - Open a `.dmg`. The window has PRism's picture, with the app on the left and Applications on the right. If it opens as a plain folder, Finder's part was left out: check `TAURI_BUNDLER_DMG_IGNORE_CI` in `release.yml`.
-- Download at least one artefact per platform and smoke-test that it launches. [Getting Started](Getting-Started#windows) says how to get past the warning on Windows.
+- Download at least one artefact per platform and smoke-test that it launches. [Install](https://prism.zeferinix.com/docs/install#windows) says how to get past the warning on Windows.
 - Edit the release notes body if the composed text needs polish.
 
 ### 6. Click Publish
@@ -189,7 +189,7 @@ Two pre-releases are enough to see the whole way:
 3. Choose **Check now** in **Settings -> About and updates**. It says "PRism X.Y.Z is available. Installing it restarts PRism."
 4. Choose **Install and restart**. PRism restarts into the new version and shows what's new in it. **About and updates** shows the new version and the build it was made from. For a `.deb` or `.rpm`, the system asks for your password first.
 
-If the check or the update fails, the reason is in [PRism's log](Getting-Started#troubleshooting). The most likely ones are a list that isn't on GitHub Pages yet, or a signature by another key.
+If the check or the update fails, the reason is in [PRism's log](https://prism.zeferinix.com/docs/problems#report). The most likely ones are a list that isn't on GitHub Pages yet, or a signature by another key.
 
 ## When things go wrong
 

@@ -43,9 +43,13 @@ PRism's icon is in the menu bar on a Mac, next to the clock on Windows, and in t
 
 <SitePicture name="menu-list" alt="The menu of PRism's icon with new pull requests on top and a line for each section" />
 
-What's new is on top. Below is a line for each section that needs you, which opens its pull requests. Choose one, and PRism opens it at the place it's about. On a Mac, point at one to see who wants what.
+On a Mac, a click on the icon opens the menu. On Windows and Linux a click opens the window, and a right click the menu.
 
-On a Mac, a click opens the menu. On Windows and Linux a click opens the window, and a right click the menu.
+- **At the top is what's new,** the newest first. When it's more than 15 pull requests, the others open from a line such as "5 more".
+- **Below is a line for each section that needs you,** in the order of your inbox, with the number of its pull requests. It opens them, with a dot on what's new, or the word "new" on Windows and Linux. After 30, the last line opens PRism for the rest. Sections that are empty or switched off have no line.
+- **At the foot** you can open PRism, look for changes at once with **Sync now**, and quit.
+
+Choose a pull request, and PRism opens it at the place it's about. On a Mac, point at one to see who wants what. When PRism can't look for changes, the menu says why at the top.
 
 [In the settings](/docs/settings#background) you choose how the menu is laid out, how many pull requests it shows, and what's at the end of each line.
 
@@ -62,6 +66,6 @@ On Windows and Linux you can turn the icon off, and then closing the window quit
 ## Start with your computer {#login}
 <!-- also: autostart, startup -->
 
-Turn on **Open PRism when you log in** in **Settings > Inbox and notifications**. It then starts in the background, without its window. Where its icon can't be seen, the window opens.
+Turn on **Open PRism when you log in** in **Settings > Inbox and notifications**. It then starts in the background, without its window. On Windows and Linux the window opens when the icon is turned off or can't be seen.
 
-Your system keeps this setting, so you can change it there too: on a Mac in **System Settings > General > Login Items**, on Windows in the Task Manager under **Startup apps**, and on Linux in the settings of your desktop.
+Your system keeps this setting, so you can change it there too: on a Mac in **System Settings > General > Login Items**, on Windows in the Task Manager under **Startup apps**, and on Linux in the settings of your desktop. If macOS doesn't allow it yet, PRism says so, with a button that opens the right page.
