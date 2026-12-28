@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from "pinia";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Account, SignInTarget } from "@/api/types";
 import { useAccountsStore } from "./accounts";
@@ -32,6 +32,22 @@ describe("accounts actions", () => {
     window.localStorage.clear();
     backendMock.listAccounts.mockResolvedValue([ADA]);
     backendMock.cancelSignIn.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("chooses an account when the browser blocks storage", async () => {
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new DOMException("Storage is blocked", "SecurityError");
+    });
+    const store = useAccountsStore();
+    await store.load();
+    store.select(1);
+    expect(store.selectedId).toBe(1);
+    store.select(null);
+    expect(store.selectedId).toBeNull();
   });
 
   it("keeps loaded false and shows a toast when accounts cannot be loaded", async () => {
