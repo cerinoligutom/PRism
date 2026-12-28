@@ -5,3 +5,10 @@ saveExact: true
 # Block install if engines.node in package.json doesn't match the current
 # toolchain. pnpm checks engines.pnpm either way.
 engineStrict: true
+
+# `@vue/test-utils` 2.6.0 lists `js-beautify`, but its builds carry their own copy
+# and never load the package. It's left out because it brings a `glob` and a
+# `minimatch` with known security problems. `@vue/test-utils` has stopped listing
+# it since (vuejs/test-utils#3048), so this can go with the next update.
+overrides:
+  "@vue/test-utils@2.6.0>js-beautify": "-"
