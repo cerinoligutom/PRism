@@ -97,10 +97,15 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
     "block2",
     "objc2-core-foundation",
 ] }
+objc2-core-services = { version = "0.3", default-features = false, features = [
+    "std",
+    "AE",
+    "AEDataModel",
+    "AERegistry",
+    "AppleEvents",
+] }
 objc2-foundation = { version = "0.3", default-features = false, features = [
     "std",
-    "NSAppleEventDescriptor",
-    "NSAppleEventManager",
     "NSArray",
     "NSAttributedString",
     "NSBundle",
@@ -177,6 +182,13 @@ tauri-plugin-single-instance = { version = "2.4.2", features = ["deep-link"] }
 [dev-dependencies]
 tauri = { workspace = true, features = ["test"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time", "test-util"] }
+
+# The events the tests start PRism with.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "NSAppleEventDescriptor",
+    "objc2-core-services",
+] }
 
 # Unwinding lets a bad sync round fail alone instead of ending PRism.
 [profile.release]

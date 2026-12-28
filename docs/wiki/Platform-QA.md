@@ -161,9 +161,9 @@ Tested on the latest two major macOS versions. Test both Apple Silicon and Intel
 - [ ] Under **Settings -> Inbox and notifications**, in **In the background**, change **Layout**, **Rows**, **At the end of a row** and **Show at most** one at a time, and open the menu again. It has changed each time.
 - [ ] Close the window. PRism keeps running, looking for changes and sending notifications. Quit it with Cmd+Q, or with **Quit PRism** in the icon's menu.
 - [ ] Close the window while it's in full screen. It leaves full screen and closes; opening it again from the icon or the Dock shows it in the same place, out of full screen.
-- [ ] Turn **Open PRism when you log in** on with the icon shown, then log out and back in. PRism starts without its window, with its icon in the menu bar.
+- [ ] Turn **Open PRism when you log in** on with the icon shown. Restart the Mac while PRism runs, once with **Reopen windows when logging back in** on and once with it off. PRism starts without its window both times, with its icon in the menu bar.
 - [ ] Turn **Icon in the menu bar** off, keep **Open PRism when you log in** on, and log out and back in. PRism starts without its window, and its icon in the Dock opens it.
-- [ ] Turn **Open PRism when you log in** off, then log out and back in. PRism doesn't start.
+- [ ] Turn **Open PRism when you log in** off, then log out and back in with **Reopen windows when logging back in** off. PRism doesn't start.
 - [ ] Turn PRism off in **System Settings -> General -> Login Items**, then come back to PRism's window. The switch is off.
 - [ ] When macOS doesn't allow PRism to open at login, the switch is off and **Open System Settings** is beside it. Choose it, turn PRism on there, and come back: the switch is on and the button is gone.
 - [ ] With PRism starting at login, install an update with **Install and restart**, then log out and back in. The new version starts at login, without its window.
