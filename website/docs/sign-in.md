@@ -3,6 +3,7 @@ description: Connect PRism to your GitHub account, and what it's allowed to do t
 ---
 
 # Sign in
+<!-- also: log in, login -->
 
 PRism signs in through your browser, with a short code. It never sees your password.
 
@@ -19,6 +20,7 @@ Sign in to it in your browser before you approve PRism. Otherwise its private pu
 :::
 
 ## What PRism asks for {#permissions}
+<!-- also: scopes, OAuth -->
 
 | Permission | What it's for |
 | --- | --- |
@@ -29,10 +31,12 @@ Sign in to it in your browser before you approve PRism. Otherwise its private pu
 GitHub has no read-only version of `repo`, so you approve write access too. PRism never uses it: you reply, review and merge on GitHub.
 
 ## Stay signed in {#stay}
+<!-- also: token, session -->
 
 Your sign-in is kept in your computer's keychain and renews itself. You only have to sign in again if you take away PRism's access on GitHub, or don't open PRism for six months.
 
 ## Take away access {#revoke}
+<!-- also: sign out, log out, disconnect -->
 
 Open **Settings > Accounts** and choose **Review access on GitHub**. There you can see what PRism may read, and revoke it.
 

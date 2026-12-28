@@ -31,12 +31,14 @@ Each section starts with the pull request that asked something of you last. Labe
 Pull requests without an update for 30 days are folded away at the end of their section. A click shows them, and you can [change the 30 days](/docs/settings#inbox).
 
 ## New and seen {#new}
+<!-- also: unread, mark as read -->
 
 Something new has a dot and a bold title. The dot goes away when you've seen it: opening a pull request is enough for what's about the pull request itself, and a conversation has to be on screen for a moment.
 
 What it asks of you stays, because looking at a question doesn't answer it.
 
 ## When it leaves the list {#done}
+<!-- also: dismiss, hide, snooze -->
 
 - **A conversation** leaves when you reply, react with an emoji, or someone resolves the thread.
 - **A review** leaves when you submit it.
@@ -46,7 +48,11 @@ If a conversation needs no answer, open it and choose **Done**, or press <kbd>d<
 
 ## Your own order {#sections}
 
-Open the view options at the top right of the inbox. Drag a section to move it, and switch off the ones you don't need. A pull request in a hidden section is still in the lists in the sidebar.
+Open the view options at the top right of the inbox. Drag a section to move it, and switch off the ones you don't need.
+
+<SitePicture name="view-options" alt="The view options of the inbox, with a handle and a switch for each section" />
+
+A pull request in a hidden section is still in the lists in the sidebar.
 
 ## The archive {#archive}
 

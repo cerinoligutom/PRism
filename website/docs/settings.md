@@ -3,8 +3,9 @@ description: What you can change in PRism, page by page.
 ---
 
 # Settings
+<!-- also: preferences, options -->
 
-**Settings** is at the foot of the sidebar, or press Cmd+, (Ctrl+, on Windows and Linux). Every change counts at once.
+**Settings** is at the foot of the sidebar. <kbd>Cmd+,</kbd> opens it too, or <kbd>Ctrl+,</kbd> on Windows and Linux. Every change counts at once.
 
 ## Inbox and notifications {#inbox}
 
@@ -35,12 +36,14 @@ Add, rename and remove accounts, and see what PRism can access. [Accounts and re
 Follow every open pull request of a repository, whether it involves you or not. [Accounts and repositories](/docs/accounts#repositories) says how.
 
 ## Sync {#sync}
+<!-- also: refresh, polling -->
 
 - **Look for changes on GitHub:** every minute at first. You can choose from every 30 seconds to every hour, or only when you ask.
 - **Archive merged and closed pull requests:** after 30 days without an update at first.
 - **Last sync:** when PRism last looked, for each account, and how much of GitHub's allowance is left. **Sync now** looks at once.
 
 ## Appearance {#appearance}
+<!-- also: dark mode, light mode -->
 
 <SitePicture name="appearance" alt="The settings for the theme, the density and the accent colour" />
 

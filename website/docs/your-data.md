@@ -3,6 +3,7 @@ description: What PRism keeps on your computer, where, and who it talks to.
 ---
 
 # Your data
+<!-- also: privacy, telemetry, tracking -->
 
 What PRism knows stays on your computer. There's no server of ours in between, no account with us, and nobody counts what you do.
 
@@ -24,6 +25,7 @@ Your pull requests, what you've seen, done and archived, and your settings are i
 | Linux | `~/.local/share/com.zeferinix.prism/`, or below `$XDG_DATA_HOME` if it's set |
 
 ## Your sign-in {#keychain}
+<!-- also: token, credentials, password -->
 
 It isn't in that file. It's in your system's own place for passwords, under `com.zeferinix.prism`:
 

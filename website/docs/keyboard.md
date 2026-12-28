@@ -3,6 +3,7 @@ description: Every keyboard shortcut in PRism.
 ---
 
 # Keyboard
+<!-- also: shortcuts, hotkeys, keybindings -->
 
 You can go through your whole inbox without the mouse. In PRism, <kbd>?</kbd> shows this list.
 
@@ -17,4 +18,4 @@ You can go through your whole inbox without the mouse. In PRism, <kbd>?</kbd> sh
 ## With the mouse {#mouse}
 
 - A click opens a pull request next to the list.
-- With Cmd held down, or Ctrl on Windows and Linux, it opens on GitHub. So does a click with the middle button.
+- With <kbd>Cmd</kbd> held down, or <kbd>Ctrl</kbd> on Windows and Linux, it opens on GitHub. So does a click with the middle button.

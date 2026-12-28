@@ -3,12 +3,13 @@ description: What every icon, label and colour in PRism's lists means.
 ---
 
 # Read a row
+<!-- also: icons, symbols, legend -->
 
 Every list in PRism shows a pull request the same way. This page takes one apart, so you can tell what's going on with it at a glance.
 
 <RowParts />
 
-::: tip In PRism, too
+::: tip PRism tells you, too.
 Point at any icon, label, bar or face, and a tooltip says what it means. **What the icons mean**, above each list, has all of them.
 :::
 

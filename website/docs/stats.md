@@ -3,12 +3,14 @@ description: What you merged and reviewed, how long it took, and how that compar
 ---
 
 # Stats about your work
+<!-- also: metrics, analytics -->
 
 **Stats** in the sidebar shows how you're doing in the last 7 days, 30 days, 3 months or 12 months, compared with the same time before. Only you see it.
 
 <SitePicture name="stats" alt="The page Stats for 12 months, with how many pull requests were merged and reviewed and how long that took" eager />
 
 ## The six numbers {#numbers}
+<!-- also: cycle time, lead time -->
 
 <WorkStats />
 

@@ -7,6 +7,7 @@ description: The exact rules for sections, labels and conversations, and where t
 You don't need this page to use PRism. It has the exact rules, for when you wonder why a pull request is where it is.
 
 ## Whose it is {#yours}
+<!-- also: Dependabot, Renovate -->
 
 A pull request is yours when you wrote it, or when a bot wrote it and you're assigned to it. If you were asked to review the bot's work, it counts as someone else's until you have.
 

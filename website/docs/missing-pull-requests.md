@@ -7,6 +7,7 @@ description: What to do when pull requests of your organisation don't show up in
 Your own pull requests are there, but the ones of your organisation aren't? Then a setting on GitHub hides its private repositories from PRism. There are two, and both can be solved.
 
 ## Your organisation has to approve PRism {#restrictions}
+<!-- also: third-party access -->
 
 Many organisations only let in apps that an owner has approved.
 
@@ -17,6 +18,7 @@ Many organisations only let in apps that an owner has approved.
 Once an owner has approved PRism, the pull requests come in with the next sync.
 
 ## Your organisation uses single sign-on {#sso}
+<!-- also: SSO, SAML -->
 
 GitHub only shows PRism its private repositories if you were signed in to the organisation when you approved PRism.
 

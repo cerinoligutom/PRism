@@ -3,6 +3,7 @@ description: Notifications, the icon in the menu bar, and what gets a dot in PRi
 ---
 
 # Notifications and the menu
+<!-- also: alerts, banners -->
 
 Close the window, and PRism keeps looking for you. When something needs you, it says who wants what, and where.
 
@@ -36,6 +37,7 @@ Your system may not allow them yet:
 PRism also stays quiet while you're looking at it.
 
 ## The icon and its menu {#menu}
+<!-- also: tray, taskbar, menubar -->
 
 PRism's icon is in the menu bar on a Mac, next to the clock on Windows, and in the top bar or panel on Linux. The number is how many pull requests have something new.
 
@@ -47,17 +49,18 @@ On a Mac, a click opens the menu. On Windows and Linux a click opens the window,
 
 [In the settings](/docs/settings#background) you choose how the menu is laid out, how many pull requests it shows, and what's at the end of each line.
 
-::: warning GNOME hides such icons
+::: warning GNOME hides such icons.
 On Linux with GNOME, the icon needs an extension such as AppIndicator. Ubuntu has one already. Without the icon, PRism quits when you close its window, because you couldn't open it any more.
 :::
 
 ## Close and quit {#quit}
 
-Closing the window doesn't quit PRism. To quit it, choose **Quit PRism** in the menu, or press Cmd+Q on a Mac.
+Closing the window doesn't quit PRism. To quit it, choose **Quit PRism** in the menu, or press <kbd>Cmd+Q</kbd> on a Mac.
 
 On Windows and Linux you can turn the icon off, and then closing the window quits PRism.
 
 ## Start with your computer {#login}
+<!-- also: autostart, startup -->
 
 Turn on **Open PRism when you log in** in **Settings > Inbox and notifications**. It then starts in the background, without its window. Where its icon can't be seen, the window opens.
 

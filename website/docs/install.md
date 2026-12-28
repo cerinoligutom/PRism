@@ -11,14 +11,16 @@ const appImage = data.files["linux-appimage"].name;
 </script>
 
 # Install
+<!-- also: setup, get started -->
 
 Download PRism, install it, and sign in with GitHub. It's free, and there's no account with us.
 
-<Downloads />
-
 ## macOS {#macos}
+<!-- also: Mac, Gatekeeper -->
 
-PRism needs macOS 13.3 or later.
+PRism needs macOS 13.3 or later. It's signed, and checked by Apple.
+
+<Downloads system="macos" />
 
 1. Download the file for your Mac. **Apple menu > About This Mac** says whether it has an Apple chip or an Intel processor.
 2. Open it, and drag **PRism** into **Applications**.
@@ -27,8 +29,11 @@ PRism needs macOS 13.3 or later.
 macOS doesn't ask again after an update that PRism installs.
 
 ## Windows {#windows}
+<!-- also: SmartScreen, Defender -->
 
 PRism needs Windows 10 or later, on a 64-bit Intel or AMD processor.
+
+<Downloads system="windows" />
 
 1. Download one of the two installers. The one for you alone doesn't need an administrator.
 2. Double-click it. Windows says **Windows protected your PC**.
@@ -39,6 +44,8 @@ Windows warns you because PRism isn't signed for Windows, so it can't tell who m
 ## Linux {#linux}
 
 PRism needs glibc 2.39 or later, on a 64-bit Intel or AMD processor. Ubuntu 24.04, Debian 13 and Fedora 40 have it, and so does everything newer.
+
+<Downloads system="linux" />
 
 Open a terminal in the folder with the file, and use the command for your system.
 

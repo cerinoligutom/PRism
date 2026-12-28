@@ -37,6 +37,7 @@ Type any words. Each one has to be in the title, the repository, the author, the
 Above a list you choose its order: recently updated, newest, oldest, or longest in its status. You can group it by repository too.
 
 ## Your own views {#views}
+<!-- also: saved searches -->
 
 1. In a list, set a search, an order or a group.
 2. Choose **Save as view** and give it a name.

@@ -17,10 +17,12 @@ With two or more accounts, the sidebar has a menu at the top. Pick one there to 
 **Rename** gives an account a name of your own, such as "Work".
 
 ## Remove an account {#remove}
+<!-- also: sign out, log out -->
 
 **Remove**, next to the account, makes PRism forget its pull requests, what you've seen, done and archived, and the sign-in. Nothing changes on GitHub.
 
 ## Follow a whole repository {#repositories}
+<!-- also: track, watch -->
 
 You always see the pull requests that involve you. To see the other open ones of a repository too:
 

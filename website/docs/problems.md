@@ -3,6 +3,7 @@ description: What PRism's messages mean, what to do about them, and how to repor
 ---
 
 # When something's wrong
+<!-- also: errors, bugs, crashes, troubleshooting -->
 
 PRism says at the bottom of the sidebar when it can't look for changes. Until it can again, you see how things were the last time.
 
