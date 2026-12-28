@@ -77,6 +77,7 @@ function megabytes(file: DownloadFile): string {
   color: var(--text-faint);
   font-size: 0.875rem;
   font-weight: 400;
+  white-space: nowrap;
 }
 
 @media (max-width: 40rem) {
