@@ -42,10 +42,25 @@ import HomeLink from "./HomeLink.vue";
   font-size: 0.9375rem;
   color: var(--text-mute);
   text-decoration: none;
+  transition: color var(--quick) var(--settle);
 }
 
 .nav__link:hover {
   color: var(--text-strong);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .nav__link .i {
+    transition: translate var(--quick) var(--settle);
+  }
+
+  .nav__link:hover .i {
+    translate: 1.5px -1.5px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nav { view-transition-name: header; }
 }
 
 @media (max-width: 40rem) {

@@ -118,6 +118,7 @@ main:focus { outline: none; }
   font-weight: 600;
   line-height: 1.2;
   text-decoration: none;
+  transition: background-color var(--quick) var(--settle), color var(--quick) var(--settle);
 }
 .button:hover { background: var(--text); }
 .button--small { padding: 0.55rem 0.95rem; font-size: 0.9375rem; }
@@ -128,6 +129,7 @@ main:focus { outline: none; }
   font-weight: 560;
   text-decoration-color: var(--border-3);
   text-underline-offset: 0.25em;
+  transition: color var(--quick) var(--settle), text-decoration-color var(--quick) var(--settle);
 }
 .link:hover { text-decoration-color: currentColor; }
 
@@ -170,6 +172,37 @@ main:focus { outline: none; }
 :root[data-os="windows"] .os--windows,
 :root[data-os="linux"] .os--linux,
 :root:not([data-os]) .os--other { display: inline; }
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .button {
+    transition:
+      background-color var(--quick) var(--settle),
+      color var(--quick) var(--settle),
+      scale var(--quick) var(--settle);
+  }
+  .button:active { scale: 0.985; }
+}
+
+/* ------ A change of page ------ */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition { pointer-events: none; }
+  ::view-transition-group(root) { animation-duration: 0.18s; }
+
+  /* The sidebar and the header stay live: the new one is shown at once with
+   * no cross-fade, so the sidebar's marker glides on its own. */
+  ::view-transition-old(side),
+  ::view-transition-old(header) {
+    display: none;
+  }
+  ::view-transition-new(side),
+  ::view-transition-new(header) {
+    animation: none;
+  }
+  ::view-transition-group(side),
+  ::view-transition-group(header) {
+    animation: none;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,

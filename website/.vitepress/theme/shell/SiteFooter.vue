@@ -43,6 +43,7 @@ import HomeLink from "./HomeLink.vue";
 .foot__link {
   color: var(--text-mute);
   text-decoration: none;
+  transition: color var(--quick) var(--settle);
 }
 
 .foot__link:hover,
@@ -52,6 +53,7 @@ import HomeLink from "./HomeLink.vue";
 
 .foot__licence {
   text-underline-offset: 0.2em;
+  transition: color var(--quick) var(--settle);
 }
 
 .foot .foot__home {

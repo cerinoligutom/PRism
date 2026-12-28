@@ -124,10 +124,9 @@ export function useSiteSearch() {
     if (element === null || element.open) return;
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     element.showModal();
-    void nextTick(() => {
-      input.value?.focus();
-      input.value?.select();
-    });
+    // Focus right away, so a letter typed straight after "/" isn't lost.
+    input.value?.focus();
+    input.value?.select();
     void ensureIndex();
   }
 
@@ -135,6 +134,8 @@ export function useSiteSearch() {
     const element = dialog.value;
     if (element === null || !element.open) return;
     element.close();
+    // Safari leaves the focus in the field until the dialog has faded out, and "/" would go there.
+    input.value?.blur();
   }
 
   function onClose(): void {
