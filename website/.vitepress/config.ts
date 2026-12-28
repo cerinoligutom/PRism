@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vitepress";
-import { withComponentTexts } from "./searchText.ts";
+import { searchText } from "./searchText.ts";
 import { systemTheme } from "./systemTheme.ts";
 
 /** Where the site will be, from actions/configure-pages. Without it, as in development, it's at the root. */
@@ -23,12 +23,27 @@ export default defineConfig({
   base,
   cleanUrls: true,
   appearance: false,
-  markdown: { headers: { level: [2, 3] } },
+  markdown: {
+    headers: { level: [2, 3] },
+    config(md) {
+      // The button only has an icon, and a title would bring the browser's own tooltip. The
+      // language, such as "bash", tells nobody anything, and covers the code on a phone.
+      const { fence } = md.renderer.rules;
+      if (fence === undefined || fence === null) throw new Error("VitePress has no rule for code");
+      md.renderer.rules.fence = (...args) =>
+        fence(...args)
+          .replace('title="Copy code"', 'aria-label="Copy the code"')
+          .replace(/<span class="lang">[^<]*<\/span>/, "");
+      // A wide table scrolls in a box of its own, with the arrow keys too.
+      md.renderer.rules.table_open = () => '<div class="table" tabindex="0"><table>';
+      md.renderer.rules.table_close = () => "</table></div>";
+    },
+  },
   themeConfig: {
     search: {
       provider: "local",
       options: {
-        _render: (source, env, md) => md.renderAsync(withComponentTexts(source), env),
+        _render: (source, env, md) => md.renderAsync(searchText(source), env),
       },
     },
   },
@@ -52,6 +67,11 @@ export default defineConfig({
       ["meta", { property: "og:image", content: new URL("social.png", site).href }],
       ["meta", { name: "twitter:card", content: "summary_large_image" }],
     ];
+  },
+  transformHtml(html, _file, { page, content }) {
+    // VitePress leaves the page for unknown addresses empty until its script runs.
+    if (page !== "404.md") return;
+    return html.replace('<div id="app"></div>', () => `<div id="app">${content}</div>`);
   },
   vite: {
     resolve: { alias: { "@": fileURLToPath(new URL("../../src", import.meta.url)) } },

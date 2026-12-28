@@ -1,6 +1,8 @@
 // What the components of the docs show, all of it from the app. The search
 // index needs the same words, and VitePress reads its configuration before the
-// alias "@" exists, so the imports here are relative.
+// alias "@" exists, so the imports here are relative. The build lists them as
+// "without a file extension", which matters only to a way of loading the
+// configuration that Vite doesn't use yet.
 
 import type { CheckState, Row, Section } from "../../../../src/api/types";
 import {
@@ -113,12 +115,19 @@ export interface ThreadSignRow {
   readonly text: string;
 }
 
+/** The app's sentence starts with the label. In the docs the label stands beside it. */
+function withoutLabel(short: string, text: string): string {
+  const label = `**${short}**: `;
+  if (!text.startsWith(label)) return text;
+  const rest = text.slice(label.length);
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
 export function threadSigns(): readonly ThreadSignRow[] {
-  return GUIDE_THREAD_ORDER.map((kind) => ({
-    kind,
-    short: GUIDE_THREADS[kind].short,
-    text: GUIDE_THREADS[kind].text,
-  }));
+  return GUIDE_THREAD_ORDER.map((kind) => {
+    const { short, text } = GUIDE_THREADS[kind];
+    return { kind, short, text: withoutLabel(short, text) };
+  });
 }
 
 export interface ReviewerSignRow {

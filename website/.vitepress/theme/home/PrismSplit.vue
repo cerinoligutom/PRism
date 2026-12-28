@@ -152,16 +152,9 @@ const OUTPUT: readonly OutputItem[] = [
   justify-items: end;
   white-space: nowrap;
   font-size: 0.875rem;
-  color: #6b6b78;
-  padding: 0 0.9rem 0 0;
-  list-style: none;
+  color: color-mix(in oklab, var(--text-faint) 88%, var(--bg-1));
+  padding-right: 0.9rem;
   mask-image: linear-gradient(90deg, transparent calc(100% - 28rem), #000 calc(100% - 9rem));
-}
-
-@media (prefers-color-scheme: dark) {
-  .split__in {
-    color: #7d7d8c;
-  }
 }
 
 .split__in span {
@@ -178,8 +171,7 @@ const OUTPUT: readonly OutputItem[] = [
 .split__out {
   display: grid;
   grid-template-rows: repeat(5, 4.75rem);
-  padding: 0.5rem 0;
-  list-style: none;
+  padding-block: 0.5rem;
 }
 
 .split__row {
@@ -211,14 +203,8 @@ const OUTPUT: readonly OutputItem[] = [
 
 .wire {
   fill: none;
-  stroke: #c9c9d2;
+  stroke: var(--border-2);
   stroke-width: 1.25;
-}
-
-@media (prefers-color-scheme: dark) {
-  .wire {
-    stroke: #3a3a46;
-  }
 }
 
 .ray {
@@ -258,13 +244,6 @@ const OUTPUT: readonly OutputItem[] = [
       opacity: 0;
     }
   }
-}
-
-.tile :deep(svg.section-icon) {
-  width: 1em;
-  height: 1em;
-  stroke-width: 2.4;
-  color: var(--tone-on);
 }
 
 .phone-only {

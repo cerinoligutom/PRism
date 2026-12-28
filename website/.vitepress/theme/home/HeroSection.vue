@@ -15,7 +15,7 @@ import PrismSplit from "./PrismSplit.vue";
             <span class="os os--linux">Download for Linux</span>
             <span class="os os--other">Download</span>
           </a>
-          <a class="hero__more needs-js" href="#live">Try it on this page</a>
+          <a class="link hero__more needs-js" href="#live">Try it on this page</a>
         </div>
         <p class="hero__fine">
           <span class="os os--macos">Free and open source. Also for Windows and Linux.</span>
@@ -63,14 +63,6 @@ import PrismSplit from "./PrismSplit.vue";
   margin-top: 1.5rem;
 }
 
-.hero__more {
-  font-weight: 560;
-  color: var(--text-strong);
-  text-underline-offset: 0.25em;
-  text-decoration-color: var(--border-3);
-  font-size: 1.0625rem;
-}
-
 .hero__fine {
   font-size: 0.875rem;
   color: var(--text-faint);
@@ -91,12 +83,6 @@ import PrismSplit from "./PrismSplit.vue";
 @media (max-width: 62rem) {
   .hero__more {
     display: none;
-  }
-}
-
-@media (max-width: 40rem) {
-  .hero__more {
-    font-size: 1rem;
   }
 }
 </style>

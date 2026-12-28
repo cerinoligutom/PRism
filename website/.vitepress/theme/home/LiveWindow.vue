@@ -41,9 +41,9 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <p class="live__note">
-      <span v-if="frame"><b class="live__strong">This is PRism, not a picture.</b> Click a pull request, or press <code>j</code> and <code>k</code>.</span>
-      <span v-else>Open this page on a computer to try PRism here.</span>
-      <span>The pull requests are made up, and nothing leaves this page.</span>
+      <span class="live__computer needs-js"><b class="live__strong">This is PRism, not a picture.</b> Click a pull request, or press <code>j</code> and <code>k</code>.</span>
+      <span class="live__phone">Open this page on a computer to try PRism here.</span>
+      <span>The pull requests are made up<span class="live__computer needs-js">, and nothing leaves this page</span>.</span>
     </p>
   </section>
 </template>
@@ -92,7 +92,7 @@ onBeforeUnmount(() => {
 .live__note {
   display: flex;
   justify-content: space-between;
-  gap: 2rem;
+  gap: 0.25rem 2rem;
   flex-wrap: wrap;
   margin-top: 1rem;
   font-size: 0.9375rem;
@@ -104,8 +104,15 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
+@media (width > 62rem) {
+  .live__phone {
+    display: none;
+  }
+}
+
 @media (max-width: 62rem) {
-  .window__frame {
+  .window__frame,
+  .live__computer {
     display: none;
   }
 }

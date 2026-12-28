@@ -9,7 +9,9 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  scrollbar-gutter: stable;
 }
+html:has(dialog[open]) { overflow: hidden; }
 
 body {
   margin: 0;
@@ -19,9 +21,12 @@ body {
   overflow-wrap: break-word;
 }
 
+#app { min-height: 100dvh; }
+
 h1, h2, h3, h4 { text-wrap: balance; }
 p { text-wrap: pretty; }
 ul, ol, dl, dd, figure { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
 img, picture, svg, iframe { display: block; }
 img { max-width: 100%; height: auto; }
 a { color: inherit; }
@@ -48,6 +53,26 @@ kbd {
 .wrap {
   width: min(100% - 2 * var(--edge), var(--wide));
   margin-inline: auto;
+}
+
+/* A page of text: the sidebar, the text, and what's on the page. */
+.page {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr) 11.5rem;
+  gap: 3rem;
+  padding-top: 3rem;
+}
+.page__text { grid-column: 2; min-width: 0; }
+
+@media (max-width: 74rem) {
+  .page { grid-template-columns: 14rem minmax(0, 1fr); }
+  .page__here { display: none; }
+}
+
+@media (max-width: 56rem) {
+  .page { grid-template-columns: minmax(0, 1fr); padding-top: 2rem; }
+  .page__text { grid-column: 1; }
+  .page__side { display: none; }
 }
 
 /* Words for screen readers. The app's components use this name, which Tailwind
@@ -77,6 +102,8 @@ kbd {
   font-weight: 600;
 }
 .skip:not(:focus) { clip-path: inset(50%); }
+/* It gets the focus from there, and needs no frame around the whole page. */
+main:focus { outline: none; }
 
 /* ------ Shared parts ------ */
 .button {
@@ -95,6 +122,15 @@ kbd {
 .button:hover { background: var(--text); }
 .button--small { padding: 0.55rem 0.95rem; font-size: 0.9375rem; }
 
+/* A link that stands on its own, outside a sentence. */
+.link {
+  color: var(--text-strong);
+  font-weight: 560;
+  text-decoration-color: var(--border-3);
+  text-underline-offset: 0.25em;
+}
+.link:hover { text-decoration-color: currentColor; }
+
 /* An icon of Lucide in a line of text: as large as the text. */
 .i { width: 1em; height: 1em; flex: none; }
 
@@ -109,7 +145,12 @@ kbd {
   color: var(--tone-on);
   font-size: 1.15rem;
 }
-.tile .i { stroke-width: 2.4; }
+.tile svg.section-icon {
+  width: 1em;
+  height: 1em;
+  stroke-width: 2.4;
+  color: var(--tone-on);
+}
 
 /* A part of PRism's window. */
 .cut {

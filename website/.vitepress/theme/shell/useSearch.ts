@@ -13,6 +13,11 @@ type SearchIndex = ReturnType<typeof loadLocalSearchIndex>;
 
 const MAX_RESULTS = 10;
 
+/** Allows a typo in a longer word. A short one would find half the docs: "sso" is close to "so". */
+function typos(term: string): number | boolean {
+  return term.length > 4 ? 0.2 : false;
+}
+
 function readText(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
@@ -54,7 +59,6 @@ export function useSiteSearch() {
   const index = shallowRef<SearchIndex | null>(null);
   let loading: Promise<SearchIndex | null> | null = null;
   let opener: HTMLElement | null = null;
-  let previousOverflow = "";
 
   function pageOf(hit: SearchHit): string {
     return hit.titles[0] ?? "";
@@ -100,10 +104,10 @@ export function useSiteSearch() {
       active.value = -1;
       return;
     }
-    const hits = current
-      .search(term)
-      .slice(0, MAX_RESULTS)
-      .map((result) => toHit(result));
+    // Each word narrows it down, unless nothing has all of them.
+    const all = current.search(term, { combineWith: "AND", fuzzy: typos });
+    const found = all.length > 0 ? all : current.search(term, { fuzzy: typos });
+    const hits = found.slice(0, MAX_RESULTS).map((result) => toHit(result));
     results.value = hits;
     active.value = hits.length > 0 ? 0 : -1;
     revealActive();
@@ -120,8 +124,6 @@ export function useSiteSearch() {
     if (element === null || element.open) return;
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     element.showModal();
-    previousOverflow = document.documentElement.style.overflow;
-    document.documentElement.style.overflow = "hidden";
     void nextTick(() => {
       input.value?.focus();
       input.value?.select();
@@ -136,7 +138,6 @@ export function useSiteSearch() {
   }
 
   function onClose(): void {
-    document.documentElement.style.overflow = previousOverflow;
     query.value = "";
     results.value = [];
     active.value = -1;

@@ -19,14 +19,14 @@ const extras = reviewerExtraSigns().map((extra) => ({
   <dl class="signs">
     <div v-for="row in rows" :key="row.kind">
       <dt>
-        <span class="signs__sign"><PRismFace :state="row.state" /></span>
+        <span class="signs__sign signs__sign--face"><PRismFace :state="row.state" /></span>
         {{ row.short }}
       </dt>
       <dd><GuideText :text="row.text" /></dd>
     </div>
     <div v-for="extra in extras" :key="extra.id">
       <dt>
-        <span class="signs__sign"><PRismFace :state="extra.state" /></span>
+        <span class="signs__sign signs__sign--face"><PRismFace :state="extra.state" /></span>
         {{ extra.short }}
       </dt>
       <dd><GuideText :text="extra.text" /></dd>

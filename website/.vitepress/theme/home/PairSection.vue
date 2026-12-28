@@ -28,10 +28,6 @@ import SitePicture from "../ui/SitePicture.vue";
 </template>
 
 <style scoped>
-.part {
-  margin-top: clamp(5.5rem, 9.5vw, 8.75rem);
-}
-
 .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;

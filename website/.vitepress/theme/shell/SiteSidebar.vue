@@ -80,10 +80,4 @@ function isCurrent(path: string): boolean {
   color: var(--text-strong);
   font-weight: 600;
 }
-
-@media (max-width: 56rem) {
-  .side--page {
-    display: none;
-  }
-}
 </style>

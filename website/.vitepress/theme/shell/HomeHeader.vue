@@ -1,16 +1,13 @@
 <script setup lang="ts">
-import { withBase } from "vitepress";
 import { ArrowUpRight } from "@lucide/vue";
-import PRismLogo from "@/components/ui/PRismLogo.vue";
+import { withBase } from "vitepress";
 import { LINKS } from "../../pages";
+import HomeLink from "./HomeLink.vue";
 </script>
 
 <template>
   <header class="wrap nav">
-    <a class="nav__home" :href="withBase('/')">
-      <PRismLogo class="logo" />
-      PRism
-    </a>
+    <HomeLink class="nav__home" />
     <a class="nav__link" :href="withBase('/docs/install')">Docs</a>
     <a class="nav__link nav__link--extra" :href="withBase('/whats-new')">What's new</a>
     <a
@@ -35,14 +32,7 @@ import { LINKS } from "../../pages";
 }
 
 .nav__home {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
   margin-right: auto;
-  font-size: 1.125rem;
-  font-weight: 600;
-  color: var(--text-strong);
-  text-decoration: none;
 }
 
 .nav__link {

@@ -112,15 +112,17 @@ const COMPONENT_TEXTS: Readonly<Record<string, (attributes: string) => string>> 
 
 const TAG_PATTERN = /<(\/?)([A-Z][A-Za-z0-9]*)((?:[^<>"']|"[^"]*"|'[^']*')*)>/g;
 
-/** Replaces each docs component with the words it shows, so search finds them. */
-export function withComponentTexts(markdown: string): string {
-  return markdown.replace(
-    TAG_PATTERN,
-    (whole: string, slash: string, rawName: string, rest: string) => {
+/** Words people search for that the text doesn't use: `<!-- also: shortcuts, hotkeys -->`. */
+const MORE_WORDS_PATTERN = /<!-- also: (.+?) -->/g;
+
+/** The Markdown of a page as the search reads it: with the words its components show, and more. */
+export function searchText(markdown: string): string {
+  return markdown
+    .replace(MORE_WORDS_PATTERN, "$1")
+    .replace(TAG_PATTERN, (whole: string, slash: string, rawName: string, rest: string) => {
       const build = COMPONENT_TEXTS[rawName];
       if (build === undefined) return whole;
       if (slash === "/") return "";
       return build(rest);
-    },
-  );
+    });
 }

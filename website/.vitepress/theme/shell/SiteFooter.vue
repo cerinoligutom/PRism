@@ -1,31 +1,31 @@
 <script setup lang="ts">
 import { withBase } from "vitepress";
-import PRismLogo from "@/components/ui/PRismLogo.vue";
 import { data as release } from "../../data/release.data";
 import { LINKS } from "../../pages";
+import HomeLink from "./HomeLink.vue";
 </script>
 
 <template>
   <footer class="foot">
     <div class="wrap foot__in">
-      <a class="foot__home" :href="withBase('/')">
-        <PRismLogo class="logo" />
-        PRism
-      </a>
-      <a :href="withBase('/docs/install')">Docs</a>
-      <a :href="withBase('/whats-new')">What's new</a>
-      <a :href="LINKS.repository" target="_blank" rel="noreferrer">GitHub</a>
-      <a :href="LINKS.report" target="_blank" rel="noreferrer">Report a bug</a>
+      <HomeLink class="foot__home" />
+      <a class="foot__link" :href="withBase('/docs/install')">Docs</a>
+      <a class="foot__link" :href="withBase('/whats-new')">What's new</a>
+      <a class="foot__link" :href="LINKS.repository" target="_blank" rel="noreferrer">GitHub</a>
+      <a class="foot__link" :href="LINKS.report" target="_blank" rel="noreferrer">Report a bug</a>
       <span>
         {{ release.version }},
-        <a :href="LINKS.licence" target="_blank" rel="noreferrer">MIT licence</a>
+        <a class="foot__licence" :href="LINKS.licence" target="_blank" rel="noreferrer">MIT licence</a>
       </span>
     </div>
   </footer>
 </template>
 
 <style scoped>
+/* At the bottom of the window when the page is shorter than that. */
 .foot {
+  position: sticky;
+  top: 100dvh;
   margin-top: clamp(6rem, 10vw, 9rem);
   padding-block: 2.25rem 3rem;
   border-top: 1px solid var(--border-1);
@@ -40,27 +40,22 @@ import { LINKS } from "../../pages";
   gap: 1rem 2rem;
 }
 
-.foot a {
+.foot__link {
   color: var(--text-mute);
   text-decoration: none;
 }
 
-.foot a:hover {
+.foot__link:hover,
+.foot__licence:hover {
   color: var(--text-strong);
 }
 
-.foot__home {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
+.foot__licence {
+  text-underline-offset: 0.2em;
+}
+
+.foot .foot__home {
   margin-right: auto;
   font-size: 1rem;
-  font-weight: 600;
-  color: var(--text-strong);
-  text-decoration: none;
-}
-
-.foot__home:hover {
-  color: var(--text-strong);
 }
 </style>

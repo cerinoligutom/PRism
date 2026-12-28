@@ -9,7 +9,7 @@ const rows = keyListLabels();
     <div v-for="row in rows" :key="row.label">
       <dt class="signs__keys">
         <template v-for="(key, index) in row.keys" :key="index">
-          <kbd v-if="!key.differs">{{ key.mac }}</kbd>
+          <span v-if="!key.differs"><kbd>{{ key.mac }}</kbd></span>
           <template v-else>
             <span class="os os--macos"><kbd>{{ key.mac }}</kbd></span>
             <span class="os os--windows"><kbd>{{ key.other }}</kbd></span>

@@ -72,28 +72,8 @@ const SECTIONS: readonly RaySection[] = [
 </template>
 
 <style scoped>
-.part {
-  margin-top: clamp(5.5rem, 9.5vw, 8.75rem);
-}
-
-.part__title {
-  font-size: clamp(2rem, 1.2rem + 2.4vw, 3.25rem);
-  line-height: 1.04;
-  letter-spacing: -0.032em;
-  font-weight: 640;
-}
-
-.lead {
-  color: var(--text-mute);
-  font-size: 1.125rem;
-  margin-top: 1.1rem;
-  max-width: 34em;
-}
-
 .rays {
   margin-top: 3.5rem;
-  padding: 0;
-  list-style: none;
 }
 
 .rays__item {
@@ -143,13 +123,6 @@ const SECTIONS: readonly RaySection[] = [
   margin-top: 0.75rem;
   max-width: 24em;
   font-size: 1rem;
-}
-
-.tile :deep(svg.section-icon) {
-  width: 1em;
-  height: 1em;
-  stroke-width: 2.4;
-  color: var(--tone-on);
 }
 
 @media (max-width: 62rem) {

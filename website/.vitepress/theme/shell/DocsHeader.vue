@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Menu, Search } from "@lucide/vue";
 import { withBase } from "vitepress";
-import PRismLogo from "@/components/ui/PRismLogo.vue";
 import { LINKS } from "../../pages";
+import HomeLink from "./HomeLink.vue";
 import PhoneMenu from "./PhoneMenu.vue";
 
 defineProps<{ current?: "docs" | "whats-new" }>();
@@ -12,10 +12,7 @@ const emit = defineEmits<{ search: [] }>();
 <template>
   <header class="top">
     <div class="top__in">
-      <a class="home" :href="withBase('/')">
-        <PRismLogo class="logo" />
-        PRism
-      </a>
+      <HomeLink />
       <button
         class="find needs-js"
         type="button"
@@ -23,7 +20,7 @@ const emit = defineEmits<{ search: [] }>();
         @click="emit('search')"
       >
         <Search class="i" aria-hidden="true" />
-        <span>Search the docs</span>
+        <span>Search<span class="find__what"> the docs</span></span>
         <kbd aria-hidden="true">/</kbd>
       </button>
       <button
@@ -74,16 +71,6 @@ const emit = defineEmits<{ search: [] }>();
   width: min(100% - 2 * var(--edge), 78rem);
   height: 4.25rem;
   margin-inline: auto;
-}
-
-.home {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-size: 1.125rem;
-  font-weight: 600;
-  color: var(--text-strong);
-  text-decoration: none;
 }
 
 .find {
@@ -183,6 +170,12 @@ const emit = defineEmits<{ search: [] }>();
   }
 
   .find kbd {
+    display: none;
+  }
+}
+
+@media (max-width: 23.5rem) {
+  .find__what {
     display: none;
   }
 }

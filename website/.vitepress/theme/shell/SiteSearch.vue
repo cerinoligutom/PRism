@@ -75,9 +75,9 @@ defineExpose({ open });
           <span class="search__title">{{ hit.title }}</span>
         </li>
       </ul>
-      <p v-if="showNothing" class="search__nothing">
-        Nothing found for "{{ query.trim() }}"
-      </p>
+      <div role="status">
+        <p v-if="showNothing" class="search__nothing">Nothing found for "{{ query.trim() }}"</p>
+      </div>
     </div>
   </dialog>
 </template>

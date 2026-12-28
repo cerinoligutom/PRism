@@ -7,7 +7,8 @@ const parts = rowParts();
 </script>
 
 <template>
-  <figure class="doc__figure">
+  <!-- On a phone the picture is wider than the page, and scrolls with the arrow keys too. -->
+  <figure class="doc__figure" tabindex="0">
     <SitePicture name="guide-figure" :alt="GUIDE_FIGURE_ALT" />
   </figure>
   <ol class="parts">

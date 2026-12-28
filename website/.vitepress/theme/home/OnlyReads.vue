@@ -32,21 +32,10 @@ const POINTS = [
 </template>
 
 <style scoped>
-.part {
-  margin-top: clamp(5.5rem, 9.5vw, 8.75rem);
-}
-
 .only {
   display: grid;
   grid-template-columns: 25rem minmax(0, 1fr);
   gap: 2.5rem 4.5rem;
-}
-
-.part__title {
-  font-size: clamp(2rem, 1.2rem + 2.4vw, 3.25rem);
-  line-height: 1.04;
-  letter-spacing: -0.032em;
-  font-weight: 640;
 }
 
 .only__list {

@@ -3,21 +3,7 @@ import { Content } from "vitepress";
 </script>
 
 <template>
-  <main id="content" class="plain">
-    <Content class="doc" />
-  </main>
+  <div class="wrap page">
+    <main id="content" class="page__text"><Content class="doc" /></main>
+  </div>
 </template>
-
-<style scoped>
-.plain {
-  width: min(100% - 2 * var(--edge), 45.5rem);
-  margin-inline: auto;
-  padding-block: 3rem 6rem;
-}
-
-@media (max-width: 56rem) {
-  .plain {
-    padding-top: 2rem;
-  }
-}
-</style>

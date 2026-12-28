@@ -32,27 +32,9 @@ const FACTS = [
 </template>
 
 <style scoped>
-.part {
-  margin-top: clamp(5.5rem, 9.5vw, 8.75rem);
-}
-
 .band {
   background: var(--bg-2);
   padding-block: clamp(4rem, 7vw, 6.5rem);
-}
-
-.part__title {
-  font-size: clamp(2rem, 1.2rem + 2.4vw, 3.25rem);
-  line-height: 1.04;
-  letter-spacing: -0.032em;
-  font-weight: 640;
-}
-
-.lead {
-  color: var(--text-mute);
-  font-size: 1.125rem;
-  margin-top: 1.1rem;
-  max-width: 34em;
 }
 
 .beside {
@@ -73,8 +55,6 @@ const FACTS = [
   gap: 0.85rem;
   font-size: 1rem;
   color: var(--text-mute);
-  padding: 0;
-  list-style: none;
 }
 
 .facts li {

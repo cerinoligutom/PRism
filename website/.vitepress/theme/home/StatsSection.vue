@@ -18,29 +18,11 @@ import SitePicture from "../ui/SitePicture.vue";
 </template>
 
 <style scoped>
-.part {
-  margin-top: clamp(5.5rem, 9.5vw, 8.75rem);
-}
-
 .beside {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 24rem;
   gap: 2.5rem 4.5rem;
   align-items: center;
-}
-
-.part__title {
-  font-size: clamp(2rem, 1.2rem + 2.4vw, 3.25rem);
-  line-height: 1.04;
-  letter-spacing: -0.032em;
-  font-weight: 640;
-}
-
-.lead {
-  color: var(--text-mute);
-  font-size: 1.125rem;
-  margin-top: 1.1rem;
-  max-width: 34em;
 }
 
 @media (max-width: 62rem) {

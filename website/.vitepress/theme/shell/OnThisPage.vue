@@ -1,46 +1,43 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { useData } from "vitepress";
-import type { Header } from "vitepress";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useData, type Header } from "vitepress";
+
+/** How far below the top of the window a heading counts as reached. The header covers 69 px of it. */
+const REACHED = 128;
 
 const { page } = useData();
 const active = ref("");
 
-function collectHeadings(headers: readonly Header[], out: Header[]): Header[] {
-  for (const header of headers) {
-    if (header.level === 2) out.push(header);
-    collectHeadings(header.children, out);
-  }
-  return out;
+function sections(headers: readonly Header[]): Header[] {
+  return headers.flatMap((header) => (header.level === 2 ? [header] : sections(header.children)));
 }
 
-const headings = computed(() => collectHeadings(page.value.headers, []));
+const headings = computed(() => sections(page.value.headers));
 
-const THRESHOLD = 128;
+/** The heading clicked last, until the page has been there. */
+let clicked = "";
+let atEnd = false;
 
 function update(): void {
-  const list = headings.value;
-  const first = list[0];
-  const last = list[list.length - 1];
-  if (first === undefined || last === undefined) return;
   const root = document.documentElement;
-  const scrollable = root.scrollHeight > window.innerHeight + 1;
-  const atEnd =
-    scrollable &&
-    window.scrollY > 0 &&
-    window.innerHeight + window.scrollY >= root.scrollHeight - 1;
+  const wasAtEnd = atEnd;
+  atEnd = window.scrollY > 0 && window.innerHeight + window.scrollY >= root.scrollHeight - 1;
+  // The last headings can't reach the top, so the end of the page is theirs.
   if (atEnd) {
-    active.value = last.slug;
+    active.value = clicked || (headings.value.at(-1)?.slug ?? "");
     return;
   }
-  let current = first.slug;
-  for (const header of list) {
-    const element = document.getElementById(header.slug);
-    if (element === null) continue;
-    if (element.getBoundingClientRect().top <= THRESHOLD) current = header.slug;
-    else break;
-  }
-  active.value = current;
+  const reached = headings.value.filter(({ slug }) => {
+    const top = document.getElementById(slug)?.getBoundingClientRect().top;
+    return top !== undefined && top <= REACHED;
+  });
+  active.value = (reached.at(-1) ?? headings.value[0])?.slug ?? "";
+  if (wasAtEnd || active.value === clicked) clicked = "";
+}
+
+function select(slug: string): void {
+  clicked = slug;
+  active.value = slug;
 }
 
 let frame = 0;
@@ -53,88 +50,76 @@ function onScroll(): void {
   });
 }
 
-function select(slug: string): void {
-  active.value = slug;
-}
-
 watch(
-  () => page.value.relativePath,
+  headings,
   () => {
-    active.value = headings.value[0]?.slug ?? "";
-    void nextTick(update);
+    clicked = "";
+    update();
   },
   { flush: "post" },
 );
 
-watch(headings, () => {
-  active.value = headings.value[0]?.slug ?? "";
-  void nextTick(update);
-});
-
 onMounted(() => {
-  active.value = headings.value[0]?.slug ?? "";
   window.addEventListener("scroll", onScroll, { passive: true });
   window.addEventListener("resize", onScroll);
   update();
 });
 
 onBeforeUnmount(() => {
-  if (frame !== 0) window.cancelAnimationFrame(frame);
+  window.cancelAnimationFrame(frame);
   window.removeEventListener("scroll", onScroll);
   window.removeEventListener("resize", onScroll);
 });
 </script>
 
 <template>
-  <aside v-if="headings.length >= 2" class="here">
-    <h2>On this page</h2>
-    <ul>
-      <li v-for="header in headings" :key="header.slug">
+  <nav v-if="headings.length >= 2" class="here" aria-labelledby="here-title">
+    <h2 id="here-title" class="here__title">On this page</h2>
+    <ul class="here__list">
+      <li v-for="heading in headings" :key="heading.slug">
         <a
-          :href="header.link"
-          :aria-current="header.slug === active ? 'true' : undefined"
-          @click="select(header.slug)"
+          class="here__link"
+          :href="heading.link"
+          :aria-current="heading.slug === active ? 'true' : undefined"
+          @click="select(heading.slug)"
+          >{{ heading.title }}</a
         >
-          {{ header.title }}
-        </a>
       </li>
     </ul>
-  </aside>
+  </nav>
 </template>
 
 <style scoped>
 .here {
+  position: sticky;
+  top: calc(4.25rem + 1.5rem);
+  align-self: start;
+  max-height: calc(100dvh - 4.25rem - 3rem);
+  overflow-y: auto;
   font-size: 0.9063rem;
 }
 
-.here h2 {
-  font-size: 0.9063rem;
+.here__title {
+  font-size: inherit;
   font-weight: 620;
-  color: var(--text-strong);
 }
 
-.here ul {
+.here__list {
   margin-top: 0.4rem;
 }
 
-.here a {
+.here__link {
   display: block;
   padding: 0.28rem 0;
   color: var(--text-faint);
   text-decoration: none;
 }
 
-.here a:hover {
+.here__link:hover {
   color: var(--text-mute);
 }
 
-.here a[aria-current] {
+.here__link[aria-current] {
   color: var(--text-strong);
-}
-
-@media (max-width: 74rem) {
-  .here {
-    display: none;
-  }
 }
 </style>
