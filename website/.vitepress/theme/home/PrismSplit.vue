@@ -77,7 +77,11 @@ const OUTPUT: readonly OutputItem[] = [
           fill="none"
         />
         <path :id="`ray${i}`" class="ray" :d="ray.line" :style="{ stroke: ray.colour }" />
-        <path class="pulse" :d="ray.line" stroke="#fff" :style="{ animationDelay: ray.delay }" />
+        <path
+          class="pulse"
+          :d="ray.line"
+          :style="{ '--ray': ray.colour, animationDelay: ray.delay }"
+        />
       </template>
       <path
         :d="WIDE_PRISM.prism"
@@ -213,13 +217,21 @@ const OUTPUT: readonly OutputItem[] = [
   fill: none;
 }
 
+/* On the light page, a white spark would look like a gap in the beam. */
 .pulse {
   fill: none;
+  stroke: color-mix(in oklab, var(--ray) 50%, white);
   stroke-width: 4;
   stroke-linecap: round;
   stroke-dasharray: 26 1200;
   stroke-dashoffset: 26;
   opacity: 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  .pulse {
+    stroke: color-mix(in oklab, var(--ray) 25%, white);
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
