@@ -101,13 +101,17 @@ Run it after changing the logo, one of those icons, or a colour or a text in tho
 ## The pictures of PRism
 
 ```bash
-pnpm screenshots           # all of them
-pnpm screenshots stats     # only this one
+pnpm screenshots                 # every picture, and the social card
+pnpm screenshots stats window    # only the named pictures
 ```
 
-It opens the window with its made-up data in the Google Chrome on your computer, without showing it, and writes each picture to `docs/screenshots/` twice, for a dark and for a light page. The list of pictures is at the top of `scripts/screenshots.ts`. The clock stands still while it runs, so a picture only changes when what it shows has changed. Look at the new ones before you commit them.
+It opens the window with its made-up data in the Google Chrome on your computer, without showing it, and takes every picture twice, for a dark and for a light page. The list of pictures is in `scripts/lib/shotPictures.ts`. The clock stands still while it runs, so a picture only changes when what it shows has changed. Look at the new ones before you commit them.
 
-`menu` and `notification` aren't in that list, because a browser can't show them. They're the real app on macOS with made-up pull requests, at double resolution and 880 points wide. When the menu or the notifications change, take them again by hand. This repository is public, so nobody's real pull requests may be in them.
+- `docs/screenshots/overview-<theme>.webp` is for the README, with a coloured backdrop behind the window.
+- `website/public/shots/<name>-<theme>.webp` are the website's pictures: bare cuts with no backdrop, at double resolution as WebP with quality 92. The website shows them through `SitePicture.vue`, which picks the theme. Their sizes, in CSS points, are in `website/.vitepress/shots.json`, sorted by name. The script writes that file and fails when dark and light don't come out the same size. Naming pictures runs only those; for the website pictures it changes only their entries in `shots.json`.
+- `website/public/social.png` is the 1200 by 630 dark card that other sites show for a link to PRism. A full run draws it from the dark `window` cut, with the logo, "See where you're needed." in Mona Sans from `@fontsource-variable/mona-sans`, and the window cut off by the right and bottom edges. It stays below 400 KB.
+
+`menu`, `menu-list` and `note` are in `website/public/shots/` and `shots.json` too, but a browser can't take them, so the script leaves them alone. They're the real app on macOS with made-up pull requests, at double resolution: the menu bar with the open menu, the menu by itself, and a notification. When the menu or the notifications change, take them again by hand. This repository is public, so nobody's real pull requests may be in them.
 
 ## Where to go from here
 

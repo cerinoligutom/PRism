@@ -25,6 +25,16 @@ async function loadRouter() {
   return router;
 }
 
+async function loadDemoRouter(search: string) {
+  vi.stubEnv("MODE", "demo");
+  vi.resetModules();
+  window.history.replaceState({}, "", `/${search}`);
+  const { createPinia, setActivePinia } = await import("pinia");
+  setActivePinia(createPinia());
+  const { router } = await import("./router");
+  return router;
+}
+
 describe("router welcome guard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -32,6 +42,7 @@ describe("router welcome guard", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -103,5 +114,50 @@ describe("router welcome guard", () => {
     const router = await loadRouter();
     await router.push("/settings/inbox");
     expect(router.currentRoute.value.path).toBe("/settings/inbox");
+  });
+});
+
+describe("router in demo mode", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("starts at the page named by at", async () => {
+    backendMock.listAccounts.mockResolvedValue([ADA]);
+    const at = "/?pr=1:PR_kwDO_mock_482";
+    const router = await loadDemoRouter(`?at=${encodeURIComponent(at)}`);
+
+    expect(router.options.history.location).toBe(at);
+    await router.push(router.options.history.location);
+    expect(router.currentRoute.value.path).toBe("/");
+    expect(router.currentRoute.value.query.pr).toBe("1:PR_kwDO_mock_482");
+  });
+
+  it("starts at the inbox when at is missing", async () => {
+    backendMock.listAccounts.mockResolvedValue([ADA]);
+    const router = await loadDemoRouter("");
+
+    expect(router.options.history.location).toBe("/");
+    await router.push(router.options.history.location);
+    expect(router.currentRoute.value.path).toBe("/");
+  });
+
+  it("keeps a history of its own so the browser address stays put", async () => {
+    backendMock.listAccounts.mockResolvedValue([ADA]);
+    const router = await loadDemoRouter(`?at=${encodeURIComponent("/")}`);
+    const href = window.location.href;
+    const length = window.history.length;
+
+    await router.push("/activity");
+
+    expect(router.currentRoute.value.path).toBe("/activity");
+    expect(window.location.href).toBe(href);
+    expect(window.history.length).toBe(length);
   });
 });
