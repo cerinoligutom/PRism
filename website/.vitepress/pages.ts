@@ -48,6 +48,7 @@ export const DOCS: readonly DocsGroup[] = [
     title: "Help",
     pages: [
       { path: "/docs/questions", title: "Questions" },
+      { path: "/docs/rules", title: "How PRism decides" },
       { path: "/docs/missing-pull-requests", title: "Missing pull requests" },
       { path: "/docs/your-data", title: "Your data" },
       { path: "/docs/problems", title: "When something's wrong" },

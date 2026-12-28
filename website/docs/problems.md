@@ -39,4 +39,6 @@ PRism writes a log that often helps to find the reason, `prism.log`:
 | Windows | `%LOCALAPPDATA%\PRism\Logs\` |
 | Linux | `~/.cache/PRism/`, or below `$XDG_CACHE_HOME` if it's set |
 
-It has neither your sign-in nor text from pull requests, but an error from GitHub can name an organisation. Issues are public, so read the lines before you paste them.
+When it's larger than 1 MB, PRism starts a new one the next time you open it, and keeps the last as `prism.old.log`.
+
+The log has neither your sign-in nor text from pull requests, but an error from GitHub can name an organisation. Issues are public, so read the lines before you paste them.

@@ -24,6 +24,16 @@ Fewer merged or reviewed pull requests are grey and never a warning, because a h
 
 The charts show the same by day, week or month. The last bar is pale because its time isn't over yet. Then come your repositories, the people you work with, and the pull requests themselves.
 
+A click on a pull request opens it next to the page if PRism still has it, and otherwise on GitHub.
+
+## How it's counted {#counted}
+
+- **Every repository** your account can read counts, whether you follow it or not.
+- **Ready for review** is a pull request from the moment it's opened, or from when it last stopped being a draft.
+- **Being asked** only counts by name. A request to one of your teams doesn't say that it's your turn. If you're asked while it's a draft, your time starts once it's ready.
+- **The change of a share** is in points: from 67% to 82% is up 15 points.
+- **3 months** are 13 weeks. Days start at midnight on your computer, and today counts although it isn't over.
+
 ## The first time {#first}
 
 PRism loads your past pull requests when you open the page for the first time, newest first, and says how far it is. After that it only fetches what changed. They stay on your computer.

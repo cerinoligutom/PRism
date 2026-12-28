@@ -14,6 +14,10 @@ No. It only reads. You reply, review and merge on GitHub, one click away.
 
 Because GitHub has no permission that only reads private pull requests. The smallest one that includes them also allows changes. PRism never makes any, and you can [read its code](https://github.com/cerinoligutom/PRism) to check.
 
+## Does it show the changes? {#changes}
+
+Only the lines a thread is about. For the whole diff, press <kbd>o</kbd> to open the pull request on GitHub.
+
 ## What does it cost? {#price}
 
 Nothing. PRism is free and open source, under the MIT licence.
@@ -28,7 +32,7 @@ PRism looks for changes every minute, and when you come back to its window. Pres
 
 ## Why is a pull request in another section than on GitHub? {#sections}
 
-PRism has its own rules for what happens next, and a section GitHub doesn't have, **Needs your reply**. [The inbox](/docs/inbox) explains the sections.
+PRism has its own rules for what happens next, and a section GitHub doesn't have, **Needs your reply**. [How PRism decides](/docs/rules#github) lists the differences.
 
 ## How do I get rid of a conversation that needs no answer? {#done}
 
