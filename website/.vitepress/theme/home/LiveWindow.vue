@@ -1,0 +1,127 @@
+<script setup lang="ts">
+import { withBase } from "vitepress";
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import SitePicture from "../ui/SitePicture.vue";
+
+const src = withBase("/try/index.html?at=" + encodeURIComponent("/?pr=1:PR_kwDO_mock_482"));
+const frame = ref(false);
+let query: MediaQueryList | undefined;
+
+const update = (): void => {
+  frame.value = query?.matches ?? false;
+};
+
+onMounted(() => {
+  query = window.matchMedia("(width > 62rem)");
+  update();
+  query.addEventListener("change", update);
+});
+
+onBeforeUnmount(() => {
+  query?.removeEventListener("change", update);
+});
+</script>
+
+<template>
+  <section id="live" class="wrap live">
+    <div class="window" :class="{ 'window--live': frame }">
+      <iframe
+        v-if="frame"
+        class="window__frame"
+        :src="src"
+        title="PRism with made-up pull requests"
+        loading="lazy"
+      />
+      <div class="window__still">
+        <SitePicture
+          name="window"
+          alt="PRism's window with the inbox and an opened pull request"
+          eager
+        />
+      </div>
+    </div>
+    <p class="live__note">
+      <span v-if="frame"><b class="live__strong">This is PRism, not a picture.</b> Click a pull request, or press <code>j</code> and <code>k</code>.</span>
+      <span v-else>Open this page on a computer to try PRism here.</span>
+      <span>The pull requests are made up, and nothing leaves this page.</span>
+    </p>
+  </section>
+</template>
+
+<style scoped>
+.live {
+  margin-top: clamp(3.5rem, 6vw, 5.5rem);
+}
+
+.window {
+  border: 1px solid var(--border-2);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg-1);
+  box-shadow: 0 24px 60px rgb(20 16 40 / 0.13);
+}
+
+@media (prefers-color-scheme: dark) {
+  .window {
+    box-shadow: 0 24px 70px rgb(0 0 0 / 0.6);
+  }
+}
+
+.window__frame {
+  width: 100%;
+  height: 49rem;
+  border: 0;
+}
+
+.window__still {
+  display: block;
+}
+
+.window--live .window__still {
+  display: none;
+}
+
+/* Holds the frame's height until the frame is mounted, so the page doesn't jump. */
+@media (width > 62rem) {
+  html[data-js] .window:not(.window--live) .window__still {
+    height: 49rem;
+    overflow: hidden;
+  }
+}
+
+.live__note {
+  display: flex;
+  justify-content: space-between;
+  gap: 2rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+  font-size: 0.9375rem;
+  color: var(--text-faint);
+}
+
+.live__strong {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+@media (max-width: 62rem) {
+  .window__frame {
+    display: none;
+  }
+}
+
+@media (max-width: 40rem) {
+  .window {
+    border-radius: 9px;
+    margin-right: calc(-1 * var(--edge));
+    border-right: 0;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .window__still :deep(img) {
+    width: 46rem;
+    max-width: none;
+  }
+}
+</style>
