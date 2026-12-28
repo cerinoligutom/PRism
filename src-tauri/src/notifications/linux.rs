@@ -78,12 +78,9 @@ impl<R: Runtime> Notifier for Notifications<R> {
         if let Some(opens) = &notice.opens {
             builder = builder.extra(OPENS_KEY, opens);
         }
-        let send = move || {
-            if let Err(err) = builder.show() {
-                tracing::warn!(%err, "couldn't show a notification");
-            }
-        };
-        send();
+        if let Err(err) = builder.show() {
+            tracing::warn!(%err, "couldn't show a notification");
+        }
     }
 }
 
