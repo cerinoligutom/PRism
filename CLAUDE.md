@@ -289,6 +289,7 @@ PRism's UI is layered, lowest to highest:
 - **Don't nest custom selectors deeper than one level.** BEM removes the need; if you reach for `.parent .child`, the child should be its own block or an element of the parent.
 - **`primitives.css` is exempt from BEM** (`.btn`, `.btn-primary`, `.chip.active`). Treat it like Tailwind: a utility layer to be consumed.
 - **Never hardcode colour / size values in custom CSS.** Use Tailwind utilities (resolving to design tokens), or read the CSS variables directly (`var(--accent)`, `var(--s-3)`, `var(--r-2)`). Magic hex codes and pixel values that bypass the token layer don't survive review.
+- **Write lengths in px of the default text size.** The build turns them into rem (`scripts/lib/pxToRem.ts`), so everything grows with the text size in the settings. A length that's set or measured in code goes through `src/lib/rem.ts`. For a breakpoint use a container query, because a media query doesn't follow the text size. For the layout of a whole page measure its width with `useWidth`: around something that scrolls, a query container makes WebKit lose its place when a row moves.
 
 ### Rust
 

@@ -16,6 +16,7 @@ describe("ExpandableHtml", () => {
   });
 
   afterEach(() => {
+    document.documentElement.style.removeProperty("font-size");
     vi.restoreAllMocks();
   });
 
@@ -82,5 +83,24 @@ describe("ExpandableHtml", () => {
     await wrapper.get(".text-button").trigger("click");
     await flushPromises();
     expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
+  });
+
+  it("doesn't cut a comment of 380 real pixels at Extra large but does at Default", async () => {
+    vi.restoreAllMocks();
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(380);
+
+    document.documentElement.style.fontSize = "20px";
+    const large = mount(ExpandableHtml, { props: { html: "<p>Long comment</p>" } });
+    await flushPromises();
+    await nextTick();
+    await nextTick();
+    expect(large.find(".text-button").exists()).toBe(false);
+
+    document.documentElement.style.fontSize = "16px";
+    const normal = mount(ExpandableHtml, { props: { html: "<p>Long comment</p>" } });
+    await flushPromises();
+    await nextTick();
+    await nextTick();
+    expect(normal.find(".text-button").exists()).toBe(true);
   });
 });

@@ -20,6 +20,7 @@ import {
 } from "@/lib/guideParts";
 import { sampleRow } from "@/lib/guideSample";
 import { pullRequestName } from "@/lib/names";
+import { rem, textScale } from "@/lib/rem";
 import { plainTitle } from "@/lib/title";
 import {
   approvalsCount,
@@ -93,13 +94,13 @@ function partNumber(id: GuidePartId): number {
   return GUIDE_PART_ORDER.indexOf(id) + 1;
 }
 
-function rectBox(el: Element, origin: DOMRect): GuidePartRect {
+function rectBox(el: Element, origin: DOMRect, scale: number): GuidePartRect {
   const rect = el.getBoundingClientRect();
   return {
-    left: rect.left - origin.left,
-    top: rect.top - origin.top,
-    width: rect.width,
-    height: rect.height,
+    left: (rect.left - origin.left) / scale,
+    top: (rect.top - origin.top) / scale,
+    width: rect.width / scale,
+    height: rect.height / scale,
   };
 }
 
@@ -182,6 +183,7 @@ function unionRects(rects: readonly GuidePartRect[]): GuidePartRect | null {
 
 function collectBoxes(stage: HTMLElement, root: HTMLElement): GuidePartBoxes {
   const origin = stage.getBoundingClientRect();
+  const scale = textScale();
   const boxes: GuidePartBoxes = {};
   for (const spec of PART_SPECS) {
     const rects: GuidePartRect[] = [];
@@ -189,7 +191,7 @@ function collectBoxes(stage: HTMLElement, root: HTMLElement): GuidePartBoxes {
       const line = firstLineBox(root, lineSelectors(spec.id, selector));
       for (const el of root.querySelectorAll<HTMLElement>(selector)) {
         if (!isVisiblePart(el, line)) continue;
-        rects.push(rectBox(el, origin));
+        rects.push(rectBox(el, origin, scale));
       }
     }
     const box = unionRects(rects);
@@ -233,15 +235,15 @@ function clearHover(id: GuidePartId): void {
 }
 
 function numberStyle(number: GuideNumber): Record<string, string> {
-  return { left: `${number.left}px`, top: `${number.top}px` };
+  return { left: rem(number.left), top: rem(number.top) };
 }
 
 function lineStyle(line: GuideLine | GuideOutline): Record<string, string> {
   return {
-    left: `${line.left}px`,
-    top: `${line.top}px`,
-    width: `${line.width}px`,
-    height: `${line.height}px`,
+    left: rem(line.left),
+    top: rem(line.top),
+    width: rem(line.width),
+    height: rem(line.height),
   };
 }
 
@@ -355,6 +357,11 @@ onBeforeUnmount(() => {
 
 .parts__row :deep(.row) {
   border-bottom: 0;
+}
+
+/* Leaves room for the number after the last part of this line. */
+.parts__row :deep(.row__meta) {
+  padding-right: 26px;
 }
 
 .number {

@@ -2,9 +2,10 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import PRismMarkdown from "@/components/ui/PRismMarkdown.vue";
+import { rem, textScale } from "@/lib/rem";
 
 const CONTENT_LIMIT = 320;
-const contentLimit = `${CONTENT_LIMIT}px`;
+const contentLimit = rem(CONTENT_LIMIT);
 
 const props = withDefaults(
   defineProps<{
@@ -30,7 +31,7 @@ function measure(): void {
   if (!props.clamp || expanded.value) return;
   const el = contentEl.value;
   if (el === null) return;
-  isTall.value = el.scrollHeight > CONTENT_LIMIT;
+  isTall.value = el.scrollHeight > CONTENT_LIMIT * textScale();
 }
 
 function measureSoon(): void {

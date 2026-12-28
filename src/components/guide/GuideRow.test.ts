@@ -191,7 +191,7 @@ describe("GuideRow", () => {
     await items[1]?.trigger("mouseenter");
     expect(items[1]?.classes()).toContain("on");
     const firstOn = wrapper.get(".parts__box--on");
-    expect(firstOn.attributes("style")).toContain("left: 60px");
+    expect(firstOn.attributes("style")).toContain("left: 3.75rem");
     await items[1]?.trigger("mouseleave");
     expect(wrapper.find(".parts__box--on").exists()).toBe(false);
 

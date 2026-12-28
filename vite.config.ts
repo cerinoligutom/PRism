@@ -3,12 +3,15 @@ import vue from "@vitejs/plugin-vue";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath, URL } from "node:url";
 
+import { pxToRem } from "./scripts/lib/pxToRem.ts";
+
 // Tauri exposes the dev host on a known env when running `tauri dev`.
 // We bind explicitly so the webview can reach Vite over the network.
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
   plugins: [vue(), tailwindcss()],
+  css: { postcss: { plugins: [pxToRem()] } },
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),

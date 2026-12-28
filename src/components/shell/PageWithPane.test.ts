@@ -23,6 +23,12 @@ const Pane = defineComponent({
 
 const ROW = makeTestRow({ key: { account_id: 1, id: "PR_1" } });
 
+function mockWidth(width: number): void {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, width, 800),
+  );
+}
+
 async function setup(
   path = "/?pr=1:PR_1",
   options: { inboxRows?: readonly Row[]; pageRows?: readonly Row[] } = {},
@@ -51,12 +57,15 @@ async function setup(
 describe("PageWithPane", () => {
   beforeEach(() => {
     window.localStorage.clear();
+    mockWidth(1024);
   });
 
   afterEach(() => {
     window.localStorage.clear();
+    document.documentElement.style.removeProperty("font-size");
     document.body.style.cursor = "";
     document.body.style.userSelect = "";
+    vi.restoreAllMocks();
   });
 
   it("shows only the list when no pull request is open", async () => {
@@ -143,5 +152,38 @@ describe("PageWithPane", () => {
     expect(document.body.style.cursor).toBe("");
     await router.push("/");
     expect(wrapper.find('[role="separator"]').exists()).toBe(false);
+  });
+
+  it("measures in the default text size at Extra large", async () => {
+    document.documentElement.style.fontSize = "20px";
+    mockWidth(1600);
+    const { wrapper } = await setup();
+    const divider = wrapper.get('[role="separator"]');
+    await divider.trigger("pointerdown", { button: 0, clientX: 500 });
+    const move = new Event("pointermove");
+    Object.defineProperty(move, "clientX", { value: 500 });
+    window.dispatchEvent(move);
+    await wrapper.vm.$nextTick();
+    expect(Number(divider.attributes("aria-valuenow"))).toBe(400);
+    expect(wrapper.get(".page").attributes("style")).toContain("--split-left: 25rem");
+    window.dispatchEvent(new Event("pointerup"));
+  });
+
+  it.each([
+    ["16px", 895, true],
+    ["16px", 896, false],
+    ["20px", 1119, true],
+    ["20px", 1120, false],
+  ])("at a %s root, %spx covers the list: %s", async (fontSize, width, covered) => {
+    document.documentElement.style.fontSize = fontSize;
+    mockWidth(width);
+    const { wrapper } = await setup();
+    expect(wrapper.get(".page").classes().includes("page--covered")).toBe(covered);
+  });
+
+  it("never covers the list without an open pull request", async () => {
+    mockWidth(400);
+    const { wrapper } = await setup("/");
+    expect(wrapper.get(".page").classes()).not.toContain("page--covered");
   });
 });

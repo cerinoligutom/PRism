@@ -1,12 +1,19 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { nextTick } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 
 import { useSettingsStore } from "@/stores/settings";
 import SettingsView from "./SettingsView.vue";
 
 vi.mock("@/api", () => ({ backend: {} }));
+
+function mockWidth(width: number): void {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+    new DOMRect(0, 0, width, 800),
+  );
+}
 
 async function setup(path: string) {
   const pinia = createPinia();
@@ -24,6 +31,11 @@ async function setup(path: string) {
 describe("SettingsView", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+  });
+
+  afterEach(() => {
+    document.documentElement.style.removeProperty("font-size");
+    vi.restoreAllMocks();
   });
 
   it("shows no navigation or panel until settings have loaded", async () => {
@@ -55,5 +67,18 @@ describe("SettingsView", () => {
     await flushPromises();
     expect(wrapper.find('a[href="/settings/accounts"]').exists()).toBe(true);
     expect(wrapper.text()).toContain("What gets a dot");
+  });
+
+  it.each([
+    ["16px", 719, true],
+    ["16px", 720, false],
+    ["20px", 899, true],
+    ["20px", 900, false],
+  ])("at a %s root, %spx puts the navigation above: %s", async (fontSize, width, narrow) => {
+    document.documentElement.style.fontSize = fontSize;
+    mockWidth(width);
+    const { wrapper } = await setup("/settings/inbox");
+    await nextTick();
+    expect(wrapper.get(".settings").classes().includes("settings--narrow")).toBe(narrow);
   });
 });
