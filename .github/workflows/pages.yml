@@ -41,6 +41,7 @@ jobs:
     name: Start on main
     if: github.event_name == 'release'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       actions: write
     steps:
@@ -53,7 +54,9 @@ jobs:
           address="$(gh workflow run pages.yml --ref "$MAIN")"
           echo "$address"
           run="${address##*/}"
-          gh run watch "$run" > /dev/null
+          # Not `gh run watch`: that gives up after one failed request, and GitHub
+          # doesn't always know a run yet right after it started.
+          until [ "$(gh run view "$run" --json status --jq .status)" = completed ]; do sleep 5; done
           # A newer run cancels one that hasn't started yet, and publishes the same.
           case "$(gh run view "$run" --json conclusion --jq .conclusion)" in
             success | cancelled) ;;
