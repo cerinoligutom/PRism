@@ -85,4 +85,10 @@ function megabytes(file: DownloadFile): string {
     font-size: 1rem;
   }
 }
+
+@media (width < 20rem) {
+  .files__link {
+    flex-wrap: wrap;
+  }
+}
 </style>

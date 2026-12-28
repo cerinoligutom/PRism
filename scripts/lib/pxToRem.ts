@@ -1,3 +1,5 @@
+import { sep } from "node:path";
+
 import type { Declaration, Plugin, Rule } from "postcss";
 
 /**
@@ -32,10 +34,16 @@ function isRootFontSize({ prop, parent }: Declaration): boolean {
   );
 }
 
-export function pxToRem(): Plugin {
+interface Options {
+  /** Only the styles of files in this folder are turned into rem. */
+  readonly within?: string;
+}
+
+export function pxToRem({ within }: Options = {}): Plugin {
   return {
     postcssPlugin: "prism-px-to-rem",
     Once(root) {
+      if (within !== undefined && !root.source?.input.file?.startsWith(within + sep)) return;
       root.walkAtRules("media", (rule) => {
         if (SIZE_AT_RULE.test(rule.params)) {
           throw rule.error(

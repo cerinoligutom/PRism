@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import postcss from "postcss";
 import { describe, expect, it } from "vitest";
 
@@ -70,5 +72,29 @@ describe("pxToRem", () => {
     ["@media (min-height: 400px) { .a { color: red; } }"],
   ])("rejects a media query with a size: %s", async (css) => {
     await expect(run(css)).rejects.toThrow(/container query/);
+  });
+
+  it.each([
+    ["turns a file in the folder into rem", join("src", "components", "Row.vue"), "1rem"],
+    ["leaves a file in another folder", join("website", "home.css"), "16px"],
+    ["leaves a folder whose name starts the same", join("src-tauri", "page.css"), "16px"],
+    ["leaves styles that aren't from a file", undefined, "16px"],
+  ])("with a folder: %s", async (_name, file, width) => {
+    const app = join(import.meta.dirname, "src");
+    const from = file === undefined ? undefined : join(import.meta.dirname, file);
+
+    const result = await postcss([pxToRem({ within: app })]).process(".a { width: 16px; }", { from });
+
+    expect(result.css).toBe(`.a { width: ${width}; }`);
+  });
+
+  it("leaves the media queries of other folders alone", async () => {
+    const css = "@media (width < 992px) { .a { width: 16px; } }";
+
+    const result = await postcss([pxToRem({ within: join(import.meta.dirname, "src") })]).process(css, {
+      from: join(import.meta.dirname, "website", "home.css"),
+    });
+
+    expect(result.css).toBe(css);
   });
 });

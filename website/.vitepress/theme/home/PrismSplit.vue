@@ -222,7 +222,7 @@ onBeforeUnmount(() => watcher?.disconnect());
 .split__light {
   position: absolute;
   z-index: -1;
-  inset: -24rem calc(50% - 50vw) -24rem calc(100% - 61rem + 262px);
+  inset: -24rem calc(50% - 50vw) -24rem calc(100% - 44.625rem);
   background: conic-gradient(
     in oklab from 0deg at 0 calc(50% - 1rem),
     transparent 46deg,

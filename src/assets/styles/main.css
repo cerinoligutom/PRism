@@ -58,6 +58,23 @@
   --radius-pill: var(--r-pill);
 }
 
+/* html is the rem anchor, pinned so that the user agent's "medium" doesn't
+ * decide it. 16px is the default text size, and the setting changes it. The
+ * build writes every length in rem (scripts/lib/pxToRem.ts), so everything
+ * grows with it. The website shares tokens.css, but not this: there the
+ * browser's own text size decides. */
+html {
+  font-size: 16px;
+}
+
+html[data-text-size="large"] {
+  font-size: 18px;
+}
+
+html[data-text-size="extra-large"] {
+  font-size: 20px;
+}
+
 /* App-level page rules. The window itself is provided by Tauri's native
  * chrome - no fake macOS title bar lives in the markup. */
 html, body, #app {

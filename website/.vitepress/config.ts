@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vitepress";
+import { pxToRem } from "../../scripts/lib/pxToRem.ts";
 import { searchText } from "./searchText.ts";
 import { systemTheme } from "./systemTheme.ts";
 
@@ -8,6 +9,8 @@ import { systemTheme } from "./systemTheme.ts";
 const address = new URL(process.env.WEBSITE_URL ?? "http://localhost:4173");
 const base = address.pathname.endsWith("/") ? address.pathname : `${address.pathname}/`;
 const site = new URL(base, address).href;
+
+const app = fileURLToPath(new URL("../../src", import.meta.url));
 
 const description =
   "PRism is a desktop app that shows which GitHub pull requests need you, why, and where. Free, open source, for macOS, Windows and Linux.";
@@ -51,6 +54,8 @@ export default defineConfig({
   head: [
     ["link", { rel: "icon", type: "image/svg+xml", href: `${base}icon.svg` }],
     ["meta", { name: "color-scheme", content: "dark light" }],
+    // The text also follows the size set in the system, where the browser knows this.
+    ["meta", { name: "text-scale", content: "scale" }],
     ["script", {}, setup],
   ],
   transformHead({ pageData, title, description: summary }) {
@@ -74,7 +79,9 @@ export default defineConfig({
     return html.replace('<div id="app"></div>', () => `<div id="app">${content}</div>`);
   },
   vite: {
-    resolve: { alias: { "@": fileURLToPath(new URL("../../src", import.meta.url)) } },
-    css: { postcss: { plugins: [systemTheme()] } },
+    resolve: { alias: { "@": app } },
+    // The app's styles count on its build to turn px into rem. The website's own say rem for
+    // what grows with the text.
+    css: { postcss: { plugins: [pxToRem({ within: app }), systemTheme()] } },
   },
 });

@@ -215,22 +215,6 @@
   }
 }
 
-/* html is the rem anchor, pinned so that the user agent's "medium" doesn't
- * decide it. 16px is the default text size, and the setting changes it. The
- * build writes every length in rem (scripts/lib/pxToRem.ts), so everything
- * grows with it. */
-html {
-  font-size: 16px;
-}
-
-html[data-text-size="large"] {
-  font-size: 18px;
-}
-
-html[data-text-size="extra-large"] {
-  font-size: 20px;
-}
-
 body {
   font-family: var(--font-sans);
   color: var(--text);

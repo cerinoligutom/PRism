@@ -13,7 +13,7 @@ const emit = defineEmits<{ search: [] }>();
 <template>
   <header class="top">
     <div class="top__in">
-      <HomeLink />
+      <HomeLink class="top__home" />
       <button
         class="find needs-js"
         type="button"
@@ -227,6 +227,36 @@ const emit = defineEmits<{ search: [] }>();
 @media (max-width: 23.5rem) {
   .find__what {
     display: none;
+  }
+}
+
+/* A phone with larger text: first the name of PRism makes room, then the word for the search. */
+@media (width < 20rem) {
+  .top__home {
+    gap: 0;
+    width: 1.75rem;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+}
+
+@media (width < 15rem) {
+  .top__in {
+    gap: 0.375rem;
+  }
+
+  .find {
+    justify-content: center;
+    width: 2.5rem;
+    padding: 0;
+  }
+
+  .find > span {
+    position: absolute;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 

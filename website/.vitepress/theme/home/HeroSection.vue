@@ -42,7 +42,8 @@ import PrismSplit from "./PrismSplit.vue";
 }
 
 .hero__title {
-  font-size: clamp(2.9rem, 1rem + 6vw, 6.5rem);
+  /* The last part keeps "needed." in one piece with much larger text on a phone. */
+  font-size: min(clamp(2.9rem, 1rem + 6vw, 6.5rem), 21vw);
   line-height: 0.94;
   letter-spacing: -0.04em;
   font-weight: 640;

@@ -125,4 +125,16 @@ function onClick(event: MouseEvent): void {
 .choice--row .choice__option {
   justify-content: center;
 }
+
+/* A phone with larger text has no room for three in a row. */
+@media (width < 20rem) {
+  .choice--row .choice__options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .choice--row .choice__option {
+    justify-content: start;
+    padding-inline: 0.75rem;
+  }
+}
 </style>
