@@ -127,9 +127,11 @@ The pages are Markdown in `website/`, with the docs in `website/docs/` and their
 
 What moves on the website is short, and nobody waits for it. The three speeds and the curve are in `styles/motion.css`, and everything takes them from there. What moves stands in `@media (prefers-reduced-motion: no-preference)`. What follows the scrolling is CSS only and also asks `@supports`, so a browser that can't do it, a printer and people who want less motion get the page as it is at the end. Whatever runs for more than five seconds needs a button that stops it, as the sparks in `home/PrismSplit.vue` have, and doesn't start without JavaScript. The docs fade from page to page, and their text stays where it is.
 
+The website follows the system's theme until someone chooses another one in the header. The browser keeps the choice, and `setup.js` puts it on `<html>` as `data-theme` before the first paint. In the styles dark is the base, and what the light theme changes stands under `:root[data-theme="light"]`, as in the app's `tokens.css`. `systemTheme.ts` adds the same for a light system and for paper. Don't write `prefers-color-scheme` in a style: it doesn't know what someone chose, and a test looks for it. `SitePicture.vue` has both pictures, and the browser only loads the one that shows.
+
 People search for words the docs don't use, such as "shortcuts" for the page **Keyboard**. A comment below a heading gives them to the search, and isn't on the page: `<!-- also: shortcuts, hotkeys -->`.
 
-The live app on the home page is the demo that `pnpm website:demo` builds into `website/public/try/`. Building the website needs `gh` signed in (`gh auth login`), because it asks GitHub for the newest version; CI sets `GH_TOKEN`.
+The live app on the home page is the demo that `pnpm website:demo` builds into `website/public/try/`. It takes the theme of the page around it, in `src/composables/useSystemDark.ts`. Building the website needs `gh` signed in (`gh auth login`), because it asks GitHub for the newest version; CI sets `GH_TOKEN`.
 
 `scripts/check-website.ts` checks the built pages for dead links, missing anchors and files, files from another server, addresses that leave the site's base, and pages that aren't in `DOCS`. `pnpm website:build` runs it at the end. `pnpm test` checks the links to the website from the README, the wiki and other files here, so a page or a heading that gets a new name breaks none of them unnoticed. It also compares the docs with the app, and fails when a setting, a kind of notification or a search filter isn't on its page.
 

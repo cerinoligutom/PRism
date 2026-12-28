@@ -50,7 +50,7 @@ export default defineConfig({
   sitemap: { hostname: site },
   head: [
     ["link", { rel: "icon", type: "image/svg+xml", href: `${base}icon.svg` }],
-    ["meta", { name: "color-scheme", content: "light dark" }],
+    ["meta", { name: "color-scheme", content: "dark light" }],
     ["script", {}, setup],
   ],
   transformHead({ pageData, title, description: summary }) {

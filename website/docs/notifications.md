@@ -7,7 +7,7 @@ description: Notifications, the icon in the menu bar, and what gets a dot in PRi
 
 Close the window, and PRism keeps looking for you. When something needs you, it says who wants what, and where.
 
-<SitePicture name="note" alt="A notification: ben-okafor replied in worker.rs line 142, with the title of the pull request and the first words" eager />
+<SitePicture name="note" alt="A notification: ben-okafor replied in worker.rs line 142, with the title of the pull request and the first words" />
 
 A click opens the pull request at the place it's about. When more than three pull requests need you at once, they share one notification.
 

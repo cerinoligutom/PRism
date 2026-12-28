@@ -1,5 +1,6 @@
 /* What every page of the website shares. The colours come from the app's
- * tokens.css, which follows the system here, see systemTheme.ts. */
+ * tokens.css: dark is the base, and what the light theme changes stands under
+ * `:root[data-theme="light"]`. See systemTheme.ts. */
 
 :root {
   --edge: clamp(1.25rem, 5vw, 6rem);
@@ -27,7 +28,7 @@ h1, h2, h3, h4 { text-wrap: balance; }
 p { text-wrap: pretty; }
 ul, ol, dl, dd, figure { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
-img, picture, svg, iframe { display: block; }
+img, .shot, svg, iframe { display: block; }
 img { max-width: 100%; height: auto; }
 a { color: inherit; }
 code { font-family: var(--font-mono); font-size: 0.88em; }
@@ -163,6 +164,40 @@ main:focus { outline: none; }
 }
 .cut img { width: 100%; }
 
+/* A popover's look and how it opens, used by the phone's menu and the theme switch. */
+.pop {
+  border: 1px solid var(--border-1);
+  border-radius: 10px;
+  background: var(--bg-1);
+  color: var(--text);
+  box-shadow: var(--shadow-3);
+  opacity: 0;
+  transition:
+    opacity 0.12s var(--settle),
+    translate 0.12s var(--settle),
+    display 0.12s var(--settle),
+    overlay 0.12s var(--settle);
+  transition-behavior: allow-discrete;
+}
+
+.pop:popover-open {
+  opacity: 1;
+  transition-duration: 0.16s;
+}
+
+@starting-style {
+  .pop:popover-open { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pop { translate: 0 -6px; }
+  .pop:popover-open { translate: 0 0; }
+
+  @starting-style {
+    .pop:popover-open { translate: 0 -6px; }
+  }
+}
+
 /* ------ What setup.js decides ------ */
 :root:not([data-js]) .needs-js { display: none; }
 
@@ -202,6 +237,12 @@ main:focus { outline: none; }
   ::view-transition-group(header) {
     animation: none;
   }
+}
+
+/* The header and the sidebar have names of their own, so they stay as they are when
+ * a page changes. A change of theme fades everything as one, so nothing has a name. */
+:root:active-view-transition-type(theme) * {
+  view-transition-name: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

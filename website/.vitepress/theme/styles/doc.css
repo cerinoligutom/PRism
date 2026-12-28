@@ -157,19 +157,17 @@
   max-width: 100%;
   overflow-x: auto;
   background: transparent;
-  color: var(--shiki-light);
+  color: var(--shiki-dark);
   font-family: var(--font-mono);
   font-size: 0.875rem;
   line-height: 1.65;
   tab-size: 2;
 }
 
-.doc .shiki span { color: var(--shiki-light); }
+.doc .shiki span { color: var(--shiki-dark); }
 
-@media (prefers-color-scheme: dark) {
-  .doc div[class*="language-"] pre { color: var(--shiki-dark); }
-  .doc .shiki span { color: var(--shiki-dark); }
-}
+:root[data-theme="light"] .doc div[class*="language-"] pre { color: var(--shiki-light); }
+:root[data-theme="light"] .doc .shiki span { color: var(--shiki-light); }
 
 .doc div[class*="language-"] code {
   display: block;
@@ -318,7 +316,7 @@
 
 /* ------ Pictures ------ */
 /* Never larger than the app is, so what's in them has the same size everywhere. */
-.doc > div > picture {
+.doc > div > .shot {
   width: fit-content;
   max-width: 100%;
   margin-block: 1.75rem;

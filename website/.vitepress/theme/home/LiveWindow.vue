@@ -38,7 +38,6 @@ onBeforeUnmount(() => {
         <SitePicture
           name="window"
           alt="PRism's window with the inbox and an opened pull request"
-          eager
         />
       </div>
     </div>
@@ -66,13 +65,11 @@ onBeforeUnmount(() => {
   border-radius: 12px;
   overflow: hidden;
   background: var(--bg-1);
-  box-shadow: 0 24px 60px rgb(20 16 40 / 0.13);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 0.6);
 }
 
-@media (prefers-color-scheme: dark) {
-  .window {
-    box-shadow: 0 24px 70px rgb(0 0 0 / 0.6);
-  }
+:root[data-theme="light"] .window {
+  box-shadow: 0 24px 60px rgb(20 16 40 / 0.13);
 }
 
 .window__frame {

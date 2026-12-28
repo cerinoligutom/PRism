@@ -6,7 +6,7 @@ description: Find pull requests with words and filters, and save a search as a v
 
 The inbox, every list and the archive have a search field. Press <kbd>/</kbd> to get there.
 
-<SitePicture name="search" alt="The list Authored by me with the filter is:failing, grouped by repository" eager />
+<SitePicture name="search" alt="The list Authored by me with the filter is:failing, grouped by repository" />
 
 ## Words {#words}
 

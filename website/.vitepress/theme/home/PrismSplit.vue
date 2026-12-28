@@ -242,13 +242,11 @@ onBeforeUnmount(() => watcher?.disconnect());
     rgb(0 0 0 / 0.1) 40rem,
     transparent 54rem
   );
-  opacity: 0.15;
+  opacity: 0.24;
 }
 
-@media (prefers-color-scheme: dark) {
-  .split__light {
-    opacity: 0.24;
-  }
+:root[data-theme="light"] .split__light {
+  opacity: 0.15;
 }
 
 .split__in {
@@ -351,13 +349,11 @@ onBeforeUnmount(() => watcher?.disconnect());
 }
 
 .run-stop--tint {
-  stop-color: color-mix(in oklab, var(--ray) 50%, white);
+  stop-color: color-mix(in oklab, var(--ray) 25%, white);
 }
 
-@media (prefers-color-scheme: dark) {
-  .run-stop--tint {
-    stop-color: color-mix(in oklab, var(--ray) 25%, white);
-  }
+:root[data-theme="light"] .run-stop--tint {
+  stop-color: color-mix(in oklab, var(--ray) 50%, white);
 }
 
 .spark {
