@@ -5,7 +5,8 @@ function isTauriRuntime(): boolean {
 }
 
 async function loadBackend(): Promise<Backend> {
-  if (import.meta.env.DEV && !isTauriRuntime()) {
+  // `demo` is the build for the website. In the app's own build this is left out.
+  if ((import.meta.env.DEV || import.meta.env.MODE === "demo") && !isTauriRuntime()) {
     const demo = await import("./demo");
     return demo.createDemoBackend();
   }

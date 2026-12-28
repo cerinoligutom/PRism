@@ -32,6 +32,8 @@
     "src/**/*.tsx",
     "src/**/*.vue",
     "scripts/**/*.ts",
+    "website/.vitepress/**/*.ts",
+    "website/.vitepress/**/*.vue",
     "vite.config.ts"
   ],
   "exclude": ["node_modules", "dist", "src-tauri"]

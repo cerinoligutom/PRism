@@ -1,4 +1,10 @@
-import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router";
+import {
+  createMemoryHistory,
+  createRouter,
+  createWebHistory,
+  type RouteRecordRaw,
+  type RouterHistory,
+} from "vue-router";
 
 import { ignoreAddressLimit, welcomeRedirect } from "@/lib/routing";
 import { useAccountsStore } from "@/stores/accounts";
@@ -88,8 +94,18 @@ const routes: RouteRecordRaw[] = [
 
 ignoreAddressLimit(window.history);
 
+/**
+ * The website shows the demo in a frame. A history of its own leaves the Back
+ * button to the website, and `?at=` says where the frame starts.
+ */
+function demoHistory(): RouterHistory {
+  const history = createMemoryHistory();
+  history.replace(new URLSearchParams(window.location.search).get("at") ?? "/");
+  return history;
+}
+
 export const router = createRouter({
-  history: createWebHistory(),
+  history: import.meta.env.MODE === "demo" ? demoHistory() : createWebHistory(),
   routes,
 });
 

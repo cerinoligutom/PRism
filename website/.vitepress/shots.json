@@ -1,0 +1,74 @@
+{
+  "access": {
+    "width": 572,
+    "height": 254
+  },
+  "activity": {
+    "width": 688,
+    "height": 594
+  },
+  "appearance": {
+    "width": 542,
+    "height": 185
+  },
+  "guide-figure": {
+    "width": 748,
+    "height": 161
+  },
+  "menu": {
+    "width": 880,
+    "height": 512
+  },
+  "menu-list": {
+    "width": 742,
+    "height": 458
+  },
+  "note": {
+    "width": 378,
+    "height": 130
+  },
+  "row-101": {
+    "width": 776,
+    "height": 89
+  },
+  "row-1188": {
+    "width": 776,
+    "height": 114
+  },
+  "row-1204": {
+    "width": 776,
+    "height": 89
+  },
+  "row-482": {
+    "width": 776,
+    "height": 135
+  },
+  "search": {
+    "width": 688,
+    "height": 470
+  },
+  "sections": {
+    "width": 688,
+    "height": 700
+  },
+  "signals": {
+    "width": 767,
+    "height": 396
+  },
+  "stats": {
+    "width": 824,
+    "height": 784
+  },
+  "thread": {
+    "width": 523,
+    "height": 397
+  },
+  "view-options": {
+    "width": 284,
+    "height": 310
+  },
+  "window": {
+    "width": 1280,
+    "height": 800
+  }
+}

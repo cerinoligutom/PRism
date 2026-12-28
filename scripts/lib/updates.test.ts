@@ -14,6 +14,7 @@ function release(version: string, changes: Partial<Release> = {}): Release {
     assets: files.map((name, id) => ({
       id,
       name,
+      size: 1,
       browser_download_url: `https://example.test/v${version}/${name}`,
     })),
     ...changes,

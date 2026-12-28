@@ -8,22 +8,15 @@
 //
 // Run directly by Node, which strips the types.
 
-import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { allReleases, askReleases, PRISM } from "./lib/github.ts";
 import { keyId, offer, offers, type Release, signatureFiles, versionOf } from "./lib/updates.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const REPOSITORY = process.env.GITHUB_REPOSITORY ?? "cerinoligutom/PRism";
-
-function github(path: string, ...options: readonly string[]): string {
-  return execFileSync("gh", ["api", ...options, `repos/${REPOSITORY}/releases${path}`], {
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
-}
+const REPOSITORY = process.env.GITHUB_REPOSITORY ?? PRISM;
 
 function signaturesOf(release: Release): ReadonlyMap<string, string> {
   const wanted = new Set(signatureFiles(versionOf(release)));
@@ -32,14 +25,13 @@ function signaturesOf(release: Release): ReadonlyMap<string, string> {
       .filter((asset) => wanted.has(asset.name))
       .map(({ id, name }) => [
         name,
-        github(`/assets/${id}`, "--header", "Accept: application/octet-stream"),
+        askReleases(REPOSITORY, `/assets/${id}`, "--header", "Accept: application/octet-stream"),
       ]),
   );
 }
 
 function write(folder: string): void {
-  const pages = JSON.parse(github("?per_page=100", "--paginate", "--slurp")) as Release[][];
-  const lists = offers(pages.flat());
+  const lists = offers(allReleases(REPOSITORY));
   mkdirSync(folder, { recursive: true });
   if (lists.size === 0) console.log("update-lists: no release yet, so no list");
   for (const [list, release] of lists) {
@@ -51,7 +43,7 @@ function write(folder: string): void {
 
 /** Every kind of installation has its file, and PRism's own key signed all of them. */
 function check(id: string): void {
-  const release = JSON.parse(github(`/${id}`)) as Release;
+  const release = JSON.parse(askReleases(REPOSITORY, `/${id}`)) as Release;
   const signatures = signaturesOf(release);
   offer(release, signatures);
   const config = JSON.parse(readFileSync(resolve(ROOT, "src-tauri/tauri.conf.json"), "utf8"));

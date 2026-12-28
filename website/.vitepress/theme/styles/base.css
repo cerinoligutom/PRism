@@ -1,0 +1,128 @@
+/* What every page of the website shares. The colours come from the app's
+ * tokens.css, which follows the system here, see systemTheme.ts. */
+
+:root {
+  --edge: clamp(1.25rem, 5vw, 6rem);
+  --wide: 78rem;
+  --round: 8px;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: "Mona Sans Variable", var(--font-sans);
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  overflow-wrap: break-word;
+}
+
+h1, h2, h3, h4 { text-wrap: balance; }
+p { text-wrap: pretty; }
+ul, ol, dl, dd, figure { margin: 0; }
+img, picture, svg, iframe { display: block; }
+img { max-width: 100%; height: auto; }
+a { color: inherit; }
+code { font-family: var(--font-mono); font-size: 0.88em; }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: var(--r-1);
+}
+
+kbd {
+  padding: 0.1em 0.45em;
+  border: 1px solid var(--border-2);
+  border-bottom-width: 2px;
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+  color: var(--text-strong);
+  font-family: var(--font-mono);
+  font-size: 0.8125em;
+}
+
+/* ------ Layout ------ */
+.wrap {
+  width: min(100% - 2 * var(--edge), var(--wide));
+  margin-inline: auto;
+}
+
+/* The first thing the tab key reaches, and visible only then. */
+.skip {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 10;
+  padding: 0.6rem 1rem;
+  border-radius: var(--round);
+  background: var(--text-strong);
+  color: var(--bg-1);
+  font-weight: 600;
+}
+.skip:not(:focus) { clip-path: inset(50%); }
+
+/* ------ Shared parts ------ */
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.8rem 1.35rem;
+  border-radius: var(--round);
+  background: var(--text-strong);
+  color: var(--bg-1);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+}
+.button:hover { background: var(--text); }
+.button--small { padding: 0.55rem 0.95rem; font-size: 0.9375rem; }
+
+/* An icon of Lucide in a line of text: as large as the text. */
+.i { width: 1em; height: 1em; flex: none; }
+
+/* An icon on the colour of what it says. Goes with the app's `.tone--*`. */
+.tile {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--round);
+  background: var(--tone);
+  color: var(--tone-on);
+  font-size: 1.15rem;
+}
+.tile .i { stroke-width: 2.4; }
+
+/* A part of PRism's window. */
+.cut {
+  overflow: hidden;
+  border: 1px solid var(--border-1);
+  border-radius: 10px;
+  background: var(--bg-1);
+}
+.cut img { width: 100%; }
+
+/* ------ What setup.js decides ------ */
+:root:not([data-js]) .needs-js { display: none; }
+
+/* Words for one system. `os--other` is for a phone, or without JavaScript. */
+.os { display: none; }
+:root[data-os="macos"] .os--macos,
+:root[data-os="windows"] .os--windows,
+:root[data-os="linux"] .os--linux,
+:root:not([data-os]) .os--other { display: inline; }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
