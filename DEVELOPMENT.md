@@ -125,6 +125,8 @@ pnpm website:preview  # serves the built website at http://localhost:4173
 
 The pages are Markdown in `website/`, with the docs in `website/docs/` and their order in `website/.vitepress/pages.ts`. The components are in `website/.vitepress/theme/`, with the home page in `home/`, the frame in `shell/`, the docs components in `docs/`, their CSS in `styles/doc.css`, and shared parts in `ui/`. The pictures are in `website/public/shots/`, with their sizes in `website/.vitepress/shots.json`.
 
+People search for words the docs don't use, such as "shortcuts" for the page **Keyboard**. A comment below a heading gives them to the search, and isn't on the page: `<!-- also: shortcuts, hotkeys -->`.
+
 The live app on the home page is the demo that `pnpm website:demo` builds into `website/public/try/`. Building the website needs `gh` signed in (`gh auth login`), because it asks GitHub for the newest version; CI sets `GH_TOKEN`.
 
 `scripts/check-website.ts` checks the built pages for dead links, missing anchors and files, files from another server, addresses that leave the site's base, and pages that aren't in `DOCS`. `pnpm website:build` runs it at the end. `.github/workflows/pages.yml` publishes the website when a release is published or changed, when a push to `main` changes `website/`, `CHANGELOG.md` or the scripts, and by hand with `gh workflow run pages.yml`. It writes the lists that PRism reads for updates into the built site, then publishes the website and the lists together on GitHub Pages, because a deployment replaces everything that was there.
