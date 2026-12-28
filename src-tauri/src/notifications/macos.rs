@@ -149,8 +149,9 @@ impl Notifier for Notifications {
             tracing::info!("macOS only takes notifications from an app, and this PRism isn't one");
             return;
         }
-        remember_sent();
         self.connect();
+        // Only now, so that a Mac where connecting fails can still start PRism.
+        remember_sent();
         let notice = notice.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(PAUSE).await;
