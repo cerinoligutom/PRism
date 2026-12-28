@@ -240,7 +240,7 @@ Tested on the latest Ubuntu LTS and one rolling distribution such as Arch or Fed
 
 ### Installing
 
-- [ ] Run the `.AppImage`, or install the `.deb`, as [Getting Started](Getting-Started#linux) says. It starts without an OS-level warning.
+- [ ] Run the `.AppImage`, or install the `.deb`, as [Install](https://prism.zeferinix.com/docs/install#linux) says. It starts without an OS-level warning.
 - [ ] Open the `.deb` in the App Center or GNOME Software. It says what PRism does. After installing, GNOME Software shows PRism among the installed apps, with its name and icon.
 - [ ] Look at PRism's icon in the app grid. It's a dark tile with rounded corners, with no white square behind it.
 - [ ] Launch the installed app. The window opens and WebKitGTK loads the UI.
@@ -308,7 +308,7 @@ Tested on the latest Ubuntu LTS and one rolling distribution such as Arch or Fed
 
 ## Updating from version 1
 
-Use a copy of a version 1 database, not the only copy of a real one. The database is `prism.sqlite` in the app data directory from [Getting Started](Getting-Started#your-data); version 2 creates `prism-v2.sqlite` beside it.
+Use a copy of a version 1 database, not the only copy of a real one. The database is `prism.sqlite` in the app data directory from [Your data](https://prism.zeferinix.com/docs/your-data#database); version 2 creates `prism-v2.sqlite` beside it.
 
 - [ ] Put the copied `prism.sqlite` in the app data folder with no `prism-v2.sqlite` there, then start PRism 2. PRism starts without an error, creates `prism-v2.sqlite`, and imports the github.com accounts, settings and tracked repositories from version 1.
 - [ ] Check the accounts and tracked repositories in **Settings -> Accounts** and **Settings -> Repositories**. They match version 1, and the accounts sync using the existing keychain entries, or show **Sign in again** if GitHub rejects an old token.

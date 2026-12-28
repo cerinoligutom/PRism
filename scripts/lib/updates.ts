@@ -13,6 +13,8 @@ export interface Release {
   readonly assets: readonly {
     readonly id: number;
     readonly name: string;
+    /** In bytes. */
+    readonly size: number;
     readonly browser_download_url: string;
   }[];
 }

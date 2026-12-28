@@ -15,9 +15,9 @@
     <p>PRism only reads. Reviews, replies and merges happen on GitHub.</p>
   </description>
   <launchable type="desktop-id">PRism.desktop</launchable>
-  <url type="homepage">https://github.com/cerinoligutom/PRism</url>
+  <url type="homepage">https://prism.zeferinix.com/</url>
   <url type="bugtracker">https://github.com/cerinoligutom/PRism/issues</url>
-  <url type="help">https://github.com/cerinoligutom/PRism/wiki</url>
+  <url type="help">https://prism.zeferinix.com/docs/questions</url>
   <url type="vcs-browser">https://github.com/cerinoligutom/PRism</url>
   <screenshots>
     <screenshot type="default">

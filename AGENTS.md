@@ -8,7 +8,7 @@ The full ruleset is in [CLAUDE.md](CLAUDE.md), and it applies to every agent. Th
 2. [CLAUDE.md](CLAUDE.md) - where things go, the working agreements, style and quality bar.
 3. [DEVELOPMENT.md](DEVELOPMENT.md) - how to run, test and build PRism.
 4. [docs/wiki/Architecture.md](docs/wiki/Architecture.md) - how the parts fit together.
-5. [docs/wiki/Inbox.md](docs/wiki/Inbox.md) - the rules for what needs you, if you touch any of it.
+5. [website/docs/rules.md](website/docs/rules.md) - the rules for what needs you, if you touch any of it.
 6. [CONTRIBUTING.md](CONTRIBUTING.md) - commits, branches, pull requests and releases.
 
 ## Non-negotiables

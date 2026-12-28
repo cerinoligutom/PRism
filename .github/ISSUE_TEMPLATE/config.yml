@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Documentation / wiki
-    url: https://github.com/cerinoligutom/PRism/wiki
-    about: Architecture, the inbox, getting started, FAQ.
+  - name: How to use PRism
+    url: https://prism.zeferinix.com/docs/questions
+    about: Installing, signing in, missing pull requests, and answers to what people ask most.
   - name: Roadmap (kanban)
     url: https://github.com/users/cerinoligutom/projects/7
     about: See what's planned and in progress.

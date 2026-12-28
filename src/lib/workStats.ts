@@ -5,7 +5,7 @@ import type {
   WorkSpan,
   WorkStats,
 } from "@/api/types";
-import { durationParts, durationText, formatNumber, percentOf } from "@/lib/format";
+import { durationParts, durationText, formatNumber, percentOf } from "./format";
 import type { Tone } from "@/lib/tones";
 
 export type WorkStatId =

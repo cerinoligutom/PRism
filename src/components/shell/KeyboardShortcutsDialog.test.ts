@@ -44,7 +44,7 @@ describe("KeyboardShortcutsDialog", () => {
       "Open settings",
       "Leave the search or close the pull request",
       "Sync now",
-      "Show this dialog",
+      "Show this list",
     ]);
     const rows = Array.from(dialog?.querySelectorAll(".shortcuts-dialog__row") ?? []);
     const openOnGitHub = rows.find(

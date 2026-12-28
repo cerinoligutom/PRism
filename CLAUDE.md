@@ -6,7 +6,7 @@ This file is the source of truth for working on PRism with Claude Code. Other ag
 
 ## Project context
 
-PRism is a desktop app that shows every GitHub pull request you're involved in, and tells you which ones need you, why, and where. It's **read-only**: it observes pull requests, and every write happens on GitHub itself. [README.md](README.md) says what it's for, and that's the guide for every decision. [docs/wiki/Inbox.md](docs/wiki/Inbox.md) has the rules for what needs you, and [docs/wiki/Architecture.md](docs/wiki/Architecture.md) has the system design.
+PRism is a desktop app that shows every GitHub pull request you're involved in, and tells you which ones need you, why, and where. It's **read-only**: it observes pull requests, and every write happens on GitHub itself. [README.md](README.md) says what it's for, and that's the guide for every decision. [website/docs/rules.md](website/docs/rules.md) has the rules for what needs you, and [docs/wiki/Architecture.md](docs/wiki/Architecture.md) has the system design.
 
 **Stack:** Tauri 2 (Rust core + system webview), Vue 3 + TypeScript via Vite, Reka UI + Tailwind CSS, Pinia, Vue Router, VueUse, embedded SQLite, OS keychain for GitHub tokens.
 
@@ -27,6 +27,7 @@ PRism is a desktop app that shows every GitHub pull request you're involved in, 
 | `src/stores`, `src/composables` | State and shared behaviour. |
 | `src/components/ui` | `PRism*` primitives. |
 | `src/components`, `src/views` | Everything else that's on screen. |
+| `website` | The public website: the home page, the docs and their VitePress theme. |
 
 ### Rules that keep it reliable
 
@@ -42,6 +43,7 @@ PRism is a desktop app that shows every GitHub pull request you're involved in, 
 ```bash
 pnpm dev              # the window in a browser, with made-up data
 pnpm tauri dev        # the real app
+pnpm website:dev      # the website, at http://localhost:5173
 pnpm typecheck
 pnpm test
 cargo test --manifest-path src-tauri/Cargo.toml -p prism-core    # the core, in seconds
@@ -68,7 +70,7 @@ Full rule and a worked example: [CONTRIBUTING.md → PR assignees and labels](CO
 
 ### Decisions
 
-There are no decision records. When a decision changes how PRism works, change the wiki page that describes it in the same pull request, and give the reason there in a sentence or two. When the reason only matters for one piece of code, put it in a comment next to that code.
+There are no decision records. When a decision changes how PRism works, change the pages that describe it in the same pull request. The wiki says how PRism is built, so give the reason there in a sentence or two. The website says what people notice. When the reason only matters for one piece of code, put it in a comment next to that code.
 
 ### Issues, milestones, kanban
 
@@ -83,11 +85,11 @@ The page Guide and the legend "What the icons mean" explain every icon, label, c
 - The texts are in `src/lib/guide.ts`, the sample row in `src/lib/guideSample.ts`, the page in `src/views/GuideView.vue` and `src/components/guide/`, the legend in `src/components/shell/LegendPopover.vue`. The tooltips of the icons show the same texts, through `src/lib/tips.ts`.
 - The samples are the real components with the real functions. Never draw an icon or write down a label a second time there.
 - A new kind of state, label, ask, stat or colour fails the typecheck until it has a text. Nothing notices a sentence that's no longer true, so read the texts about whatever you changed, and look at `/guide` in `pnpm dev`.
-- The rules behind them are in [docs/wiki/Inbox.md](docs/wiki/Inbox.md) and [docs/wiki/Stats.md](docs/wiki/Stats.md). They follow the same rule.
+- The website's docs in `website/docs/` follow the same rule. They take the names and sentences for icons, labels and stats from `src/lib/guide.ts`, so only the text around them has to be changed by hand. The exact rules behind them are in [rules.md](website/docs/rules.md) and [stats.md](website/docs/stats.md).
 
 ### Wiki sync
 
-Wiki source lives in [`docs/wiki/`](docs/wiki/). When you edit anything there, update [CONTRIBUTING.md](CONTRIBUTING.md#wiki)'s sync block as needed and call out in the PR description that the wiki needs republishing.
+The wiki is for people who work on PRism. How to use PRism is on the website, in `website/docs/`, and only there. Wiki source lives in [`docs/wiki/`](docs/wiki/). When you edit anything there, update [CONTRIBUTING.md](CONTRIBUTING.md#wiki)'s sync block as needed and call out in the PR description that the wiki needs republishing.
 
 ---
 
