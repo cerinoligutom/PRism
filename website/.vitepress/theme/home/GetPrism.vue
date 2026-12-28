@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { withBase } from "vitepress";
 import { data as release } from "../../data/release.data";
-import DownloadList from "./DownloadList.vue";
+import DownloadList from "../ui/DownloadList.vue";
 
 const LINKS = [
   { label: "Install and sign in", href: withBase("/docs/install") },

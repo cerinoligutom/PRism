@@ -1,0 +1,189 @@
+<script setup lang="ts">
+import { Menu, Search } from "@lucide/vue";
+import { withBase } from "vitepress";
+import PRismLogo from "@/components/ui/PRismLogo.vue";
+import { LINKS } from "../../pages";
+import PhoneMenu from "./PhoneMenu.vue";
+
+defineProps<{ current?: "docs" | "whats-new" }>();
+const emit = defineEmits<{ search: [] }>();
+</script>
+
+<template>
+  <header class="top">
+    <div class="top__in">
+      <a class="home" :href="withBase('/')">
+        <PRismLogo class="logo" />
+        PRism
+      </a>
+      <button
+        class="find needs-js"
+        type="button"
+        aria-keyshortcuts="/"
+        @click="emit('search')"
+      >
+        <Search class="i" aria-hidden="true" />
+        <span>Search the docs</span>
+        <kbd aria-hidden="true">/</kbd>
+      </button>
+      <button
+        class="pages"
+        type="button"
+        popovertarget="docs-menu"
+        aria-label="All pages"
+        aria-controls="docs-menu"
+      >
+        <Menu class="i" aria-hidden="true" />
+      </button>
+      <nav class="top__links" aria-label="Site">
+        <a
+          :href="withBase('/docs/install')"
+          :aria-current="current === 'docs' ? 'page' : undefined"
+        >
+          Docs
+        </a>
+        <a
+          :href="withBase('/whats-new')"
+          :aria-current="current === 'whats-new' ? 'page' : undefined"
+        >
+          What's new
+        </a>
+        <a :href="LINKS.repository" target="_blank" rel="noreferrer">GitHub</a>
+        <a class="button" :href="withBase('/#get')">Download</a>
+      </nav>
+    </div>
+  </header>
+  <PhoneMenu :current="current" />
+</template>
+
+<style scoped>
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-bottom: 1px solid var(--border-1);
+  background: color-mix(in oklab, var(--bg-1) 92%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.top__in {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr) auto;
+  gap: 3rem;
+  align-items: center;
+  width: min(100% - 2 * var(--edge), 78rem);
+  height: 4.25rem;
+  margin-inline: auto;
+}
+
+.home {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--text-strong);
+  text-decoration: none;
+}
+
+.find {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: 26rem;
+  height: 2.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border-2);
+  border-radius: 8px;
+  background: var(--bg-2);
+  color: var(--text-faint);
+  font-family: inherit;
+  font-size: 0.9375rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.find:hover {
+  color: var(--text-mute);
+}
+
+.find kbd {
+  margin-left: auto;
+}
+
+.pages {
+  display: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--border-2);
+  border-radius: 8px;
+  background: var(--bg-2);
+  color: var(--text-strong);
+  font-family: inherit;
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+
+.top__links {
+  display: flex;
+  align-items: center;
+  gap: 1.6rem;
+  font-size: 0.9375rem;
+}
+
+.top__links a {
+  color: var(--text-mute);
+  text-decoration: none;
+}
+
+.top__links a:hover {
+  color: var(--text-strong);
+}
+
+.top__links a[aria-current] {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.top__links a.button {
+  padding: 0.5rem 0.95rem;
+  border-radius: 8px;
+  background: var(--text-strong);
+  color: var(--bg-1);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+.top__links a.button:hover {
+  background: var(--text);
+  color: var(--bg-1);
+}
+
+@media (max-width: 56rem) {
+  .top__in {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 0.75rem;
+    height: 3.75rem;
+  }
+
+  .pages {
+    display: grid;
+  }
+
+  .top__links {
+    display: none;
+  }
+
+  .find {
+    justify-self: end;
+    width: 100%;
+    max-width: 14rem;
+  }
+
+  .find kbd {
+    display: none;
+  }
+}
+</style>
