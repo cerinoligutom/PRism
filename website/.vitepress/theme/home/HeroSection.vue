@@ -42,7 +42,8 @@ import PrismSplit from "./PrismSplit.vue";
 }
 
 .hero__title {
-  font-size: clamp(2.9rem, 1rem + 6vw, 6.5rem);
+  /* The last part keeps "needed." in one piece with much larger text on a phone. */
+  font-size: min(clamp(2.9rem, 1rem + 6vw, 6.5rem), 21vw);
   line-height: 0.94;
   letter-spacing: -0.04em;
   font-weight: 640;
@@ -114,7 +115,8 @@ import PrismSplit from "./PrismSplit.vue";
   }
 }
 
-@media (max-width: 62rem) {
+/* The app further down is only there on a wider window, whatever the text size: see LiveWindow.vue. */
+@media (max-width: 992px) {
   .hero__more {
     display: none;
   }

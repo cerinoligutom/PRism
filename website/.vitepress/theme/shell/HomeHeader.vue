@@ -97,4 +97,11 @@ import ThemeSwitch from "./ThemeSwitch.vue";
     white-space: nowrap;
   }
 }
+
+/* A phone with much larger text. The same button follows below. */
+@media (width < 17rem) {
+  .nav .button {
+    display: none;
+  }
+}
 </style>

@@ -1,5 +1,6 @@
-// Checks the built website for dead links, missing parts and files from
-// another server. Usage: node scripts/check-website.ts [folder]
+// Checks the built website for dead links, missing parts, files from another
+// server and styles that override the browser's text size.
+// Usage: node scripts/check-website.ts [folder]
 //
 // Run directly by Node, which strips the types. pnpm website:build runs it at
 // the end, and WEBSITE_URL sets the base when the site is built below one.

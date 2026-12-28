@@ -13,7 +13,7 @@ const update = (): void => {
 };
 
 onMounted(() => {
-  query = window.matchMedia("(width > 62rem)");
+  query = window.matchMedia("(width > 992px)");
   update();
   query.addEventListener("change", update);
 });
@@ -72,9 +72,11 @@ onBeforeUnmount(() => {
   box-shadow: 0 24px 60px rgb(20 16 40 / 0.13);
 }
 
+/* The app in the frame has a text size of its own, so the space it gets is in px
+ * and doesn't depend on the size of the text around it. */
 .window__frame {
   width: 100%;
-  height: 49rem;
+  height: 784px;
   border: 0;
 }
 
@@ -87,9 +89,9 @@ onBeforeUnmount(() => {
 }
 
 /* Holds the frame's height until the frame is mounted, so the page doesn't jump. */
-@media (width > 62rem) {
+@media (width > 992px) {
   html[data-js] .window:not(.window--live) .window__still {
-    height: 49rem;
+    height: 784px;
     overflow: hidden;
   }
 }
@@ -109,20 +111,20 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-@media (width > 62rem) {
+@media (width > 992px) {
   .live__phone {
     display: none;
   }
 }
 
-@media (max-width: 62rem) {
+@media (max-width: 992px) {
   .window__frame,
   .live__computer {
     display: none;
   }
 }
 
-@media (max-width: 40rem) {
+@media (max-width: 40rem) and (max-width: 992px) {
   .window {
     border-radius: 9px;
     margin-right: calc(-1 * var(--edge));

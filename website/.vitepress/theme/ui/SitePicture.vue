@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { withBase } from "vitepress";
 import { computed } from "vue";
+import { rem } from "@/lib/rem";
 import shots from "../../shots.json";
 
 export type ShotName = keyof typeof shots;
@@ -24,7 +25,7 @@ const file = (theme: (typeof THEMES)[number]): string =>
 </script>
 
 <template>
-  <div class="shot">
+  <div class="shot" :style="{ '--shot-width': rem(size.width) }">
     <img
       v-for="theme in THEMES"
       :key="theme"
@@ -39,6 +40,9 @@ const file = (theme: (typeof THEMES)[number]): string =>
 </template>
 
 <style scoped>
+/* Grows with the text, as the app in it would. Any other width wins. */
+:where(.shot > img) { width: var(--shot-width); }
+
 .shot__image--light { display: none; }
 .shot__image--dark { display: block; }
 

@@ -1,4 +1,5 @@
-// Checks the built website: every page, link, anchor and resource it names.
+// Checks the built website: every page, link, anchor and resource it names, and that
+// the text size set in the browser counts.
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,6 +14,7 @@ import {
   resolveResource,
 } from "./site-links.ts";
 import { JSDOM } from "jsdom";
+import postcss from "postcss";
 
 export interface SiteProblem {
   readonly page: string;
@@ -29,6 +31,9 @@ export interface CheckSiteOptions {
   readonly base?: string;
   readonly docs?: readonly { readonly path: string }[];
 }
+
+/** The root and nothing inside it, such as `html` or `:root[data-theme="light"]`. */
+const ROOT_SELECTOR = /^(?:html|:root)(?![\w-])[^\s>+~]*$/;
 
 interface CheckContext {
   readonly folder: string;
@@ -117,6 +122,7 @@ export function checkSite(folder: string, options: CheckSiteOptions = {}): SiteP
   checkDocs(context, docs);
   checkTry(context);
   checkUnlinkedCss(context);
+  checkTextSize(context);
   return problems;
 }
 
@@ -276,6 +282,22 @@ function checkUnlinkedCss(context: CheckContext): void {
   for (const rel of listFiles(context.folder, ".css")) {
     if (context.checkedCss.has(rel)) continue;
     checkCssFile(context, rel, rel);
+  }
+}
+
+/** Every length counts from the root's text size. The browser's setting is lost once a style sets one. */
+function checkTextSize(context: CheckContext): void {
+  for (const rel of listFiles(context.folder, ".css")) {
+    postcss.parse(readFileSync(pathOf(context.folder, rel), "utf8")).walkRules((rule) => {
+      if (!rule.selectors.some((selector) => ROOT_SELECTOR.test(selector))) return;
+      rule.walkDecls(/^font(?:-size)?$/, (declaration) => {
+        context.report({
+          page: rel,
+          address: `${rule.selector} { ${declaration.toString()} }`,
+          problem: "sets the text size of the whole page, so the one set in the browser has no effect",
+        });
+      });
+    });
   }
 }
 

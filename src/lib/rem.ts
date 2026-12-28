@@ -6,7 +6,7 @@ export function rem(pixels: number): string {
   return `${pixels / DEFAULT_REM}rem`;
 }
 
-/** How much larger than the default everything is: 1, 1.125 or 1.25. A measured length divided by it is in pixels of the default size. */
+/** How much larger than the default everything is: 1, 1.125 or 1.25 in the app, and what the browser is set to on the website. A measured length divided by it is in pixels of the default size. */
 export function textScale(): number {
   if (typeof document === "undefined") return 1;
   const size = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);

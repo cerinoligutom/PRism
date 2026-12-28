@@ -67,6 +67,12 @@ const links = computed(() => neighbours(page.value.relativePath));
   color: var(--text-mute);
 }
 
+@media (width < 20rem) {
+  .doc__next {
+    flex-direction: column;
+  }
+}
+
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .doc__next-link {
     transition:

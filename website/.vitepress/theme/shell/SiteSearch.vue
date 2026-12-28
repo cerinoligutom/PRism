@@ -182,6 +182,13 @@ defineExpose({ open });
   flex: none;
 }
 
+/* A phone with larger text: the room is for what's typed. */
+@media (width < 20rem) {
+  .search__esc {
+    display: none;
+  }
+}
+
 .search__results {
   min-height: 0;
   margin: 0;

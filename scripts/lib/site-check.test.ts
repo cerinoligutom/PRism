@@ -188,6 +188,39 @@ describe("addresses that leave the base", () => {
   });
 });
 
+describe("the text size set in the browser", () => {
+  it.each([
+    ["html { font-size: 16px; }"],
+    ['html[data-text-size="large"] { font-size: 18px; }'],
+    [":root { font: 16px sans-serif; }"],
+    ["@media (width > 40rem) { .a, :root { font-size: 18px; } }"],
+  ])("finds a stylesheet that overrides it: %s", (css) => {
+    const folder = siteWith("/", (files) => {
+      files["assets/style.css"] += `\n${css}`;
+    });
+
+    const problems = checkSite(folder, { base: "/", docs: DOCS });
+
+    expect(problems.map((problem) => problem.problem)).toEqual([
+      "sets the text size of the whole page, so the one set in the browser has no effect",
+    ]);
+  });
+
+  it.each([
+    ["body { font-size: 1.0625rem; }"],
+    ["html { scrollbar-gutter: stable; }"],
+    [":root { --font-mono: monospace; }"],
+    [':root[data-theme="light"] .title { font-size: 2rem; }'],
+    ["html-like { font-size: 16px; }"],
+  ])("accepts a stylesheet that leaves it: %s", (css) => {
+    const folder = siteWith("/", (files) => {
+      files["assets/style.css"] += `\n${css}`;
+    });
+
+    expect(checkSite(folder, { base: "/", docs: DOCS })).toEqual([]);
+  });
+});
+
 describe("broken links, missing files and bad page content", () => {
   it("names the page and the dead link", () => {
     const folder = siteWith("/PRism/", (files) => {
