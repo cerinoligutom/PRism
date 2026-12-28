@@ -51,6 +51,33 @@ watch(() => page.value.relativePath, close);
   color: var(--text);
   box-shadow: var(--shadow-3);
   overflow-y: auto;
+  opacity: 0;
+  transition:
+    opacity 0.12s var(--settle),
+    translate 0.12s var(--settle),
+    display 0.12s var(--settle),
+    overlay 0.12s var(--settle);
+  transition-behavior: allow-discrete;
+}
+
+.menu:popover-open {
+  opacity: 1;
+  transition-duration: 0.16s;
+}
+
+@starting-style {
+  .menu:popover-open {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .menu { translate: 0 -6px; }
+  .menu:popover-open { translate: 0 0; }
+
+  @starting-style {
+    .menu:popover-open { translate: 0 -6px; }
+  }
 }
 
 .menu__links {
@@ -67,6 +94,7 @@ watch(() => page.value.relativePath, close);
   font-size: 0.9375rem;
   color: var(--text-mute);
   text-decoration: none;
+  transition: color var(--quick) var(--settle);
 }
 
 .menu__links a:hover {

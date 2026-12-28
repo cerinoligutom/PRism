@@ -8,11 +8,24 @@ const RAYS = [
   { colour: "var(--accent)", out: 42.8, end: 350, phoneEnd: 200 },
 ] as const;
 
+/** From which line on the left to which ray on the right a spark runs, one after the other. */
+export const RUNS = [
+  { line: 1, ray: 0 },
+  { line: 5, ray: 3 },
+  { line: 10, ray: 1 },
+  { line: 4, ray: 4 },
+  { line: 7, ray: 2 },
+] as const;
+
 export interface PrismRay {
   readonly colour: string;
   readonly line: string;
   readonly faint: string;
-  readonly delay: string;
+}
+
+export interface PrismRun {
+  readonly colour: string;
+  readonly path: string;
 }
 
 export interface PrismDrawing {
@@ -21,8 +34,11 @@ export interface PrismDrawing {
   readonly beam: string;
   readonly beamWidth: number;
   readonly rays: readonly PrismRay[];
+  readonly runs: readonly PrismRun[];
   readonly prism: string;
   readonly prismWidth: number;
+  /** Where the light enters the prism and gets its colour. */
+  readonly entry: number;
 }
 
 /** Puts LOGO.prism's 64 by 64 grid on this drawing's grid, so the shape has one source. */
@@ -65,19 +81,25 @@ function buildWide(): PrismDrawing {
   const oy = 198 - 32 * k;
   const px = (x: number) => ox + x * k;
   const py = (y: number) => oy + y * k;
+  const entry = px(18.6);
   const wires = Array.from({ length: 11 }, (_, i) => {
     const y = 18 + 36 * i;
     return `M0 ${y} C 70 ${y}, 82 198, 176 198`;
   });
-  const rays = RAYS.map((ray, i) => {
+  const rays = RAYS.map((ray) => {
     const y = ray.out;
-    const x = px(edge(y)) + 5;
     const yy = py(y);
     return {
       colour: ray.colour,
-      line: `M${x} ${yy} L602 ${ray.end}`,
-      faint: `M${px(18.6)} 198 L${px(edge(y) - 0.6)} ${yy}`,
-      delay: `${i * 1.2}s`,
+      line: `M${px(edge(y)) + 5} ${yy} L602 ${ray.end}`,
+      faint: `M${entry} 198 L${px(edge(y) - 0.6)} ${yy}`,
+    };
+  });
+  const runs = RUNS.map(({ line, ray }) => {
+    const { colour, out, end } = RAYS[ray];
+    return {
+      colour,
+      path: `${wires[line]} H${entry} L${px(edge(out))} ${py(out)} L602 ${end}`,
     };
   });
   return {
@@ -86,8 +108,10 @@ function buildWide(): PrismDrawing {
     beam: `M158 198 H${px(18.1) - 1}`,
     beamWidth: 5,
     rays,
+    runs,
     prism: placePrism(px, py),
     prismWidth: 5.2,
+    entry,
   };
 }
 
@@ -107,7 +131,6 @@ function buildPhone(): PrismDrawing {
       colour: ray.colour,
       line: `M${px(edge(y)) + 4} ${py(y)} L420 ${ray.phoneEnd * 1.05 - 6}`,
       faint: "",
-      delay: "",
     };
   });
   return {
@@ -116,8 +139,10 @@ function buildPhone(): PrismDrawing {
     beam: `M70 ${py(32)} H${px(18.1) - 1}`,
     beamWidth: 4,
     rays,
+    runs: [],
     prism: placePrism(px, py),
     prismWidth: 4.2,
+    entry: px(18.6),
   };
 }
 

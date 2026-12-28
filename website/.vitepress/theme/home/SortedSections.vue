@@ -41,7 +41,7 @@ const SECTIONS: readonly RaySection[] = [
 
 <template>
   <section class="part">
-    <div class="wrap">
+    <div class="wrap rise">
       <h2 class="part__title">Sorted by what happens next</h2>
       <p class="lead">Every open pull request is in one place only, and says what it asks of you. A colour means the same everywhere in PRism.</p>
     </div>
@@ -52,17 +52,18 @@ const SECTIONS: readonly RaySection[] = [
         class="rays__item"
         :class="`tone--${SECTION_INFO[item.section].tone}`"
       >
+        <i class="glow passes rays__glow" aria-hidden="true" />
         <div class="wrap rays__in">
           <div>
             <div class="rays__name">
               <i class="tile rays__tile" aria-hidden="true">
                 <SectionIcon :section="item.section" />
               </i>
-              <h3 class="rays__title">{{ SECTION_INFO[item.section].name }}</h3>
+              <h3 class="rays__title rise">{{ SECTION_INFO[item.section].name }}</h3>
             </div>
-            <p class="rays__text">{{ item.text }}</p>
+            <p class="rays__text rise">{{ item.text }}</p>
           </div>
-          <div class="cut cut--row">
+          <div class="cut cut--row rise">
             <SitePicture :name="item.shot" :alt="item.alt" />
           </div>
         </div>
@@ -77,12 +78,20 @@ const SECTIONS: readonly RaySection[] = [
 }
 
 .rays__item {
+  view-timeline: --row;
   position: relative;
   padding-block: 2.6rem;
 }
 
 .rays__item + .rays__item {
   border-top: 1px solid var(--border-1);
+}
+
+.rays__glow {
+  top: calc(50% - 26rem);
+  left: -34vw;
+  width: 88vw;
+  height: 48rem;
 }
 
 .rays__in {
@@ -104,14 +113,16 @@ const SECTIONS: readonly RaySection[] = [
   left: 0;
   width: calc((100% - min(100% - 2 * var(--edge), var(--wide))) / 2 + 1rem);
   height: 4px;
-  background: var(--tone);
+  background: linear-gradient(var(--tone), var(--tone)) no-repeat color-mix(in oklab, var(--tone) 18%, var(--bg-1));
 }
 
 .rays__tile {
   position: relative;
 }
 
+/* Beside its icon, which stays where it is. */
 .rays__title {
+  --from: 0rem;
   font-size: 1.375rem;
   letter-spacing: -0.015em;
   font-weight: 620;
@@ -123,6 +134,49 @@ const SECTIONS: readonly RaySection[] = [
   margin-top: 0.75rem;
   max-width: 24em;
   font-size: 1rem;
+}
+
+/* The light comes in from the left while the row comes up, and fills the icon. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    .rays__name::before {
+      animation: ray-fills linear both;
+      animation-timeline: --row;
+      animation-range: cover 12% cover 34%;
+    }
+
+    .rays__tile,
+    .rays__tile :deep(svg) {
+      animation: ray-arrives linear both;
+      animation-timeline: --row;
+      animation-range: cover 31% cover 37%;
+    }
+
+    .rays__tile :deep(svg) {
+      animation-name: ray-arrives-sign;
+    }
+  }
+}
+
+@keyframes ray-fills {
+  from {
+    background-size: 0 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+@keyframes ray-arrives {
+  from {
+    background: color-mix(in oklab, var(--tone) 18%, var(--bg-1));
+  }
+}
+
+@keyframes ray-arrives-sign {
+  from {
+    color: var(--tone);
+  }
 }
 
 @media (max-width: 62rem) {

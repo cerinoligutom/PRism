@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { useData } from "vitepress";
+import { useData, useRouter } from "vitepress";
 import HomePage from "./home/HomePage.vue";
 import DocsFrame from "./shell/DocsFrame.vue";
 import DocsHeader from "./shell/DocsHeader.vue";
@@ -9,8 +9,11 @@ import NotFoundPage from "./shell/NotFoundPage.vue";
 import PlainPage from "./shell/PlainPage.vue";
 import SiteFooter from "./shell/SiteFooter.vue";
 import SiteSearch from "./shell/SiteSearch.vue";
+import { usePageTransition } from "./shell/usePageTransition";
 
 const { page, frontmatter } = useData();
+const router = useRouter();
+usePageTransition(router);
 const search = ref<InstanceType<typeof SiteSearch> | null>(null);
 
 const currentPart = computed<"docs" | "whats-new" | undefined>(() => {

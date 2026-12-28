@@ -63,6 +63,25 @@ const emit = defineEmits<{ search: [] }>();
   backdrop-filter: blur(10px);
 }
 
+/* The line is always there, unless the browser can bring it in while scrolling. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .top {
+      border-bottom-color: transparent;
+      animation-name: top-line;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: scroll();
+      animation-range: 0 48px;
+    }
+  }
+}
+
+@keyframes top-line {
+  from { border-bottom-color: transparent; }
+  to { border-bottom-color: var(--border-1); }
+}
+
 .top__in {
   display: grid;
   grid-template-columns: 15rem minmax(0, 1fr) auto;
@@ -88,9 +107,14 @@ const emit = defineEmits<{ search: [] }>();
   font-size: 0.9375rem;
   text-align: left;
   cursor: pointer;
+  transition:
+    background-color var(--quick) var(--settle),
+    border-color var(--quick) var(--settle),
+    color var(--quick) var(--settle);
 }
 
 .find:hover {
+  border-color: var(--border-3);
   color: var(--text-mute);
 }
 
@@ -110,6 +134,14 @@ const emit = defineEmits<{ search: [] }>();
   font-family: inherit;
   font-size: 1.15rem;
   cursor: pointer;
+  transition:
+    background-color var(--quick) var(--settle),
+    border-color var(--quick) var(--settle),
+    color var(--quick) var(--settle);
+}
+
+.pages:hover {
+  border-color: var(--border-3);
 }
 
 .top__links {
@@ -122,6 +154,10 @@ const emit = defineEmits<{ search: [] }>();
 .top__links a {
   color: var(--text-mute);
   text-decoration: none;
+}
+
+.top__links a:not(.button) {
+  transition: color var(--quick) var(--settle);
 }
 
 .top__links a:hover {
@@ -178,5 +214,9 @@ const emit = defineEmits<{ search: [] }>();
   .find__what {
     display: none;
   }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .top { view-transition-name: header; }
 }
 </style>

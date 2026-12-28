@@ -85,7 +85,7 @@ defineExpose({ open });
 <style scoped>
 .search {
   inset: 12vh auto auto 50%;
-  transform: translateX(-50%);
+  translate: -50% 0;
   width: min(calc(100% - 2 * var(--edge)), 40rem);
   max-width: none;
   max-height: min(70vh, 34rem);
@@ -97,10 +97,49 @@ defineExpose({ open });
   color: var(--text);
   box-shadow: var(--shadow-3);
   overflow: hidden;
+  opacity: 0;
+  transition:
+    opacity 0.12s var(--settle),
+    scale 0.12s var(--settle),
+    display 0.12s var(--settle),
+    overlay 0.12s var(--settle);
+  transition-behavior: allow-discrete;
+}
+
+.search[open] {
+  opacity: 1;
+  transition-duration: 0.16s;
 }
 
 .search::backdrop {
   background: var(--bg-overlay);
+  opacity: 0;
+  transition:
+    opacity 0.12s var(--settle),
+    display 0.12s var(--settle),
+    overlay 0.12s var(--settle);
+  transition-behavior: allow-discrete;
+}
+
+.search[open]::backdrop {
+  opacity: 1;
+  transition-duration: 0.16s;
+}
+
+@starting-style {
+  .search[open],
+  .search[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .search { scale: 0.98; }
+  .search[open] { scale: 1; }
+
+  @starting-style {
+    .search[open] { scale: 0.98; }
+  }
 }
 
 .search__panel {

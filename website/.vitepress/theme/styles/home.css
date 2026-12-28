@@ -1,4 +1,83 @@
 /* What the parts of the home page share. */
+
+/* A soft light on the page, in the colour of what it belongs to. Where it is, and how large, is
+ * up to the part. The steps are those of a bell curve, so it has no edge. */
+.glow {
+  --l: 0.87;
+  --c: 0.1;
+  --strength: 0.62;
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    closest-side,
+    oklch(from var(--tone) var(--l) var(--c) h / var(--strength)),
+    oklch(from var(--tone) var(--l) var(--c) h / calc(0.8 * var(--strength))) 18%,
+    oklch(from var(--tone) var(--l) var(--c) h / calc(0.5 * var(--strength))) 36%,
+    oklch(from var(--tone) var(--l) var(--c) h / calc(0.23 * var(--strength))) 54%,
+    oklch(from var(--tone) var(--l) var(--c) h / calc(0.07 * var(--strength))) 76%,
+    oklch(from var(--tone) var(--l) var(--c) h / 0)
+  );
+}
+
+@media (prefers-color-scheme: dark) {
+  .glow {
+    --l: 0.5;
+    --c: 0.17;
+    --strength: 0.34;
+  }
+}
+
+/* A light, or a row of them, gets strong while it's in the middle of the window, and weak again
+ * when it leaves. One that should stay sets `--passes` and its range `--while`. */
+.passes {
+  opacity: 0.6;
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    .passes {
+      animation: var(--passes, passes) linear both;
+      animation-timeline: view();
+      animation-range: var(--while, cover);
+    }
+
+    @keyframes passes {
+      0%, 32%, 68%, 100% { opacity: 0; }
+      50% { opacity: 1; }
+    }
+
+    @keyframes comes {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+  }
+}
+
+/* Comes up from the lower edge of the window while it's scrolled in, and has settled
+ * before anyone reads it. `--late` lets one follow another, `--from` says how far it comes. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    .rise {
+      animation: rise cubic-bezier(0.25, 0.4, 0.4, 1) both;
+      animation-timeline: view();
+      animation-range: entry var(--late, 0rem) entry calc(var(--late, 0rem) + 15rem);
+    }
+
+    /* Not from 0: Chrome doesn't paint ahead what can't be seen, and then holds up the
+     * scrolling for a frame when it comes in. */
+    @keyframes rise {
+      from {
+        opacity: 0.01;
+        translate: 0 var(--from, 2.25rem);
+      }
+      60% {
+        opacity: 1;
+      }
+    }
+  }
+}
+
 .part { margin-top: clamp(5.5rem, 9.5vw, 8.75rem); }
 
 .part__title {

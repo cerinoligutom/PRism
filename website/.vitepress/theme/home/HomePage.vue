@@ -10,7 +10,7 @@ import StatsSection from "./StatsSection.vue";
 </script>
 
 <template>
-  <main id="content">
+  <main id="content" class="home">
     <HeroSection />
     <LiveWindow />
     <SortedSections />
@@ -21,3 +21,10 @@ import StatsSection from "./StatsSection.vue";
     <GetPrism />
   </main>
 </template>
+
+<style scoped>
+/* Lights reach past the window's edge. */
+.home {
+  overflow-x: clip;
+}
+</style>

@@ -125,6 +125,8 @@ pnpm website:preview  # serves the built website at http://localhost:4173
 
 The pages are Markdown in `website/`, with the docs in `website/docs/` and their order in `website/.vitepress/pages.ts`. The components are in `website/.vitepress/theme/`, with the home page in `home/`, the frame in `shell/`, the docs components in `docs/`, their CSS in `styles/doc.css`, and shared parts in `ui/`. The pictures are in `website/public/shots/`, with their sizes in `website/.vitepress/shots.json`.
 
+What moves on the website is short, and nobody waits for it. The three speeds and the curve are in `styles/motion.css`, and everything takes them from there. What moves stands in `@media (prefers-reduced-motion: no-preference)`. What follows the scrolling is CSS only and also asks `@supports`, so a browser that can't do it, a printer and people who want less motion get the page as it is at the end. Whatever runs for more than five seconds needs a button that stops it, as the sparks in `home/PrismSplit.vue` have, and doesn't start without JavaScript. The docs fade from page to page, and their text stays where it is.
+
 People search for words the docs don't use, such as "shortcuts" for the page **Keyboard**. A comment below a heading gives them to the search, and isn't on the page: `<!-- also: shortcuts, hotkeys -->`.
 
 The live app on the home page is the demo that `pnpm website:demo` builds into `website/public/try/`. Building the website needs `gh` signed in (`gh auth login`), because it asks GitHub for the newest version; CI sets `GH_TOKEN`.

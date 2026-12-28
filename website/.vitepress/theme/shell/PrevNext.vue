@@ -47,6 +47,7 @@ const links = computed(() => neighbours(page.value.relativePath));
   font-weight: 600;
   color: var(--text-strong);
   text-decoration: none;
+  transition: color var(--quick) var(--settle);
 }
 
 .doc__next-link--next {
@@ -59,5 +60,26 @@ const links = computed(() => neighbours(page.value.relativePath));
   font-size: 0.875rem;
   font-weight: 400;
   color: var(--text-faint);
+  transition: color var(--quick) var(--settle);
+}
+
+.doc__next-link:hover span {
+  color: var(--text-mute);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .doc__next-link {
+    transition:
+      color var(--quick) var(--settle),
+      translate var(--quick) var(--settle);
+  }
+
+  .doc__next-link:hover {
+    translate: -3px 0;
+  }
+
+  .doc__next-link--next:hover {
+    translate: 3px 0;
+  }
 }
 </style>
