@@ -7,10 +7,12 @@ import "./styles/base.css";
 
 import SiteLayout from "./SiteLayout.vue";
 import SitePicture from "./ui/SitePicture.vue";
+import WhatsNew from "./shell/WhatsNew.vue";
 
 export default {
   Layout: SiteLayout,
   enhanceApp({ app }) {
     app.component("SitePicture", SitePicture);
+    app.component("WhatsNew", WhatsNew);
   },
 } satisfies Theme;

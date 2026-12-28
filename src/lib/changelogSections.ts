@@ -1,0 +1,157 @@
+/** Parse Keep-a-Changelog markdown into versions, without Vite-only imports. */
+
+import { compareVersions } from "./semver.ts";
+
+export const UNRELEASED_VERSION = "Unreleased";
+
+export interface ChangelogEntry {
+  readonly version: string;
+  /** Empty for the Unreleased entry. */
+  readonly date: string;
+  /** Markdown between this heading and the next `## ` heading. */
+  readonly body: string;
+}
+
+export interface ParseChangelogOptions {
+  includeUnreleased?: boolean;
+}
+
+const VERSION_HEADING = /^## \[(\d+\.\d+\.\d+(?:[-+][^\]]+)?)\] - (.+)$/;
+const UNRELEASED_HEADING = /^## \[Unreleased\]/i;
+
+/** Split changelog markdown into entries, newest first. */
+export function parseChangelog(
+  raw: string,
+  options?: ParseChangelogOptions,
+): ChangelogEntry[] {
+  const lines = raw.split(/\r?\n/);
+  const entries: ChangelogEntry[] = [];
+  const includeUnreleased = options?.includeUnreleased === true;
+
+  type Cursor = { version: string; date: string; start: number };
+  let cursor: Cursor | null = null;
+
+  const flush = (endExclusive: number): void => {
+    if (cursor === null) return;
+    const bodyLines = lines.slice(cursor.start, endExclusive);
+    const body = linkifyIssueRefs(
+      stripEmptySubsections(bodyLines.join("\n").trim()),
+    );
+    // Release stamping can leave an empty Unreleased heading behind.
+    if (cursor.version === UNRELEASED_VERSION && body === "") return;
+    entries.push({ version: cursor.version, date: cursor.date, body });
+  };
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? "";
+
+    if (UNRELEASED_HEADING.test(line)) {
+      flush(i);
+      cursor = includeUnreleased
+        ? { version: UNRELEASED_VERSION, date: "", start: i + 1 }
+        : null;
+      continue;
+    }
+
+    const match = line.match(VERSION_HEADING);
+    if (match !== null) {
+      flush(i);
+      cursor = {
+        version: match[1] ?? "",
+        date: match[2]?.trim() ?? "",
+        start: i + 1,
+      };
+      continue;
+    }
+
+    if (line.startsWith("## ") && cursor !== null) {
+      flush(i);
+      cursor = null;
+    }
+  }
+
+  flush(lines.length);
+  return entries;
+}
+
+/**
+ * Entries newer than `lastSeen` and at most `current`. With no released
+ * section for `current`, Unreleased stands in for it; a released section
+ * for `current` wins and Unreleased stays out.
+ */
+export function sectionsSince(
+  entries: readonly ChangelogEntry[],
+  lastSeen: string | null,
+  current: string,
+): ChangelogEntry[] {
+  if (lastSeen === null) return [];
+  if (compareVersions(lastSeen, current) >= 0) return [];
+
+  const hasCurrent = entries.some(
+    (entry) =>
+      entry.version !== UNRELEASED_VERSION &&
+      compareVersions(entry.version, current) === 0,
+  );
+  const result: ChangelogEntry[] = [];
+  for (const entry of entries) {
+    if (entry.version === UNRELEASED_VERSION) {
+      if (!hasCurrent) result.push({ ...entry, version: current });
+      continue;
+    }
+    if (
+      compareVersions(entry.version, lastSeen) > 0 &&
+      compareVersions(entry.version, current) <= 0
+    ) {
+      result.push(entry);
+    }
+  }
+  return result;
+}
+
+const PRISM_REPO_URL = "https://github.com/cerinoligutom/PRism";
+
+/** Link #NNN references; lookbehind leaves existing markdown links intact. */
+function linkifyIssueRefs(body: string): string {
+  if (body === "") return body;
+  return body.replace(
+    /(?<=^|[\s(])#(\d+)\b/g,
+    (_match, num: string) => `[#${num}](${PRISM_REPO_URL}/issues/${num})`,
+  );
+}
+
+/** Drop empty `### ` blocks left by the release stamping script. */
+function stripEmptySubsections(body: string): string {
+  if (body === "") return body;
+  const lines = body.split(/\r?\n/);
+  const out: string[] = [];
+  let pendingHeader: string | null = null;
+  let pendingLines: string[] = [];
+
+  const flushPending = (): void => {
+    if (pendingHeader === null) return;
+    const content = pendingLines.join("\n").trim();
+    if (content.length > 0) {
+      if (out.length > 0) out.push("");
+      out.push(pendingHeader);
+      out.push("");
+      out.push(content);
+    }
+    pendingHeader = null;
+    pendingLines = [];
+  };
+
+  for (const line of lines) {
+    if (line.startsWith("### ")) {
+      flushPending();
+      pendingHeader = line;
+      continue;
+    }
+    if (pendingHeader !== null) {
+      pendingLines.push(line);
+    } else if (line.trim() !== "") {
+      out.push(line);
+    }
+  }
+  flushPending();
+  return out.join("\n").trim();
+}
