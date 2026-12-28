@@ -4,8 +4,8 @@ import SitePicture from "../ui/SitePicture.vue";
 
 <template>
   <section class="part wrap pair">
-    <i class="glow pair__glow tone--talk" aria-hidden="true" />
-    <i class="glow pair__glow pair__glow--second tone--review" aria-hidden="true" />
+    <i class="glow passes pair__glow tone--talk" aria-hidden="true" />
+    <i class="glow passes pair__glow pair__glow--second tone--review" aria-hidden="true" />
     <div class="rise">
       <h2 class="pair__title">Open it, and you're at the line</h2>
       <p class="pair__lead">The threads that wait for you come first, in full and with the code they're about. You answer on GitHub, one click away.</p>

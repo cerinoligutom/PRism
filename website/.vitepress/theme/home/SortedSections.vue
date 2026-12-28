@@ -52,7 +52,7 @@ const SECTIONS: readonly RaySection[] = [
         class="rays__item"
         :class="`tone--${SECTION_INFO[item.section].tone}`"
       >
-        <i class="glow rays__glow" aria-hidden="true" />
+        <i class="glow passes rays__glow" aria-hidden="true" />
         <div class="wrap rays__in">
           <div>
             <div class="rays__name">

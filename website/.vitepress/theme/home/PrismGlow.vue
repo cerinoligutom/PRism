@@ -1,10 +1,10 @@
 <script setup lang="ts">
-/** The five colours side by side, in the order they leave the prism. */
+/** The five colours side by side, in the order they leave the prism. They come and go as one. */
 const TONES = ["stop", "moving", "go", "review", "talk"] as const;
 </script>
 
 <template>
-  <div class="glow-row" aria-hidden="true">
+  <div class="glow-row passes" aria-hidden="true">
     <i v-for="(tone, i) in TONES" :key="tone" class="glow" :class="`tone--${tone}`" :style="{ '--i': i }" />
   </div>
 </template>

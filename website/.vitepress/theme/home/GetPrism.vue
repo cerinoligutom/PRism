@@ -33,7 +33,7 @@ const LINKS = [
 
 /* The page ends here, so it stays. */
 .get-prism__glow {
-  --passes: glow-comes;
+  --passes: comes;
   --while: entry 25% entry 100%;
   bottom: -14.5rem;
   height: 40rem;

@@ -4,7 +4,7 @@ import SitePicture from "../ui/SitePicture.vue";
 
 <template>
   <section class="part wrap beside beside--right">
-    <i class="glow beside__glow tone--merged" aria-hidden="true" />
+    <i class="glow passes beside__glow tone--merged" aria-hidden="true" />
     <div class="cut rise">
       <SitePicture
         name="stats"
