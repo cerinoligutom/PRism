@@ -109,6 +109,22 @@ It opens the window with its made-up data in the Google Chrome on your computer,
 
 `menu` and `notification` aren't in that list, because a browser can't show them. They're the real app on macOS with made-up pull requests, at double resolution and 880 points wide. When the menu or the notifications change, take them again by hand. This repository is public, so nobody's real pull requests may be in them.
 
+## The website
+
+The public website lives in `website/`: a home page that shows what PRism can do, and the docs for the people who use it. It's built with VitePress 2 and a theme of our own, and published at <https://cerinoligutom.github.io/PRism/>.
+
+```bash
+pnpm website:dev      # builds the demo and serves the website at http://localhost:5173
+pnpm website:build    # builds the demo and the website into website/.vitepress/dist, then checks it
+pnpm website:preview  # serves the built website at http://localhost:4173
+```
+
+The pages are Markdown in `website/`, with the docs in `website/docs/` and their order in `website/.vitepress/pages.ts`. The components are in `website/.vitepress/theme/`, with the home page in `home/`, the frame in `shell/`, the docs components in `docs/`, their CSS in `styles/doc.css`, and shared parts in `ui/`. The pictures are in `website/public/shots/`, with their sizes in `website/.vitepress/shots.json`.
+
+The live app on the home page is the demo that `pnpm website:demo` builds into `website/public/try/`. Building the website needs `gh` signed in (`gh auth login`), because it asks GitHub for the newest version; CI sets `GH_TOKEN`.
+
+`scripts/check-website.ts` checks the built pages for dead links, missing anchors and files, files from another server, addresses that leave the site's base, and pages that aren't in `DOCS`. `pnpm website:build` runs it at the end. `.github/workflows/pages.yml` publishes the website when a release is published or changed, when a push to `main` changes `website/`, `CHANGELOG.md` or the scripts, and by hand with `gh workflow run pages.yml`. It writes the lists that PRism reads for updates into the built site, then publishes the website and the lists together on GitHub Pages, because a deployment replaces everything that was there.
+
 ## Where to go from here
 
 - [CLAUDE.md](CLAUDE.md) says where things go in the code, and which rules keep it reliable. It's written for coding agents and holds for everyone.

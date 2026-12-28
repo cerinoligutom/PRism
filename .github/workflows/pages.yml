@@ -1,0 +1,95 @@
+name: Pages
+
+run-name: Pages ${{ github.event.release && format('({0} {1})', github.event.release.tag_name, github.event.action) }}
+
+# Builds the website and writes the lists that installed PRism reads for
+# updates into it with scripts/update-lists.ts, then puts both on GitHub Pages
+# in one deployment. A deployment replaces everything that was there, so the
+# website must never go out without the lists.
+#
+# Runs when a release changes, by hand, and on pushes to main that change the
+# website, the changelog, this workflow or the scripts it uses:
+#
+#   gh workflow run pages.yml
+#
+# A draft is in no list, so nothing is offered before the maintainer publishes
+# it. scripts/update-lists.ts has the rules.
+
+on:
+  release:
+    types: [published, edited, unpublished, deleted]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - website/**
+      - CHANGELOG.md
+      - .github/workflows/pages.yml
+      - scripts/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and publish the website
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pages: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # A release event runs at the release's tag, which can have an older script.
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          run_install: false
+
+      - name: Install Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: 'pnpm'
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Set up Pages
+        id: pages_setup
+        uses: actions/configure-pages@v6
+
+      - name: Build the website
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEBSITE_URL: ${{ steps.pages_setup.outputs.base_url }}
+        run: pnpm website:build
+
+      - name: Write the lists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/update-lists.ts --out website/.vitepress/dist
+
+      # A deployment replaces everything that was there. A website without the
+      # lists would leave every installed PRism with no updates, so this must
+      # never go out.
+      - name: Stop when the list is missing
+        run: test -f website/.vitepress/dist/prerelease.json
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: website/.vitepress/dist
+
+      - name: Deploy to GitHub Pages
+        id: pages
+        uses: actions/deploy-pages@v5

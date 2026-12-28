@@ -209,7 +209,7 @@ jobs:
         with:
           releaseId: ${{ needs.draft.outputs.id }}
           args: ${{ matrix.tauri-args }}
-          # update-lists.yml writes the lists of updates, when the release is published.
+          # pages.yml publishes the website and the lists of updates, when the release is published.
           uploadUpdaterJson: 'false'
 
       - name: Apple's answer is attached
