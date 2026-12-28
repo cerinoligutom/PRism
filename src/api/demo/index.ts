@@ -37,6 +37,9 @@ import {
   type ScenarioName,
 } from "./scenarios";
 import { historyStatuses, workStats } from "./work";
+import { useToastStore } from "@/stores/toast";
+
+export const DEMO_OPEN_MESSAGE = "In the app, this opens on GitHub.";
 
 const CONVERSATION_KINDS: ReadonlySet<AskKind> = new Set([
   "mention",
@@ -597,6 +600,11 @@ export function createDemoBackend(scenarioOverride?: string | null): Backend {
     },
 
     async openUrl(url): Promise<void> {
+      // The live demo runs on the website, where every pull request is made up.
+      if (import.meta.env.MODE === "demo") {
+        useToastStore().show(DEMO_OPEN_MESSAGE);
+        return;
+      }
       if (typeof window !== "undefined" && typeof window.open === "function") {
         window.open(url, "_blank", "noopener");
       }
