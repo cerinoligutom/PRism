@@ -11,6 +11,9 @@ use tauri::{Env, State};
 #[cfg(target_os = "macos")]
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 
+#[cfg(target_os = "macos")]
+use crate::start_event::{self, Start};
+
 /// A trait, so that tests don't change what opens on anyone's computer. Each of
 /// these may take a moment.
 pub trait LoginItem: Send + Sync {
@@ -252,39 +255,34 @@ async fn blocking<T: Send + 'static>(
 
 /// PRism is started with this at login on Windows and Linux. macOS says it in
 /// another way.
-#[cfg(any(target_os = "linux", target_os = "windows"))]
 pub const IN_BACKGROUND: &str = "--background";
 
-/// Whether the system started PRism because the person logged in. On macOS this
-/// only knows the answer while Tauri's setup runs.
-pub fn started_prism() -> bool {
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
-    return std::env::args().any(|argument| argument == IN_BACKGROUND);
-    #[cfg(target_os = "macos")]
-    return started_at_login();
+/// Whether PRism was started with [`IN_BACKGROUND`].
+pub fn in_background() -> bool {
+    std::env::args().any(|argument| argument == IN_BACKGROUND)
 }
 
-#[cfg(target_os = "macos")]
-fn started_at_login() -> bool {
-    use objc2::rc::Retained;
-    use objc2_foundation::{NSAppleEventDescriptor, NSAppleEventManager};
-
-    const EVENT_ID_OPEN_APPLICATION: u32 = u32::from_be_bytes(*b"oapp");
-    const PROPERTY_AT_LOGIN: u32 = u32::from_be_bytes(*b"prdt");
-    const VALUE_AT_LOGIN: u32 = u32::from_be_bytes(*b"lgit");
-
-    let Some(event) = NSAppleEventManager::sharedAppleEventManager().currentAppleEvent() else {
-        return false;
-    };
-    // SAFETY: reads the event's four-character ID.
-    let event_id: u32 = unsafe { objc2::msg_send![&event, eventID] };
-    if event_id != EVENT_ID_OPEN_APPLICATION {
-        return false;
-    }
-    // SAFETY: asks the event for a property descriptor; a missing one becomes None.
-    let property: Option<Retained<NSAppleEventDescriptor>> =
-        unsafe { objc2::msg_send![&event, paramDescriptorForKeyword: PROPERTY_AT_LOGIN] };
-    property.is_some_and(|property| property.enumCodeValue() == VALUE_AT_LOGIN)
+/// Says once whether the system started PRism because the person logged in. On
+/// macOS that can be a moment after Tauri's setup.
+pub fn when_known(then: impl FnOnce(bool) + Send + 'static) {
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    then(in_background());
+    #[cfg(target_os = "macos")]
+    tauri::async_runtime::spawn(async move {
+        let at_login = match start_event::known().await {
+            Start::LoginItem => true,
+            // macOS first opens the apps again that ran when the person logged
+            // out, and then the login items. PRism can be both, and this is the
+            // first of its two starts then.
+            Start::OpenedAgain => tauri::async_runtime::spawn_blocking(|| {
+                state_of(&main_app_service()) == AtLogin::On
+            })
+            .await
+            .unwrap_or(false),
+            Start::Other => false,
+        };
+        then(at_login);
+    });
 }
 
 /// The path without the prefix `\\?\`. Windows runs a startup entry that has it,

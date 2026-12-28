@@ -59,6 +59,8 @@ mod notifications;
 mod relaunch;
 #[cfg(target_os = "linux")]
 mod rpm;
+#[cfg(target_os = "macos")]
+mod start_event;
 mod startup;
 mod tray;
 mod updates;
@@ -126,6 +128,8 @@ pub fn run() {
             std::process::exit(1);
         }
     };
+    #[cfg(target_os = "macos")]
+    start_event::listen();
     app.run(|app, event| {
         #[cfg(target_os = "macos")]
         if let tauri::RunEvent::Reopen { .. } = event
@@ -142,8 +146,7 @@ fn set_up(
     app: &mut App,
     initial_show: Arc<window::InitialShow>,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let in_background = at_login::started_prism();
-    let main = make_window(app, in_background)?;
+    let main = make_window(app)?;
     let handle = app.handle().clone();
     #[cfg(target_os = "macos")]
     let notifications = Arc::new(notifications::Notifications::default());
@@ -185,7 +188,12 @@ fn set_up(
 
     let prism = open_prism(app, Arc::clone(&desktop))?;
     let settings = tauri::async_runtime::block_on(prism.get_settings()).unwrap_or_default();
-    show_at_start(&handle, in_background, &settings, &desktop, &initial_show);
+    at_login::when_known({
+        let handle = handle.clone();
+        let desktop = Arc::clone(&desktop);
+        let initial_show = Arc::clone(&initial_show);
+        move |at_login| show_at_start(&handle, at_login, &settings, &desktop, &initial_show)
+    });
     desktop.set_on_focus({
         let prism = Arc::clone(&prism);
         move || prism.window_focused()
@@ -211,16 +219,13 @@ fn set_up(
 /// gives a window that's made with the focus the keyboard even while it's
 /// hidden, so a start in the background would take it from another app. On
 /// Linux a window that's made without the focus doesn't get it later either.
-fn make_window(
-    app: &App,
-    in_background: bool,
-) -> Result<tauri::WebviewWindow, Box<dyn std::error::Error>> {
+fn make_window(app: &App) -> Result<tauri::WebviewWindow, Box<dyn std::error::Error>> {
     let config = app.config().app.windows.first().cloned().ok_or_else(|| {
         std::io::Error::other("the main window is missing from the configuration")
     })?;
     Ok(
         tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
-            .focused(cfg!(target_os = "linux") || !in_background)
+            .focused(cfg!(target_os = "linux") || !at_login::in_background())
             .build()?,
     )
 }
@@ -287,7 +292,7 @@ enum StartAction {
 
 fn show_at_start(
     handle: &tauri::AppHandle,
-    in_background: bool,
+    at_login: bool,
     settings: &Settings,
     desktop: &Arc<desktop::Desktop<tauri::Wry>>,
     initial_show: &window::InitialShow,
@@ -300,7 +305,7 @@ fn show_at_start(
     let first_start_of_an_update = is_first_start_of_an_update(settings);
     match start_action(
         system,
-        in_background,
+        at_login,
         settings.tray_icon,
         first_start_of_an_update,
     ) {

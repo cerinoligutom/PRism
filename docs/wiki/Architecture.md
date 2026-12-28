@@ -99,7 +99,7 @@ Closing the window doesn't quit PRism. It goes on looking for changes and sends 
 
 The icon shows how many pull requests have a dot, and its menu lists them. [Notifications and the menu](https://prism.zeferinix.com/docs/notifications#menu) says what's in it. The menu is for a quick look, so it shows as many as it can in little room. The core decides what's in it in `board/shortlist.rs`, from the same result as everything else. It hands over everything in its order, with what the inbox folds away at the end, and the app decides how much of it fits (`src-tauri/src/tray/content.rs`). On macOS the rows are made with AppKit, because the menus of Tauri have no grey words at the end, no tooltips and no dots.
 
-Opening PRism when you log in is off until you turn it on. The system keeps that setting and PRism asks for it each time, so it's the same switch as in the system's own settings. PRism then starts without its window. On Windows and Linux the window opens when the icon is turned off, or when none can be seen after 20 seconds, so that PRism never runs out of reach.
+Opening PRism when you log in is off until you turn it on. The system keeps that setting and PRism asks for it each time, so it's the same switch as in the system's own settings. PRism then starts without its window. On Windows and Linux the window opens when the icon is turned off, or when none can be seen after 20 seconds, so that PRism never runs out of reach. macOS may open PRism twice at a login, first again with the apps that ran before and then as a login item. As long as the setting is on, the window stays closed both times.
 
 When an account is signed out, a notification says so, because nobody may be looking at the window.
 
