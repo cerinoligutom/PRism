@@ -45,7 +45,8 @@ impl PullAddress {
 pub enum Link {
     /// An address of a pull request on GitHub.
     PullRequest(PullAddress),
-    /// The way PRism names a pull request in its own notifications on Windows.
+    /// The way PRism names a pull request in its own notifications on macOS and
+    /// Windows.
     Open(OpenPullRequest),
     Other,
 }
@@ -122,8 +123,9 @@ fn valid_number(raw: &str) -> Option<i64> {
     (number > 0).then_some(number)
 }
 
-/// The link a Windows notification carries. `None` only brings PRism forward.
-#[cfg(any(target_os = "windows", test))]
+/// The link a notification carries on macOS and Windows. `None` only brings
+/// PRism forward.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
 pub(crate) fn open_link(opens: Option<&OpenPullRequest>) -> String {
     const OPEN: &str = "prism://open";
     let Ok(mut url) = Url::parse(OPEN) else {

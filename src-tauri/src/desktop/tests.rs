@@ -341,6 +341,28 @@ fn notifications_are_shown_only_while_the_window_is_not_focused() {
 }
 
 #[test]
+fn no_notification_is_shown_while_the_window_waits_for_its_page() {
+    let app = mock_app();
+    let _window = main_window(&app);
+    let notifier = Arc::new(RecordingNotifier::default());
+    let show = Arc::new(InitialShow::new());
+    let desktop = Desktop::new(
+        app.handle().clone(),
+        notifier.clone(),
+        Arc::new(RecordingTray::default()),
+        Arc::clone(&show),
+    );
+
+    show.want(app.handle());
+    desktop.notify(&[notice("while the page loads")]);
+    assert!(notifier.notices.lock().unwrap().is_empty());
+
+    show.page_is_ready(app.handle());
+    desktop.notify(&[notice("without the focus")]);
+    assert_eq!(notifier.notices.lock().unwrap().len(), 1);
+}
+
+#[test]
 fn closing_hides_and_notifications_are_shown_again() {
     let app = mock_app();
     let notifier = Arc::new(RecordingNotifier::default());

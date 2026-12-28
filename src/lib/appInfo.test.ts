@@ -45,6 +45,9 @@ describe("about text", () => {
     expect(detectOs("Linux x86_64", "")).toBe("linux");
     expect(osDisplayName("windows")).toBe("Windows");
     expect(notificationOptionText("macos")).toContain(
+      "If none arrive, or the icon in the Dock never shows a number",
+    );
+    expect(notificationOptionText("macos")).toContain(
       "System Settings, under Notifications",
     );
     expect(notificationOptionText("windows")).toContain(

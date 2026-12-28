@@ -107,7 +107,7 @@ On Linux the icon needs a desktop that shows one. KDE, Xfce, Cinnamon and Ubuntu
 
 `prism://pr/<owner>/<repo>/<number>` opens a pull request in PRism. If PRism doesn't have it, the link opens on GitHub.
 
-Notifications on Windows carry a link of their own, `prism://open`, with the account, the pull request and what it asks of you. Windows tells PRism about a click only while the notification is on the screen. The link also works in the notification centre, and it starts PRism when it was quit.
+Notifications on macOS and Windows carry a link of their own, `prism://open`, with the account, the pull request and what it asks of you. PRism makes them itself, because Tauri's plugin only knows for a while what a click opens: on Windows as long as the notification is on the screen, on macOS until PRism quits at the latest. With the link, a click also works in the notification centre, and it starts PRism when it was quit.
 
 ## From version 1
 

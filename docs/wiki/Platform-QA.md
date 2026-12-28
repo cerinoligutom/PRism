@@ -42,7 +42,7 @@ The first part is the same on every platform and needs one platform only. The se
 - [ ] Turn the network off for a few seconds and leave PRism alone. It says nothing: a sync that fails once is tried again after five seconds before PRism reports it.
 - [ ] Let GitHub be unreachable because of a GitHub problem (**outage**). PRism says GitHub has a problem and keeps the last copy.
 - [ ] Use up GitHub's rate limit, or use the `limited` demo state. PRism says GitHub is limiting requests and waits until the reset time; **Settings -> Sync** shows each account's points left and reset time.
-- [ ] Revoke the sign-in on GitHub. The line at the bottom of the sidebar says **Signed out** and leads to the accounts, the banner names the account, and other accounts carry on syncing.
+- [ ] Revoke the sign-in on GitHub. The line at the bottom of the sidebar says **Signed out** and leads to the accounts, the banner names the account, and other accounts carry on syncing. Quit PRism and open it again: no notification about it lies over the window.
 - [ ] Lock or break the system keychain, or use the `keychain` demo state. PRism says it can't read its saved sign-ins and resumes once the keychain is unlocked.
 - [ ] Use the `unexpected` demo state. PRism says something went wrong while syncing and tries again soon.
 - [ ] Make a pull request unreadable to the account, or use the `unreadable` demo state. PRism names the pull request it can't read, shows the rest, and offers **Review access on GitHub**.
@@ -117,8 +117,9 @@ Tested on the latest two major macOS versions. Test both Apple Silicon and Intel
 ### Notifications and clicks
 
 - [ ] Start with notifications not yet allowed. Nothing asks for permission at launch or when a switch changes; the macOS prompt appears when the first notification fires.
-- [ ] Deny notifications, then trigger an event. The dot and the number still appear. **Settings -> Inbox and notifications** says where to allow them, and after allowing them there the next event shows one.
+- [ ] Deny notifications, then trigger an event. The dot and the number in the menu bar still appear, and macOS leaves out the number in the Dock. **Settings -> Inbox and notifications** says where to allow them. After allowing them there, the number in the Dock is back and the next event shows a notification.
 - [ ] Allow notifications and trigger an event. The notification appears and choosing it opens the pull request at the right place.
+- [ ] Let a few notifications go to Notification Centre, and choose them there: one while PRism runs, one after quitting PRism, one after starting it again, and one after an update. Each opens its pull request at the right place, and the second one starts PRism.
 - [ ] Close the window with Cmd+W and trigger an event without switching to another app. A banner appears. Do the same with the window minimised. With the window open and focused, none appears.
 - [ ] Quit PRism, open it again, close its window with Cmd+W and trigger an event without switching to another app. This first notification shows a banner too.
 

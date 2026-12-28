@@ -102,7 +102,7 @@ pub fn run() {
     let builder = builder
         .plugin(window::state_plugin())
         .plugin(tauri_plugin_opener::init());
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "linux")]
     let builder = builder.plugin(tauri_plugin_notification::init());
     let app = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -145,6 +145,9 @@ fn set_up(
     let in_background = at_login::started_prism();
     let main = make_window(app, in_background)?;
     let handle = app.handle().clone();
+    #[cfg(target_os = "macos")]
+    let notifications = Arc::new(notifications::Notifications::default());
+    #[cfg(not(target_os = "macos"))]
     let notifications = Arc::new(notifications::Notifications::new(handle.clone()));
     let tray = Arc::new(tray::SystemTray::new(handle.clone()));
     let desktop = Arc::new(desktop::Desktop::new(
@@ -155,7 +158,18 @@ fn set_up(
     ));
     let updates = Arc::new(updates::Updates::new(handle.clone()));
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    notifications.listen(
+        {
+            let desktop = Arc::clone(&desktop);
+            move |request| desktop.open(request)
+        },
+        {
+            let desktop = Arc::clone(&desktop);
+            move || desktop.has_or_gets_focus()
+        },
+    );
+    #[cfg(target_os = "linux")]
     notifications.listen_clicks({
         let desktop = Arc::clone(&desktop);
         move |request| desktop.open(request)

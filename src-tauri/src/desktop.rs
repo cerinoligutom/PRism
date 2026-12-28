@@ -133,6 +133,12 @@ impl<R: Runtime> Desktop<R> {
         }
     }
 
+    /// Whether the window has the focus, or gets it as soon as its page is
+    /// ready. After a start, GitHub can answer before that.
+    pub fn has_or_gets_focus(&self) -> bool {
+        self.focused.load(Ordering::SeqCst) || self.initial_show.is_coming()
+    }
+
     fn take_open_request(&self) -> Option<OpenPullRequest> {
         let mut slot = self.lock_open();
         slot.listening = true;
@@ -234,7 +240,7 @@ impl<R: Runtime> Outlet for Desktop<R> {
     }
 
     fn notify(&self, notices: &[Notice]) {
-        if self.focused.load(Ordering::SeqCst) {
+        if self.has_or_gets_focus() {
             return;
         }
         for notice in notices {
