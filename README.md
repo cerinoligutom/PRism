@@ -49,7 +49,7 @@ PRism only reads. Commenting, reviewing and merging happen on GitHub, one click 
 
 ## Status
 
-Version 2 is in alpha. The [Releases page](https://github.com/cerinoligutom/PRism/releases) has the newest one at the top, with installers for macOS, Windows and Linux.
+Version 2 is out. The [Releases page](https://github.com/cerinoligutom/PRism/releases) has the newest one at the top, with installers for macOS, Windows and Linux.
 
 PRism works with github.com only. GitHub Enterprise Server isn't supported.
 

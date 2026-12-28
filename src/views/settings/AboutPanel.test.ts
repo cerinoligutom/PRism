@@ -178,7 +178,7 @@ describe("AboutPanel", () => {
     await whatsNewRow?.get("button").trigger("click");
     await flushPromises();
     expect(document.body.textContent).toContain("What's new");
-    expect(document.body.textContent).toContain("Unreleased");
+    expect(document.body.textContent).toContain("The inbox. Each open pull request");
 
     const reportRow = wrapper.findAll(".option").find((row) =>
       row.text().includes("Report a problem"),

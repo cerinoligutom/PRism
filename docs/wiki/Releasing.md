@@ -123,7 +123,7 @@ For each one that people notice, read the page about it in `website/docs/`. Corr
 GitHub Actions UI -> `Prepare release` workflow -> **Run workflow**:
 
 - `bump`: `patch`, `minor` or `major`, counted from the last release. Pre-releases don't count. Ignored when `version` is set.
-- `version`: override `X.Y.Z`, or `X.Y.Z-alpha.N` for a pre-release, without a leading `v`. The first release needs it, because there's nothing to count from: set `2.0.0`.
+- `version`: override `X.Y.Z`, or `X.Y.Z-alpha.N` for a pre-release, without a leading `v`.
 - `dry_run`: preview the composed notes in the workflow summary without opening a PR.
 
 The workflow runs `pnpm bump-version` to write the version into `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and the `prism` and `prism-core` entries in `src-tauri/Cargo.lock`. Two more values in `tauri.conf.json` follow from it: the version of the `.msi`, because Windows Installer only takes numbers and `2.0.0-alpha.1` has to be `2.0.0.1` there, and the list where this PRism looks for updates. It then runs `pnpm stamp-changelog` to promote `[Unreleased]` to `[vX.Y.Z] - YYYY-MM-DD`, with a fresh empty `[Unreleased]` above. For a pre-release, the changelog stays as it is.
@@ -141,7 +141,6 @@ Check:
 - The correct version in `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.lock` (run `pnpm check-version`).
 - The changelog reads as you want users to see it. Its section becomes the notes of the release on GitHub, and what PRism shows under "What's new". Edit the file directly in the PR if needed; the workflow only seeded the first draft.
 - No surprises in the diff.
-- For 2.0.0, and only then: "Status" in the README no longer says that version 2 is in alpha.
 
 Squash-merge to `main` and leave the title as it is. Then `tag-on-release-merge.yml` runs on the push:
 
@@ -261,7 +260,7 @@ Read the list before you run the second command, because the docs on `main` may 
 
 ## Outstanding follow-ups
 
-Tracked separately, not blocking version 2:
+Tracked separately:
 
 - **gitleaks CI flake**: `gitleaks-action@v3` intermittently fails its license validation step on PRs (HTTP 401 on the user-lookup call). Either apply for the free OSS licence at <https://gitleaks.io>, pin the action to a pre-license version, or replace the action wrapper with the `gitleaks` binary directly in a workflow step.
 - **SignPath OSS application**: would remove the Windows SmartScreen warning each release. Apply at <https://signpath.org/apply>; once approved, add a sign step to `release.yml`'s Windows leg and update this page.

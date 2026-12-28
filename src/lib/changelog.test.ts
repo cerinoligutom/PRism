@@ -73,12 +73,15 @@ describe("changelog parsing", () => {
     );
   });
 
+  it("gives every version its heading, and unreleased changes too", () => {
+    const markdown = changelogMarkdown(parseChangelog(RAW, { includeUnreleased: true }));
+    expect(markdown).toContain("## Unreleased\n\n### Added");
+    expect(markdown).toContain("## v2.1.0 - 2026-12-24\n\n### Fixed");
+  });
+
   it("bundles the repository changelog and renders markdown", () => {
     const chunks = fullChangelogEntries();
     expect(chunks.length).toBeGreaterThan(0);
-    expect(chunks[0]?.version).toBe(UNRELEASED_VERSION);
-    const markdown = changelogMarkdown(chunks);
-    expect(markdown).toContain("## Unreleased");
     const html = changelogHtml(chunks);
     expect(html).toContain("<h2");
     expect(renderMarkdown("**strong**")).toContain("<strong>strong</strong>");

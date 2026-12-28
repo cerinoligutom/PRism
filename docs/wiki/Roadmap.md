@@ -1,6 +1,6 @@
 # Roadmap
 
-Version 2 is tracked in issue [#524](https://github.com/cerinoligutom/PRism/issues/524). The [kanban board](https://github.com/users/cerinoligutom/projects/7) shows what is planned and in progress.
+Version 2 is out, and issue [#524](https://github.com/cerinoligutom/PRism/issues/524) has the plan it followed. The [kanban board](https://github.com/users/cerinoligutom/projects/7) shows what is planned and in progress.
 
 ## Out of scope for version 2
 
