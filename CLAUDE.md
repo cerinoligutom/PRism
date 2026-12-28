@@ -27,6 +27,7 @@ PRism is a desktop app that shows every GitHub pull request you're involved in, 
 | `src/stores`, `src/composables` | State and shared behaviour. |
 | `src/components/ui` | `PRism*` primitives. |
 | `src/components`, `src/views` | Everything else that's on screen. |
+| `website` | The public website: the home page, the docs and their VitePress theme. |
 
 ### Rules that keep it reliable
 
@@ -42,6 +43,7 @@ PRism is a desktop app that shows every GitHub pull request you're involved in, 
 ```bash
 pnpm dev              # the window in a browser, with made-up data
 pnpm tauri dev        # the real app
+pnpm website:dev      # the website, at http://localhost:5173
 pnpm typecheck
 pnpm test
 cargo test --manifest-path src-tauri/Cargo.toml -p prism-core    # the core, in seconds
@@ -84,6 +86,7 @@ The page Guide and the legend "What the icons mean" explain every icon, label, c
 - The samples are the real components with the real functions. Never draw an icon or write down a label a second time there.
 - A new kind of state, label, ask, stat or colour fails the typecheck until it has a text. Nothing notices a sentence that's no longer true, so read the texts about whatever you changed, and look at `/guide` in `pnpm dev`.
 - The rules behind them are in [docs/wiki/Inbox.md](docs/wiki/Inbox.md) and [docs/wiki/Stats.md](docs/wiki/Stats.md). They follow the same rule.
+- The website's docs in `website/docs/` follow the same rule. They take the names and sentences for icons, labels and stats from `src/lib/guide.ts`, so only the text around them has to be changed by hand.
 
 ### Wiki sync
 

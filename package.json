@@ -25,7 +25,7 @@
     "screenshots": "node scripts/screenshots.ts",
     "website:demo": "vite build --mode demo --base ./ --outDir website/public/try --emptyOutDir",
     "website:dev": "pnpm website:demo && vitepress dev website",
-    "website:build": "pnpm website:demo && vitepress build website",
+    "website:build": "pnpm website:demo && vitepress build website && node scripts/check-website.ts",
     "website:preview": "vitepress preview website",
     "test": "vitest run",
     "test:watch": "vitest"
