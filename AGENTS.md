@@ -17,6 +17,7 @@ The full ruleset is in [CLAUDE.md](CLAUDE.md), and it applies to every agent. Th
 - **PRism never writes to GitHub.**
 - **Never commit secrets, or real data from someone's GitHub account.** Tokens live in the OS keychain and nowhere else. Test data is made up.
 - **Conventional Commits** on every commit and PR title. PRs are squash-merged, so the PR title becomes the commit on `main`.
+- **A change that people notice updates the website's docs** in the same PR. [CLAUDE.md](CLAUDE.md#the-docs-stay-up-to-date) lists which page belongs to which part of the app.
 - **Link to a GitHub issue** in every PR - `Closes #N` or `Refs #N`.
 - **Set the PR's assignee and labels when you create it.** See [CONTRIBUTING.md](CONTRIBUTING.md#pr-assignees-and-labels).
 - **Australian English** in prose, comments, and identifiers.

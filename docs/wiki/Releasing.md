@@ -104,11 +104,19 @@ Keep the app once people are using it. Deleting it signs everyone out, and a new
 
 ## Cutting a release
 
-### 1. Platform-QA on the current `main`
+### 1. Check the current `main`
 
 Walk [Platform-QA](Platform-QA) on macOS, Windows, and Linux before tagging.
 
 Run `pnpm screenshots`, and look at the pictures it changed. If what they show is right, merge them before the release.
+
+Read the docs about what's new, because no test can tell whether a sentence is still true. This lists every pull request since the last version:
+
+```bash
+git fetch --tags && git log --oneline "$(git describe --tags --abbrev=0 origin/main)..origin/main"
+```
+
+For each one that people notice, read the page about it in `website/docs/` and correct what's no longer right, before the release. [CLAUDE.md](https://github.com/cerinoligutom/PRism/blob/main/CLAUDE.md#the-docs-stay-up-to-date) lists which page belongs to which part of the app. The changelog isn't enough for this, because it compares with the last release and leaves out what only differs between two pre-releases.
 
 ### 2. Trigger `prepare-release.yml`
 

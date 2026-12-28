@@ -129,7 +129,7 @@ People search for words the docs don't use, such as "shortcuts" for the page **K
 
 The live app on the home page is the demo that `pnpm website:demo` builds into `website/public/try/`. Building the website needs `gh` signed in (`gh auth login`), because it asks GitHub for the newest version; CI sets `GH_TOKEN`.
 
-`scripts/check-website.ts` checks the built pages for dead links, missing anchors and files, files from another server, addresses that leave the site's base, and pages that aren't in `DOCS`. `pnpm website:build` runs it at the end. `pnpm test` checks the links to the website from the README, the wiki and other files here, so a page or a heading that gets a new name breaks none of them unnoticed.
+`scripts/check-website.ts` checks the built pages for dead links, missing anchors and files, files from another server, addresses that leave the site's base, and pages that aren't in `DOCS`. `pnpm website:build` runs it at the end. `pnpm test` checks the links to the website from the README, the wiki and other files here, so a page or a heading that gets a new name breaks none of them unnoticed. It also compares the docs with the app, and fails when a setting, a kind of notification or a search filter isn't on its page.
 
 `.github/workflows/pages.yml` publishes the website when a release is published or changed, when a push to `main` changes `website/`, `CHANGELOG.md` or the scripts, and by hand with `gh workflow run pages.yml`. It writes the lists that PRism reads for updates into the built site, then publishes the website and the lists together on GitHub Pages, because a deployment replaces everything that was there.
 

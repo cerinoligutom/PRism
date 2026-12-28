@@ -53,6 +53,7 @@ WHAT you verified and HOW. Be specific about the golden path and any edge cases.
 - [ ] New tests added where appropriate; all tests pass
 - [ ] No secrets, no debug statements, no placeholder code
 - [ ] The guide (`src/lib/guide.ts`) still explains what's on screen: every icon, label, colour, count, section and stat this PR adds, removes or alters
-- [ ] Documentation updated (README / CONTRIBUTING / website docs / wiki source / code comments)
+- [ ] The website's docs (`website/docs/`) still say how to use PRism: everything this PR changes that people notice, such as a setting, a notification, a filter, a step or a default
+- [ ] Other documentation updated (README / CONTRIBUTING / wiki source / code comments)
 - [ ] Wiki source in `docs/wiki/` updated and the PR description notes if a mirror push is needed
 - [ ] Self-review pass completed before requesting review

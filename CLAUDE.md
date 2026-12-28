@@ -85,7 +85,34 @@ The page Guide and the legend "What the icons mean" explain every icon, label, c
 - The texts are in `src/lib/guide.ts`, the sample row in `src/lib/guideSample.ts`, the page in `src/views/GuideView.vue` and `src/components/guide/`, the legend in `src/components/shell/LegendPopover.vue`. The tooltips of the icons show the same texts, through `src/lib/tips.ts`.
 - The samples are the real components with the real functions. Never draw an icon or write down a label a second time there.
 - A new kind of state, label, ask, stat or colour fails the typecheck until it has a text. Nothing notices a sentence that's no longer true, so read the texts about whatever you changed, and look at `/guide` in `pnpm dev`.
-- The website's docs in `website/docs/` follow the same rule. They take the names and sentences for icons, labels and stats from `src/lib/guide.ts`, so only the text around them has to be changed by hand. The exact rules behind them are in [rules.md](website/docs/rules.md) and [stats.md](website/docs/stats.md).
+
+### The docs stay up to date
+
+The website's docs in [`website/docs/`](website/docs/) say how to use PRism, and nothing else does. **A change that people notice updates them in the same pull request.** That's anything new, gone or renamed, another default or limit, another step, another rule. It goes for settings, notifications, the icon's menu, search, signing in and installing as much as for what's in a list.
+
+| After a change in | Read in `website/docs/` |
+| --- | --- |
+| `src-tauri/crates/core/src/derive` | `rules.md`, `inbox.md`, `opened.md`, `stats.md` |
+| `src-tauri/crates/core/src/board`, `src-tauri/src/notifications`, `src-tauri/src/tray`, `src-tauri/src/desktop.rs`, `src-tauri/src/at_login.rs` | `notifications.md` |
+| `src-tauri/crates/core/src/model/settings.rs`, `src/views/settings` | `settings.md`, `notifications.md`, `inbox.md`, `accounts.md` |
+| `src-tauri/crates/core/src/auth`, `src/components/accounts`, `src/views/WelcomeView.vue` | `sign-in.md`, `accounts.md`, `missing-pull-requests.md`, `your-data.md` |
+| `src-tauri/crates/core/src/github`, `src-tauri/crates/core/src/sync` | `problems.md`, `missing-pull-requests.md`, `accounts.md`, `stats.md` |
+| `src-tauri/crates/core/src/store` | `your-data.md`, `inbox.md` |
+| `src-tauri/src/logging.rs`, `src/lib/syncProblems.ts` | `problems.md` |
+| `src-tauri/src/updates.rs`, `src-tauri/tauri.conf.json`, `.github/workflows/release.yml` | `install.md`, `your-data.md` |
+| `src/lib/guide.ts`, `src/components/inbox`, `src/components/signals` | `read-a-row.md`, `inbox.md` |
+| `src/components/shell`, `src/components/lists`, `src/lib/query.ts` | `inbox.md`, `search.md`, `accounts.md` |
+| `src/components/pull-request` | `opened.md` |
+| `src/components/activity`, `src/views/ActivityView.vue` | `activity.md` |
+| `src/components/stats`, `src/views/StatsView.vue` | `stats.md` |
+| `src/lib/shortcuts.ts`, `src/composables/useKeyboardShortcuts.ts` | `keyboard.md` |
+| anything | `questions.md` |
+
+- Read the whole page, because nothing notices a sentence that's no longer true. Search the others for the same thing too: a number such as the 30 days until a pull request is folded away is on three of them.
+- `website/.vitepress/appInDocs.test.ts` only compares names. It fails when a setting, a kind of news or a search filter isn't on its page, and when the page has one that the app doesn't.
+- Icons, labels, sections, stats and shortcuts take their names and sentences from the app, so only the text around them has to be changed by hand.
+- The home page has words of its own for the main features, in `website/.vitepress/theme/home/`.
+- If a picture shows what you changed, take it again. [DEVELOPMENT.md](DEVELOPMENT.md#the-pictures-of-prism) says how.
 
 ### Wiki sync
 
