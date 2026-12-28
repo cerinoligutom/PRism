@@ -10,6 +10,20 @@ PRs that introduce user-facing changes append entries to the `[Unreleased]` sect
 
 ### Added
 
+### Changed
+
+### Deprecated
+
+### Removed
+
+### Fixed
+
+### Security
+
+## [2.0.0] - 2026-12-28
+
+### Added
+
 - The inbox. Each open pull request that involves you is in one section, which says what happens next: it needs your reply, your review or a fix, it's ready to merge, or it's someone else's turn.
 - Each pull request says what it wants from you: who, in which file and line, since when, and the first words. A click opens it at that place.
 - "Needs your reply", a section GitHub doesn't have. A conversation stays there until you reply, react, or someone resolves it. If it needs no answer, mark it as done. It comes back when someone writes again.
