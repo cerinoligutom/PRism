@@ -186,6 +186,6 @@ CI also checks that the PR title is a Conventional Commit and scans for secrets 
 
 - Architecture: [Architecture](https://github.com/cerinoligutom/PRism/wiki/Architecture).
 - Running PRism from source: [DEVELOPMENT.md](DEVELOPMENT.md).
-- Using PRism: [the website](https://cerinoligutom.github.io/PRism/).
+- Using PRism: [the website](https://prism.zeferinix.com/).
 - Roadmap and planning: the [kanban board](https://github.com/users/cerinoligutom/projects/7) and issues.
 - Bugs and feature ideas: GitHub issues.

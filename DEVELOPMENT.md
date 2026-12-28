@@ -111,7 +111,7 @@ It opens the window with its made-up data in the Google Chrome on your computer,
 
 ## The website
 
-The public website lives in `website/`: a home page that shows what PRism can do, and the docs for the people who use it. It's built with VitePress 2 and a theme of our own, and published at <https://cerinoligutom.github.io/PRism/>.
+The public website lives in `website/`: a home page that shows what PRism can do, and the docs for the people who use it. It's built with VitePress 2 and a theme of our own, and published at <https://prism.zeferinix.com/>.
 
 ```bash
 pnpm website:dev      # builds the demo and serves the website at http://localhost:5173

@@ -11,7 +11,7 @@
 
 A cross-platform desktop dashboard for managing GitHub pull requests.
 
-[The website](https://cerinoligutom.github.io/PRism/) shows what PRism can do and how to use it.
+[The website](https://prism.zeferinix.com/) shows what PRism can do and how to use it.
 
 [![CI](https://github.com/cerinoligutom/PRism/actions/workflows/ci.yml/badge.svg)](https://github.com/cerinoligutom/PRism/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/cerinoligutom/PRism?include_prereleases&sort=semver&label=release)](https://github.com/cerinoligutom/PRism/releases)
