@@ -11,8 +11,8 @@ Your own pull requests are there, but the ones of your organisation aren't? Then
 Many organisations only let in apps that an owner has approved.
 
 1. In PRism, open **Settings > Accounts** and choose **Review access on GitHub**.
-2. Find your organisation in the list on that page.
-3. Choose **Request** next to it, or **Grant** if you're an owner.
+2. On that page, find your organisation and choose **Request access** next to it.
+3. Choose **Request approval from owners**.
 
 Once an owner has approved PRism, the pull requests come in with the next sync.
 
