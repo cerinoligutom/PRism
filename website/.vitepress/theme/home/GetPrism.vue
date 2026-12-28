@@ -2,6 +2,7 @@
 import { withBase } from "vitepress";
 import { data as release } from "../../data/release.data";
 import DownloadList from "./DownloadList.vue";
+import PrismGlow from "./PrismGlow.vue";
 
 const LINKS = [
   { label: "Install and sign in", href: withBase("/docs/install") },
@@ -12,11 +13,12 @@ const LINKS = [
 </script>
 
 <template>
-  <section id="get" class="part wrap">
+  <section id="get" class="part wrap get-prism">
+    <PrismGlow class="get-prism__glow" />
     <h2 class="part__title">Get PRism</h2>
     <p class="version">Version {{ release.version }}</p>
     <p v-if="release.prerelease" class="version__note">It's an alpha: it works, and some things will still change.</p>
-    <DownloadList />
+    <DownloadList class="rise" />
     <p class="next">
       <span>New to PRism?</span>
       <a v-for="link in LINKS" :key="link.href" class="link" :href="link.href">{{ link.label }}</a>
@@ -25,6 +27,25 @@ const LINKS = [
 </template>
 
 <style scoped>
+.get-prism {
+  position: relative;
+}
+
+/* The page ends here, so it stays. */
+.get-prism__glow {
+  --passes: glow-comes;
+  --while: entry 25% entry 100%;
+  bottom: -14.5rem;
+  height: 40rem;
+}
+
+@media (max-width: 40rem) {
+  .get-prism__glow {
+    bottom: -11rem;
+    height: 30rem;
+  }
+}
+
 .version {
   margin-top: 0.7rem;
   font-size: 0.9375rem;

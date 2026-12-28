@@ -21,9 +21,9 @@ const POINTS = [
 
 <template>
   <section class="part wrap only">
-    <h2 class="part__title">PRism only reads</h2>
+    <h2 class="part__title rise">PRism only reads</h2>
     <dl class="only__list">
-      <div v-for="point in POINTS" :key="point.title">
+      <div v-for="point in POINTS" :key="point.title" class="rise">
         <dt class="only__term">{{ point.title }}</dt>
         <dd class="only__detail">{{ point.text }}</dd>
       </div>
@@ -54,6 +54,12 @@ const POINTS = [
   color: var(--text-mute);
   font-size: 1rem;
   margin-top: 0.35rem;
+}
+
+@media (width > 62rem) {
+  .only__list > :nth-child(even) {
+    --late: 2rem;
+  }
 }
 
 @media (max-width: 62rem) {

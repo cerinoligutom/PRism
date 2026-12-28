@@ -2,6 +2,7 @@
 import { withBase } from "vitepress";
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import SitePicture from "../ui/SitePicture.vue";
+import PrismGlow from "./PrismGlow.vue";
 
 const src = withBase("/try/index.html?at=" + encodeURIComponent("/?pr=1:PR_kwDO_mock_482"));
 const frame = ref(false);
@@ -24,7 +25,8 @@ onBeforeUnmount(() => {
 
 <template>
   <section id="live" class="wrap live">
-    <div class="window" :class="{ 'window--live': frame }">
+    <PrismGlow class="live__glow" />
+    <div class="window rise" :class="{ 'window--live': frame }">
       <iframe
         v-if="frame"
         class="window__frame"
@@ -40,7 +42,7 @@ onBeforeUnmount(() => {
         />
       </div>
     </div>
-    <p class="live__note">
+    <p class="live__note rise">
       <span class="live__computer needs-js"><b class="live__strong">This is PRism, not a picture.</b> Click a pull request, or press <code>j</code> and <code>k</code>.</span>
       <span class="live__phone">Open this page on a computer to try PRism here.</span>
       <span>The pull requests are made up<span class="live__computer needs-js">, and nothing leaves this page</span>.</span>
@@ -50,7 +52,13 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .live {
+  position: relative;
   margin-top: clamp(3.5rem, 6vw, 5.5rem);
+}
+
+.live__glow {
+  top: -15rem;
+  height: 34rem;
 }
 
 .window {
