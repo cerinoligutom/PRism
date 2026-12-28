@@ -17,5 +17,5 @@ export const KEYBOARD_SHORTCUTS: readonly KeyboardShortcut[] = [
   { keys: ["Mod+,"], label: "Open settings" },
   { keys: ["Esc"], label: "Leave the search or close the pull request" },
   { keys: ["Mod+R", "F5"], label: "Sync now" },
-  { keys: ["?"], label: "Show this dialog" },
+  { keys: ["?"], label: "Show this list" },
 ];
