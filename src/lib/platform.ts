@@ -47,7 +47,7 @@ export function notificationOptionText(os: OsName): string {
   const base = "For everything that gets a dot, while you're not looking at PRism.";
   switch (os) {
     case "macos":
-      return `${base} If none arrive, allow PRism in System Settings, under Notifications.`;
+      return `${base} If none arrive, or the icon in the Dock has no number, allow PRism in System Settings, under Notifications.`;
     case "windows":
       return `${base} If none arrive, allow PRism in the Windows settings, under System and Notifications.`;
     case "linux":

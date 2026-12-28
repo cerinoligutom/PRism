@@ -133,6 +133,11 @@ impl<R: Runtime> Desktop<R> {
         }
     }
 
+    /// Whether the window has the focus.
+    pub fn is_focused(&self) -> bool {
+        self.focused.load(Ordering::SeqCst)
+    }
+
     fn take_open_request(&self) -> Option<OpenPullRequest> {
         let mut slot = self.lock_open();
         slot.listening = true;
@@ -234,7 +239,7 @@ impl<R: Runtime> Outlet for Desktop<R> {
     }
 
     fn notify(&self, notices: &[Notice]) {
-        if self.focused.load(Ordering::SeqCst) {
+        if self.is_focused() {
             return;
         }
         for notice in notices {

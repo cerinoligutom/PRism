@@ -342,7 +342,7 @@ describe("InboxPanel", () => {
 
   it("saves notifications and says where to allow them if none arrive", async () => {
     const { wrapper, store } = await setup({ notifications: false });
-    expect(wrapper.text()).toContain("If none arrive, allow PRism");
+    expect(wrapper.text()).toContain("If none arrive");
     const toggle = wrapper.get('button[aria-label="Desktop notifications"]');
     await toggle.trigger("click");
     await flushPromises();

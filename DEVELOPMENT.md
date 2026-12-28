@@ -36,7 +36,7 @@ pnpm dev          # the window in a browser, with made-up data
 pnpm tauri:dev    # the real app
 ```
 
-`pnpm dev` needs no Rust and no account on GitHub, so it's the quickest way to work on the interface. `pnpm tauri:dev` builds the Rust core and opens the real window. Both show a change to the interface as soon as you save it.
+`pnpm dev` needs no Rust and no account on GitHub, so it's the quickest way to work on the interface. `pnpm tauri:dev` builds the Rust core and opens the real window. Both show a change to the interface as soon as you save it. On macOS, `pnpm tauri:dev` shows no notifications, because macOS only takes them from an app.
 
 ## The window in a browser
 

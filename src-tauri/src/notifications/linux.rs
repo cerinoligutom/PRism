@@ -1,4 +1,4 @@
-//! Notifications through Tauri's plugin, for macOS and Linux.
+//! Notifications through Tauri's plugin, for Linux.
 
 use prism_core::model::OpenPullRequest;
 use prism_core::outlet::Notice;
@@ -48,8 +48,6 @@ pub struct Notifications<R: Runtime> {
 
 impl<R: Runtime> Notifications<R> {
     pub fn new(app: AppHandle<R>) -> Self {
-        #[cfg(target_os = "macos")]
-        super::banner::show_while_in_front();
         Self { app }
     }
 
@@ -85,9 +83,6 @@ impl<R: Runtime> Notifier for Notifications<R> {
                 tracing::warn!(%err, "couldn't show a notification");
             }
         };
-        #[cfg(target_os = "macos")]
-        super::banner::send_after_pause(send);
-        #[cfg(not(target_os = "macos"))]
         send();
     }
 }
