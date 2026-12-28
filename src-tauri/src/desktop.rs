@@ -133,9 +133,10 @@ impl<R: Runtime> Desktop<R> {
         }
     }
 
-    /// Whether the window has the focus.
-    pub fn is_focused(&self) -> bool {
-        self.focused.load(Ordering::SeqCst)
+    /// Whether the window has the focus, or gets it as soon as its page is
+    /// ready. After a start, GitHub can answer before that.
+    pub fn has_or_gets_focus(&self) -> bool {
+        self.focused.load(Ordering::SeqCst) || self.initial_show.is_coming()
     }
 
     fn take_open_request(&self) -> Option<OpenPullRequest> {
@@ -239,7 +240,7 @@ impl<R: Runtime> Outlet for Desktop<R> {
     }
 
     fn notify(&self, notices: &[Notice]) {
-        if self.is_focused() {
+        if self.has_or_gets_focus() {
             return;
         }
         for notice in notices {

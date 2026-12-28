@@ -42,7 +42,7 @@ The first part is the same on every platform and needs one platform only. The se
 - [ ] Turn the network off for a few seconds and leave PRism alone. It says nothing: a sync that fails once is tried again after five seconds before PRism reports it.
 - [ ] Let GitHub be unreachable because of a GitHub problem (**outage**). PRism says GitHub has a problem and keeps the last copy.
 - [ ] Use up GitHub's rate limit, or use the `limited` demo state. PRism says GitHub is limiting requests and waits until the reset time; **Settings -> Sync** shows each account's points left and reset time.
-- [ ] Revoke the sign-in on GitHub. The line at the bottom of the sidebar says **Signed out** and leads to the accounts, the banner names the account, and other accounts carry on syncing.
+- [ ] Revoke the sign-in on GitHub. The line at the bottom of the sidebar says **Signed out** and leads to the accounts, the banner names the account, and other accounts carry on syncing. Quit PRism and open it again: no notification about it lies over the window.
 - [ ] Lock or break the system keychain, or use the `keychain` demo state. PRism says it can't read its saved sign-ins and resumes once the keychain is unlocked.
 - [ ] Use the `unexpected` demo state. PRism says something went wrong while syncing and tries again soon.
 - [ ] Make a pull request unreadable to the account, or use the `unreadable` demo state. PRism names the pull request it can't read, shows the rest, and offers **Review access on GitHub**.

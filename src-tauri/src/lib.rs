@@ -166,7 +166,7 @@ fn set_up(
         },
         {
             let desktop = Arc::clone(&desktop);
-            move || desktop.is_focused()
+            move || desktop.has_or_gets_focus()
         },
     );
     #[cfg(target_os = "linux")]

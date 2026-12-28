@@ -160,8 +160,9 @@ impl Notifier for Notifications {
     }
 }
 
-/// Nothing while the window has the focus. `Desktop::notify` sends nothing then
-/// either, but the window may have got the focus during the pause.
+/// No banner while the window has the focus. `Desktop::notify` sends nothing
+/// then, but the window may have got the focus during the pause. macOS still
+/// files the notification in Notification Centre.
 fn presentation(has_focus: bool) -> UNNotificationPresentationOptions {
     if has_focus {
         return UNNotificationPresentationOptions::empty();

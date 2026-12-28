@@ -66,6 +66,11 @@ impl InitialShow {
         self.shown.load(Ordering::SeqCst)
     }
 
+    /// Whether the window is wanted and only waits for its page.
+    pub fn is_coming(&self) -> bool {
+        self.wanted.load(Ordering::SeqCst) && !self.is_shown()
+    }
+
     fn show_if_ready<R: Runtime>(&self, app: &AppHandle<R>) {
         if !self.ready.load(Ordering::SeqCst) || !self.wanted.load(Ordering::SeqCst) {
             return;
