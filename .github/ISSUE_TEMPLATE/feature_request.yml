@@ -42,6 +42,6 @@ body:
     id: refs
     attributes:
       label: References
-      description: Links to wiki pages, related issues, screenshots.
+      description: Links to docs, related issues, screenshots.
     validations:
       required: false

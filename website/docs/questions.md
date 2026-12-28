@@ -57,4 +57,4 @@ No, PRism only runs on macOS, Windows and Linux.
 ## What happens to my data from version 1? {#version-1}
 <!-- also: upgrade, migrate -->
 
-When version 2 starts for the first time, it takes over your accounts, settings and tracked repositories. The rest is fetched again. The old file stays where it is.
+When version 2 starts for the first time, it takes over your accounts, settings and tracked repositories. The rest is fetched again. The old file, `prism.sqlite`, stays where it is, in [the same folder](/docs/your-data#database) as the new one.

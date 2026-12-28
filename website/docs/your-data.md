@@ -27,7 +27,7 @@ Your pull requests, what you've seen, done and archived, and your settings are i
 ## Your sign-in {#keychain}
 <!-- also: token, credentials, password -->
 
-It isn't in that file. It's in your system's own place for passwords, under `com.zeferinix.prism`:
+It isn't in that file, and PRism writes it nowhere else. It's in your system's own place for passwords, with an entry for each account under `com.zeferinix.prism`:
 
 - **macOS:** the keychain
 - **Windows:** Credential Manager

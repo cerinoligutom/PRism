@@ -61,7 +61,7 @@ Reference the issue in the footer: `Closes #N`, `Fixes #N`, or `Refs #N`. A PR t
 ```
 feat(ui): save a search as a view
 fix(sync): keep an unreadable pull request from stopping the rest
-docs(wiki): describe how the inbox sorts pull requests
+docs(wiki): describe how a sync finds changes
 chore(repo): add issue templates
 build(tauri): bump tauri to 2.13.1
 ```
@@ -79,7 +79,7 @@ build(tauri): bump tauri to 2.13.1
 3. Make the change. Keep PRs focused and reviewable; if a slice is growing past ~400 lines of diff, split it.
 4. Open a PR. The PR title is a Conventional Commit (e.g. `feat(ui): save a search as a view`). Set the assignee and apply labels at creation time - see [PR assignees and labels](#pr-assignees-and-labels) below.
 5. Fill in every section of the [PR template](.github/PULL_REQUEST_TEMPLATE.md). Empty test plans get bounced.
-6. If the change makes a decision, change the wiki page that describes it in the same PR and give the reason there; see [Decisions](#decisions).
+6. If the change makes a decision, change the pages that describe it in the same PR and give the reason in the wiki; see [Decisions](#decisions).
 7. If the change adds, removes or alters an icon, label, colour, count, section or stat, or what one of them means, update the guide (`src/lib/guide.ts`) and the website's docs in `website/docs/` in the same PR.
 8. Resolve all review threads before merging.
 9. Merge via **Squash and merge**. The PR title and body become the squash commit message - no further editing needed.
@@ -112,9 +112,11 @@ PRism keeps a [Keep-a-Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) fil
 
 ## Decisions
 
-There are no decision records. When a decision changes how PRism works, change the wiki page that describes it in the same pull request, and give the reason there in a sentence or two. When the reason only matters for one piece of code, put it in a comment next to that code.
+There are no decision records. When a decision changes how PRism works, change the pages that describe it in the same pull request. The wiki says how PRism is built, so give the reason there in a sentence or two. The website says what people notice. When the reason only matters for one piece of code, put it in a comment next to that code.
 
 ## Wiki
+
+The wiki is for people who work on PRism. How to use PRism is on [the website](https://prism.zeferinix.com/), and only there; [DEVELOPMENT.md](DEVELOPMENT.md#the-website) says how to change it.
 
 Authoritative wiki source lives in [`docs/wiki/`](docs/wiki/) so changes go through PR review. The published wiki at <https://github.com/cerinoligutom/PRism/wiki> is **mirrored automatically** by [`.github/workflows/wiki-sync.yml`](.github/workflows/wiki-sync.yml) on every push to `main` that touches `docs/wiki/`. The workflow can also be triggered manually from the Actions tab (`workflow_dispatch`).
 
@@ -129,7 +131,7 @@ The workflow needs two prerequisites; they only have to be done once.
 
 ### Wiki page names
 
-GitHub turns hyphens into spaces, so `Getting-Started.md` becomes the page **Getting Started**.
+GitHub turns hyphens into spaces, so `Platform-QA.md` becomes the page **Platform QA**.
 
 ### Manual fallback
 

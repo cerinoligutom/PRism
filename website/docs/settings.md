@@ -24,7 +24,7 @@ Also on the page **Inbox and notifications**, under **In the background**:
 | Layout | **Folded** has what's new, then a line per section. **Sections** has all sections, with what's new marked. **List** has what's new, then what waits for you | Folded |
 | Rows | One line or two for each pull request. On Windows and Linux, short or full | One line, or short |
 | At the end of a row | Repository and number, the person, the age, or nothing | Repository and number |
-| Show at most | How many pull requests the menu shows. The others open from a line such as "5 more" | 15 |
+| Show at most | How many pull requests the menu shows. The others open from a line such as "5 more". On GNOME it's fewer on a small screen, because the menu can't scroll there | 15 |
 | Open PRism when you log in | Starts PRism with your computer | Off |
 
 ## Accounts {#accounts}

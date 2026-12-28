@@ -1,6 +1,6 @@
 # Architecture
 
-PRism copies what GitHub knows about your pull requests to your computer, works out what needs you, and shows it. This page describes how, and why it's built that way. [Inbox](Inbox) describes the rules themselves.
+PRism copies what GitHub knows about your pull requests to your computer, works out what needs you, and shows it. This page describes how, and why it's built that way. The rules themselves are on the website, in [How PRism decides](https://prism.zeferinix.com/docs/rules).
 
 ## One direction
 
@@ -44,7 +44,9 @@ Tokens are in the OS keychain and nowhere else.
 
 ## Sync
 
-Each account syncs on its own, every minute by default, and also when you come back to the window after a while. One round has five steps:
+Each account syncs on its own, every minute by default, and also when you come back to the window after a while. GitHub could tell PRism about changes through webhooks, but those need a server that receives them. PRism has none, so that what it knows stays on your computer.
+
+One round has five steps:
 
 1. **Find.** One request runs all the searches: written by you, waiting for your review or your teams', involving you, reviewed by you. A second one lists the open pull requests of the repositories you track, up to 200 of each, the most recently updated first.
 2. **Check.** For the pull requests that didn't change, one request for every 15 refreshes what changes without GitHub counting it as an update: checks, conflicts, the merge queue and resolved threads.
@@ -77,7 +79,7 @@ The page Stats needs pull requests that the inbox let go of long ago. A second l
 
 It goes back 800 days at most, enough for 12 months and the 12 months before. It stops while less than a tenth of GitHub's allowance is left, because the inbox comes first.
 
-`derive/work.rs` counts them when the page asks, as a pure function like the rest of `derive`. [Stats](Stats) has the rules.
+`derive/work.rs` counts them when the page asks, as a pure function like the rest of `derive`. [Stats about your work](https://prism.zeferinix.com/docs/stats#counted) has the rules.
 
 ## The window
 
@@ -95,7 +97,7 @@ GitHub's HTML is cleaned before it's shown, links open in the browser, and the w
 
 Closing the window doesn't quit PRism. It goes on looking for changes and sends notifications, because they matter most while you're doing something else. On macOS that's always so, as with other apps there, and Cmd+Q or **Quit PRism** in the icon's menu quits it. On Windows and Linux it's so while the icon can be seen. Without the icon nobody could open or quit PRism any more, so closing the window quits it. A notification says on those two that PRism keeps running, once, after the first closing.
 
-The icon shows how many pull requests have a dot, and its menu lists them. [The inbox](Inbox#what-gets-a-dot) says what's in it. The core decides that in `board/shortlist.rs`, from the same result as everything else. It hands over everything in its order, and the app decides how much of it fits (`src-tauri/src/tray/content.rs`). On macOS the rows are made with AppKit, because the menus of Tauri have no grey words at the end, no tooltips and no dots.
+The icon shows how many pull requests have a dot, and its menu lists them. [Notifications and the menu](https://prism.zeferinix.com/docs/notifications#menu) says what's in it. The menu is for a quick look, so it shows as many as it can in little room. The core decides what's in it in `board/shortlist.rs`, from the same result as everything else. It hands over everything in its order, with what the inbox folds away at the end, and the app decides how much of it fits (`src-tauri/src/tray/content.rs`). On macOS the rows are made with AppKit, because the menus of Tauri have no grey words at the end, no tooltips and no dots.
 
 Opening PRism when you log in is off until you turn it on. The system keeps that setting and PRism asks for it each time, so it's the same switch as in the system's own settings. PRism then starts without its window. On Windows and Linux the window opens when the icon is turned off, or when none can be seen after 20 seconds, so that PRism never runs out of reach.
 

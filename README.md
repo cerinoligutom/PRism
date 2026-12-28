@@ -135,7 +135,7 @@ PRism asks for:
 
 The sign-in is kept in the OS keychain and renews itself. You'll need to sign in again if you revoke PRism on GitHub or leave it closed for six months. **Settings -> Accounts -> Review access on GitHub** opens the page where you can check or revoke its access.
 
-Some organisations restrict OAuth apps or use single sign-on, which can hide their private pull requests from PRism. The [FAQ](https://github.com/cerinoligutom/PRism/wiki/FAQ) covers both.
+Some organisations restrict OAuth apps or use single sign-on, which can hide their private pull requests from PRism. [Missing pull requests](https://prism.zeferinix.com/docs/missing-pull-requests) covers both.
 
 ## Where to add more accounts later
 
@@ -162,7 +162,7 @@ pnpm tauri:build    # an installer for your system
 
 - Issues and roadmap: [GitHub kanban board](https://github.com/users/cerinoligutom/projects/7)
 - Conventions: [CONTRIBUTING.md](CONTRIBUTING.md)
-- Long-form docs and runbooks: [wiki](https://github.com/cerinoligutom/PRism/wiki)
+- How PRism is built, and the runbooks: [wiki](https://github.com/cerinoligutom/PRism/wiki)
 - Release gate: [Platform QA checklist](https://github.com/cerinoligutom/PRism/wiki/Platform-QA)
 
 All work follows [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/); see [CONTRIBUTING.md](CONTRIBUTING.md) for the type and scope conventions used here.

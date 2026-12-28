@@ -70,7 +70,7 @@ A conversation needs you when someone wrote something after you last took part, 
 - It's a review thread you've written in.
 - It's on your pull request.
 
-You take part by writing a comment, submitting a review, or reacting with an emoji. On someone else's pull request, a review you submit answers everything that was written before it.
+You take part by writing a comment, submitting a review, or reacting with an emoji. On someone else's pull request, a review you submit answers everything that was written before it, in the threads too.
 
 Three things don't count:
 
