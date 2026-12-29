@@ -38,6 +38,8 @@ pnpm tauri:dev    # the real app
 
 `pnpm dev` needs no Rust and no account on GitHub, so it's the quickest way to work on the interface. `pnpm tauri:dev` builds the Rust core and opens the real window. Both show a change to the interface as soon as you save it. On macOS, `pnpm tauri:dev` shows no notifications, because macOS only takes them from an app. To see them, run `pnpm tauri:build --debug --bundles app` and open the app in `src-tauri/target/debug/bundle/macos/`.
 
+To step through the Rust code with a debugger, set `CARGO_PROFILE_DEV_DEBUG=full` first. Without it a build only knows the files and lines of PRism's own code. That's enough for a backtrace, and less than half the size.
+
 ## The window in a browser
 
 `pnpm dev` serves the window at <http://localhost:5173>. Add `?demo=<name>` to the address to choose which made-up state it shows. The names are in `src/api/demo/scenarios.ts`:

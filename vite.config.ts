@@ -20,7 +20,10 @@ export default defineConfig({
   test: {
     environment: "happy-dom",
     include: ["src/**/*.test.ts", "scripts/**/*.test.ts", "website/.vitepress/**/*.test.ts"],
-    setupFiles: ["src/testing/fixedClock.ts"],
+    setupFiles: ["src/testing/fixedClock.ts", "src/testing/noBackend.ts"],
+    // Every file still gets a window of its own, but not a process of its own.
+    // Starting that and loading happy-dom took longer than most of the tests.
+    pool: "vmForks",
   },
   clearScreen: false,
   server: {
