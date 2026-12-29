@@ -178,6 +178,8 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -
 cargo test --manifest-path src-tauri/Cargo.toml --workspace --all-targets --no-fail-fast
 ```
 
+CI skips the Rust part when a PR changes nothing that Rust reads, such as a page of the website. [`scripts/rust-affected.sh`](scripts/rust-affected.sh) decides that. On `main` everything runs every time.
+
 CI also checks that the PR title is a Conventional Commit and scans for secrets with gitleaks. On macOS and Windows it runs the one test that writes to the system keychain.
 
 - **Rust:** `rustfmt` defaults; `clippy` warnings treated as errors.

@@ -34,7 +34,6 @@ repository.workspace = true
 
 [lib]
 name = "prism_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -189,6 +188,15 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
     "NSAppleEventDescriptor",
     "objc2-core-services",
 ] }
+
+# Enough for a backtrace to name the files and lines of PRism's own code. The rest
+# more than doubles the size of a build, and is only for debuggers. For one of
+# those, set CARGO_PROFILE_DEV_DEBUG=full.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
 
 # Unwinding lets a bad sync round fail alone instead of ending PRism.
 [profile.release]

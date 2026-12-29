@@ -3,15 +3,21 @@ name: CI
 # Runs on PRs to main and on pushes to main.
 #
 # Rust tests run on Linux, macOS and Windows because the platforms differ.
-# Lint, frontend, secret scan and PR title checks run on ubuntu-latest only.
+# Lint, frontend and secret scan run on ubuntu-latest only. The PR title has a
+# workflow of its own, pr-title.yml.
 #
 # The branch protection of main asks for these jobs by name. After renaming one
 # here, no pull request can be merged until the name is changed there too.
+#
+# When a pull request changes nothing that Rust reads, the Rust jobs skip their
+# steps and not themselves. A job with a matrix that's skipped as a whole never
+# reports the names the protection waits for.
 
 on:
   pull_request:
-    # Re-run the title check when a PR title is edited.
-    types: [opened, edited, synchronize, reopened]
+    # Not `edited`, or a new title would start everything from the beginning. A
+    # pull request that gets main as its new base sends that too, and is checked
+    # with its next push.
     branches: [main]
   push:
     branches: [main]
@@ -24,52 +30,12 @@ concurrency:
 
 permissions:
   contents: read
-  pull-requests: read
 
 env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: short
 
 jobs:
-  pr-title:
-    name: PR title — Conventional Commit
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Validate PR title shape
-        uses: amannn/action-semantic-pull-request@v6
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          # Mirror CONTRIBUTING.md.
-          types: |
-            feat
-            fix
-            docs
-            style
-            refactor
-            perf
-            test
-            build
-            ci
-            chore
-            revert
-          scopes: |
-            ui
-            sync
-            db
-            auth
-            tauri
-            github
-            notif
-            settings
-            docs
-            ci
-            repo
-            release
-            wiki
-          requireScope: false
-
   frontend:
     name: Frontend — typecheck + build
     runs-on: ubuntu-latest
@@ -101,7 +67,8 @@ jobs:
         run: pnpm test
 
       - name: Build frontend bundle
-        run: pnpm build
+        # `pnpm build` would check the types a second time.
+        run: pnpm exec vite build
 
       - name: Build the website
         env:
@@ -126,32 +93,42 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The commit before as well, to see what a pull request changes.
+          fetch-depth: 2
+
+      - name: Look for changes that Rust reads
+        id: rust
+        shell: bash
+        run: scripts/rust-affected.sh
 
       - name: Install Tauri Linux build deps
-        # Only the packages missing from the runner image. Fail quickly on a
-        # slow mirror; a re-run gets a fresh runner.
+        if: steps.rust.outputs.affected == 'true'
         timeout-minutes: 5
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev \
-            librsvg2-dev
+        run: scripts/linux-packages.sh
 
       - name: Install Rust toolchain
+        if: steps.rust.outputs.affected == 'true'
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
 
       - name: Cache cargo registry and target dir
+        if: steps.rust.outputs.affected == 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
           shared-key: ci-rust-lint
+          # Storing takes up to a minute, and nothing but the same pull request
+          # could use what it stores. All of them can use what main stores.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Format check
+        if: steps.rust.outputs.affected == 'true'
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --all --check
 
       - name: Clippy (deny warnings)
+        if: steps.rust.outputs.affected == 'true'
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --workspace --all-targets -- -D warnings
 
   rust-test:
@@ -164,36 +141,58 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The commit before as well, to see what a pull request changes.
+          fetch-depth: 2
+
+      - name: Look for changes that Rust reads
+        id: rust
+        shell: bash
+        run: scripts/rust-affected.sh
 
       - name: Install Tauri Linux build deps
-        if: runner.os == 'Linux'
+        if: steps.rust.outputs.affected == 'true' && runner.os == 'Linux'
         timeout-minutes: 5
+        run: scripts/linux-packages.sh
+
+      - name: Use the faster disk
+        # The other one is slow on Windows, and it's where cargo keeps the crates
+        # and the tests make their databases. That took half of the whole job.
+        if: steps.rust.outputs.affected == 'true' && runner.os == 'Windows'
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev \
-            librsvg2-dev
+          {
+            echo "CARGO_HOME=$RUNNER_TEMP\\cargo"
+            echo "TEMP=$RUNNER_TEMP"
+            echo "TMP=$RUNNER_TEMP"
+          } >> "$GITHUB_ENV"
 
       - name: Install Rust toolchain
+        if: steps.rust.outputs.affected == 'true'
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache cargo registry and target dir
+        if: steps.rust.outputs.affected == 'true'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
           shared-key: ci-rust-test-${{ matrix.os }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Cargo test
+        if: steps.rust.outputs.affected == 'true'
         run: cargo test --manifest-path src-tauri/Cargo.toml --workspace --all-targets --no-fail-fast
 
       - name: OS keychain test
         # Normal cargo test skips this because it writes to the real OS
-        # keychain. Linux runners have no secret service.
-        if: runner.os != 'Linux'
+        # keychain. Linux runners have no secret service. Builds the whole
+        # workspace like the step above: prism-core alone needs fewer features
+        # of its dependencies, so cargo would compile them once more.
+        if: steps.rust.outputs.affected == 'true' && runner.os != 'Linux'
         shell: bash
         run: |
           set -euo pipefail
-          output="$(cargo test --manifest-path src-tauri/Cargo.toml -p prism-core --lib -- --ignored --exact auth::keychain::tests::os_keychain_saves_replaces_and_deletes_a_token 2>&1)" || {
+          output="$(cargo test --manifest-path src-tauri/Cargo.toml --workspace --lib -- --ignored --exact auth::keychain::tests::os_keychain_saves_replaces_and_deletes_a_token 2>&1)" || {
             printf '%s\n' "$output"
             exit 1
           }
